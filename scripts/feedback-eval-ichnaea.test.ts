@@ -703,7 +703,7 @@ void test("a ready record covers the trial design the suite still has, and every
 	assert.equal(readiness.scope.concurrency, 1);
 	const summary = jobSummary("report", null, { build: "0".repeat(40), source: "1".repeat(40) });
 	for (const key of ["ready", "noiseRecord", "simulatedFalseRegression", "p4"]) {
-		const line = readiness.card[key];
+		const line: unknown = readiness.card[key];
 		assert.ok(typeof line === "string" && summary.includes(line), key);
 	}
 });

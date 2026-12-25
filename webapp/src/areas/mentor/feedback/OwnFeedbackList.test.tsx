@@ -159,7 +159,7 @@ describe("OwnFeedbackList", () => {
 	it("allows a response to the part confirmed on the work", () => {
 		renderList({ ...detailFeedback, state: "UNCONFIRMED" });
 
-		screen.getByText("Part of this feedback appeared on the work. The rest is not confirmed yet.");
+		screen.getByText("Part of this feedback appeared on the work. The rest is not confirmed.");
 		screen.getByRole("button", { name: "Disagree" });
 	});
 });

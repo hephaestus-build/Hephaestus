@@ -21,7 +21,7 @@
 		"@hylimo/fonts": "3.0.0-alpha.2",
 		"@redocly/cli": "2.97.0",
 		"@types/k6": "2.4.1",
-		"@types/node": "24.19.5",
+		"@types/node": "26.6.12",
 		"@types/npm-package-arg": "6.1.4",
 		"@types/pg": "8.23.1",
 		"@vitest/browser-playwright": "catalog:",
@@ -62,12 +62,12 @@
 		},
 		"runtime": {
 			"name": "node",
-			"version": "24.24.0",
+			"version": "26.15.1",
 			"onFail": "error"
 		}
 	},
 	"engines": {
-		"node": "24.24.0"
+		"node": "26.15.1"
 	},
 	"packageManager": "pnpm@12.18.0"
 }

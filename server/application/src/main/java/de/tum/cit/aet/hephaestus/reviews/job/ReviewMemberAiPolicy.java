@@ -17,8 +17,11 @@ import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -140,7 +143,8 @@ public class ReviewMemberAiPolicy {
 
     public boolean isJobSuppressed(ReviewJob job) {
         // A job under erasure is suppressed before its assignments are read: erasure can remove its review first.
-        return job.inputsErased() || removals.isHeld(Removals.Held.REVIEW_JOB, job.getId());
+        return job.inputsErased()
+                || removals.held(Removals.Held.REVIEW_JOB, Set.of(job.getId())).contains(job.getId());
     }
 
     /**
@@ -168,7 +172,8 @@ public class ReviewMemberAiPolicy {
     }
 
     private boolean erased(PrivateReviewRequesters.Requester requester) {
-        return requester.accountId() == null || removals.isAccountRemoved(requester.accountId());
+        return requester.accountId() == null
+                || removals.removedAccounts(Set.of(requester.accountId())).contains(requester.accountId());
     }
 
     public boolean permitsReview(ReviewJob job) {
@@ -196,7 +201,7 @@ public class ReviewMemberAiPolicy {
 
     /** Whether a model call of the job may use {@code model}; it reads the job's call fields, never its capture. */
     public boolean allows(ReviewJobRepository.ReviewJobCall job, ModelTarget model) {
-        if (removals.isHeld(Removals.Held.REVIEW_JOB, job.id())) return false;
+        if (removals.held(Removals.Held.REVIEW_JOB, Set.of(job.id())).contains(job.id())) return false;
         var loaded = assignments.load(job.workspaceId(), job.reviewId(), job.input());
         var people = people(loaded);
         var requester = requesters.requesterOf(job.workspaceId(), job.reviewId());
@@ -216,11 +221,13 @@ public class ReviewMemberAiPolicy {
      */
     private @Nullable ReviewJobCancellationReason suppressionCause(
             long workspaceId, List<ReviewAssignmentSnapshot> loaded) {
+        var developers = loaded.stream()
+                .map(ReviewAssignmentSnapshot::developerId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (!removals.removedAccounts(developers).isEmpty()) return ReviewJobCancellationReason.PERSON_DATA_ERASED;
         ReviewJobCancellationReason cause = null;
         for (var assignment : loaded) {
-            var developer = assignment.developerId();
-            if (developer != null && removals.isAccountRemoved(developer))
-                return ReviewJobCancellationReason.PERSON_DATA_ERASED;
             var source = assignment.item().sourceId();
             if (source == null) continue;
             switch (sourceSuppressions.cause(
@@ -247,7 +254,7 @@ public class ReviewMemberAiPolicy {
     }
 
     public boolean allowsPerson(ReviewJob job, @Nullable Long accountId) {
-        if (accountId != null && removals.isAccountRemoved(accountId)) return false;
+        if (accountId != null && removals.removedAccounts(Set.of(accountId)).contains(accountId)) return false;
         if (accountId != null && !preferences.forDeveloper(accountId).permitsAi()) return false;
         try {
             var requester = requesters.requesterOf(job.getWorkspaceId(), job.getReviewId());

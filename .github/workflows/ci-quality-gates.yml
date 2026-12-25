@@ -122,10 +122,17 @@ jobs:
       NODE_TEST_SHARD: ""
     steps: &quality-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The contract and prose gates compare paths with the base branch. Keep that history.
-          fetch-depth: 0
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with: &full-history
+          # The contract and prose gates compare paths with the base branch. Keep that history. The web tests
+          # and their report compare nothing, so they take only the commit and the base that a later step reads.
+          fetch-depth: ${{ startsWith(env.QUALITY_LEG, 'webapp-') && 2 || 0 }}
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history
 
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -697,10 +704,16 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # A merge group can include more than one pull request. Compare the entire group to its base.
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        # A merge group can include more than one pull request. Compare the entire group to its base.
+        with: &full-history-2
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history-2
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -786,17 +799,12 @@ jobs:
   # The story tests run each play in Vitest, inside React's act. The Storybook interface and Chromatic
   # open it in a plain frame of the built Storybook, where it can fail although the tests pass (#5911).
   # Only the Storybook setup can make the two disagree, so this runs when that setup changes and
-  # nightly on main (story-plays-nightly.yml). Each shard builds Storybook itself, so no shard waits
-  # for another.
+  # nightly on main (story-plays-nightly.yml).
   webapp-story-plays:
     name: Webapp story plays
     if: inputs.should_skip != 'true' && inputs.story_plays == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
     permissions:
       contents: read
     steps:
@@ -809,8 +817,6 @@ jobs:
       - uses: ./.github/actions/setup-browsers
       - name: Build Storybook
         run: vp run --filter webapp build-storybook
-      # The deadline leaves room above the slowest shard and stays under the job's 20 minutes.
+      # The deadline names a hung check before the job's 20 minutes end.
       - name: Open every story in a plain frame
-        env:
-          HEPHAESTUS_NODE_TEST_SHARD: ${{ matrix.shard }}/4
         run: node scripts/ci-browser.ts node scripts/ci-deadline.ts 900 vp run ci:webapp-story-plays

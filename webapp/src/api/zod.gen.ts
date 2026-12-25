@@ -8544,25 +8544,6 @@ export const zUserInfo = z.object({
 	name: z.string(),
 });
 
-export const zActivityPerson = z.object({
-	counts: zActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	kind: zActivityContributorKind,
-	person: zUserInfo,
-	weeks: z.array(zActivitySparklineWeek),
-});
-
-export const zActivityPeople = z.object({
-	automation: z.array(zActivityPerson),
-	coverage: zActivityCoverage,
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	highlights: zActivityHighlights,
-	people: z.array(zActivityPerson),
-	repositories: z.array(zActivityRepository),
-	teams: z.array(zActivityTeam),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
 export const zActivityPersonDetail = z.object({
 	breakdown: zActivityBreakdown,
 	counts: zActivityCounts,
@@ -8933,6 +8914,50 @@ export const zCursorPageDtoScanReportItem = z.object({
 });
 
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
+
+/**
+ * A pull request or issue, with what a link to it shows
+ */
+export const zActivityWorkReference = z.object({
+	htmlUrl: z.string().optional(),
+	isDraft: z.boolean(),
+	number: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	repository: zActivityRepository,
+	state: zIssueState,
+	title: z.string(),
+	type: zWorkItemType,
+});
+
+/**
+ * The latest activity of a person in a time range
+ */
+export const zActivityLastWork = z.object({
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	work: zActivityWorkReference.optional(),
+});
+
+export const zActivityPerson = z.object({
+	counts: zActivityCounts,
+	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	kind: zActivityContributorKind,
+	lastWork: zActivityLastWork.optional(),
+	person: zUserInfo,
+	weeks: z.array(zActivitySparklineWeek),
+});
+
+export const zActivityPeople = z.object({
+	automation: z.array(zActivityPerson),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	highlights: zActivityHighlights,
+	people: z.array(zActivityPerson),
+	repositories: z.array(zActivityRepository),
+	teams: z.array(zActivityTeam),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
 
 export const zPublicActivityWorkSummary = z.object({
 	htmlUrl: z.string(),
@@ -9631,6 +9656,7 @@ export const zCursorPageDtoScanReportProblem = z.object({
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export const zWriteStartedCard = z.object({
+	checkable: z.boolean(),
 	copyState: z.enum(["POSTING", "READBACK_FAILED"]),
 	item: zItemRef,
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

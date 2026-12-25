@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -33,7 +32,6 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
-    private final PracticeDrafts drafts;
     private final ReviewPracticeFilterRepository filters;
 
     @Override
@@ -51,9 +49,9 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
     @Override
     public Map<Long, AssignedPractice> assignedPractices(long workspaceId, Set<Long> practiceIds) {
         if (practiceIds.isEmpty()) return Map.of();
-        return drafts.withDrafts(() -> practices.assignmentLabels(workspaceId, practiceIds).stream()
+        return practices.assignmentLabelsWithDrafts(workspaceId, practiceIds).stream()
                 .collect(toUnmodifiableMap(
-                        PracticeRepository.AssignmentLabel::id, row -> new AssignedPractice(row.slug()))));
+                        PracticeRepository.AssignmentLabel::id, row -> new AssignedPractice(row.slug())));
     }
 
     @Override
@@ -90,16 +88,17 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
 
     @Override
     public Optional<PracticeFacts> forTrial(long workspaceId, long practiceId) {
-        return drafts.withDrafts(() ->
-                practices.findByIdAndWorkspaceId(practiceId, workspaceId).map(ReviewPracticeQueriesAdapter::practice));
+        return practices
+                .findWithDraftsByIdAndWorkspaceId(practiceId, workspaceId)
+                .map(ReviewPracticeQueriesAdapter::practice);
     }
 
     @Override
     public Map<Long, PracticeVersionFacts> versions(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
-        return drafts.withDrafts(() -> versions.findWithPractices(workspaceId, versionIds).stream()
+        return versions.findWithPracticesAndDrafts(workspaceId, versionIds).stream()
                 .map(PracticeVersion::reviewFacts)
-                .collect(toUnmodifiableMap(PracticeVersionFacts::id, Function.identity())));
+                .collect(toUnmodifiableMap(PracticeVersionFacts::id, Function.identity()));
     }
 
     @Override

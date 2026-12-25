@@ -8,4 +8,10 @@ public record FeedbackCheck(
         boolean allowed,
         @Nullable FeedbackStopReason reason,
         Instant checkedAt,
-        FeedbackCheckFacts facts) {}
+        FeedbackCheckFacts facts) {
+    /** This check of feedback that rests on a result that Reviews says has ended. */
+    public FeedbackCheck withEndedResult() {
+        return new FeedbackCheck(
+                stage, false, FeedbackStopReason.REVIEWED_VERSION_CHANGED, checkedAt, facts.notCurrent());
+    }
+}

@@ -36,7 +36,9 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -239,7 +241,7 @@ public class PracticeTrialService {
                 .orElse(null);
         if (review == null || !Objects.equals(review.requestedById(), accountId)) return false;
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
-        if (removals.isHeld(Removals.Held.TRIAL, trialId)) return false;
+        if (removals.held(Removals.Held.TRIAL, Set.of(trialId)).contains(trialId)) return false;
         // The report outlives the removal of the work that it read, on the web too.
         var item = items.findAlsoRemoved(workspaceId, review.itemId()).orElse(null);
         if (item == null
@@ -248,12 +250,14 @@ public class PracticeTrialService {
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
         if (review.audience() == ReviewAudience.TEAM || item.kind().isTeamWork())
             return targets.mayReadTeamDetail(workspaceId, review, accountId);
-        return trials.items(workspaceId, trialId).stream()
+        var developers = trials.items(workspaceId, trialId).stream()
                 .map(TrialReviews.TrialItem::detail)
                 .filter(Objects::nonNull)
                 .map(detail -> detail.path("developerId"))
                 .filter(JsonNode::isIntegralNumber)
-                .noneMatch(developer -> removals.isAccountRemoved(developer.longValue()));
+                .map(JsonNode::longValue)
+                .collect(Collectors.toSet());
+        return removals.removedAccounts(developers).isEmpty();
     }
 
     private static TrialOutcomeDTO outcome(ResultCandidate candidate) {

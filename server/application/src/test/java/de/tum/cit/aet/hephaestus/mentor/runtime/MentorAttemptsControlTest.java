@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -32,12 +32,12 @@ class MentorAttemptsControlTest {
     private static final long ACCOUNT = 7L;
 
     private final MentorAttemptRepository rows = mock(MentorAttemptRepository.class);
-    private final PersonDataWriteFence fence = mock(PersonDataWriteFence.class);
+    private final Removals removals = mock(Removals.class);
     private final MentorAttempts attempts = new MentorAttempts(
             rows,
             mock(PersonDataCopyFence.class),
             mock(WorkspaceLocks.class),
-            fence,
+            removals,
             mock(OwnerScope.class),
             mock(MentorAuthorization.class),
             mock(MentorSourceEvidence.class),
@@ -53,7 +53,7 @@ class MentorAttemptsControlTest {
         when(overdue.getRequest()).thenReturn(request);
         when(overdue.getVersion()).thenReturn(1);
         when(overdue.getReason()).thenReturn("TIMED_OUT");
-        when(fence.holdForAccountWrite(ACCOUNT)).thenReturn(true);
+        when(removals.holdForAccount(ACCOUNT, Removals.AccountWrite.CONTENT)).thenReturn(true);
         when(rows.lockOwnerOrSkip(ACCOUNT)).thenReturn(Optional.of(ACCOUNT));
         when(rows.overdue(eq(ACCOUNT), eq("REVIEW"), anyInt(), anyInt())).thenReturn(List.of(overdue));
         // The request is at version 2 now, so the lock at the version the read saw finds no row.

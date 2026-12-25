@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.checkin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException.Reason;
 import de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
@@ -38,7 +38,7 @@ public class CheckIns {
 
     private final MentorCheckInRepository checkIns;
     private final OwnerScope owners;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final PersonalGoals goals;
     private final Clock clock;
 
@@ -105,7 +105,7 @@ public class CheckIns {
     @Transactional(propagation = Propagation.MANDATORY)
     public Admission admitAgreement(PersonAct act) {
         long account = owners.fromPrincipal(act);
-        if (!fence.holdForAccountRecordUpdate(account)) {
+        if (!removals.holdForAccount(account, Removals.AccountWrite.RECORD_UPDATE)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot answer the choices.");
         }
         return new Admission(account);
@@ -165,7 +165,7 @@ public class CheckIns {
 
     private long admitWrite(PersonAct act) {
         long account = owners.fromPrincipal(act);
-        if (!fence.holdForAccountRecordWrite(account)) {
+        if (!removals.holdForAccount(account, Removals.AccountWrite.RECORD)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot change a check-in.");
         }
         return account;

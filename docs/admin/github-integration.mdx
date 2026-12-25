@@ -158,6 +158,10 @@ If an instance admin adopts the installation instead, it gets another workspace.
 A disconnect from before the upgrade to this release has no record of the GitHub account.
 Under `SELF_SERVICE`, a new installation of that account can then create its own workspace.
 
+A new installation on an organization never joins a workspace that is being deleted, and the deletion does not uninstall it.
+Until the deletion has removed the link to the organization, the installation waits, and Hephaestus refuses its adoption.
+Then the installation gets a new workspace under `SELF_SERVICE`, or waits for approval under `ADMIN_ONLY`.
+
 Adopt and decline need a recent sign-in.
 The audit log records each decision with the installation ID.
 To undo an adoption, delete the workspace.

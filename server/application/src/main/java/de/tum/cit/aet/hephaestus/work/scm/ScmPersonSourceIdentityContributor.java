@@ -241,10 +241,8 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
         jdbc.query(
                 "SELECT DISTINCT i.id,u.provider_id,u.native_id::text FROM (" + roles + """
                     ) roles JOIN issue i ON i.id=roles.source_id
-                    JOIN repository r ON r.id=i.repository_id
-                    JOIN identity_provider p ON p.id=r.provider_id
                     JOIN "user" u ON u.id=roles.user_id
-                    WHERE roles.source_id=ANY(?) AND (
+                    WHERE roles.source_id=ANY(?) AND i.repository_id IS NOT NULL AND (
                         i.id=ANY(?)
                         OR EXISTS (SELECT 1 FROM item a WHERE a.workspace_id=?
                             AND a.kind=? AND a.source_id=i.id)) AND i.issue_type=?

@@ -477,11 +477,16 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     boolean hasOtherPostedFeedback(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("id") UUID id);
 
-    /** Seconds since the oldest feedback on the work that may be sent and has no posted copy, or null when none waits. */
+    /**
+     * Seconds since the oldest feedback on the work that may be sent and has no posted copy, or null when none waits.
+     * Feedback that ended unconfirmed because no read found its comment waits for nothing.
+     */
     @WorkspaceAgnostic("Delivery freshness is one instance-wide age; it reads no content")
     @Query(value = """
-        SELECT EXTRACT(EPOCH FROM now()-min(created_at)) FROM feedback
-         WHERE destination='ON_WORK' AND state IN ('READY','UNCONFIRMED') AND delivered_at IS NULL
+        SELECT EXTRACT(EPOCH FROM now()-min(f.created_at)) FROM feedback f
+         WHERE f.destination='ON_WORK' AND f.delivered_at IS NULL
+           AND (f.state='READY' OR (f.state='UNCONFIRMED' AND EXISTS(SELECT 1 FROM feedback_copy c
+             WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND c.state IN ('PLANNED','WRITE_STARTED'))))
         """, nativeQuery = true)
     @Nullable
     Double oldestWaitingOnWorkSeconds();

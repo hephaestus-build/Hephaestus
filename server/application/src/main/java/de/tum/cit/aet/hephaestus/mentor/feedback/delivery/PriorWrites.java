@@ -26,6 +26,9 @@ final class PriorWrites {
      * restored it while the post waited. So a started copy that is still unknown holds the write whatever key it
      * carries.
      *
+     * <p>A copy that the provider never took has no write fence any more, and its readback says {@code ABSENT}. It
+     * counts for the write whose key it carries. A copy without a key counts when no copy carries the key.
+     *
      * <p>A receipt never changes, and a copy that has one never writes again, so it proves the write that stored it. If
      * erasure removed every started copy, the send ends and the resolution stays unset.
      */
@@ -34,10 +37,16 @@ final class PriorWrites {
                 .filter(copy -> copy.getWriteStartedAt() != null)
                 .toList();
         var key = actions.deliveryKey(workspaceId, priorId);
-        var own = started.stream()
+        var own = children.stream()
+                .filter(copy -> copy.getWriteStartedAt() != null || neverTaken(copy))
                 .filter(copy -> key.isPresent() && key.equals(markerKey(copy)))
                 .toList();
-        var owed = own.isEmpty() ? started : own;
+        var owed = !own.isEmpty()
+                ? own
+                : children.stream()
+                        .filter(copy -> copy.getWriteStartedAt() != null
+                                || (neverTaken(copy) && markerKey(copy).isEmpty()))
+                        .toList();
         if (owed.isEmpty()) return true;
         if (owed.stream().anyMatch(PriorWrites::unproven)
                 || started.stream()
@@ -47,6 +56,10 @@ final class PriorWrites {
         actions.resolveUncertainty(
                 workspaceId, priorId, found ? UncertaintyResolution.FOUND : UncertaintyResolution.ABSENT);
         return true;
+    }
+
+    private static boolean neverTaken(FeedbackCopy copy) {
+        return copy.getWriteStartedAt() == null && copy.getReadback() == FeedbackCopyReadback.ABSENT;
     }
 
     private static boolean unproven(FeedbackCopy copy) {

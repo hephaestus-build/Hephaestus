@@ -38,6 +38,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -402,9 +403,10 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotNameTheChoiceOfAMemberUnderErasure() {
-        when(removals.isAccountRemoved(20L)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(20L, 21L))).thenReturn(Set.of(20L));
 
-        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+        assertThat(routing.choiceExcludesEveryReadyModel(
+                        1L, ModelPurpose.PRACTICE_REVIEW, Arrays.asList(21L, null, 20L)))
                 .isFalse();
         verifyNoInteractions(bindings);
     }
@@ -634,7 +636,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
             boolean allowed) {
         workspaceOfKind(kind);
         var model = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 8L, 9L, modelWorkspace);
-        lenient().when(removals.isAccountRemoved(20L)).thenReturn(suppressed);
+        lenient().when(removals.removedAccounts(Set.of(20L))).thenReturn(suppressed ? Set.of(20L) : Set.of());
         lenient().when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(choice));
         lenient().when(models.dataHandlingTier(model)).thenReturn(Optional.ofNullable(tier));
 
@@ -810,7 +812,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotRouteAnErasedIdentityToReviewsOrHephaestus() {
-        when(removals.isAccountRemoved(20L)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(20L))).thenReturn(Set.of(20L));
         assertThat(routing.binding(1L, ModelPurpose.PRACTICE_REVIEW, 20L)).isEmpty();
         assertThat(routing.binding(1L, ModelPurpose.CONVERSATION, 20L)).isEmpty();
         assertThat(routing.allows(1L, 20L, LlmModelResolver.ConnectionRef.NONE)).isFalse();

@@ -125,6 +125,20 @@ export type ActivityKind =
 	| "ISSUE_OPENED"
 	| "ISSUE_CLOSED";
 
+/**
+ * The latest activity of a person in a time range
+ */
+export type ActivityLastWork = {
+	/**
+	 * When it happened
+	 */
+	occurredAt: Date;
+	/**
+	 * The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream
+	 */
+	work?: ActivityWorkReference;
+};
+
 export type ActivityPeople = {
 	automation: Array<ActivityPerson>;
 	coverage: ActivityCoverage;
@@ -140,6 +154,10 @@ export type ActivityPerson = {
 	counts: ActivityCounts;
 	firstContributionAt?: Date;
 	kind: ActivityContributorKind;
+	/**
+	 * The latest activity in the range; only people have it
+	 */
+	lastWork?: ActivityLastWork;
 	person: UserInfo;
 	weeks: Array<ActivitySparklineWeek>;
 };
@@ -239,6 +257,19 @@ export type ActivityWorkList = {
 	 * True when the range holds more than 1000 pull requests and issues; the content is then empty
 	 */
 	tooLong: boolean;
+};
+
+/**
+ * A pull request or issue, with what a link to it shows
+ */
+export type ActivityWorkReference = {
+	htmlUrl?: string;
+	isDraft: boolean;
+	number: number;
+	repository: ActivityRepository;
+	state: IssueState;
+	title: string;
+	type: WorkItemType;
 };
 
 export type AdminAccountView = {
@@ -12379,6 +12410,10 @@ export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export type WriteStartedCard = {
+	/**
+	 * Whether a workspace admin can check now if the copy is on the work.
+	 */
+	checkable: boolean;
 	copyState: "POSTING" | "READBACK_FAILED";
 	item: ItemRef;
 	startedAt: Date;

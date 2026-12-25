@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAdmission;
@@ -42,7 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
 
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final CommittedConsentQuery consents;
     private final InstanceLlmSettingsService settings;
     private final PersonalModelAssignmentRepository assignments;
@@ -55,7 +55,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     private final Map<PersonalGrant.Reason, Counter> refusals = new EnumMap<>(PersonalGrant.Reason.class);
 
     PersonalModelAdmissionAdapter(
-            PersonDataWriteFence fence,
+            Removals removals,
             CommittedConsentQuery consents,
             InstanceLlmSettingsService settings,
             PersonalModelAssignmentRepository assignments,
@@ -63,7 +63,7 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
             PersonalDispatchGrant grants,
             ObjectProvider<RunModelCalls> calls,
             MeterRegistry meters) {
-        this.fence = fence;
+        this.removals = removals;
         this.consents = consents;
         this.settings = settings;
         this.assignments = assignments;
@@ -84,14 +84,15 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     @Override
     @Transactional
     public PersonalReadiness status(long accountId) {
-        if (!fence.holdForAccountRecordWrite(accountId)) return PersonalReadiness.PERSON_UNAVAILABLE;
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD))
+            return PersonalReadiness.PERSON_UNAVAILABLE;
         return statusWithFenceHeld(accountId);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public PersonalAdmission admit(long accountId) {
-        if (!fence.holdForAccountRecordWrite(accountId)) {
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) {
             return new PersonalAdmission.Refused(PersonalReadiness.PERSON_UNAVAILABLE);
         }
         return decideWithFenceHeld(accountId);
@@ -114,7 +115,8 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public PersonalResultAuthority authorizeResult(PersonalRoute route) {
-        if (!fence.holdForAccountRecordWrite(route.accountId())) return PersonalResultAuthority.CONSENT_CHANGED;
+        if (!removals.holdForAccount(route.accountId(), Removals.AccountWrite.RECORD))
+            return PersonalResultAuthority.CONSENT_CHANGED;
         return PersonalAdmissionPolicy.authorizeResult(
                 consents.committedConsent(route.accountId()).orElse(null), route.tier());
     }

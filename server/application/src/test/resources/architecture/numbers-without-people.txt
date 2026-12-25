@@ -25,6 +25,7 @@ ActivityRepositoryDTO.id  # identifier
 ActivitySparklineWeekDTO.contributions
 ActivityTeamDTO.id  # identifier
 ActivityTeamDTO.parentId  # identifier
+ActivityWorkReferenceDTO.number
 AdminAccountViewDTO.id  # identifier
 AdminWorkspaceLlmUsageDTO.events
 AdminWorkspaceLlmUsageDTO.instanceMonthlyBudgetUsd

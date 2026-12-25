@@ -31,11 +31,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
-/** What the answer about a person's AI choice does to feedback, for each place that shows it. */
+/** What a person's AI choice and their removal do to feedback, for each place that shows it. */
 @Tag("unit")
 class FeedbackGateTest {
     private static final long WORKSPACE = 1;
@@ -53,6 +55,20 @@ class FeedbackGateTest {
     })
     void shouldKeepWhatOnlyTheDeveloperSeesWhenTheyHaveMadeNoChoice(
             ServingAnswer.PrivateReason reason, FeedbackDestination destination, FeedbackStopReason expected) {
+        assertThat(reasonFor(new ServingAnswer.PrivateEnd(reason, Set.of(DEVELOPER)), destination, Set.of()))
+                .isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(FeedbackDestination.class)
+    void shouldStopFeedbackForARemovedPersonAtEveryDestination(FeedbackDestination destination) {
+        var admitted = new ServingAnswer.Go(Set.of(DataHandlingTier.values()));
+
+        assertThat(reasonFor(admitted, destination, Set.of(DEVELOPER))).isEqualTo(FeedbackStopReason.PERSON_SUPPRESSED);
+    }
+
+    private static @Nullable FeedbackStopReason reasonFor(
+            ServingAnswer answer, FeedbackDestination destination, Set<Long> removed) {
         var review = new FeedbackReviews.SendFacts(
                 UUID.randomUUID(), ReviewStatus.RUNNING, ReviewOrigin.REQUEST, 0, Instant.EPOCH);
         var reviews = mock(FeedbackReviews.class);
@@ -67,7 +83,9 @@ class FeedbackGateTest {
         when(members.mayServe(any()))
                 .thenAnswer(call -> call.<Members.Work>getArgument(0).audience() instanceof Members.Nobody
                         ? new ServingAnswer.Go(Set.of(DataHandlingTier.values()))
-                        : new ServingAnswer.PrivateEnd(reason, Set.of(DEVELOPER)));
+                        : answer);
+        var removals = mock(Removals.class);
+        when(removals.removedAccounts(Set.of(DEVELOPER))).thenReturn(removed);
         var gate = new FeedbackGate(
                 basis,
                 mock(FeedbackCopyRepository.class),
@@ -79,7 +97,7 @@ class FeedbackGateTest {
                 mock(StoppedPractices.class),
                 mock(FeedbackModeQuery.class),
                 mock(EvidenceAuthorization.class),
-                mock(Removals.class),
+                removals,
                 mock(SilentModeQuery.class),
                 List.of(),
                 Clock.systemUTC(),
@@ -93,6 +111,6 @@ class FeedbackGateTest {
                 .destination(destination)
                 .build();
 
-        assertThat(gate.evaluate(feedback, FeedbackCheckStage.EGRESS).reason()).isEqualTo(expected);
+        return gate.evaluate(feedback, FeedbackCheckStage.EGRESS).reason();
     }
 }

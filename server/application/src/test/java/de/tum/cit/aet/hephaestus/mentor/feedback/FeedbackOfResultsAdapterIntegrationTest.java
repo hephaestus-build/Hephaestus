@@ -192,7 +192,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(new OnWork(id, List.of(result.getId()), State.WITHHELD, null, null, false, List.of()));
     }
 
-    /** Only a comment that is on the work now has a link, and a write without proof is never called absent. */
+    /** Only a comment that is on the work now has a link, and a comment that no read found may have been there. */
     @Test
     void shouldNameTheStateOfEachComment() {
         var scenario = data.scenario();
@@ -201,10 +201,11 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
         copy(id, result, 0, FeedbackCopyState.PLANNED, null, null);
         copy(id, result, 1, FeedbackCopyState.WRITE_STARTED, null, null);
         copy(id, result, 2, FeedbackCopyState.POSTED, null, null);
-        copy(id, result, 3, FeedbackCopyState.FAILED, null, FeedbackCopyReadback.ABSENT);
+        copy(id, result, 3, FeedbackCopyState.FAILED, null, null);
         copy(id, result, 4, FeedbackCopyState.FAILED, null, FeedbackCopyReadback.UNKNOWN);
         copy(id, result, 5, FeedbackCopyState.RETRACTED, null, null);
         copy(id, result, 6, FeedbackCopyState.RETRACTED, null, FeedbackCopyReadback.TRANSIENT);
+        copy(id, result, 7, FeedbackCopyState.FAILED, null, FeedbackCopyReadback.ABSENT);
 
         var shown = onWork(read(Set.of(result), result)).copies();
 
@@ -217,6 +218,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                         CopyState.NOT_POSTED,
                         CopyState.UNKNOWN,
                         CopyState.REMOVED,
+                        CopyState.UNKNOWN,
                         CopyState.UNKNOWN);
         assertThat(shown).filteredOn(copy -> copy.url() != null).hasSize(1);
     }

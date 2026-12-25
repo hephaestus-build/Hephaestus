@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.NewMemberMessage;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.AskTeamQuestionRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamEntryDTO;
@@ -60,7 +60,7 @@ class TeamQuestionService {
     private final TeamAiPermission teamAi;
     private final ProjectTeams teams;
     private final WorkspaceLocks workspaceLocks;
-    private final PersonDataWriteFence writes;
+    private final Removals removals;
     private final AccountDirectory accounts;
     private final PrivacyJournal journal;
 
@@ -77,7 +77,7 @@ class TeamQuestionService {
         var answers = answering.getIfAvailable();
         if (answers == null) throw notFound(reviewId);
         boolean admitted = workspaceLocks.holdActive(workspaceId)
-                && writes.holdForAccountRecordWrite(asker)
+                && removals.holdForAccount(asker, Removals.AccountWrite.RECORD)
                 && teamAi.permitsTeamWork(workspaceId)
                 && guard.mayReadReview(workspaceId, reviewId, asker)
                 && reviewContent.available(workspaceId, reviewId);

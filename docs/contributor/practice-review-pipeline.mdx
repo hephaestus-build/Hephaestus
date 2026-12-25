@@ -2560,8 +2560,15 @@ If the action cannot start after the copies' fence, nothing of either commits.
 
 A write fence is not proof of visibility.
 Unknown visibility keeps feedback Unconfirmed and forbids automatic repeat writes.
-Readback records found copies and proved absence without guessing.
-An admin can retry a proved absent copy after all current gates pass.
+Readback records each copy that it finds and each copy that a complete read does not find.
+
+A copy that no read finds ends Failed and keeps its write fence.
+It can have been on the work before a person removed it, so nothing posts it again.
+Feedback with such a new comment stays Unconfirmed.
+An edit whose comment is gone ends Failed.
+
+An admin can retry only a copy without a write fence, after all current gates pass.
+A fence comes off only when the provider never took the write.
 Confirmed historical copies are never posted again.
 
 When a writer stops before it writes, each receipt carries the reason.
@@ -2572,7 +2579,7 @@ A stop before a write proves nothing about an earlier attempt.
 
 When the writer confirms that it discarded the staged drafts, the receipt says `DRAFTS_DISCARDED`.
 Only that receipt says the provider proved that it did not create the copy.
-When the provider proves a started copy absent, the gate decides at that moment.
+Such a copy loses its write fence, and the gate decides at that moment.
 If the gate refuses, the copy ends Withheld for that reason. Otherwise it ends Failed, and an admin can retry it.
 
 Readback asks one question: did this write land?
@@ -2702,8 +2709,12 @@ Withdrawals and restores are decisions that an earlier release stored. Nothing r
    A copy that is still on the work while its retraction waits or failed is `POSTED`.
    After a withdrawal, a retracted copy counts as posted when the provider did not confirm its restore (`TRANSIENT`).
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
+   Its `checkable` field says whether an admin can check a copy again.
+   It is false when a complete read did not find the copy.
+   Without a started write, rule 5 decides, because the provider did not take the write.
    Rule 3 comes first for an edit that is not confirmed on each comment.
    The comments of such an edit are on the work.
+   Rule 3 or 4 also decides when a comment was posted and no read found another one.
 3. Any posted copy is `POSTED`. This includes a partial post.
    While an edit of that copy is not on each of its comments, the card's `edit` field says so.
    It is `RUNNING` until the send of the edit ends.
@@ -2815,11 +2826,25 @@ If the provider did not confirm the removal, the same request again queues it ag
 
 ### Draft practices
 
-A draft practice has `practice.state` `DRAFT`. The Hibernate filter `Practice.IN_USE` is on in every session, so no entity query sees a draft: no selection, schedule, scan, member view or MCP read tool.
-`PracticeDrafts` turns the filter off only for the admin paths that save, try, activate and delete drafts.
+A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, or has `WithDrafts` in its name. Thus a draft reaches no selection, schedule, scan, member view or MCP tool that reads practices in use.
+A query that names the state leaves out `DRAFT` and does not ask for `ACTIVE`, so a stopped practice stays visible.
 
-Native SQL bypasses the filter. `DraftPracticeFilterArchTest` fails on a native read of `practice` that does not say `state <> 'DRAFT'`.
-It exempts only the classes that it names.
+The queries with `WithDrafts` in their name include drafts. The admin paths that save, try, activate and delete drafts use these queries. Trials and the reads of recorded reviews use them too.
+
+Do not hide drafts with a Hibernate filter. While a filter is enabled in a session, Hibernate keeps the plan of no query, and it translates each JPQL query again on every call.
+Without a filter it can keep the plan of a query, but not of a query with a list parameter or an entity graph.
+
+`DraftPracticeFilterArchTest` fails on:
+
+- a method of `PracticeRepository` that names neither the state nor drafts.
+- a declared JPQL query of another repository that reads practices, or a derived query of `PracticeVersionRepository` that does. Only `PracticeVersionRepository.findWithPracticesAndDrafts` may do this.
+- other code that names `Practice.class`, has `FROM Practice` or `JOIN Practice` in a query, or joins the practice of a version. The test does not see each form of a query that code builds itself.
+- an inherited read, such as `findAll`.
+- a new association that leads to practices.
+- an enabled Hibernate filter.
+- a native read of `practice` that does not say `state <> 'DRAFT'`.
+
+Of the native reads, it exempts only those in the classes that it names.
 They read practices only through results or scan memberships, or delete a purged workspace's practices.
 
 A version that `PracticeVersionService.propose` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It never becomes current. The version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.

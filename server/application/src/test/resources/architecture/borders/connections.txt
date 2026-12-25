@@ -1,3 +1,5 @@
 # debt: shrink-only
 Work IntegrationDispatchScope x2
 Work RepositorySelection x7
+Work repository_to_monitor database-reads x1
+Work repository_to_monitor database-writes x1

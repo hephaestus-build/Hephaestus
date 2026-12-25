@@ -47,15 +47,16 @@ On your workstation, you need these tools:
 
 - `kubectl` with a context for the cluster.
 - Helm 4, on the `PATH`. The install uses `--wait=watcher`, and the preflight renders the chart with `helm`.
-- Node.js at the version that `package.json` of the checkout names. Node.js includes Corepack, which installs the pinned pnpm.
+- Node.js at the version that `package.json` of the checkout names. Its `npx` runs the pinned pnpm.
 
 In the directory of your values file, get the checkout and the packages of the preflight:
 
 ```bash
 git clone --depth 1 --branch "v$VERSION" https://github.com/hephaestus-build/Hephaestus.git hephaestus-src
-(cd hephaestus-src && corepack pnpm install --frozen-lockfile --ignore-scripts)
+npx --yes "$(node -p 'require("./hephaestus-src/package.json").packageManager')" --dir hephaestus-src install --frozen-lockfile --ignore-scripts
 ```
 
+Run `npx` outside the checkout, as shown. Inside it, npm refuses to run, because the checkout allows only pnpm.
 `--ignore-scripts` runs no install script of a package. The preflight does not need one.
 
 ## Admin handoff

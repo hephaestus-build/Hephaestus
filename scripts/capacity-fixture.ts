@@ -69,7 +69,7 @@ for (const file of sources) {
 	data[file.replaceAll("/", "__")] = await readFile(new URL(file, import.meta.url), "utf8");
 }
 const image =
-	"node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7";
+	"node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e";
 
 /**
  * One Node program of the ConfigMap, as a Deployment, a Service and the policy that admits the clients. Its egress is

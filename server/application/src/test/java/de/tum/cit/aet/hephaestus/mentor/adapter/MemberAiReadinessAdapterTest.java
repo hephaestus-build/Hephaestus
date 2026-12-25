@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAiRefusal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ class MemberAiReadinessAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(removals.isAccountRemoved(ACCOUNT)).thenReturn(false);
+        lenient().when(removals.removedAccounts(Set.of(ACCOUNT))).thenReturn(Set.of());
         choose(AiChoice.CLOUD);
         lenient()
                 .when(routes.routeForPeople(WORKSPACE, RunModelUse.PRACTICE_REVIEW, List.<@Nullable Long>of(ACCOUNT)))
@@ -59,7 +60,7 @@ class MemberAiReadinessAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAsErasedBeforeAnyOtherReasonWhenTheAccountIsSuppressed() {
-        lenient().when(removals.isAccountRemoved(ACCOUNT)).thenReturn(true);
+        lenient().when(removals.removedAccounts(Set.of(ACCOUNT))).thenReturn(Set.of(ACCOUNT));
         choose(AiChoice.NO_AI);
 
         assertThat(adapter.practiceReviewRefusal(WORKSPACE, ACCOUNT)).contains(ReviewAiRefusal.PERSON_ERASED);

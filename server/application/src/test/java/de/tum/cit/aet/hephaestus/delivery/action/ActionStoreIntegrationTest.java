@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
@@ -1044,6 +1045,50 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .hasMessage("FILE_ISSUE actions are wanted once");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE idempotency_key = ?", Long.class, key))
                 .isZero();
+    }
+
+    /** The payload and the lane are read above. Each value here differs, so two that change places are seen. */
+    @Test
+    void shouldStoreEachValueOfANewRevision() {
+        String key = "values:" + UUID.randomUUID();
+        UUID id = actions.enqueue(notice(key, key, "first"));
+        store.settle(
+                claimOwn(List.of(id)).getFirst(),
+                new ActionResult.Failed(ActionStopReason.REJECTED),
+                ActionStoreIntegrationTest::ignore);
+        long subject = account("ACTIVE");
+        var expiresAt = Instant.parse("2030-01-02T03:04:05Z");
+        var second = new ActionRequest(
+                        ActionKind.SLACK_NOTICE,
+                        workspace(),
+                        key,
+                        key,
+                        "delivery:" + key,
+                        JsonNodeFactory.instance.objectNode().put("n", "second"),
+                        subject,
+                        7,
+                        expiresAt,
+                        new PersonIdentity(3L, "U123", "T123"),
+                        new RestoreScope.SourceTime(Instant.EPOCH))
+                .removing();
+
+        assertThat(revisions.enqueueAgain(second, Duration.ofMinutes(5), Set.of(ActionState.FAILED)))
+                .contains(id);
+
+        assertThat(jdbc.queryForMap("""
+                        SELECT kind, idempotency_key, delivery_key, subject_account_id, native_recipient->>'subject' AS recipient,
+                          max_attempts, extract(epoch FROM expires_at)::bigint AS expires_at,
+                          extract(epoch FROM next_attempt_at - created_at)::int AS delay, wanted
+                          FROM agent_action WHERE id = ?""", id))
+                .containsEntry("kind", "SLACK_NOTICE")
+                .containsEntry("idempotency_key", key)
+                .containsEntry("delivery_key", "delivery:" + key)
+                .containsEntry("subject_account_id", subject)
+                .containsEntry("recipient", "U123")
+                .containsEntry("max_attempts", 7)
+                .containsEntry("expires_at", expiresAt.getEpochSecond())
+                .containsEntry("delay", 300)
+                .containsEntry("wanted", "GONE");
     }
 
     @Test

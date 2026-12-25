@@ -171,7 +171,7 @@ Add it when a transaction takes it together with a lock that is.
 | 3 | The GitHub installation ID, or the practice catalog (`CatalogLock`) | Exclusive | An installation, its OAuth completion, its adoption and its uninstall; each change of the catalog, the adoption of a practice and a new workspace |
 | 4 | The owner's history scope (`ConversationScopeFence`) | Shared, or exclusive by a removal from the history | A turn, its model call, a live frame, a developer's deletion, the retention sweep |
 | 5 | Workspace rows (`WorkspaceLocks`) | `FOR SHARE`, or `FOR UPDATE` to change or to purge | Each writer that needs the workspace to stay active |
-| 6 | Account rows, and with them the write fence of a person (`PersonDataWriteFence`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. | Each write of a person's own rows, a sync, an erasure |
+| 6 | Account rows, and with them the write fence of a person (the holds of `Removals`), then the request row of an erasure | The fence takes the native keys and the account row shared. A change of the account takes its row exclusively from the start. | Each write of a person's own rows, a sync, an erasure |
 | 7 | The connection row | `FOR SHARE`, or `FOR UPDATE` to end it | A sync, a webhook, a connect, a disconnect |
 | 8 | The rows of the source: channel, collection, document, or the removal locks of the repositories (`UnusedRepositories.lockForRemoval`) | Exclusive to remove, shared to write below them | A sync, a removal, an erasure |
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
@@ -383,7 +383,23 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It also stops the resumed composition of a review that has ended.
   When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
-- Feedback composition and repair share the keys of every result that they cite before they lock any feedback.
+- Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
+  Composition also holds the results of the queued conversation feedback that a text replaces.
+  It does not hold a result that only a replaced practice-page card rests on, and a repair does not hold one that only the corrected text rests on.
+  The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
+  A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
+  Composition selects the support of a practice-page card before the hold, so one statement locks all the results.
+- A writer that can end more than one result first locks all of them in ID order in one statement.
+  A review and a scan lock the items before that (`ResultRepository.lockOpenInIdOrder`).
+  An item review locks every result of its item, also the ended ones, before it writes a result (`ResultRepository.lockOfItemInIdOrder`).
+  It can give an identity to a problem of an ended result, and the trigger function `touch_problem_parent` then changes that result.
+  The absorption of an account locks the reviews before that (`PracticesPrivacyRepository.lockAccountResults`).
+  An update alone takes the results in no fixed order, and it can deadlock with a hold or with a deletion of results.
+  The trigger function `end_setup_lineage` has such an update, for the results of a deleted setup.
+  Only the removal of a workspace deletes setups. It locks and deletes all results of the workspace before that (`PracticesWorkspacePurgeAdapter`).
+- The step that clears the text of migrated results locks the results in ID order before their problems and marks (`PracticesPersonDataCatalog`).
+  The writer of a mark also locks the result before the mark.
+  The marks of a deleted result go in the commit that deletes the result, so no writer finds the result without its mark.
 - Each exclusive hold stays well under two minutes, the time for which a turn's model call retries a busy fence.
   The target is 30 seconds. `conversation_context_fence_hold_seconds` measures each hold, and a longer hold is logged.
 - Another eraser waits for the fence at most the pool's `lock_timeout`, 10 seconds.

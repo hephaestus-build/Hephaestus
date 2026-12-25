@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntFunction;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -37,7 +38,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-10-25T10:10:00Z");
 
     private MockWebServer github;
-    private SimpleMeterRegistry meters;
+    private SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private GitHubWebhookRedelivery redelivery;
     private final List<Duration> waits = new ArrayList<>();
     private final AtomicBoolean changesAllowed = new AtomicBoolean(true);
@@ -52,7 +53,6 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     void setUp() throws IOException {
         github = new MockWebServer();
         github.start();
-        meters = new SimpleMeterRegistry();
         lenient()
                 .when(positions.findById(GitHubWebhookRedeliveryPosition.SINGLETON_ID))
                 .thenAnswer(call -> Optional.ofNullable(stored)
@@ -384,23 +384,8 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldStillRedeliverWhenReadingTheDeliveriesUsesItsWholeTime() {
-        // Every page has a failure and names another page, and each reading of the time takes 10 seconds.
-        github.setDispatcher(new Dispatcher() {
-            private int page;
-
-            @Override
-            public MockResponse dispatch(RecordedRequest request) {
-                if ("POST".equals(request.getMethod()))
-                    return new MockResponse.Builder().code(202).build();
-                page++;
-                return new MockResponse.Builder()
-                        .code(200)
-                        .addHeader("Content-Type", "application/json")
-                        .addHeader("Link", next("page" + page))
-                        .body(deliveries(delivery(page, "missed-" + page, page, 503)))
-                        .build();
-            }
-        });
+        // Every page has a failure, and each reading of the time takes 10 seconds.
+        endlessDeliveries(page -> deliveries(delivery(page, "missed-" + page, page, 503)));
 
         jobAt(new TickingClock(NOW, Duration.ofSeconds(10))).redeliverFailed();
 
@@ -408,6 +393,56 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         assertThat(outcome("requested"))
                 .as("every failure on the 29 pages, although the reading took five minutes")
                 .isEqualTo(29);
+    }
+
+    @Test
+    void shouldGiveNoCountOfLostEventsWhenTheRunStoppedEarlyAndFoundNone() {
+        endlessDeliveries(page -> deliveries(delivery(page, "delivered-" + page, page, 202)));
+
+        jobAt(new TickingClock(NOW, Duration.ofSeconds(10))).redeliverFailed();
+
+        assertThat(outcome("truncated")).isOne();
+        assertThat(unrecovered()).isNaN();
+    }
+
+    @Test
+    void shouldCountTheLostEventsItFoundWhenTheRunStoppedEarly() {
+        endlessDeliveries(page -> page > 1
+                ? deliveries(delivery(page, "delivered-" + page, 100 + page, 202))
+                : deliveries(
+                        redelivery(11, "lost", 8, 503),
+                        redelivery(12, "lost", 18, 503),
+                        redelivery(13, "lost", 28, 503),
+                        redelivery(14, "lost", 38, 503),
+                        redelivery(15, "lost", 48, 503),
+                        delivery(16, "lost", 88, 503)));
+
+        jobAt(new TickingClock(NOW, Duration.ofSeconds(10))).redeliverFailed();
+
+        assertThat(outcome("truncated")).isOne();
+        assertThat(unrecovered()).isOne();
+    }
+
+    @Test
+    void shouldStopReportingACountWhenNoLaterRunReadsTheDeliveries() {
+        SettableClock clock = new SettableClock(NOW);
+        GitHubWebhookRedelivery job = jobAt(clock);
+        respond(deliveries(delivery(17, "delivered", 5, 202)), null);
+        job.redeliverFailed();
+        assertThat(unrecovered()).isZero();
+
+        clock.set(NOW.plus(GitHubWebhookRedelivery.COUNT_VALID));
+        github.enqueue(new MockResponse.Builder().code(401).build());
+        job.redeliverFailed();
+        assertThat(unrecovered()).as("still the count of the last run").isZero();
+
+        clock.set(NOW.plus(GitHubWebhookRedelivery.COUNT_VALID).plusSeconds(1));
+        assertThat(unrecovered()).isNaN();
+    }
+
+    @Test
+    void shouldGiveNoCountOfLostEventsBeforeTheFirstRun() {
+        assertThat(unrecovered()).isNaN();
     }
 
     @Test
@@ -763,7 +798,9 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         }
     }
 
+    /** A job of a server of its own: in one registry, the gauges of the first job would hide those of a later one. */
     private GitHubWebhookRedelivery jobAt(Clock clock) {
+        meters = new SimpleMeterRegistry();
         return new GitHubWebhookRedelivery(app(github), clock, meters, positions, changesAllowed::get, waits::add);
     }
 
@@ -781,6 +818,30 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 .tag("outcome", outcome)
                 .counter()
                 .count();
+    }
+
+    private double unrecovered() {
+        return meters.get("github.webhook.unrecovered").gauge().value();
+    }
+
+    /** A delivery list whose every page names another page, so only a bound of the run ends the reading. */
+    private void endlessDeliveries(IntFunction<String> body) {
+        github.setDispatcher(new Dispatcher() {
+            private int page;
+
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                if ("POST".equals(request.getMethod()))
+                    return new MockResponse.Builder().code(202).build();
+                page++;
+                return new MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "application/json")
+                        .addHeader("Link", next("page" + page))
+                        .body(body.apply(page))
+                        .build();
+            }
+        });
     }
 
     private void respond(String body, @Nullable String link) {
