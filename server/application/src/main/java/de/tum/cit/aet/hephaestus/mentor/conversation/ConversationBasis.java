@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import de.tum.cit.aet.hephaestus.mentor.basis.AnswerSourceRepository;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceRoute;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.Collection;
@@ -33,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       ({@link ConversationTurnService#end}).
  * </ul>
  *
- * <p>A basis can also read a source outside the conversation ({@link BasisSourceEdge}). Three handoffs bind them: the
+ * <p>A basis can also read a source outside the conversation ({@link SourceKind}). Three handoffs bind them: the
  * one that releases the documents archive binds each source whose words a file of it holds ({@link #bindSources}), the
  * one that answers a document fetch binds the sources of that document ({@link #bindFetch}), and the last one of a
  * {@code load_context} binds the loaded repository with its commit ({@link #bindLoad}). {@link #entriesThatReadSources}
@@ -49,8 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ConversationBasis {
 
-    private final BasisEdgeRepository edges;
-    private final BasisSourceEdgeRepository sourceEdges;
+    private final AnswerSourceRepository sourceEdges;
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationRepository conversations;
@@ -64,28 +66,28 @@ public class ConversationBasis {
      * work names its submitted version. The goal, a result and feedback name their id.
      */
     public record Source(
-            BasisSourceEdge.SourceKind kind,
-            long id,
+            SourceKind kind,
+            String id,
             String file,
             @Nullable String revision) {
-        public Source(BasisSourceEdge.SourceKind kind, long id, String file) {
-            this(kind, id, file, null);
+        public Source(SourceKind kind, long id, String file) {
+            this(kind, Long.toString(id), file, null);
         }
 
         /** The person's goal by its id, never its words. */
         public static Source goal(UUID goalId) {
-            return new Source(BasisSourceEdge.SourceKind.GOAL, 0, "", goalId.toString());
+            return new Source(SourceKind.GOAL, goalId.toString(), "", null);
         }
 
-        /** A result or a piece of feedback, whose id does not fit the number that the row is found by. */
-        public static Source of(BasisSourceEdge.SourceKind kind, UUID id, String file) {
-            return new Source(kind, id.getLeastSignificantBits(), file, id.toString());
+        /** A result or a piece of feedback has no separate revision. */
+        public static Source of(SourceKind kind, UUID id, String file) {
+            return new Source(kind, id.toString(), file, null);
         }
 
         Source(SubmittedVersions.Ref work) {
             this(
-                    BasisSourceEdge.SourceKind.TEAM_EVIDENCE,
-                    work.teamItemId(),
+                    SourceKind.TEAM_EVIDENCE,
+                    Long.toString(work.teamItemId()),
                     "",
                     work.versionId().toString());
         }
@@ -95,7 +97,7 @@ public class ConversationBasis {
     @Transactional(propagation = Propagation.MANDATORY)
     public void bind(long workspaceId, UUID basisId, Collection<UUID> entryIds) {
         if (!entryIds.isEmpty()) {
-            edges.bindEntries(workspaceId, basisId, entryIds.toArray(UUID[]::new));
+            sourceEdges.bindEntries(workspaceId, basisId, entryIds.toArray(UUID[]::new));
         }
     }
 
@@ -112,17 +114,18 @@ public class ConversationBasis {
         // Only this build knows whether its situation carries team text. A refused build must leave no edge
         // for the next build of the same attempt, which may have withheld every attachment.
         var team = sources.stream()
-                .filter(source -> source.kind() == BasisSourceEdge.SourceKind.TEAM_EVIDENCE)
+                .filter(source -> source.kind() == SourceKind.TEAM_EVIDENCE)
                 .findFirst()
                 .orElse(null);
         if (team != null) {
             var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow();
             holdTeamEvidence(turn);
-            if (!teamEvidence.getObject().stillAvailable(turn, team.id(), team.revision())) return false;
+            if (!teamEvidence.getObject().stillAvailable(turn, Long.parseLong(team.id()), team.revision()))
+                return false;
         }
         Set<Long> read = sources.stream()
-                .filter(source -> source.kind() == BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT)
-                .map(Source::id)
+                .filter(source -> source.kind() == SourceKind.OUTLINE_DOCUMENT)
+                .map(source -> Long.parseLong(source.id()))
                 .collect(Collectors.toSet());
         if (!read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read)) return false;
         UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
@@ -130,24 +133,20 @@ public class ConversationBasis {
         // The handoff holds the tree here. Revocation of copies already stored belongs to #5881.
         if (team != null) {
             sourceEdges.bindTeamEvidence(
-                    workspaceId, attemptBasis, turnId, team.id(), Objects.requireNonNull(team.revision()));
+                    workspaceId,
+                    attemptBasis,
+                    turnId,
+                    Long.parseLong(team.id()),
+                    Objects.requireNonNull(team.revision()));
         }
         sources.stream()
-                .filter(source -> source.kind() == BasisSourceEdge.SourceKind.GOAL)
-                .forEach(goal -> sourceEdges.bindGoal(
-                        workspaceId, attemptBasis, turnId, Objects.requireNonNull(goal.revision())));
+                .filter(source -> source.kind() == SourceKind.GOAL)
+                .forEach(goal -> sourceEdges.bindGoal(workspaceId, attemptBasis, turnId, goal.id()));
         sources.stream()
-                .filter(source -> source.kind() != BasisSourceEdge.SourceKind.TEAM_EVIDENCE
-                        && source.kind() != BasisSourceEdge.SourceKind.GOAL)
+                .filter(source -> source.kind() != SourceKind.TEAM_EVIDENCE && source.kind() != SourceKind.GOAL)
                 .collect(Collectors.groupingBy(source -> new ArchiveFile(source.kind(), fileName(source.file()))))
                 .forEach((group, named) -> bindDocument(
-                        workspaceId,
-                        attemptBasis,
-                        turnId,
-                        group.kind(),
-                        BasisSourceEdge.Via.ARCHIVE,
-                        group.file(),
-                        named));
+                        workspaceId, attemptBasis, turnId, group.kind(), SourceRoute.ARCHIVE, group.file(), named));
         // Team work names no person that an erasure could find it by.
         turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow().sourcesRecorded(team == null);
         return true;
@@ -157,8 +156,8 @@ public class ConversationBasis {
             long workspaceId,
             UUID attemptBasis,
             UUID turnId,
-            BasisSourceEdge.SourceKind kind,
-            BasisSourceEdge.Via via,
+            SourceKind kind,
+            SourceRoute via,
             String file,
             Collection<Source> named) {
         sourceEdges.bindDocument(
@@ -168,7 +167,7 @@ public class ConversationBasis {
                 kind.name(),
                 via.name(),
                 file,
-                named.stream().map(Source::id).toArray(Long[]::new),
+                named.stream().map(Source::id).toArray(String[]::new),
                 named.stream().map(Source::revision).toArray(String[]::new));
     }
 
@@ -178,7 +177,7 @@ public class ConversationBasis {
         if (basisIds.isEmpty()) return Map.of();
         return sourceEdges.goalsOf(workspaceId, basisIds).stream()
                 .collect(Collectors.toMap(
-                        BasisSourceEdgeRepository.GoalRead::getBasis, BasisSourceEdgeRepository.GoalRead::getGoal));
+                        AnswerSourceRepository.GoalRead::getBasis, AnswerSourceRepository.GoalRead::getGoal));
     }
 
     /**
@@ -194,13 +193,12 @@ public class ConversationBasis {
         sources.stream()
                 .collect(Collectors.groupingBy(Source::kind))
                 .forEach((kind, named) ->
-                        bindDocument(workspaceId, attemptBasis, turnId, kind, BasisSourceEdge.Via.FETCH, "", named));
+                        bindDocument(workspaceId, attemptBasis, turnId, kind, SourceRoute.FETCH, "", named));
     }
 
     /** Binds a loaded source at its revision, as {@link #bindFetch} does, in the last handoff before the load streams. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void bindLoad(
-            long workspaceId, UUID turnId, BasisSourceEdge.SourceKind kind, long sourceId, String revision) {
+    public void bindLoad(long workspaceId, UUID turnId, SourceKind kind, long sourceId, String revision) {
         UUID attemptBasis = sharedAttemptBasis(workspaceId, turnId);
         if (attemptBasis == null) return;
         sourceEdges.bindLoad(workspaceId, attemptBasis, turnId, kind.name(), sourceId, revision);
@@ -220,48 +218,50 @@ public class ConversationBasis {
         return attemptBasis;
     }
 
-    private record ArchiveFile(BasisSourceEdge.SourceKind kind, String file) {}
+    private record ArchiveFile(SourceKind kind, String file) {}
 
-    /** The last path segment, which a {@code read} call's path ends in ({@link BasisSourceEdgeRepository#READ_FILE}). */
+    /** The last path segment, which a {@code read} call's path ends in ({@link AnswerSourceRepository#READ_FILE}). */
     private static String fileName(String path) {
         return path.substring(path.lastIndexOf('/') + 1);
     }
 
     /**
      * The entries whose attempt read one of these sources, erased ones too ({@link
-     * BasisSourceEdgeRepository#findEntriesThatRead}). It first locks the tree of every turn whose attempt holds a row
+     * AnswerSourceRepository#findEntriesThatRead}). It first locks the tree of every turn whose attempt holds a row
      * of one, in id order, as a redaction does, so an attempt that ends meanwhile stored its entries before this read.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<UUID> entriesThatReadSources(
-            long workspaceId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds) {
+    public List<UUID> entriesThatReadSources(long workspaceId, SourceKind kind, Collection<?> sourceIds) {
         if (sourceIds.isEmpty()) return List.of();
-        Long[] ids = sourceIds.toArray(Long[]::new);
+        String[] ids = names(sourceIds);
         entries.lockTreesOfSourceReaders(workspaceId, kind.name(), ids);
         return sourceEdges.findEntriesThatRead(workspaceId, kind.name(), ids);
     }
 
     /** The ids of the sources of this kind that any attempt in the workspace could read. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Set<Long> sourceIds(long workspaceId, BasisSourceEdge.SourceKind kind) {
+    public Set<Long> sourceIds(long workspaceId, SourceKind kind) {
         return sourceEdges.findSources(workspaceId, kind.name()).stream()
-                .map(BasisSourceEdgeRepository.SourceRead::getId)
+                .map(Long::valueOf)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
     /** Deletes the rows that name these users, once an erasure took what their readers stored. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void forgetPeople(long workspaceId, Collection<Long> userIds) {
-        sourceEdges.deletePeople(workspaceId, userIds.toArray(Long[]::new));
+        sourceEdges.deletePeople(workspaceId, names(userIds));
     }
 
-    /** The results or the feedback that any attempt in the workspace could read, by the id that finds the entries. */
+    private static String[] names(Collection<?> ids) {
+        return ids.stream().map(Object::toString).toArray(String[]::new);
+    }
+
+    /** The results that an answer could read, including deleted ones. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Map<UUID, Long> namedSources(long workspaceId, BasisSourceEdge.SourceKind kind) {
-        return sourceEdges.findSources(workspaceId, kind.name()).stream()
-                .collect(Collectors.toUnmodifiableMap(
-                        source -> UUID.fromString(Objects.requireNonNull(source.getRevision())),
-                        BasisSourceEdgeRepository.SourceRead::getId));
+    public Set<UUID> readResults(long workspaceId) {
+        return sourceEdges.findSources(workspaceId, SourceKind.RESULT.name()).stream()
+                .map(UUID::fromString)
+                .collect(Collectors.toSet());
     }
 
     /**
@@ -270,10 +270,9 @@ public class ConversationBasis {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<UUID> entriesThatReadSourcesOf(
-            long workspaceId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds, long ownerAccountId) {
+            long workspaceId, SourceKind kind, Collection<Long> sourceIds, long ownerAccountId) {
         if (sourceIds.isEmpty()) return List.of();
-        return sourceEdges.findEntriesThatReadIn(
-                workspaceId, kind.name(), sourceIds.toArray(Long[]::new), ownerAccountId);
+        return sourceEdges.findEntriesThatReadIn(workspaceId, kind.name(), names(sourceIds), ownerAccountId);
     }
 
     /**
@@ -292,21 +291,18 @@ public class ConversationBasis {
 
     /** A question with attachments also fails if the build could not supply all of them. */
     boolean lostSource(long workspaceId, UUID basisId, boolean attached) {
-        if (edges.hasErasedEntry(workspaceId, basisId) || lostOutlineDocument(workspaceId, basisId)) return true;
+        if (sourceEdges.hasErasedEntry(workspaceId, basisId) || lostOutlineDocument(workspaceId, basisId)) return true;
         var edge = sourceEdges.teamEvidence(workspaceId, basisId);
         if (edge.isEmpty()) return attached;
         var source = edge.get();
         return turns.findByIdAndWorkspaceId(source.getTurnId(), workspaceId)
                 .filter(turn -> basisId.equals(turn.getBasisId()))
-                .filter(turn -> teamEvidence
-                        .getObject()
-                        .stillAvailable(turn, source.getKey().getSourceId(), source.getSourceRevision()))
+                .filter(turn -> teamEvidence.getObject().stillAvailable(turn, source.getItem(), source.getVersion()))
                 .isEmpty();
     }
 
     private boolean lostOutlineDocument(long workspaceId, UUID basisId) {
-        List<Long> read =
-                sourceEdges.findSourceIds(workspaceId, basisId, BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT.name());
+        List<Long> read = sourceEdges.findSourceIds(workspaceId, basisId, SourceKind.OUTLINE_DOCUMENT.name());
         return !read.isEmpty() && !outlineDocuments.live(workspaceId, read).containsAll(read);
     }
 
@@ -315,9 +311,8 @@ public class ConversationBasis {
      * #entriesThatReadSources} holds their trees.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<Long> accountsStillReading(
-            long workspaceId, BasisSourceEdge.SourceKind kind, Collection<Long> sourceIds) {
+    public List<Long> accountsStillReading(long workspaceId, SourceKind kind, Collection<Long> sourceIds) {
         if (sourceIds.isEmpty()) return List.of();
-        return sourceEdges.findAccountsOfOpenReaders(workspaceId, kind.name(), sourceIds.toArray(Long[]::new));
+        return sourceEdges.findAccountsOfOpenReaders(workspaceId, kind.name(), names(sourceIds));
     }
 }

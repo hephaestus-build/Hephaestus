@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.DeveloperTextSanitizer;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
@@ -144,7 +144,7 @@ public class FeedbackPreparationService {
                         basis
                                 .findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(draft.workspaceId(), draft.id())
                                 .stream()
-                                .map(FeedbackBasis::getResultId)
+                                .map(TextSource::getResultId)
                                 .distinct()
                                 .toList();
                 if (support.stream()

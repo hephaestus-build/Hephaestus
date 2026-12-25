@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -834,7 +834,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                             workspaceId,
                             turn.getId(),
                             List.of(new ConversationBasis.Source(
-                                    BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, document.getId(), ARCHIVE))));
+                                    SourceKind.OUTLINE_DOCUMENT, document.getId(), ARCHIVE))));
             var call = ConversationLedgerFixtures.toolCall(
                     ConversationLedgerFixtures.piId(),
                     "copy",

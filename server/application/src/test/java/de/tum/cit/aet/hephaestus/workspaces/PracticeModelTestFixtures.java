@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -345,7 +345,7 @@ public class PracticeModelTestFixtures {
                 .deliveredAt(state == FeedbackState.DELIVERED ? now : null)
                 .build();
         manager.persist(feedback);
-        manager.persist(FeedbackBasis.builder()
+        manager.persist(TextSource.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(result.getWorkspaceId())
                 .feedbackId(feedback.getId())

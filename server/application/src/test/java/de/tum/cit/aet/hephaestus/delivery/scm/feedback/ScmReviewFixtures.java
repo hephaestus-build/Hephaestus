@@ -209,7 +209,7 @@ public final class ScmReviewFixtures {
                     Timestamp.from(at));
             jdbc.update(
                     "INSERT INTO"
-                            + " feedback_basis(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)"
+                            + " text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)"
                             + " VALUES (?,?,?,?,?,?,0)",
                     UUID.randomUUID(),
                     workspaceId,

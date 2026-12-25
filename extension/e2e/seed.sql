@@ -362,7 +362,7 @@ BEGIN
         CASE WHEN f.state = 'FAILED' THEN NULL ELSE fixture_time + f.ordinal * interval '1 minute' END)
       ON CONFLICT (id) DO NOTHING;
       IF f.ordinal IN (1, 2) THEN
-        INSERT INTO feedback_basis (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+        INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
         VALUES (format('8f1e2026-%s-4f00-8000-%s', lpad(target.number::text, 4, '0'),
             lpad(f.ordinal::text, 12, '0'))::uuid, 20, this_feedback,
           format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),

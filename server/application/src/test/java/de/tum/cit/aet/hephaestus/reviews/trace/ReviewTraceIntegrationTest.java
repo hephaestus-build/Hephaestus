@@ -369,7 +369,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("at", Timestamp.from(AT))
                 .update();
         jdbc.sql("""
-            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
             VALUES(:id,:ws,:feedback,:result,:developer,0)
             """)
                 .param("id", UUID.randomUUID())

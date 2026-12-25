@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -45,7 +45,7 @@ class ConversationSourceErasure implements ItemErasure {
         if (!kind.equals(DOCUMENT))
             throw new IllegalArgumentException("Cannot find the answers that read an item of the kind " + kind.value());
         fence.exclude(List.of(workspaceId));
-        var source = BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT;
+        var source = SourceKind.OUTLINE_DOCUMENT;
         Set<Long> accounts = new HashSet<>(
                 redaction.redactWithReaders(basis.entriesThatReadSources(workspaceId, source, sourceIds)));
         accounts.addAll(basis.accountsStillReading(workspaceId, source, sourceIds));

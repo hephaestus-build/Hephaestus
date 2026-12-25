@@ -180,7 +180,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "TeamAdviceSourceRepository.insertSource",
                     // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
                     // @Param.
-                    "BasisSourceEdgeRepository.bindDocument",
+                    "AnswerSourceRepository.bindDocument",
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
                     "ActivityEventRepository.insertIfAbsent",

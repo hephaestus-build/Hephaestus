@@ -320,7 +320,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 .param("developer", developer)
                 .param("at", Timestamp.from(Instant.now()))
                 .update();
-        sql.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        sql.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(round.feedback(), result.getId(), null))
                 .param("ws", result.getWorkspaceId())
@@ -401,7 +401,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
                 .param("developer", scenario.account().getId())
                 .param("at", Timestamp.from(Instant.now()))
                 .update();
-        sql.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        sql.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(feedback, result.getId(), null))
                 .param("ws", result.getWorkspaceId())

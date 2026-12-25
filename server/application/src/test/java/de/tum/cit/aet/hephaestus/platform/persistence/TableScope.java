@@ -103,8 +103,6 @@ enum TableScope {
                 Set.of(
                         "activity_automation",
                         "activity_event",
-                        "basis_edge",
-                        "basis_source_edge",
                         "card_command",
                         "composer_transcript_part",
                         "composition_record",
@@ -115,7 +113,7 @@ enum TableScope {
                         "connection_webhook_registration",
                         "provider_resource_operation_owner",
                         "feedback",
-                        "feedback_basis",
+                        "text_source",
                         "feedback_copied_identity",
                         "feedback_copy",
                         "feedback_copy_location",

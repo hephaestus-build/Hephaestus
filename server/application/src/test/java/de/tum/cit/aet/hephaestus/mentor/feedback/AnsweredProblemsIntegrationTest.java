@@ -175,13 +175,13 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                 .build());
         var comment = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         bind(comment, supportingResult);
-        jdbc.update("UPDATE feedback_basis SET problem_id=? WHERE feedback_id=?", other, comment.getId());
+        jdbc.update("UPDATE text_source SET problem_id=? WHERE feedback_id=?", other, comment.getId());
         var copy = summary(comment, FeedbackCopyState.RETRACTED);
         jdbc.update("UPDATE feedback_copy SET removal_asked_at=? WHERE id=?", Timestamp.from(AT), copy.getId());
 
         assertThat(answeredByAnotherReview()).isEmpty();
 
-        jdbc.update("UPDATE feedback_basis SET problem_id=? WHERE feedback_id=?", problem.getId(), comment.getId());
+        jdbc.update("UPDATE text_source SET problem_id=? WHERE feedback_id=?", problem.getId(), comment.getId());
         assertThat(answeredByAnotherReview()).containsExactly(problem.getId());
     }
 
@@ -260,7 +260,7 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                 .createdAt(AT)
                 .deliveredAt(AT)
                 .build());
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(prior.getId(), resultId, problemId))
                 .workspaceId(workspace.getId())
                 .feedbackId(prior.getId())

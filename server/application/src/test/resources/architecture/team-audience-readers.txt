@@ -121,16 +121,16 @@ ResearchFeedbackRepository#basis CHECKED_IN_JAVA ResearchFeedbackAdapter reads t
 ResearchFeedbackRepository#candidatesAfter CHECKED_IN_JAVA ResearchFeedbackAdapter passes each page of keys through FeedbackRepository.findShownIds, which applies TeamAudience.FEEDBACK, before it counts or reads one; keys only
 ResearchFeedbackRepository#feedback CHECKED_IN_JAVA ResearchFeedbackAdapter reads the pieces whose keys FeedbackRepository.findShownIds admitted, which applies TeamAudience.FEEDBACK
 ResearchFeedbackRepository#firstCandidates CHECKED_IN_JAVA ResearchFeedbackAdapter passes each page of keys through FeedbackRepository.findShownIds, which applies TeamAudience.FEEDBACK, before it counts or reads one; keys only
-ResultCommunicationRepository#boundFeedback CHECKED_IN_JAVA ResultPresentation reads the feedback bound to a result its caller already admitted; the feedback_basis trigger keeps that feedback on the result's side of a team boundary
+ResultCommunicationRepository#boundFeedback CHECKED_IN_JAVA ResultPresentation reads the feedback bound to a result its caller already admitted; the text_source trigger keeps that feedback on the result's side of a team boundary
 ResultFeedbackRepository#ownCopies CHECKED_IN_JAVA ResultFeedbackQuery reads the posted copies of the developer's own pieces that ownFeedback bound to admitted results
-ResultFeedbackRepository#ownFeedback CHECKED_IN_JAVA ResultFeedbackQuery reads the developer's own feedback bound to results its caller already admitted; the feedback_basis trigger keeps it on the result's side
+ResultFeedbackRepository#ownFeedback CHECKED_IN_JAVA ResultFeedbackQuery reads the developer's own feedback bound to results its caller already admitted; the text_source trigger keeps it on the result's side
 ResultHistoryRepository#forDeveloper CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW_Q, which the guard cannot match once literals are blanked
 ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#deliveredGuidance CHECKED_IN_JAVA PracticeStandingService passes ids from forDevelopersSince, whose SQL applies TeamAudience.RESULT
 ResultRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired results to delete; it serves no row to a reader
-ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; the feedback_basis trigger keeps a basis on its feedback's side of a team boundary
+ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; the text_source trigger keeps a basis on its feedback's side of a team boundary
 ResultRepository#findById ALL_ROWS NEVER_SERVED ThreadEvidence.owner gives FeedbackThreadResolver the work of a result id it already holds; it serves no row
 ResultRepository#findByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers and checks only: admission, the attempt read of the agent runtime, source authorization, and the scan comparison written at close into its own review
 ResultRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA loads by ids that the caller's own guarded read or writer chose: a feedback's basis, one review's pairs, a guidance's sources, retention
@@ -209,7 +209,7 @@ ReviewRepository#items ONE_REVIEW ScanReportItemsService.items reads the pairs o
 ReviewRepository#problems ONE_REVIEW ScanReportItemsService.problemRows reads one scan's problems for the SARIF export after requireShown
 ReviewRepository#proofIds CHECKED_IN_JAVA ScanReportService counts open proofs of scans whose summaries show counts only for a SHOWN content state, and reads one scan's proofs after requireShown or while it writes its report
 ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
-ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.forStaff or that the guard admitted; the feedback_basis trigger keeps their feedback on their side
+ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.forStaff or that the guard admitted; the text_source trigger keeps their feedback on their side
 ReviewFeedbackRepository#holdsFeedbackOnWork ONE_REVIEW the review whose record is being written: whether it has feedback on the work, a yes or no that only decides what is counted
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
@@ -231,3 +231,17 @@ UsageReleaseRepository#count ALL_ROWS AGGREGATE_NO_TEXT the instance usage total
 WeeklyDigestRepository#conversationCopies CHECKED_IN_JAVA the digest reads the messages of pieces that passed FeedbackVisibilityService.shown
 WeeklyDigestRepository#findReached CHECKED_IN_JAVA WeeklyDigestFacts keeps only pieces that FeedbackVisibilityService.shown admits
 ChoiceProblemRepository#findIn ALL_ROWS AGGREGATE_NO_TEXT problem, result and practice ids only, for the sources and choices of a discussion that the content audience guard admitted
+AnswerSourceRepository#hasErasedEntry ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+AnswerSourceRepository#findEntriesThatRead ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+AnswerSourceRepository#findEntriesThatReadIn ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+AnswerSourceRepository#findAccountsOfOpenReaders ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+AnswerSourceRepository#goalsOf ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+AnswerSourceRepository#teamEvidence ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+AnswerSourceRepository#findSourceIds ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+AnswerSourceRepository#findSources ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+ConversationEntryRepository#lockTreesOfSourceReaders ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+ConversationEntryRepository#redactWithCopies ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+ConversationEntryRepository#findRedactionTargets ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+ConversationToolResultCopyPersonDataStore#documentWorkspaces ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+ConversationToolResultCopyPersonDataStore#incompleteThreads ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content
+ConversationToolResultCopyPersonDataStore#select ALL_ROWS AGGREGATE_NO_TEXT the sources of a conversation identify reads and redaction targets without review content

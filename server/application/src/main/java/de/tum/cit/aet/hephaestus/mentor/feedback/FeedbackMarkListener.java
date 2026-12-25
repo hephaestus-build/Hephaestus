@@ -42,7 +42,7 @@ public class FeedbackMarkListener {
     public void marked(ResultMarkChanged mark) {
         if (mark.kind() != ResultMarkKind.INCORRECT) return;
         var ids = basis.findByWorkspaceIdAndResultId(mark.workspaceId(), mark.resultId()).stream()
-                .map(FeedbackBasis::getFeedbackId)
+                .map(TextSource::getFeedbackId)
                 .distinct()
                 .sorted(Comparator.comparing(UUID::toString))
                 .toList();

@@ -25,12 +25,12 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -716,7 +716,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(threadEvidence.proved(workspaceId, proof, feedbackId, cited)).isTrue();
 
         // Once the note also rests on the proof, the proof is already cited and proves nothing about the repair.
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(feedbackId, proof, null))
                 .workspaceId(workspaceId)
                 .feedbackId(feedbackId)
@@ -866,7 +866,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .deliveredAt(now)
                 .build());
         for (int index = 0; index < problems.size(); index++)
-            basis.saveAndFlush(FeedbackBasis.builder()
+            basis.saveAndFlush(TextSource.builder()
                     .id(FeedbackIds.basis(row.getId(), resultId, problems.get(index)))
                     .workspaceId(workspaceId)
                     .feedbackId(row.getId())

@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -287,9 +287,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 first.getId(),
                 List.of(new ConversationBasis.Source(
-                        BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT,
-                        document.getId(),
-                        "inputs/context/outline_docs.json"))));
+                        SourceKind.OUTLINE_DOCUMENT, document.getId(), "inputs/context/outline_docs.json"))));
         turns.end(
                 workspace.getId(),
                 first.getId(),
@@ -416,7 +414,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private List<@Nullable String> sources(UUID turnId) {
         return jdbc.queryForList(
-                "SELECT source_kind || ' ' || source_id || ' ' || via || ' ' || file FROM basis_source_edge"
+                "SELECT source_kind || ' ' || source_id || ' ' || via || ' ' || file FROM text_source"
                         + " WHERE workspace_id = ? AND turn_id = ?",
                 String.class,
                 workspace.getId(),

@@ -58,7 +58,7 @@ public final class ConversationFeedbackRows {
                 result.getReviewId(),
                 result.getItemId());
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES (?,?,?,?,?,0)",
                 FeedbackIds.basis(feedback, result.getId(), null),
                 result.getWorkspaceId(),

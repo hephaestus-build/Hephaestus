@@ -155,7 +155,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .param("delivered", state == FeedbackState.DELIVERED ? Timestamp.from(result.getRecordedAt()) : null)
                 .param("stop", state == FeedbackState.WITHHELD ? "COMPOSER_WITHHELD" : null)
                 .update();
-        jdbc.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,person_account_id,result_id,ordinal)"
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,person_account_id,result_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:developer,:result,0)")
                 .param("id", UUID.randomUUID())
                 .param("ws", result.getWorkspaceId())

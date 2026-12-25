@@ -23,11 +23,11 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -471,7 +471,7 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
                 .createdAt(at.minusSeconds(30))
                 .deliveredAt(deliveredAt)
                 .build());
-        basisRepository.saveAndFlush(FeedbackBasis.builder()
+        basisRepository.saveAndFlush(TextSource.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .feedbackId(feedback.getId())

@@ -77,7 +77,7 @@ public class DisconnectErasureCheck {
                 Erased.FEEDBACK,
                 Set.of(
                         "feedback",
-                        "feedback_basis",
+                        "text_source",
                         "feedback_copy",
                         "feedback_copied_identity",
                         "feedback_decision",

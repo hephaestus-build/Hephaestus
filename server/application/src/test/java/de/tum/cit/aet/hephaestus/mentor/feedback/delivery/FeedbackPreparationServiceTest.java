@@ -16,10 +16,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -378,8 +378,8 @@ class FeedbackPreparationServiceTest {
         var stored = Feedback.builder().id(draft(List.of(resultId)).id()).build();
         when(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(1, stored.getId()))
                 .thenReturn(List.of(
-                        FeedbackBasis.builder().resultId(resultId).build(),
-                        FeedbackBasis.builder().resultId(retained).build()));
+                        TextSource.builder().resultId(resultId).build(),
+                        TextSource.builder().resultId(retained).build()));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId, retained)))
                 .thenReturn(List.of(result(resultId, 3), result(retained, 4)));
         var prepared =

@@ -147,9 +147,8 @@ public final class TeamReviewRows {
 
     /** A basis across the boundary is written with the triggers off for its own statement only, as in audience(). */
     private void basis(UUID feedback, Result basis, int ordinal, boolean acrossTheBoundary) {
-        String insert =
-                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
-                        + " VALUES (:id, :ws, :feedback, :result, :developer, :ordinal)";
+        String insert = "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                + " VALUES (:id, :ws, :feedback, :result, :developer, :ordinal)";
         jdbc.sql(
                         acrossTheBoundary
                                 ? "SET LOCAL session_replication_role = replica; " + insert

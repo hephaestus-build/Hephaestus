@@ -389,7 +389,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
     }
 
     protected void bind(Feedback parent, Result result) {
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(parent.getId(), result.getId(), null))
                 .workspaceId(workspace.getId())
                 .feedbackId(parent.getId())

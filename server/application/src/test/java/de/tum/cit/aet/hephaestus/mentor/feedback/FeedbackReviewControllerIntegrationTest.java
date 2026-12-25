@@ -243,7 +243,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     }
 
     private void edge(Feedback parent, UUID result, @Nullable UUID problem, int ordinal) {
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(parent.getId(), result, problem))
                 .workspaceId(workspace.getId())
                 .feedbackId(parent.getId())

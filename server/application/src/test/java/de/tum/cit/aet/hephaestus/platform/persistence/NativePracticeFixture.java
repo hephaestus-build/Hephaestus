@@ -3,10 +3,14 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
@@ -40,7 +44,7 @@ final class NativePracticeFixture {
 
     static TestDatabase feedbackParent(String context) {
         var database = resultParent(context);
-        seed(database, "feedback-parent.sql");
+        seedFeedback(database);
         return database;
     }
 
@@ -52,7 +56,23 @@ final class NativePracticeFixture {
     /** Seeds the feedback parent rows into an existing database. */
     static void seedFeedbackParent(TestDatabase database) {
         seed(database, "result-parent.sql");
-        seed(database, "feedback-parent.sql");
+        seedFeedback(database);
+    }
+
+    // A conversion test also uses this fixture on the schema before the sources moved.
+    private static void seedFeedback(TestDatabase database) {
+        var jdbc = new JdbcTemplate(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        var fixture = new ClassPathResource("db/practice-native/feedback-parent.sql");
+        try {
+            var sql = fixture.getContentAsString(StandardCharsets.UTF_8);
+            if (Boolean.TRUE.equals(
+                    jdbc.queryForObject("SELECT to_regclass('public.text_source') IS NOT NULL", Boolean.class)))
+                sql = sql.replace("feedback_basis", "text_source");
+            jdbc.execute(sql);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
     }
 
     private static void seed(TestDatabase database, String file) {

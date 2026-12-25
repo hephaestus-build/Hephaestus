@@ -537,7 +537,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Derived"));
         UUID basis = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                "INSERT INTO text_source (basis_id, entry_id, source_kind, source_revision, workspace_id)"
                         + " VALUES (?, ?, 'ENTRY', 0, ?)",
                 basis,
                 summaryOfSummary,

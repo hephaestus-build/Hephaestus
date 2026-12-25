@@ -149,7 +149,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
             var onRoute = routed.entrySet().stream()
                     .map(route -> {
                         var about = Objects.requireNonNull(query).subquery(UUID.class);
-                        var edge = about.from(FeedbackBasis.class);
+                        var edge = about.from(TextSource.class);
                         var supported = ResultRoute.matches(
                                 about, cb, workspaceId, edge.<UUID>get("resultId"), route.getValue());
                         about.select(edge.<UUID>get("feedbackId"))

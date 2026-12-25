@@ -110,7 +110,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
          SELECT (based.value ->> 'resultId')::uuid AS result_id, (based.value ->> 'problemId')::uuid AS problem_id
            FROM traced, jsonb_array_elements(traced.based_on) based
          UNION ALL
-         SELECT b.result_id, b.problem_id FROM feedback_basis b
+         SELECT b.result_id, b.problem_id FROM text_source b
           WHERE b.workspace_id = c.workspace_id AND b.feedback_id = c.feedback_id
             AND NOT EXISTS (SELECT 1 FROM traced))
         """;
@@ -162,10 +162,10 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             JOIN feedback_copy c ON c.feedback_id = own.id AND c.workspace_id = own.workspace_id
            WHERE asked.workspace_id = :workspaceId AND asked.id IN (:feedbackIds) AND own.person_account_id = :developerId
              AND own.destination = 'ON_WORK' AND c.kind <> 'CHAT_TURN'
-             AND own.id IN (SELECT shared.feedback_id FROM feedback_basis shared
-               JOIN feedback_basis card ON card.workspace_id = shared.workspace_id AND card.result_id = shared.result_id
+             AND own.id IN (SELECT shared.feedback_id FROM text_source shared
+               JOIN text_source card ON card.workspace_id = shared.workspace_id AND card.result_id = shared.result_id
               WHERE card.workspace_id = :workspaceId AND card.feedback_id = asked.id)
-             AND EXISTS (SELECT 1 FROM feedback_basis card JOIN\s""" + SUPPORT_OF_COPY + """
+             AND EXISTS (SELECT 1 FROM text_source card JOIN\s""" + SUPPORT_OF_COPY + """
                 support ON support.result_id = card.result_id
                   AND (support.problem_id IS NULL OR card.problem_id IS NULL OR support.problem_id = card.problem_id)
               WHERE card.workspace_id = c.workspace_id AND card.feedback_id = asked.id)

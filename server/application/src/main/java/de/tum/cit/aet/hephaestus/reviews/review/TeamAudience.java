@@ -83,7 +83,7 @@ public final class TeamAudience {
     public static final String FEEDBACK = "(NOT EXISTS (SELECT 1 FROM review team_audience_review"
             + " WHERE team_audience_review.id = f.review_id AND team_audience_review.workspace_id = f.workspace_id"
             + " AND " + CLOSED + ")"
-            + " AND NOT EXISTS (SELECT 1 FROM feedback_basis team_audience_basis"
+            + " AND NOT EXISTS (SELECT 1 FROM text_source team_audience_basis"
             + " JOIN result team_audience_result ON team_audience_result.id = team_audience_basis.result_id"
             + " AND team_audience_result.workspace_id = team_audience_basis.workspace_id"
             + " JOIN review team_audience_source ON team_audience_source.id = team_audience_result.review_id"
@@ -115,7 +115,7 @@ public final class TeamAudience {
     private static final String OF_TEAM = " AND team_audience_review.audience = 'TEAM'";
     private static final String FEEDBACK_REVIEW = "NOT EXISTS (SELECT 1 FROM review team_audience_review"
             + " WHERE team_audience_review.id = f.review_id AND team_audience_review.workspace_id = f.workspace_id";
-    private static final String FEEDBACK_BASIS_REVIEW = "NOT EXISTS (SELECT 1 FROM feedback_basis team_audience_basis"
+    private static final String FEEDBACK_BASIS_REVIEW = "NOT EXISTS (SELECT 1 FROM text_source team_audience_basis"
             + " JOIN result team_audience_result ON team_audience_result.id = team_audience_basis.result_id"
             + " AND team_audience_result.workspace_id = team_audience_basis.workspace_id"
             + " JOIN review team_audience_review ON team_audience_review.id = team_audience_result.review_id"
@@ -160,7 +160,7 @@ public final class TeamAudience {
     public static final String JPQL_FEEDBACK = "(NOT EXISTS (SELECT 1 FROM Review team_audience_review"
             + " WHERE team_audience_review.id = f.reviewId AND team_audience_review.workspaceId = f.workspaceId"
             + " AND " + JPQL_CLOSED + ")"
-            + " AND NOT EXISTS (SELECT 1 FROM FeedbackBasis team_audience_basis, Result team_audience_result,"
+            + " AND NOT EXISTS (SELECT 1 FROM TextSource team_audience_basis, Result team_audience_result,"
             + " Review team_audience_source WHERE team_audience_basis.feedbackId = f.id"
             + " AND team_audience_basis.workspaceId = f.workspaceId"
             + " AND team_audience_result.id = team_audience_basis.resultId"

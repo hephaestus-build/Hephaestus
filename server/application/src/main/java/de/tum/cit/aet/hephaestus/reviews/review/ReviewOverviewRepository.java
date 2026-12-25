@@ -36,7 +36,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     @Query(
             value = """
                 WITH pieces AS (SELECT DISTINCT f.id,f.state,f.review_id,r.practice_id FROM feedback f
-                  JOIN feedback_basis b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
+                  JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                   JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
                   WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + " AND " + TeamAudience.STAFF_RESULT + """
                 )
@@ -96,7 +96,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
                     UNION ALL
                     SELECT r.practice_id,f.review_id FROM feedback f
-                    JOIN feedback_basis b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
+                    JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                     JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
                     WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
                     + TeamAudience.FEEDBACK_READABLE + " AND " + TeamAudience.STAFF_RESULT + """

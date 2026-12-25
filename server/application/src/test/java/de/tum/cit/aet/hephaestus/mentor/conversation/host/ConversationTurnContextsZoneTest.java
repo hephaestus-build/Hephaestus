@@ -10,8 +10,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -132,8 +132,8 @@ class ConversationTurnContextsZoneTest extends BaseUnitTest {
 
         assertThat(contexts.document(TURN, path).orElseThrow().sources())
                 .containsExactlyInAnyOrder(
-                        new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 7L, path),
-                        new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 8L, path),
-                        new ConversationBasis.Source(BasisSourceEdge.SourceKind.SCM_ITEM, 42L, path));
+                        new ConversationBasis.Source(SourceKind.PERSON, 7L, path),
+                        new ConversationBasis.Source(SourceKind.PERSON, 8L, path),
+                        new ConversationBasis.Source(SourceKind.SCM_ITEM, 42L, path));
     }
 }

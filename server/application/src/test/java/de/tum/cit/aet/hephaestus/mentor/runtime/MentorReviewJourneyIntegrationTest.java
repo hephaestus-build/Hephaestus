@@ -802,7 +802,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                         assertThat(row.developer()).isEqualTo(review.developerId());
                         assertThat(row.body()).isNull();
                         assertThat(owner.queryForList(
-                                        "SELECT result_id FROM feedback_basis WHERE workspace_id = ? AND feedback_id = ?",
+                                        "SELECT result_id FROM text_source WHERE workspace_id = ? AND feedback_id = ?",
                                         UUID.class,
                                         review.workspaceId(),
                                         row.id()))

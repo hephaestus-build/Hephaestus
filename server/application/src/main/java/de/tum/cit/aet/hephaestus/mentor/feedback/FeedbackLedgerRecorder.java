@@ -50,7 +50,7 @@ public class FeedbackLedgerRecorder {
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(
             Feedback row,
-            List<FeedbackBasis> edges,
+            List<TextSource> edges,
             List<FeedbackCopy> planned,
             @Nullable String model,
             FeedbackCopiedIdentities.CopiedPeople copied,

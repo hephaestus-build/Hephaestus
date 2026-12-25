@@ -455,7 +455,7 @@ export async function finishReview(
 			],
 		);
 		await query(
-			`INSERT INTO feedback_basis (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+			`INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
 			VALUES ($1, $2, $3, $4, $5, 0)`,
 			[randomUUID(), workspace, id, resultId, account],
 		);

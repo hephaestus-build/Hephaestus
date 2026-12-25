@@ -693,7 +693,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         receipt(laterJob, "COMPLETE", "another-person");
         UUID piece = feedback(later);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,1)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
@@ -1100,7 +1100,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 body,
                 Timestamp.from(Instant.now()));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 of.getWorkspaceId(),

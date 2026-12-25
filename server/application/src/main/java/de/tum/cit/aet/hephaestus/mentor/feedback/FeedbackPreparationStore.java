@@ -402,7 +402,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                                     .filter(problem -> problem.getResultId().equals(result.getId()))
                                     .isEmpty()) throw conflict("A cited problem does not belong to the result.");
                     if (input.ordinal() < 0) throw new IllegalArgumentException("Basis order must be nonnegative.");
-                    return FeedbackBasis.builder()
+                    return TextSource.builder()
                             .id(FeedbackIds.basis(draft.id(), input.resultId(), problemId))
                             .workspaceId(draft.workspaceId())
                             .feedbackId(draft.id())
@@ -416,7 +416,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         var planned =
                 draft.copies().stream().map(input -> planned(draft, input)).toList();
         if (planned.stream().map(FeedbackCopy::getPosition).distinct().count() != planned.size()
-                || edges.stream().map(FeedbackBasis::getId).distinct().count() != edges.size())
+                || edges.stream().map(TextSource::getId).distinct().count() != edges.size())
             throw new IllegalArgumentException("Feedback references must be distinct.");
         if (draft.destination() == FeedbackDestination.PRACTICE_PAGE && !planned.isEmpty())
             throw new IllegalArgumentException("Practice-page feedback has no physical copy.");
@@ -566,9 +566,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             @Nullable CitationSide side,
             @Nullable String writeKey) {}
 
-    private static List<BasisContent> basisContent(List<FeedbackBasis> edges) {
+    private static List<BasisContent> basisContent(List<TextSource> edges) {
         return edges.stream()
-                .sorted(Comparator.comparingInt(FeedbackBasis::getOrdinal)
+                .sorted(Comparator.comparingInt(TextSource::getOrdinal)
                         .thenComparing(edge -> edge.getId().toString()))
                 .map(edge -> new BasisContent(edge.getResultId(), edge.getProblemId(), edge.getOrdinal()))
                 .toList();
@@ -592,9 +592,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private static boolean sameContent(
             Feedback stored,
             Feedback incoming,
-            List<FeedbackBasis> incomingBasis,
+            List<TextSource> incomingBasis,
             List<FeedbackCopy> incomingCopies,
-            List<FeedbackBasis> storedBasis,
+            List<TextSource> storedBasis,
             List<FeedbackCopy> storedCopies) {
         return stored.getWorkspaceId() == incoming.getWorkspaceId()
                 && stored.getReviewId().equals(incoming.getReviewId())

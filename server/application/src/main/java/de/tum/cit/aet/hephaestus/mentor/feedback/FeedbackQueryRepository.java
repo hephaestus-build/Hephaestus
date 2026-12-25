@@ -82,7 +82,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             AND (q->>'from' IS NULL OR f.created_at>=CAST(q->>'from' AS timestamptz))
             AND (q->>'to' IS NULL OR f.created_at<CAST(q->>'to' AS timestamptz))
             AND (q->>'practiceIds' IS NULL OR EXISTS (
-              SELECT 1 FROM feedback_basis b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
+              SELECT 1 FROM text_source b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
               WHERE b.feedback_id=f.id AND b.workspace_id=f.workspace_id
                 AND q->'practiceIds' @> to_jsonb(r.practice_id)
                 AND\s""" + TeamAudience.STAFF_RESULT + """

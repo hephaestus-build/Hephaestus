@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.page;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDisplayEvidence;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
@@ -68,14 +68,14 @@ public class PracticePageFeedbackBasis {
         if (feedbackIds.isEmpty()) {
             return Map.of();
         }
-        List<FeedbackBasis> edges = basis.findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(workspaceId, feedbackIds);
+        List<TextSource> edges = basis.findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(workspaceId, feedbackIds);
         var rows = results.facts(
                 workspaceId,
-                edges.stream().map(FeedbackBasis::getResultId).distinct().toList());
+                edges.stream().map(TextSource::getResultId).distinct().toList());
         var permitted = visibility.permitsShown(workspaceId, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         Map<UUID, ResultFacts> byId = rows.stream().collect(Collectors.toMap(ResultFacts::id, Function.identity()));
-        Map<UUID, List<FeedbackBasis>> byFeedback =
-                edges.stream().collect(Collectors.groupingBy(FeedbackBasis::getFeedbackId));
+        Map<UUID, List<TextSource>> byFeedback =
+                edges.stream().collect(Collectors.groupingBy(TextSource::getFeedbackId));
         Map<UUID, List<ResultFacts>> visible = new LinkedHashMap<>();
         byFeedback.forEach((feedbackId, support) -> {
             // Permission still covers the full basis when the card shows only some of its evidence.
