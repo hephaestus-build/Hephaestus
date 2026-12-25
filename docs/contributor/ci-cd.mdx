@@ -1668,7 +1668,7 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality → Android | `android/**` |
 | Quality → Swift format and iOS | Only `ios/**`. Both jobs use the Swift toolchain directly. Shared task changes and the `unfiltered` flag do not select them. |
 | Quality → Server       | `server/**` except `AGENTS.md` and `CLAUDE.md`, `scripts/run-gradlew.ts`, `scripts/check-gradle-verification-metadata.ts`, root package files                                                                                                                                                                                                                                                                                     |
-| Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, each server module's `package-info.java`, instruction files, `.github/renovate.json`                                                                                                                                                                                                                               |
+| Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, each server module's `package-info.java`, instruction files, `.github/renovate.json`. Added or edited pending changesets alone select only the gates, not the two test halves                                                                                                                                                                                                                               |
 | Quality → Windows | The Tooling and docs paths without the trees that the [Windows leg](#windows-leg) section names |
 | Quality → Clean install | The workspace's `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `patches/**`, `scripts/enable-hooks.ts`, `scripts/check-toolchain.ts`, `vite.config.ts`, their imports and `.oxfmtrc.json` ([Clean install](#clean-install)) |
 | Quality → Evals tests        | `evals/**`                                                                                                                                                                                                                                                                                                      |
@@ -2098,6 +2098,12 @@ A commit from before an image was renamed or added published nothing under that 
   Those two suites took 9 of the leg's 12 minutes in one job.
   Each half runs one suite after the other, with four test files at a time.
   If one suite fails, the other still runs, and the half fails.
+  A pull request skips the two halves if its only tooling paths are added or edited changesets directly under `.changeset/`.
+  The gates job still runs and checks those changesets.
+  A deleted or renamed changeset runs the halves. A merge group runs them too.
+  Before the tests start in a half, a step removes the read permission of the pending changesets.
+  Thus a test that opens one fails, unless the test handles the read error.
+  A test that only lists the names, or reads the commit through Git, does not fail.
   `HEPHAESTUS_NODE_TEST_SHARD` (`1/2` or `2/2`) passes Node's [`--test-shard`](https://nodejs.org/api/cli.html#--test-shard) to both suites, so each test file runs in exactly one half.
   Locally the variable is unset, and each suite runs whole.
 - The `Webapp` leg runs its gates and build in one job and its unit tests in three, with Vitest's `--shard`.

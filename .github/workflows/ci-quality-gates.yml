@@ -33,6 +33,11 @@ on:
         required: false
         type: string
         default: "true"
+      tooling_tests_changed:
+        description: "Whether the change has a tooling path that is not a pending changeset"
+        required: false
+        type: string
+        default: "true"
       alert_rules_changed:
         description: "Whether the alert rules, their promtool cases or the check itself changed"
         required: false
@@ -211,6 +216,12 @@ jobs:
         id: pr_base
         if: github.event_name == 'pull_request'
         run: echo "sha=$(git rev-parse --verify HEAD^1)" >> "$GITHUB_OUTPUT"
+
+      # A pull request that only adds or edits pending changesets skips the halves of the tooling tests. No test may
+      # read one, so a read fails here, also in a child process. A test that handles the error stays green.
+      - name: Hide the pending changesets from the tooling tests
+        if: env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD != ''
+        run: find .changeset -maxdepth 1 -name '*.md' ! -name README.md -exec chmod 000 {} +
 
       - name: Quality gates
         env:
@@ -500,7 +511,7 @@ jobs:
 
   tooling-tests-1:
     name: Tooling and docs tests (1 of 2)
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Tooling and docs tests (1 of 2)"')
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.tooling_tests_changed != 'false' && !contains(inputs.verified_legs, '"Quality / Tooling and docs tests (1 of 2)"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -516,7 +527,7 @@ jobs:
 
   tooling-tests-2:
     name: Tooling and docs tests (2 of 2)
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Tooling and docs tests (2 of 2)"')
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.tooling_tests_changed != 'false' && !contains(inputs.verified_legs, '"Quality / Tooling and docs tests (2 of 2)"')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

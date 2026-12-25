@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, test } from "node:test";
 
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { Minimatch } from "minimatch";
-import { type Document, isMap } from "yaml";
+import { type Document, isMap, isSeq } from "yaml";
 
+import { pathFilters } from "./check-affected.ts";
 import {
 	type Completion,
 	bashRunsRunnerSteps,
@@ -19,10 +22,9 @@ import {
 	render,
 	runScript,
 	runStep,
-	step,
 } from "./ci-contract-support.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
-import { asArray, asRecord, asString } from "./lib/json.ts";
+import { asRecord, asString } from "./lib/json.ts";
 import { DRAFT_TIER_STEP, REUSED_DRAFT_STEP } from "./report-ci-latency.ts";
 import { REUSABLE_LEGS, draftRecord } from "./resolve-draft-run.ts";
 
@@ -31,7 +33,8 @@ import { REUSABLE_LEGS, draftRecord } from "./resolve-draft-run.ts";
 // reusable workflows whose legs the tier selects, so a condition that lets a heavy leg back onto a
 // draft fails here and not on the shared runners.
 
-const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+const workflowSource = await readFile(".github/workflows/cicd.yml", "utf8");
+const cicd = parseDocument(workflowSource);
 
 /** The reusable workflows whose own jobs the tier selects; any other caller is one leg. */
 const EXPANDED: Record<string, string> = {
@@ -51,40 +54,33 @@ const called = new Map<string, Document>(
 /** The jobs that report on the run rather than verify it. */
 const REPORTING = /^(?:all-ci-passed|report-|fail-fast-)/u;
 
-const filters = asRecord(
-	parseDocument(
-		String(step(cicd, ["jobs", "detect-changes"], "dorny/paths-filter").get("filters")),
-	).toJSON(),
-	"filters",
-);
+const filters = pathFilters(workflowSource);
 
 const compile = (pattern: string) => new Minimatch(pattern, { dot: true });
 
 /** Each filter's patterns, compiled once: one test matches every tracked file against them. */
-const matchers = Object.entries(filters).map(([name, value]) => {
-	const patterns = asArray(value, name).map((pattern) => asString(pattern, "path pattern"));
-	return {
-		name,
-		included: patterns.filter((pattern) => !pattern.startsWith("!")).map(compile),
-		excluded: patterns
-			.filter((pattern) => pattern.startsWith("!"))
-			.map((pattern) => compile(pattern.slice(1))),
-	};
-});
+const matchers = Object.entries(filters).map(([name, patterns]) => ({
+	name,
+	included: patterns.filter((pattern) => !pattern.startsWith("!")).map(compile),
+	excluded: patterns
+		.filter((pattern) => pattern.startsWith("!"))
+		.map((pattern) => compile(pattern.slice(1))),
+}));
 
-/** The filter outputs for `files`, as `dorny/paths-filter` with `some-with-excludes` decides. */
+/** The filter outputs for added or edited `files`, as `dorny/paths-filter` with `some-with-excludes` decides. */
 function filterOutputs(files: readonly string[]): Record<string, string> {
 	return Object.fromEntries(
-		matchers.map(({ name, included, excluded }) => [
-			name,
-			String(
-				files.some(
-					(file) =>
-						included.some((pattern) => pattern.match(file)) &&
-						!excluded.some((pattern) => pattern.match(file)),
-				),
-			),
-		]),
+		matchers.flatMap(({ name, included, excluded }) => {
+			const matching = files.filter(
+				(file) =>
+					included.some((pattern) => pattern.match(file)) &&
+					!excluded.some((pattern) => pattern.match(file)),
+			);
+			return [
+				[name, String(matching.length > 0)],
+				[`${name}_count`, String(matching.length)],
+			];
+		}),
 	);
 }
 
@@ -519,6 +515,17 @@ function trackedChanges(): Map<string, string> {
 	);
 }
 
+/** The tooling legs that run for `change`. */
+function toolingLegs(
+	change: Record<string, string>,
+	event = "pull_request",
+	pullRequest: Partial<PullRequest> = {},
+): string[] {
+	return simulate({ draft: false, full: "false", ...pullRequest }, change, event).legs.filter(
+		(leg) => leg.includes("Tooling and docs"),
+	);
+}
+
 void describe("ci-contract: draft tier", () => {
 	void test("the change selects the server, the web app, the extension and nothing that installs an image", () => {
 		for (const name of [
@@ -590,6 +597,92 @@ void describe("ci-contract: draft tier", () => {
 			heavy,
 		);
 	});
+
+	void test("a pull request whose only tooling paths are added or edited pending changesets skips the tooling tests", () => {
+		const halves = [
+			"Quality / Tooling and docs tests (1 of 2)",
+			"Quality / Tooling and docs tests (2 of 2)",
+		];
+		const page = "webapp/src/components/practice/PracticeCard.tsx";
+		const changeset = filterOutputs([".changeset/brave-owls-read.md"]);
+
+		for (const pullRequest of [{}, { draft: true }, { layer: true }]) {
+			for (const change of [changeset, filterOutputs([".changeset/brave-owls-read.md", page])]) {
+				assert.deepEqual(toolingLegs(change, "pull_request", pullRequest), [
+					"Quality / Tooling and docs",
+				]);
+			}
+		}
+		for (const file of [
+			".changeset/README.md",
+			".changeset/config.json",
+			".changeset/pre/brave-owls-read.md",
+			".migration/brave-owls-read.md",
+			"docs/contributor/ci-cd.mdx",
+			"scripts/check-affected.ts",
+		]) {
+			for (const change of [
+				filterOutputs([file]),
+				filterOutputs([file, ".changeset/brave-owls-read.md"]),
+			]) {
+				assert.deepEqual(toolingLegs(change), ["Quality / Tooling and docs", ...halves], file);
+			}
+		}
+		// paths-filter reports a rename as a deletion and an addition, so the counts differ there too.
+		assert.match(
+			workflowSource,
+			/^ {12}pending-changesets:\n {14}- added\|modified: '[^']+'\n {12}\S/mu,
+		);
+		const whole = ["Quality / Tooling and docs", ...halves];
+		assert.deepEqual(toolingLegs({ ...changeset, "pending-changesets_count": "0" }), whole);
+		assert.deepEqual(toolingLegs({ tooling: "true" }), whole);
+		// A push to `main` starts the quality legs only when it bumps the version.
+		for (const event of ["merge_group", "push", "workflow_dispatch"]) {
+			assert.deepEqual(toolingLegs(changeset, event, { versionBump: true }), whole, event);
+		}
+		assert.deepEqual(toolingLegs(changeset, "pull_request", { unnamedPath: true }), whole);
+	});
+
+	// The skip above is right only while no tooling test reads a pending changeset. The step takes the read
+	// permission from these files, so such a test fails in the halves unless it handles the read error.
+	void test(
+		"the tooling tests run without read access to the pending changesets",
+		{ skip: process.platform === "win32" ? "Windows has no POSIX file modes" : false },
+		async () => {
+			const quality = called.get("Quality");
+			assert.ok(quality);
+			const jobPath = ["jobs", "quality"];
+			const name = "Hide the pending changesets from the tooling tests";
+			// Only a tooling job with a shard runs the tests, and the step must stand before them.
+			assert.equal(
+				namedStep(quality, jobPath, name).get("if"),
+				"env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD != ''",
+			);
+			const steps = quality.getIn([...jobPath, "steps"]);
+			assert.ok(isSeq(steps));
+			const names = steps.items.map((item) => (isMap(item) ? item.get("name") : undefined));
+			assert.ok(names.indexOf(name) < names.indexOf("Quality gates"));
+			const directory = await mkdtemp(path.join(tmpdir(), "pending-changesets-"));
+			await mkdir(path.join(directory, ".changeset/pre"), { recursive: true });
+			const files = ["README.md", "a.md", "b.c.md", "config.json", "pre/d.md"].map(
+				(file) => `.changeset/${file}`,
+			);
+			await Promise.all(files.map(async (file) => writeFile(path.join(directory, file), "text")));
+			const run = spawnSync("bash", ["-e", "-c", runScript(quality, jobPath, name)], {
+				cwd: directory,
+				encoding: "utf8",
+			});
+			assert.equal(run.status, 0, run.stderr);
+			for (const file of files) {
+				const { mode } = await stat(path.join(directory, file));
+				assert.equal(
+					mode.toString(8).endsWith("000"),
+					filterOutputs([file])["pending-changesets"] === "true",
+					file,
+				);
+			}
+		},
+	);
 
 	void test("`ci:full` on a draft runs the tests that it runs on a ready pull request", () => {
 		const draft = simulate({ draft: true, full: "true" });
