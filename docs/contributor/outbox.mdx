@@ -44,7 +44,8 @@ Its payload names only the reply record that the erasure request owns, and the a
 If the author of a question deletes it, the action of its answer takes the answer back.
 It starts a new revision that wants the answer gone, if Slack posted the answer less than 24 hours before the delete.
 If the outbox no longer has the action, it adds one that wants the answer gone.
-If nobody knows whether the answer arrived, the adapter reads the direct message and deletes the answer that it finds.
+If nobody knows whether the answer arrived, the end of its post counts as its time.
+The adapter then reads the direct message and deletes the answer that it finds.
 Only a complete history proves that the answer is not there.
 
 One executor carries out the actions on every server replica.

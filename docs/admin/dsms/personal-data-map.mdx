@@ -780,6 +780,7 @@ be in an earlier DM. The erasure lists it and does not count it as gone.
 A person's erasure also waits while the mentor removes the person's own Slack posts (`person_data_external_removal`).
 
 When a person deletes a question, Hephaestus also deletes its reply from Slack, if Slack posted it less than 24 hours before.
+If Slack did not confirm such a reply, Hephaestus looks for it in the direct message and deletes it if it finds it.
 The outbox action holds the reply's locator until it ends, and the person's erasure deletes the action.
 
 An erasure deletes only the Slack replies that it lists. These copies stay in Slack:

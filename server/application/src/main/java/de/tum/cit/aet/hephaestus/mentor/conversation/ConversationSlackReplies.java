@@ -243,19 +243,17 @@ public class ConversationSlackReplies {
         String ts = question.answerTs();
         // The note of a failed turn can have no answer that keeps its timestamp.
         if (ts == null && post != null) ts = timestamp(post);
-        // Without the thread, a read of the DM would miss the reply and take it for gone.
-        boolean placed = question.parentEntryId() == null || question.threadTs() != null;
-        if (ts == null && !(post != null && post.unproven() && placed)) return;
-        String after = question.questionTs() != null ? question.questionTs() : ts;
-        if (after == null) return;
-        var removal = new Removal(
-                question.teamId(), question.channelId(), question.threadTs(), after, ts, question.deletedAt());
-        if (ts != null && !removal.reaches(ts)) return;
         String key = replyKey(question.id());
         // A reply without a known timestamp is found by the delivery key of its post.
         String deliveryKey = Optional.ofNullable(post)
                 .flatMap(row -> actions.deliveryKey(workspaceId, row.id()))
                 .orElse(key);
+        if (ts == null && !(post != null && post.unproven() && canBeFound(question, post, deliveryKey))) return;
+        String after = question.questionTs() != null ? question.questionTs() : ts;
+        if (after == null) return;
+        var removal = new Removal(
+                question.teamId(), question.channelId(), question.threadTs(), after, ts, question.deletedAt());
+        if (ts != null && !removal.reaches(ts)) return;
         revisions.enqueueAgain(
                 new ActionRequest(
                         ActionKind.SLACK_POST,
@@ -272,6 +270,16 @@ public class ConversationSlackReplies {
                         Wanted.GONE),
                 Duration.ZERO,
                 ENDED);
+    }
+
+    /** Whether a read of the DM can tell if it holds the reply, and the reply can be young enough to go. */
+    private static boolean canBeFound(
+            ConversationEntryRepository.DeletedQuestion question, LaneAction post, String deliveryKey) {
+        // Without the thread, the read would miss the reply and take it for gone.
+        return (question.parentEntryId() == null || question.threadTs() != null)
+                && DeliveryKeys.isSentWithMessage(deliveryKey)
+                // The reply is not younger than the end of its post.
+                && post.updatedAt().plus(DELETED_WITH_QUESTION).isAfter(question.deletedAt());
     }
 
     private ActionRequest request(

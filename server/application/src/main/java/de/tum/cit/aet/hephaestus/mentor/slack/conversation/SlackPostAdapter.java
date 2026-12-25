@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
@@ -228,8 +229,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
     CheckResult checkHistory(ActionCheck check, String team, Destination destination, Predicate<Message> matches) {
         Long workspace = check.workspaceId();
         var client = slack.getIfAvailable();
-        // Pre-delivery-key actions have no marker that this build can match.
-        if (workspace == null || client == null || check.deliveryKey().startsWith("v0:"))
+        if (workspace == null || client == null || !DeliveryKeys.isSentWithMessage(check.deliveryKey()))
             return new CheckResult.Unknown();
         try {
             var found = client.readOwnMessages(

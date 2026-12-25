@@ -1616,6 +1616,36 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .containsEntry("wanted_revision", 2);
     }
 
+    /** A post reached Slack before its action ended, so a later delete finds no answer that is young enough. */
+    @ParameterizedTest(name = "deleted {0} minutes after the post ended")
+    @CsvSource({"1430, true", "1450, false"})
+    void shouldLookForAnUnconfirmedAnswerOnlyWithinADayOfItsPost(int minutes, boolean looks) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        answer(asked);
+        losesThePost(asked);
+        erase(asked, Instant.now().plus(Duration.ofMinutes(minutes)));
+
+        forget(asked.question().getId());
+
+        assertThat(jdbc.queryForList(
+                        "SELECT wanted FROM agent_action WHERE idempotency_key=?", String.class, key(asked)))
+                .isEqualTo(looks ? List.of("GONE") : List.of());
+    }
+
+    /** No message carries such a key, so a complete read without a match proves nothing. */
+    @Test
+    void shouldNotLookForAnUnconfirmedAnswerThatCarriesNoDeliveryKey() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        answer(asked);
+        rewrite(asked, "delivery_key", "'v0:' || delivery_key");
+        losesThePost(asked);
+
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+
+        assertThat(replies.forQuestion(workspace.getId(), asked.question().getId()))
+                .isEmpty();
+    }
+
     /** Without the message that opened the thread, a read of the DM would take the answer for gone. */
     @Test
     void shouldNotLookForAnUnconfirmedAnswerWhenItsThreadIsUnknown() {
@@ -1625,13 +1655,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 conversations.openThread(workspace.getId(), opened.question().getId());
         var asked = ask(thread, ConversationTurn.Surface.SLACK);
         answer(asked);
-        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(_ -> {
-            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
-        }));
-        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
-                .thenReturn(new SlackMessageService.Matches(List.of("1.1", "1.2"), false));
-        attempt(asked);
-        attempt(asked);
+        losesThePost(asked);
         jdbc.update(
                 "UPDATE conversation_entry SET slack_ts=NULL WHERE id=?",
                 opened.question().getId());
@@ -1724,17 +1748,33 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .toList();
     }
 
-    /** Moves the end of this question's action a month back. The row is new, because an ended action is immutable. */
+    /** The answer to the post never arrives, and the read of the DM does not tell which of two messages it is. */
+    private void losesThePost(ConversationTurnService.Submission asked) {
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(_ -> {
+            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+        }));
+        when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(List.of("1.1", "1.2"), false));
+        attempt(asked);
+        attempt(asked);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
+    }
+
     private void endedAMonthAgo(ConversationTurnService.Submission asked) {
-        jdbc.update("""
-            WITH old AS (DELETE FROM agent_action WHERE id=? RETURNING *)
-            INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
-                attempts,max_attempts,next_attempt_at,lease_epoch,readback_ref,stop_reason,created_at,updated_at,ended_at,
-                wanted,seen)
-            SELECT id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,
-                attempts,max_attempts,next_attempt_at,lease_epoch,readback_ref,stop_reason,created_at,updated_at,
-                ended_at-interval '31 days',wanted,seen FROM old
-            """, action(asked));
+        rewrite(asked, "ended_at", "ended_at-interval '31 days'");
+    }
+
+    /** Gives this question's action another value in one column. The row is new, because the table guards its changes. */
+    private void rewrite(ConversationTurnService.Submission asked, String column, String value) {
+        String columns = """
+                id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,subject_account_id,attempts,
+                max_attempts,next_attempt_at,lease_epoch,readback_ref,stop_reason,created_at,updated_at,ended_at,wanted,seen
+                """;
+        jdbc.update(
+                "WITH old AS (DELETE FROM agent_action WHERE id=? RETURNING *) INSERT INTO agent_action(" + columns
+                        + ") SELECT " + columns.replace(column, value) + " FROM old",
+                action(asked));
     }
 
     /** Runs the waiting delete against a DM that holds these messages. */
