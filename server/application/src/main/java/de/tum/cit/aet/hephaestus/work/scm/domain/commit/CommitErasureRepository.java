@@ -42,11 +42,11 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         SELECT EXISTS (
             SELECT 1 FROM (
                 SELECT id AS user_id FROM "user" WHERE lower(btrim(email)) = lower(btrim(:address))
-                UNION ALL SELECT author_id FROM git_commit
+                UNION SELECT author_id FROM git_commit
                     WHERE author_id IS NOT NULL AND lower(author_email) = lower(:address)
-                UNION ALL SELECT committer_id FROM git_commit
+                UNION SELECT committer_id FROM git_commit
                     WHERE committer_id IS NOT NULL AND lower(committer_email) = lower(:address)
-                UNION ALL SELECT user_id FROM commit_contributor
+                UNION SELECT user_id FROM commit_contributor
                     WHERE user_id IS NOT NULL AND lower(email) = lower(:address)
             ) held JOIN "user" u ON u.id = held.user_id
             WHERE u.provider_id = :providerId

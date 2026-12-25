@@ -851,13 +851,15 @@ public class CommitAuthorEnrichmentService {
     }
 
     /**
-     * Whether GitHub answered about this commit of the batch without an error. An error under the alias of another commit
-     * says nothing about it. An error without an alias can be about each commit.
+     * Whether GitHub answered about this commit of the batch in full. An error under the alias of another commit says
+     * nothing about it. An error without an alias can be about each commit, and a throttle can cut each of them short.
      */
     static boolean isWhole(ClientGraphQlResponse response, int commit) {
-        return response.getErrors().stream()
-                .map(CommitAuthorEnrichmentService::commitAlias)
-                .allMatch(alias -> alias != null && !alias.equals("commit" + commit));
+        if (response.getErrors().isEmpty()) return true;
+        var reply = ProviderReply.classify(
+                ProviderReply.graphQlSignal(response, null, error -> commitAlias(error) != null), Instant.now());
+        return reply instanceof ProviderReply.Ok
+                && response.getErrors().stream().noneMatch(error -> ("commit" + commit).equals(commitAlias(error)));
     }
 
     private static boolean actorHasEmail(Map<String, Object> commitData, String role, String email) {

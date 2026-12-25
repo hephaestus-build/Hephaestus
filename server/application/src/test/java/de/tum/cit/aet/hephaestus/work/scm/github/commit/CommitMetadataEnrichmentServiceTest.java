@@ -261,8 +261,15 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
         /** Beside an error, an author without a user can be somebody whose account GitHub could not read. */
         @ParameterizedTest
-        @CsvSource({"none, 1", "commit1, 1", "commit0, 0", "rateLimit, 0"})
-        void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(String failed, int removed) {
+        @CsvSource({
+            "none, '', 1",
+            "commit1, Could not resolve, 1",
+            "commit1, API rate limit exceeded, 0",
+            "commit0, Could not resolve, 0",
+            "viewer, Could not resolve, 0"
+        })
+        void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(
+                String failed, String message, int removed) {
             String sha = "9".repeat(40);
             commitNeedingEnrichment(sha, 70L);
             lenient().when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
@@ -276,6 +283,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                             Map.of("nodes", List.of(Map.of("name", "Erased", "email", "erased@example.com"))))));
             var error = mock(ResponseError.class);
             lenient().when(error.getParsedPath()).thenReturn(List.of("repository", failed));
+            lenient().when(error.getMessage()).thenReturn(message);
             when(response.getErrors()).thenReturn(failed.equals("none") ? List.of() : List.of(error));
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
