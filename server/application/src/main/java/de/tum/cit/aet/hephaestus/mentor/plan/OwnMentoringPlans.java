@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPerson.Role;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.Changed;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository.Seen;
@@ -45,7 +45,7 @@ class OwnMentoringPlans {
     private final MentoringPlanPersonMilestoneRepository changes;
     private final PlanDocuments documents;
     private final AccountSummaryQuery accounts;
-    private final PersonDataWriteFence personData;
+    private final Removals removals;
     private final OwnerScope owners;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceJoinDate joinDate;
@@ -77,7 +77,7 @@ class OwnMentoringPlans {
             long workspaceId, UUID planId, String milestone, long accountId, OwnMilestoneStatus status, int daysLater) {
         owners.ofJob(accountId);
         if (!workspaceLocks.holdActive(workspaceId)) throw notFound();
-        if (!personData.holdForAccountRecordWrite(accountId)) {
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot change a plan now.");
         }
         var seen = changes.findSeen(workspaceId, planId).stream()

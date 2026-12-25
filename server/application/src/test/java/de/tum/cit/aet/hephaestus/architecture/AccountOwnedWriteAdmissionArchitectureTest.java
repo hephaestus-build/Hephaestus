@@ -224,7 +224,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .anyMatch(call -> call.getName().equals("admitWrite")));
     }
 
-    /** A person's own change to a Mentoring Plan is written only after the owner is bound and the record write fence held. */
+    /** One method writes a person's own change to a Mentoring Plan. It binds the owner and holds the account for a record. */
     @Test
     void shouldAdmitOwnMilestoneWritesUnderTheAccountLifecycleFence() {
         String repository = "de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonMilestoneRepository";
@@ -244,10 +244,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                     assertThat(writer.getName()).isEqualTo("setMilestone");
                     assertThat(writer.getMethodCallsFromSelf())
                             .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                                    && call.getName().equals("ofJob"))
-                            .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
-                                    && call.getName().equals("holdForAccountRecordWrite"));
+                                    && call.getName().equals("ofJob"));
                 });
+        holdsAccountFor(
+                Removals.AccountWrite.RECORD,
+                ownPlans.getMethods().stream().filter(method -> method.getName().equals("setMilestone")));
     }
 
     /**
