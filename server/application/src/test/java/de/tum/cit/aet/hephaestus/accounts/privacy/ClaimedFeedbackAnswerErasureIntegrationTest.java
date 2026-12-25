@@ -331,7 +331,6 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     private void withdraw(Withdrawal withdrawal, long source) {
         long ws = workspace.getId();
         switch (withdrawal) {
-            // Each withdrawal's production caller holds the workspace's context fence; a retention takes none.
             case CODE_HOST_DISCONNECT -> disconnect(ws, IntegrationKind.GITHUB);
             case OUTLINE_DISCONNECT -> disconnect(ws, IntegrationKind.OUTLINE);
             case SLACK_DISCONNECT -> disconnect(ws, IntegrationKind.SLACK);

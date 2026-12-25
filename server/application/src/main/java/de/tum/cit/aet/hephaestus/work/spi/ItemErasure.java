@@ -8,7 +8,7 @@ import java.util.Collection;
  * threads.
  *
  * <p>Work first locks the documents or the channels that own the threads. It calls the modules in their {@code @Order},
- * Reviews before the Mentor. It deletes the source rows last. A failure in a module rolls back the transaction and leaves
+ * Reviews before the Mentor. Any source deletion comes last. A failure in a module rolls back the transaction and leaves
  * the items as they were. A module takes its locks before it deletes ({@code docs/contributor/transactions.mdx} § Lock
  * in one order). A call for items that are already erased finds nothing to do.
  */
