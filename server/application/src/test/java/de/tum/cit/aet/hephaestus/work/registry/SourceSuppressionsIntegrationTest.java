@@ -133,7 +133,7 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                 "repository_to_monitor",
                 Map.of(
                         "id",
-                        workspaceId,
+                        base + workspaceId,
                         "native_id",
                         repository,
                         "workspace_id",
