@@ -265,7 +265,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"AUTHORITY_CHANGED", "PRACTICES_DISABLED"})
+    @ValueSource(strings = {"AUTHORITY_CHANGED", "PRACTICES_DISABLED", "TEAM_AI_NOT_PERMITTED"})
     void shouldEndAScanWithTheReasonOfItsRefusedFileInsteadOfQueueingItsNextOne(String reason) {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "scan-refused-" + reason.toLowerCase(Locale.ROOT).replace('_', '-')));

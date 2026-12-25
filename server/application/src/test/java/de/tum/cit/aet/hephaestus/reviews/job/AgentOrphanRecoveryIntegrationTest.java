@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -133,6 +134,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.nio.charset.StandardCharsets;
@@ -780,6 +782,23 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, ended.getReviewId()))
                 .isEqualTo(practicesOff ? "CANCELLED/PRACTICES_DISABLED" : "CANCELLED/AUTHORITY_CHANGED");
+    }
+
+    /** The workspace's rule on team work names no person, so the job may say it. */
+    @Test
+    void shouldStoreThatTheTeamMentorIsOffWhenARunIsRefusedForIt() {
+        UUID jobId = runningJobOwnedBy("team-ai-off", Instant.now(), 0);
+        ReviewJob running = jobRepository.findById(jobId).orElseThrow();
+        var run = new AgentRunRef(requireNonNull(running.getRunId()), workspace.getId());
+
+        transactionTemplate.executeWithoutResult(status -> {
+            reviewRuns.refused(run, running.getAttempt(), ServingAnswer.EndReason.TEAM_AI_OFF);
+            RuntimeJobTestData.agree(jdbc, jobId);
+        });
+
+        ReviewJob refused = jobRepository.findById(jobId).orElseThrow();
+        assertThat(refused.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.TEAM_AI_NOT_PERMITTED);
     }
 
     /**

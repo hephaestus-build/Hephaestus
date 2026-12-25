@@ -360,7 +360,7 @@ public class ReviewJob {
         processingStatus = ProcessingStatus.PENDING;
     }
 
-    /** The attempt ended without running: the caller records why, as a message or an output. */
+    /** The attempt ended without running: the caller records why, as a message or an outcome. */
     public void fail(Instant at) {
         move(ReviewJobStatus.FAILED);
         completedAt = at;
