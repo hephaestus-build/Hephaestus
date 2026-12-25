@@ -278,8 +278,7 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(children())
                 .extracting(FeedbackCopy::getState)
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.FAILED);
-        assertThatThrownBy(() -> store.retry(workspace.getId(), feedbackId, developerId))
-                .hasMessageContaining("cannot be retried safely");
+        refuseRetry(feedbackId);
     }
 
     @Test

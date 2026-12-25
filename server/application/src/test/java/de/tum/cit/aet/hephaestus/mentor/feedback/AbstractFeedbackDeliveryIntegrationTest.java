@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -85,6 +87,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -444,6 +447,27 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     /** Ends the lease of the feedback's running send, as if its process stopped. */
     protected void expireClaim() {
         ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
+    }
+
+    /** The admin gets one answer for each reason, so the rows show that the refused retry queued and changed nothing. */
+    protected void refuseRetry(UUID id) {
+        var before = copyProgress(id);
+        assertThatThrownBy(() -> store.retry(workspace.getId(), id, developerId))
+                .hasMessageContaining("This feedback cannot be retried.");
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, executionLane(id), context))
+                .isEmpty();
+        assertThat(copyProgress(id)).isEqualTo(before);
+    }
+
+    private List<Tuple> copyProgress(UUID id) {
+        return copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), id).stream()
+                .map(copy -> tuple(
+                        copy.getId(),
+                        copy.getState(),
+                        copy.getWriteStartedAt(),
+                        copy.getReadback(),
+                        copy.getLastError()))
+                .toList();
     }
 
     protected String executionLane(UUID id) {

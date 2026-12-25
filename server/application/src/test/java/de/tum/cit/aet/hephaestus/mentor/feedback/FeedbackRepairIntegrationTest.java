@@ -1260,8 +1260,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                     assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
                 });
         assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThatThrownBy(() -> store.retry(workspace.getId(), revision, developerId))
-                .hasMessageContaining("No copy of this feedback can be sent again.");
+        refuseRetry(revision);
     }
 
     /**
