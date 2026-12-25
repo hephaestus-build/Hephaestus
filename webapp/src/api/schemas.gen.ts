@@ -23766,16 +23766,16 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 export const UpdatePracticeSettingsRequestSchema = {
 	type: "object",
 	description:
-		"Update what a workspace sets for all its practices. Null fields unchanged; 'reset' clears to inherit.",
+		"Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a stored choice.",
 	properties: {
 		defaultFeedbackMode: {
 			$ref: "#/components/schemas/FeedbackMode",
 			description:
-				"The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset restores inheritance.",
+				"The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset removes the stored mode, and Automatic applies with no copy on the work.",
 		},
 		reset: {
 			type: "array",
-			description: "Fields to reset back to inherit",
+			description: "Fields whose stored choice is removed",
 			items: {
 				$ref: "#/components/schemas/PracticeSettingsField",
 			},

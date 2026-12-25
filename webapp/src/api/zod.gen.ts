@@ -8273,7 +8273,7 @@ export const zUpdatePracticeRequest = z.object({
 });
 
 /**
- * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' clears to inherit.
+ * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a stored choice.
  */
 export const zUpdatePracticeSettingsRequest = z.object({
 	defaultFeedbackMode: zFeedbackMode.optional(),

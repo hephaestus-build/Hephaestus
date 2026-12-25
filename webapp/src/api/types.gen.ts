@@ -11121,15 +11121,15 @@ export type UpdatePracticeReviewSettingsRequest = {
 };
 
 /**
- * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' clears to inherit.
+ * Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a stored choice.
  */
 export type UpdatePracticeSettingsRequest = {
 	/**
-	 * The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset restores inheritance.
+	 * The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset removes the stored mode, and Automatic applies with no copy on the work.
 	 */
 	defaultFeedbackMode?: FeedbackMode;
 	/**
-	 * Fields to reset back to inherit
+	 * Fields whose stored choice is removed
 	 */
 	reset?: Array<PracticeSettingsField>;
 	/**
