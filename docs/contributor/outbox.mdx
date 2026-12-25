@@ -77,7 +77,7 @@ It keeps its id, its epoch and what was seen at the provider, so a late result o
 Because a lane runs in id order, it can go before an action that waits in its lane.
 
 A live action, or one that ended in another way, stays as it is.
-`guard_agent_action` refuses a new revision of feedback on the work, whose copies have their own records, and of an email whose write may have started.
+`guard_agent_action` refuses a new revision of feedback on the work, whose copies have their own records, and of an email whose arrival is unknown.
 Two callers send again: the notice before the first answer in a Slack direct message, and a Slack notice whose message was edited.
 
 Do not call a provider for an effect yourself.
@@ -122,7 +122,9 @@ Every ended action has a `stop_reason`.
 - Without the fence and with `NOTHING`, the attempt writes.
 - Without the fence and with another value, an earlier revision may have reached the provider. `ActionAttempt.lookFirst()` is then true. The adapter looks for the earlier effect one time and writes in the same attempt unless it finds it. A look that fails, or that the provider limits, does not hold the write back.
 
-The adapter of a conversation's effects reads before every write, so it needs no `lookFirst()`. If that read gives no clear answer, the effect ends unconfirmed.
+The adapter of a conversation's effects reads before every write, so it needs no `lookFirst()`.
+If that read is incomplete or finds more than one post, the effect ends unconfirmed.
+If Slack limits the read or does not answer it, the effect waits for its next attempt while its deadline permits.
 
 ### A workspace that is not active
 
@@ -604,7 +606,7 @@ A reader that decodes the row, such as the feedback send lane, fails on an unkno
 
 ## Add a kind
 
-1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`.
+1. Add the value to `ActionKind`. Set `atMostOnce` and `instanceLevel`. If the kind removes something at the provider, add it to `ActionKind.wanted()`.
 2. Add the value to `ck_agent_action_kind` in your branch's changelog. If the kind is at most once, add it to `guard_agent_action`. If it is instance-level, add it to `ck_agent_action_workspace`.
 3. Write the adapter in the module that owns the effect. Declare what it decodes in `variants()` ([Rows from a newer build](#rows-from-a-newer-build)).
    If the kind's restore treatment is `CHECK`, declare `check` in the adapter itself. `RestoreCheckCoverageArchTest` fails on an adapter that inherits it.

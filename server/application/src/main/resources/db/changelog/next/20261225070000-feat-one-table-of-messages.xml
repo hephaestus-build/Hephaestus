@@ -11,7 +11,7 @@ DECLARE
    FROM (SELECT kind || ' ' || state AS name, count(*) AS actions FROM public.agent_action GROUP BY kind, state) c);
 BEGIN
  IF EXISTS (SELECT FROM public.agent_action WHERE state = 'PROPOSED') THEN
-  RAISE EXCEPTION 'agent_action holds a proposed action, which no release writes. Nothing was changed.';
+  RAISE EXCEPTION 'agent_action holds a proposed action, which no release writes.';
  END IF;
  ALTER TABLE public.agent_action ADD COLUMN wanted varchar(16), ADD COLUMN seen varchar(16),
   ADD COLUMN wanted_revision integer NOT NULL DEFAULT 1;
@@ -28,7 +28,7 @@ BEGIN
  IF counted IS DISTINCT FROM (SELECT jsonb_object_agg(c.name, c.actions)
    FROM (SELECT kind || ' ' || state AS name, count(*) AS actions FROM public.agent_action
           WHERE wanted IS NOT NULL AND seen IS NOT NULL GROUP BY kind, state) c) THEN
-  RAISE EXCEPTION 'The number of actions of a kind changed during the conversion. Nothing was changed.';
+  RAISE EXCEPTION 'The number of actions of a kind changed during the conversion.';
  END IF;
 END $convert$;
 ALTER TABLE public.agent_action ALTER COLUMN wanted SET NOT NULL, ALTER COLUMN seen SET NOT NULL,

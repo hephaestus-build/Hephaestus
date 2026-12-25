@@ -109,11 +109,12 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(((Timestamp) Objects.requireNonNull(row.get("deadline"))).toInstant())
                 .isAfter(Instant.now().plus(Duration.ofDays(7)).minusSeconds(60));
         assertThat(owner.queryForMap(
-                        "SELECT id, lane_key FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        "SELECT id, lane_key, wanted FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
                         workspace,
                         "retract:" + answer))
                 .containsEntry("id", row.get("action_id"))
-                .containsEntry("lane_key", "retract:" + answer);
+                .containsEntry("lane_key", "retract:" + answer)
+                .containsEntry("wanted", "GONE");
     }
 
     /**

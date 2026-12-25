@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -16,9 +15,11 @@ import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -232,7 +234,11 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     @Test
     void shouldNotPostARepeatedNoticeAgainAfterItsOwnUnclearWrite() {
         when(client.isConnected(WORKSPACE)).thenReturn(true);
-        when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), anyInt()))
+        // The look starts at the message, where the earlier notice can be. The readback of its own post starts at the
+        // edit.
+        when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(2)))
+                .thenReturn(new SlackMessageService.Matches(List.of(), false));
+        when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.5"), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of(), false));
         when(client.postAdmitted(eq(WORKSPACE), any(), any())).thenAnswer(admittedPost(invocation -> {
             throw new SlackSendException(WORKSPACE, CHANNEL, "transport_failure");
@@ -241,6 +247,26 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(repeated(false))).isInstanceOf(ActionResult.Reread.class);
         assertThat(adapter.execute(repeated(true))).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
         verify(client, times(1)).postAdmitted(eq(WORKSPACE), any(), any());
+    }
+
+    /** The barrier must see the earlier notice too, or it sends the repeated one a second time. */
+    @Test
+    void shouldFindTheEarlierNoticeWhenARepeatedNoticeIsCheckedAfterARestore() {
+        var attempt = repeated(false);
+        when(client.readRestoreMessages(eq(WORKSPACE), eq("T1"), eq(CHANNEL), any(), eq("100.1"), any()))
+                .thenReturn(new SlackMessageService.Matches(List.of("101.0"), false));
+
+        assertThat(adapter.check(new ActionCheck(
+                        ACTION,
+                        WORKSPACE,
+                        ActionKind.SLACK_NOTICE,
+                        attempt.idempotencyKey(),
+                        attempt.deliveryKey(),
+                        attempt.payload(),
+                        null,
+                        attempt.nativeRecipient(),
+                        Instant.EPOCH)))
+                .isInstanceOf(CheckResult.Found.class);
     }
 
     @Test
