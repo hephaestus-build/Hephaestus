@@ -1052,6 +1052,32 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .returns(null, Feedback::getStopReason);
     }
 
+    /** The composer withheld the card, so it has no text that the removal of the mark could show. */
+    @Test
+    void shouldKeepACardThatTheComposerWithheldAwayFromThePageAfterItsMarkIsRemoved() {
+        long ws = workspace.getId();
+        var race = cardRace(Fall.MARK, Support.OWN);
+        var own = results.findById(race.result()).orElseThrow();
+        var quiet = draftFor(own, FeedbackPackageFixtures.quiet(FeedbackDestination.PRACTICE_PAGE, race.result()));
+        var refusal = new FeedbackCheck(
+                FeedbackCheckStage.COMPOSITION,
+                false,
+                FeedbackStopReason.RESULT_MARKED_INCORRECT,
+                Instant.now(),
+                new FeedbackCheckFacts(0, 0, true, true, true, true, true, true, true, false));
+        doReturn(refusal).when(gate).evaluateComposition(any(), anyLong(), anyList(), any());
+        var _ = race.falling().work().get();
+
+        assertThat(refusalOf(quiet)).isEmpty();
+        var mark = jdbc.queryForObject(
+                "SELECT id FROM result_mark WHERE workspace_id=? AND result_id=?", UUID.class, ws, race.result());
+        markWriter.remove(ws, race.result(), Objects.requireNonNull(mark), developerId, "The claim is verified");
+
+        assertThat(current(quiet.id()))
+                .returns(FeedbackState.WITHHELD, Feedback::getState)
+                .returns(FeedbackStopReason.COMPOSER_WITHHELD, Feedback::getStopReason);
+    }
+
     /** The card decided that each result stands, and has not committed. A fall now waits, so it meets the stored card. */
     @ParameterizedTest
     @MethodSource("falls")

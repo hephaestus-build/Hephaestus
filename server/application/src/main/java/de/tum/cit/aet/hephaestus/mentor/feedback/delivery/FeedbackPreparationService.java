@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -159,31 +160,25 @@ public class FeedbackPreparationService {
             } else {
                 var card = proposal.card().orElseThrow();
                 var selection = card.selection();
-                var selectedIds = card.resultIds();
-                var leftOut = support.stream()
-                        .filter(row -> !selectedIds.contains(row.getId()))
-                        .toList();
+                var leftOut = card.leftOut();
                 if (leftOut.stream()
-                        .anyMatch(row ->
-                                !row.getReviewId().equals(draft.reviewId()) && fall(held.get(row.getId())) == null))
+                        .anyMatch(row -> !row.reviewId().equals(draft.reviewId()) && fall(held.get(row.id())) == null))
                     throw conflict("Historical support must come from the selected practice-page window.");
                 support = selection.evidence();
                 var prior = selection.previous();
                 // The selection takes no result from before the previous card, whether it stands or not.
                 var fallen = leftOut.stream()
                         .filter(row -> prior.isEmpty()
-                                || row.getRecordedAt().isAfter(prior.get().nextEvidenceSince(Instant.EPOCH)))
-                        .map(row -> fall(held.get(row.getId())))
+                                || row.recordedAt().isAfter(prior.get().nextEvidenceSince(Instant.EPOCH)))
+                        .map(row -> fall(held.get(row.id())))
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
                 var decision = composition.pageDecision(primary, support, selection, card.at());
-                if (!fallen.isEmpty() && lacksSupport(decision.decision(), support)) {
-                    // Feedback that was withheld before keeps its reason: the removal of a mark would make it ready.
-                    if (draft.state() == FeedbackState.READY)
-                        reason = fallen.contains(FeedbackStopReason.RESULT_MARKED_INCORRECT)
-                                ? FeedbackStopReason.RESULT_MARKED_INCORRECT
-                                : FeedbackStopReason.REVIEWED_VERSION_CHANGED;
-                } else if (decision.stopReason() != null) reason = decision.stopReason();
+                if (!fallen.isEmpty() && lacksSupport(decision.decision(), support))
+                    reason = fallen.contains(FeedbackStopReason.RESULT_MARKED_INCORRECT)
+                            ? FeedbackStopReason.RESULT_MARKED_INCORRECT
+                            : FeedbackStopReason.REVIEWED_VERSION_CHANGED;
+                else if (decision.stopReason() != null) reason = decision.stopReason();
                 else if (!leftOut.isEmpty()) reason = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
                 if (prior.isPresent() && !prior.get().id().equals(draft.id())) {
                     if (prior.get().isOpen()) replacesId = prior.get().id();
@@ -269,6 +264,9 @@ public class FeedbackPreparationService {
                     copy.side(),
                     copy.writeKey()));
         }
+        // Its own reason, since the removal of a mark makes the feedback ready that names the mark, also without a
+        // text.
+        if (draft.state() == FeedbackState.WITHHELD) reason = draft.stopReason();
         if (reason == null && (body == null || notesReply) && planned.stream().noneMatch(copy -> copy.body() != null))
             reason = FeedbackStopReason.EMPTY_AFTER_SANITIZE;
         var omitted = window != null
@@ -328,8 +326,16 @@ public class FeedbackPreparationService {
         };
     }
 
-    /** The support of a new practice-page piece, as {@link PracticePageSupportReader} selected it {@code at} that time. */
-    public record Card(PracticePageSupportReader.Selection selection, List<UUID> resultIds, Instant at) {}
+    /**
+     * The support of a new practice-page piece, as {@link PracticePageSupportReader} selected it {@code at} that time.
+     *
+     * @param leftOut the results that the draft cites and the selection does not have
+     */
+    public record Card(
+            PracticePageSupportReader.Selection selection,
+            List<UUID> resultIds,
+            List<ResultFacts> leftOut,
+            Instant at) {}
 
     /**
      * A draft with what its preparation adds to it: the queued piece that it replaces, and the support of a new
@@ -374,7 +380,8 @@ public class FeedbackPreparationService {
                 .map(FeedbackBasisInput::resultId)
                 .distinct()
                 .toList();
-        return facts.facts(draft.workspaceId(), cited).stream()
+        var citedFacts = facts.facts(draft.workspaceId(), cited);
+        return citedFacts.stream()
                 .filter(result -> result.reviewId().equals(draft.reviewId()))
                 .findFirst()
                 .map(primary -> {
@@ -386,9 +393,14 @@ public class FeedbackPreparationService {
                             draft.reviewId(),
                             now,
                             null);
+                    var selectedIds =
+                            selection.evidence().stream().map(Result::getId).toList();
                     return new Card(
                             selection,
-                            selection.evidence().stream().map(Result::getId).toList(),
+                            selectedIds,
+                            citedFacts.stream()
+                                    .filter(result -> !selectedIds.contains(result.id()))
+                                    .toList(),
                             now);
                 });
     }

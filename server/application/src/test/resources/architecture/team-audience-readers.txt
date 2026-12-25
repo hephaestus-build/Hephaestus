@@ -152,6 +152,7 @@ ResultRepository#heldStates ALL_ROWS NEVER_SERVED feedback writers read whether 
 ResultRepository#list CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies TeamAudience.STAFF_RESULT for staff and TeamAudience.RESULT for personal reads
 ResultRepository#lockByIdAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock a result before they change it; the lock serves no row
 ResultRepository#lockInIdOrder ALL_ROWS NEVER_SERVED erasure, retention and the withdrawal job lock results in id order
+ResultRepository#lockOfItemInIdOrder ALL_ROWS NEVER_SERVED an item review locks every result of its item in id order before it writes a newer one; the lock serves no row
 ResultRepository#lockOpenInIdOrder ALL_ROWS NEVER_SERVED a writer locks the open results of its items in id order before it ends some of them; the lock serves no row
 ResultRepository#ordered ALL_ROWS NEVER_SERVED erasure reads the results about work that a person changed, to delete those that do not tell who made the change; it serves no row
 ResultRepository#placesOnWork CHECKED_IN_JAVA ResultQueriesImpl's SQL applies TeamAudience.REVIEW_RV to the reviews it reads

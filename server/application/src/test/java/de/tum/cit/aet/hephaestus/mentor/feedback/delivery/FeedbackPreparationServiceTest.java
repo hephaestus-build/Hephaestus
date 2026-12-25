@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -271,8 +272,19 @@ class FeedbackPreparationServiceTest {
     }
 
     /** The removal of a mark makes the feedback ready that names the mark, and this one has no text to show. */
-    @Test
-    void shouldKeepTheReasonOfACardThatWasWithheldBeforeItsResultWasMarked() {
+    @ParameterizedTest
+    @CsvSource({
+        "PRACTICE_PAGE,ADMIT,",
+        "PRACTICE_PAGE,GATE_REFUSED,RESULT_MARKED_INCORRECT",
+        "CONVERSATION,GATE_REFUSED,RESULT_MARKED_INCORRECT"
+    })
+    void shouldKeepTheReasonOfFeedbackThatWasWithheldBeforeItsResultWasMarked(
+            FeedbackDestination destination, PracticePageDecision decision, @Nullable FeedbackStopReason decided) {
+        when(composition.pageDecision(any(), anyList(), any(), any()))
+                .thenReturn(new FeedbackCompositionContextService.PageAdmission(decision, decided));
+        when(composition.conversationDecision(any(), any()))
+                .thenReturn(new FeedbackCompositionContextService.ConversationAdmission(
+                        ConversationDecision.GATE_REFUSED, FeedbackStopReason.RESULT_MARKED_INCORRECT));
         var ready = draft(List.of(resultId));
         var withheld = new FeedbackDraft(
                 ready.id(),
@@ -280,7 +292,7 @@ class FeedbackPreparationServiceTest {
                 ready.reviewId(),
                 null,
                 ready.developerId(),
-                ready.destination(),
+                destination,
                 FeedbackState.WITHHELD,
                 FeedbackStopReason.COMPOSER_WITHHELD,
                 null,
@@ -291,28 +303,22 @@ class FeedbackPreparationServiceTest {
                 null);
 
         assertThat(prepared(
-                                withheld,
-                                new PracticePageSupportReader.Selection(
-                                        Optional.empty(), List.of(result(UUID.randomUUID(), 4))),
-                                "MARK")
-                        .stopReason())
-                .isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
+                        withheld,
+                        new PracticePageSupportReader.Selection(
+                                Optional.empty(), List.of(result(UUID.randomUUID(), 4))),
+                        "MARK"))
+                .returns(FeedbackState.WITHHELD, FeedbackDraft::state)
+                .returns(FeedbackStopReason.COMPOSER_WITHHELD, FeedbackDraft::stopReason);
     }
 
     private FeedbackDraft prepared(FeedbackDraft draft, PracticePageSupportReader.Selection selection, String fall) {
-        var card = new FeedbackPreparationService.Card(
-                selection, selection.evidence().stream().map(Result::getId).toList(), now);
+        when(support.select(1, 7, 5, reviewId, now, null)).thenReturn(selection);
         Results.Held held = switch (fall) {
             case "MARK" -> new Results.Held.MarkedIncorrect();
             case "END" -> new Results.Held.Ended(ResultEndReason.WORK_CHANGED);
             default -> new Results.Held.Stands();
         };
-        return service.prepare(
-                        new FeedbackPreparationService.Proposal(draft, Optional.empty(), Optional.of(card)),
-                        Map.of(resultId, held),
-                        Optional.empty(),
-                        false,
-                        null)
+        return service.prepare(service.proposal(draft, false), Map.of(resultId, held), Optional.empty(), false, null)
                 .draft();
     }
 
