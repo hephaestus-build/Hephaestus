@@ -107,8 +107,44 @@ The job needs the GitHub App ID and private key.
 `github.webhook.unrecovered` counts an event that failed all six attempts, for 2 hours after its last attempt.
 Redeliver such an event in the GitHub App settings under **Advanced** → **Recent Deliveries**, within three days.
 After three days, GitHub cannot send it again.
-The reconciliation sync reads the current work from GitHub, not the lost event.
-An uninstall of the App is different: [a daily check](./github-integration#undo) finds it.
+
+`github.webhook.unrecovered` has no value (`NaN`) while the count is not known.
+No value does not mean that no event was lost. It has these causes:
+
+- The last run stopped at one of its limits (`outcome=truncated`) and found no lost event in the part that it read.
+  If it found some, the gauge shows their number, and there can be more.
+- No run of this server read the deliveries in the last 30 minutes, for example because GitHub refused the request.
+- The server started, and its first run is not complete.
+- The instance has no GitHub App.
+
+### What the scheduled sync brings back
+
+The scheduled sync reads the current work from GitHub, not the lost event.
+`config.sync.syncCron` sets when it runs, hourly by default.
+
+| Lost event | After the next complete sync |
+| --- | --- |
+| A new or changed issue or pull request, also a close or a merge | Its current state is back. The states between two syncs are not. |
+| A new comment, review or review comment | It is back. |
+| A push to the default branch | Its commits are back. |
+| A deleted issue or pull request | Hephaestus finds the deletion. |
+| A changed or deleted label, milestone, team, or collaborator | The current state is back. The sync does not read labels, milestones and collaborators again at each run, so this can take longer. |
+| A repository that the App gained or lost | The current list is back. |
+| Checks that finished | They are back only for an open pull request whose stored checks had not finished and last changed in the past 24 hours. |
+| A review thread that a person resolved or unresolved | Not back, if Hephaestus already had the thread. |
+| A deleted comment or review comment | Not back. Hephaestus keeps its copy. |
+| A `/hephaestus review` comment | The comment is back, but it starts no review. |
+| A new or removed member of the organization | Not back. The scheduled sync does not read the members of the organization. |
+| An uninstall of the App | Not back by the sync. [A daily check](./github-integration#undo) finds it. |
+
+The sync does not start every review that the lost event would have started:
+
+- A pull request or an issue that Hephaestus did not know counts as opened. A practice that reviews on **Opened** can review it.
+- On a known pull request, new commits, a new title or a new description count as **Title or description edited**.
+  A practice that reviews only on another event, such as **New commits pushed** or **Merged**, does not review it.
+- A close of a known issue counts as an update of the issue, not as a close.
+
+To get a review of a pull request, a person can comment `/hephaestus review` on it.
 
 ## Which providers deliver again
 
@@ -147,7 +183,7 @@ The server exports these meters on its private management listener.
 | `gitlab.webhook.delivery.failures` | counter | Connection checks that found a failure in the latest recorded event of at least one GitLab webhook. | `HephaestusGitLabWebhookDeliveryFailed` |
 | `github.webhook.redelivery` | counter | Redelivery requests that GitHub accepted (`requested`) or refused (`refused`). Runs that could not read the deliveries (`unavailable`), only probed a failing receiver (`paused`), or stopped listing at a bound (`truncated`). | `HephaestusWebhookRedeliveryNotRunning` (`refused`, `unavailable`), `HephaestusWebhookRedeliveryTruncated` (`truncated`), `HephaestusWebhookRedeliveriesRequested` (`requested`) |
 | `github.webhook.redelivery.position.age` | gauge, seconds | How far back the stored position lies, as one server last read or wrote it. Use the lowest value of all servers. | `HephaestusWebhookRedeliveryPositionStale` |
-| `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. | `HephaestusWebhookEventsUnrecovered` |
+| `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. `NaN` [while the count is not known](#failed-github-deliveries). | `HephaestusWebhookEventsUnrecovered` |
 
 The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`, also after a lock wait.
 If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.

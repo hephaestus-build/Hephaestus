@@ -36,7 +36,7 @@
 				},
 				{
 					"title": "Unrecovered GitHub events",
-					"description": "Events of the last two hours that failed every attempt.",
+					"description": "Events of the last two hours that failed every attempt. No value means that the count is not known: the last check did not read all deliveries, no check succeeded in the last 30 minutes, or no GitHub App is set up. No value does not mean that no event was lost.",
 					"expr": ["max(github_webhook_unrecovered{job=\"hephaestus\"})"],
 					"alias": ["events"],
 					"showLegend": true,
