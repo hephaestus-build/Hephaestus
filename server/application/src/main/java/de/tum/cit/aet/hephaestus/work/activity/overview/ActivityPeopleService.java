@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorK
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCountsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityHighlightsDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityLastWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
@@ -138,12 +139,23 @@ public class ActivityPeopleService {
                         .add(new ActivitySparklineWeekDTO(week, row.getOpened() + row.getReviewed() + row.getIssues()));
             }
         }
+        // The public list does not name anyone's work.
+        Map<Long, ActivityLastWorkDTO> lastWork = scope.publicOnly()
+                ? Map.of()
+                : queries.lastWork(
+                        scope,
+                        range,
+                        totals.values().stream()
+                                .filter(row -> row.kind() == ActivityContributorKind.PERSON)
+                                .map(ActivityPeopleQueryRepository.CountRow::getActorId)
+                                .toList());
         List<ActivityPersonDTO> all = totals.values().stream()
                 .map(row -> new ActivityPersonDTO(
                         row.person(),
                         row.kind(),
                         row.counts(),
                         row.getFirstContribution(),
+                        lastWork.get(row.getActorId()),
                         List.copyOf(weeks.getOrDefault(row.getActorId(), List.of()))))
                 .toList();
         var people = all.stream()

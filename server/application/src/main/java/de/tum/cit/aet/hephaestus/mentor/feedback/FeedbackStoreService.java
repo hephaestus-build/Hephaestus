@@ -142,7 +142,7 @@ public class FeedbackStoreService implements FeedbackStore {
                                         && c.getReadback() != FeedbackCopyReadback.ABSENT))) throw notRetryable();
         var check = check(row);
         if (!check.allowed() || stoppedSinceReview(row)) throw notRetryable();
-        if (copies.retryAbsent(workspaceId, feedbackId) == 0) throw notRetryable();
+        if (copies.retryNotWritten(workspaceId, feedbackId) == 0) throw notRetryable();
         boolean exposed = row.getDeliveredAt() != null;
         outcomes.update(
                 row,

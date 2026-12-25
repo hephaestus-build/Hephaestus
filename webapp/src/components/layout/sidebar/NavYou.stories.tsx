@@ -24,6 +24,7 @@ export const PracticesOff = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("link", { name: "Practice profile" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "Activity" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Your Mentoring Plans" })).toBeVisible();
 	},
 });
 export const ConversationHidden = meta.story({

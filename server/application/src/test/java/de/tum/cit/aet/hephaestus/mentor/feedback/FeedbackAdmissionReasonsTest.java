@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
@@ -35,6 +37,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -124,6 +127,8 @@ class FeedbackAdmissionReasonsTest {
     private final FeedbackPreparationService preparation = new FeedbackPreparationService(
             reviews,
             results,
+            new ResultFactsQuery(results, mock(ProblemRepository.class)),
+            mock(Results.class),
             basis,
             catalog,
             clock,

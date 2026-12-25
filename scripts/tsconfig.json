@@ -4,7 +4,7 @@
 		"module": "ESNext",
 		"moduleResolution": "Bundler",
 		"allowImportingTsExtensions": true,
-		// ESNext, not ES2023: Array.fromAsync ships in Node 24 but only lib.esnext types it.
+		// ESNext, not ES2023: Array.fromAsync ships in Node but only lib.esnext types it.
 		"lib": ["ESNext", "DOM", "DOM.Iterable"],
 		"strict": true,
 		// Workflows import some of these scripts through actions/github-script, which runs on

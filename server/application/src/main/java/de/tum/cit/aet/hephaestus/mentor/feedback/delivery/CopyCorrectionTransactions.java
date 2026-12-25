@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -33,7 +33,7 @@ public class CopyCorrectionTransactions {
     private final FeedbackCopyRepository copies;
     private final AgentActions actions;
     private final FeedbackVisibilityService visibility;
-    private final PersonDataWriteFence privacy;
+    private final Removals removals;
     private final FeedbackRepository feedback;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -113,7 +113,7 @@ public class CopyCorrectionTransactions {
             long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, boolean restore) {
         var recipient = feedback.developerOf(feedbackId, workspaceId);
         if (recipient.isEmpty()) return CorrectionAdmission.STOPPED;
-        boolean admitted = privacy.holdForAccountWrite(recipient.get());
+        boolean admitted = removals.holdForAccount(recipient.get(), Removals.AccountWrite.CONTENT);
         var row = store.lock(workspaceId, feedbackId);
         if (row.getDeveloperId() != recipient.get())
             throw new IllegalStateException("The feedback changed its developer.");

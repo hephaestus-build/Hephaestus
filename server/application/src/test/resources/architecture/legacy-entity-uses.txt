@@ -5,7 +5,7 @@ de.tum.cit.aet.hephaestus.work.activity.overview.ActivityAutomationService -> de
 de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x6
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.Workspace x10
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
+de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.scm.github.sync.status.GitHubConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x25
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectionSnapshots -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectionSnapshots -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3

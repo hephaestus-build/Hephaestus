@@ -561,7 +561,7 @@ public class SlackMessageService implements CapabilityImplementation {
 
     /**
      * The messages of the app's bot in this history that {@code match} accepts, read through the workspace's connection
-     * for the team without changing that connection's credential status.
+     * for the team.
      */
     public Matches readOwnMessages(History history, ConnectionPurpose purpose, Predicate<Message> match) {
         var bot = access.findBot(history.workspaceId(), history.team(), purpose)

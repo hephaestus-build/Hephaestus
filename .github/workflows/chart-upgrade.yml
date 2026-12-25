@@ -49,11 +49,17 @@ jobs:
       NODE_IMAGE: docker.io/rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        with: &full-history
           ref: ${{ env.CHECKOUT }}
           # The release tags select the previous release, and its checkout comes from the same history.
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checkout.outcome != 'success'
+        with: *full-history
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"

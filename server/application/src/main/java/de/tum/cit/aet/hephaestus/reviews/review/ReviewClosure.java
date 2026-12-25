@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -134,7 +135,8 @@ class ReviewClosure {
      * Ends what the closed review still holds open. It is the one place that ends a practice of an item review: done
      * exactly when its run produced a candidate ({@link ReviewItem#producedCandidate}), kept or refused, and withheld
      * otherwise, for the reason of its withheld membership or for the reason the review stopped, however far its capture
-     * got. A scan keeps its listed files: its report counts them as not reached.
+     * got. A scan keeps its listed files: its report counts them as not reached. Its practice that no file started is
+     * done when it reused every pair, however the scan ended, since nothing was left to measure, and withheld otherwise.
      */
     private void closeMembers(Review review, Instant at) {
         long workspaceId = review.getWorkspaceId();
@@ -154,13 +156,17 @@ class ReviewClosure {
                     at);
         }
         var byPractice = members.stream().collect(Collectors.groupingBy(ReviewItem::getPracticeId));
+        var reusedInFull = review.getKind() == ReviewKind.SCAN
+                ? memberships.practicesReusedInFull(workspaceId, review.getId())
+                : Set.<Long>of();
         for (var assignment : assignments.lockAssignments(workspaceId, review.getId())) {
             var status = assignment.getStatus();
             if (status == ReviewPracticeStatus.DONE
                     || status == ReviewPracticeStatus.WITHHELD
                     || status == ReviewPracticeStatus.FAILED) continue;
             if (review.getKind() != ReviewKind.ITEM) {
-                if (status == ReviewPracticeStatus.QUEUED) assignment.withhold(reason);
+                if (status == ReviewPracticeStatus.QUEUED && !reusedInFull.contains(assignment.getPracticeId()))
+                    assignment.withhold(reason);
                 else assignment.finish();
                 continue;
             }

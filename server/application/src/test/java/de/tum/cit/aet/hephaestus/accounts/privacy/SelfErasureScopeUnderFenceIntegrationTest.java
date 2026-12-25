@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -40,7 +40,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
     private PeopleRegistryService people;
 
     @Autowired
-    private PersonDataWriteFence writeFence;
+    private Removals removals;
 
     @Autowired
     private UserRepository users;
@@ -80,7 +80,7 @@ class SelfErasureScopeUnderFenceIntegrationTest extends BaseIntegrationTest {
             Future<Long> writing = executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
                 long written;
                 try {
-                    assertThat(writeFence.holdForWrite(List.of(identity))).isTrue();
+                    assertThat(removals.holdForWrite(List.of(identity))).isTrue();
                     written = Objects.requireNonNull(
                             users.saveAndFlush(TestUserFactory.createUser(nativeId, "fence-target", provider))
                                     .getId());

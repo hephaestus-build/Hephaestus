@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -119,7 +119,7 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Autowired
     private OwnerScope owners;
@@ -203,12 +203,12 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 mock(PersonalTurnCommitments.class),
                 effects);
         intake = new MentorIntake(
-                rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
+                rows, removals, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
         attempts = new MentorAttempts(
                 attemptRows,
                 copies,
                 workspaceLocks,
-                fence,
+                removals,
                 owners,
                 authorization,
                 sourceEvidence,

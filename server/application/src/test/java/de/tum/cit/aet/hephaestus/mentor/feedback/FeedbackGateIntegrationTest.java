@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -40,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -93,6 +95,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -117,6 +120,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     ReviewRepository reviews;
+
+    @Autowired
+    Results holds;
 
     @Autowired
     WebTestClient webTestClient;
@@ -1258,8 +1264,93 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         return onWork;
     }
 
-    private void prepare(Feedback row) {
-        delivery.prepared(feedback.findById(row.getId()).orElseThrow(), null);
+    /** Preparation leaves an emptied result to the gate, which refuses a migrated result for its version. */
+    @Test
+    void shouldRefuseAMigratedResultWhetherOrNotItsTextWasCleared() {
+        Result result = result();
+        supportOnWorkFeedback(result);
+        workState(Map.of("state", "OPEN", "draftStatus", "NOT_DRAFT"));
+        Feedback captured = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        bind(captured, result);
+        prepare(captured, new Results.Held.Emptied());
+        assertThat(deliveryOf(captured)).isEqualTo("READY:-");
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", result.getId());
+        });
+        for (var held : List.of(new Results.Held.Stands(), new Results.Held.Emptied())) {
+            Feedback migrated = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+            bind(migrated, result);
+            prepare(migrated, held);
+            assertThat(deliveryOf(migrated)).isEqualTo("WITHHELD:REVIEWED_VERSION_CHANGED");
+        }
+    }
+
+    /**
+     * A result that the transaction loaded is marked and ended before the hold. The copy that rests on it names the
+     * mark, and the end stops the other copy, although its own result stands.
+     */
+    @Test
+    void shouldSendNoCopyWhenALoadedResultIsMarkedAndEndedBeforeTheHold() {
+        long ws = workspace.getId();
+        Result standing = resultWithStateFilter("state", "open");
+        Result fallen = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(standing);
+        Feedback onWork = Objects.requireNonNull(supportedFeedback);
+        bind(onWork, fallen);
+        var ids = List.of(standing.getId(), fallen.getId());
+        when(authorization.permitsForNewDelivery(eq(ws), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.copyOf(ids));
+        summary(onWork, FeedbackCopyState.PLANNED);
+        lineNote(onWork);
+        trace(onWork, Map.of("SUMMARY:0", standing.getId(), "LINE_NOTE:1", fallen.getId()));
+        assertThat(check().allowed()).isTrue();
+        var elsewhere = new TransactionTemplate(transactionManager);
+        elsewhere.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var loaded = results.findByWorkspaceIdAndIdIn(ws, ids);
+            elsewhere.executeWithoutResult(other -> {
+                markIncorrect(fallen.getId());
+                jdbc.update("UPDATE result SET ended_at=recorded_at, end_reason='REPLACED' WHERE id=?", fallen.getId());
+            });
+            var held = holds.hold(ws, ids);
+            assertThat(loaded).extracting(Result::getEndedAt).containsOnlyNulls();
+            delivery.prepared(feedback.findById(onWork.getId()).orElseThrow(), null, held.values());
+        });
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, onWork.getId()))
+                .extracting(FeedbackCopy::getState, FeedbackCopy::getStopReason)
+                .containsExactly(
+                        tuple(FeedbackCopyState.WITHHELD, FeedbackStopReason.REVIEWED_VERSION_CHANGED),
+                        tuple(FeedbackCopyState.WITHHELD, FeedbackStopReason.RESULT_MARKED_INCORRECT));
+        assertThat(deliveryOf(onWork)).isEqualTo("WITHHELD:REVIEWED_VERSION_CHANGED");
+        assertThat(sendsOf(onWork)).isEmpty();
+    }
+
+    private void lineNote(Feedback parent) {
+        UUID id = FeedbackIds.copy(parent.getId(), FeedbackCopyKind.LINE_NOTE, 1);
+        copies.saveAndFlush(FeedbackCopy.builder()
+                .id(id)
+                .workspaceId(workspace.getId())
+                .feedbackId(parent.getId())
+                .kind(FeedbackCopyKind.LINE_NOTE)
+                .position(1)
+                .state(FeedbackCopyState.PLANNED)
+                .body("Cover the failure case.")
+                .path("src/A.java")
+                .startLine(10)
+                .endLine(10)
+                .side(CitationSide.NEW)
+                .writeKey(id.toString())
+                .writeMarker(FeedbackTestMarkers.copyMarker(id))
+                .createdAt(AT)
+                .build());
+    }
+
+    private void prepare(Feedback row, Results.Held... held) {
+        delivery.prepared(feedback.findById(row.getId()).orElseThrow(), null, List.of(held));
     }
 
     private String deliveryOf(Feedback row) {

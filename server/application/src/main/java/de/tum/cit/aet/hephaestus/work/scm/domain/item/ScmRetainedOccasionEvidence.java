@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -35,7 +35,7 @@ public class ScmRetainedOccasionEvidence {
     static final String SIZE_LIMIT = "SIZE_LIMIT";
 
     private final ItemEventService events;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final ObjectMapper mapper;
 
     /**
@@ -49,7 +49,7 @@ public class ScmRetainedOccasionEvidence {
         // The erasure of any of these people finishes before, or waits until this write commits and then finds it by
         // their native identity, which the record keeps.
         if (!participants.isEmpty()
-                && !fence.holdForWrite(participants.stream()
+                && !removals.holdForWrite(participants.stream()
                         .map(ScmOccasionEvidence.Participant::identity)
                         .toList())) return ItemEventInput.unretained(SUPPRESSED);
         String json = mapper.writeValueAsString(evidence);

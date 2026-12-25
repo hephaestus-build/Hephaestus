@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
@@ -52,7 +52,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
     private MeterRegistry metrics;
 
     @Autowired
-    private PersonDataWriteFence writeFence;
+    private Removals removals;
 
     private final ConversationAdmission admission = mock(ConversationAdmission.class);
     private final RunModelStarts models = mock(RunModelStarts.class);
@@ -170,7 +170,7 @@ class ConversationTurnStarterIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private ConversationTurnStarter starter(MeterRegistry meters) {
-        return new ConversationTurnStarter(turns, admission, turnAccess, writeFence, meters, models);
+        return new ConversationTurnStarter(turns, admission, turnAccess, removals, meters, models);
     }
 
     private ConversationTurn failedTurn() {

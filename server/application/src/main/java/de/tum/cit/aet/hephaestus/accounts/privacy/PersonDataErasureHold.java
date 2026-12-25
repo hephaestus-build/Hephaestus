@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -21,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 class PersonDataErasureHold {
 
     private final IdentityRestrictionService suppression;
-    private final PersonDataWriteFence writes;
+    private final PersonRemovals removals;
     private final PersonDataCopyFence copies;
     private final AdministratorWorkspaceHold administratorWorkspaces;
 
@@ -38,7 +37,7 @@ class PersonDataErasureHold {
         } else {
             copies.holdForErasure();
         }
-        writes.holdForErasure(identities);
+        removals.holdForErasure(identities);
     }
 
     void suppress(

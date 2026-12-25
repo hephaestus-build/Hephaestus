@@ -20,17 +20,6 @@ interface MentoringPlanPersonRepository extends JpaRepository<MentoringPlanPerso
         """)
     List<Named> findOfPlan(@Param("workspaceId") long workspaceId, @Param("planId") UUID planId);
 
-    /** The person's own names, and the contact of each plan. It never returns who else is in an audience. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonRepository$Named(
-            n.id.planId, n.id.role, n.id.accountId)
-        FROM MentoringPlanPerson n WHERE n.workspaceId = :workspaceId
-          AND (n.id.role = de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPerson.Role.CONTACT
-            OR (n.id.role = de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPerson.Role.AUDIENCE
-              AND n.id.accountId = :accountId))
-        """)
-    List<Named> findForMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
-
     @Modifying
     @Query(value = """
         INSERT INTO mentoring_plan_person(plan_id, role, account_id, workspace_id, created_at)

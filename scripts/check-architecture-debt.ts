@@ -17,14 +17,12 @@ import {
 	withNestedNames,
 } from "./verticals/plan.ts";
 import {
-	acceptsNewReasons,
 	BASELINE_DIRECTORY,
 	DEBT_MARKER,
 	isDebt,
 	isFrozen,
 	projectStores,
 	storeEntry,
-	TABLE,
 } from "./verticals/store.ts";
 
 export { BASELINE_DIRECTORY, DEBT_MARKER, isDebt } from "./verticals/store.ts";
@@ -58,23 +56,6 @@ function entries(name: string, source: string): Map<string, Entry> {
 		result.set(key, { count, counted, reason, line: index + 1 });
 	}
 	return result;
-}
-
-function size(list: ReadonlyMap<string, Entry>): number {
-	return [...list.values()].reduce((sum, entry) => sum + entry.count, 0);
-}
-
-function wording(text: string): string {
-	return text
-		.toLowerCase()
-		.replaceAll(/[^\p{L}\p{N}]+/gu, " ")
-		.trim();
-}
-
-function isCopied(key: string, reason: string, lists: readonly ReadonlyMap<string, Entry>[]) {
-	return lists.some((list) =>
-		[...list].some(([other, entry]) => other !== key && wording(entry.reason) === wording(reason)),
-	);
 }
 
 export interface DebtCount {
@@ -118,7 +99,6 @@ export function baselineCount(
 	}
 	const previous = entries(name, projected ?? base ?? "");
 	const frozen = base !== undefined && isFrozen(name);
-	const ownReason = base !== undefined && acceptsNewReasons(name, size(previous));
 	const current = entries(name, source);
 	const problems: string[] = [];
 	let total = 0;
@@ -145,10 +125,6 @@ export function baselineCount(
 		} else if (entry.reason === "") {
 			problems.push(
 				`${name}:${String(entry.line)}: ${key} (${String(old?.count ?? 0)} -> ${String(entry.count)}). Append " | " and a one-line reason for this exception.`,
-			);
-		} else if (ownReason && isCopied(key, entry.reason, [previous, current])) {
-			problems.push(
-				`${name}:${String(entry.line)}: ${key} repeats the reason of another entry. Say why this key needs its exception.`,
 			);
 		}
 	}
@@ -290,9 +266,8 @@ export function measure(cwd: string, revision: string | undefined): DebtCount[] 
 				count.problems.length === 0
 			) {
 				const allowed = baselineCount(name, base, base)[0]?.total ?? 0;
-				// A package move exposes keys that were inside one module. Each still needs a reason.
-				const grows = exposed !== undefined || (name === "split-foreign-keys.txt" && moves);
-				if (count.total > allowed && !grows && !acceptsNewReasons(name, allowed)) {
+				// A package move exposes uses that were inside one module. Each still needs a reason.
+				if (count.total > allowed && exposed === undefined) {
 					throw new Error(`${name} grew from ${String(allowed)} to ${String(count.total)}`);
 				}
 			}
@@ -347,6 +322,9 @@ function isAdapter(relative: string): boolean {
 		!KERNEL.has(folder)
 	);
 }
+
+const TABLE =
+	/@(?:Table|JoinTable|CollectionTable)\(\s*name\s*=\s*"(?:\\")?(?<table>\w+)(?:\\")?"/gu;
 
 export interface Leanness {
 	readonly tables: number;

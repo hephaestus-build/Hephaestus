@@ -69,6 +69,8 @@ function GitHubInstallationSetupRoute() {
 		state = { status: "ready-elsewhere" };
 	} else if (claim.data?.outcome === "SETTING_UP") {
 		state = { status: "setting-up" };
+	} else if (claim.data?.outcome === "WAITING_FOR_DELETION") {
+		state = { status: "waiting-for-deletion" };
 	} else {
 		const onConfirm = () => claim.mutate({ path: { installationId: id }, body: { code } });
 		if (claim.isPending || claim.isSuccess) {

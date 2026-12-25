@@ -1286,6 +1286,9 @@ import type {
 	SetMentoringPlanStatusData,
 	SetMentoringPlanStatusErrors,
 	SetMentoringPlanStatusResponses,
+	SetOwnMilestoneData,
+	SetOwnMilestoneErrors,
+	SetOwnMilestoneResponses,
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
@@ -1865,7 +1868,7 @@ export const listGitHubInstallations = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Create the installation's workspace, with the signed-in admin as its owner
+ * Give the installation its workspace: the one its GitHub account already has, or a new one that the signed-in admin owns
  */
 export const adoptGitHubInstallation = <ThrowOnError extends boolean = false>(
 	options: Options<AdoptGitHubInstallationData, ThrowOnError>,
@@ -9207,6 +9210,30 @@ export const leaveMentoringPlanContact = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/contact",
 		...options,
+	});
+
+/**
+ * Say how far you are with a milestone
+ *
+ * Marks the milestone as done, leaves it out or moves it some days later, for you alone. To take every change back, send OPEN with 0 days later. Nobody else sees your changes, and the plan stays as it is.
+ */
+export const setOwnMilestone = <ThrowOnError extends boolean = false>(
+	options: Options<SetOwnMilestoneData, ThrowOnError>,
+): RequestResult<SetOwnMilestoneResponses, SetOwnMilestoneErrors, ThrowOnError> =>
+	(options.client ?? client).put<SetOwnMilestoneResponses, SetOwnMilestoneErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/mentoring-plans/{planId}/milestones/{milestone}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

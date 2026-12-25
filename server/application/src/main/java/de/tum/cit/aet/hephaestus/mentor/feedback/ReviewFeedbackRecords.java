@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamFeedbackPort {
     private final ReviewFeedbackRepository records;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final ReviewProducerPin producers;
     private final FeedbackOutcomes outcomes;
 
@@ -97,7 +97,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
         boolean unavailable = false;
         for (long person : end.people()) {
             // An erased person, or an account that is gone, gets no record and does not stop the end of the review.
-            if (!fence.holdForAccountWrite(person)) {
+            if (!removals.holdForAccount(person, Removals.AccountWrite.CONTENT)) {
                 unavailable = true;
                 continue;
             }
@@ -194,7 +194,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
                 accountId,
                 ReviewFeedbackState.SILENT.name(),
                 reason.name(),
-                fence.holdForAccountWrite(accountId));
+                removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT));
         count(FeedbackDestination.PRACTICE_PAGE, reason, recorded);
     }
 

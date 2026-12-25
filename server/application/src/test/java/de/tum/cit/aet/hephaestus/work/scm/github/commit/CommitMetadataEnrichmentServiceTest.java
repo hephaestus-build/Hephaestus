@@ -7,14 +7,15 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -36,9 +38,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
@@ -65,7 +69,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
     private GitHubExceptionClassifier exceptionClassifier;
 
     @Mock
-    private PersonDataWriteFence fence;
+    private Removals removals;
 
     @Mock
     private CommitErasure erasure;
@@ -81,7 +85,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                 graphQlSyncCoordinator,
                 exceptionClassifier,
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
-                new ErasedCommitActors(commitRepository, fence, erasure));
+                new ErasedCommitActors(commitRepository, removals, erasure));
     }
 
     @Nested
@@ -256,6 +260,46 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verify(erasure).removeEmail(1L, "erased@example.com");
         }
 
+        /** Beside an error, an author without a user can be somebody whose account GitHub could not read. */
+        @ParameterizedTest
+        @CsvSource({
+            "none, '', true",
+            "commit1, Could not resolve, true",
+            "commit1, API rate limit exceeded, false",
+            "commit0, Could not resolve, false",
+            "viewer, Could not resolve, false"
+        })
+        void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(
+                String failed, String message, boolean known) {
+            String sha = "9".repeat(40);
+            commitNeedingEnrichment(sha, 70L);
+            lenient().when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
+            lenient().when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
+            var withoutAuthor = new ArrayList<Long>();
+            lenient()
+                    .doAnswer(call -> {
+                        withoutAuthor.add(call.getArgument(0));
+                        return null;
+                    })
+                    .when(erasure)
+                    .markActors(70L, true, false, false);
+            var response = respond(Map.of(
+                    "repository.commit0",
+                    Map.of(
+                            "oid",
+                            sha,
+                            "authors",
+                            Map.of("nodes", List.of(Map.of("name", "Erased", "email", "erased@example.com"))))));
+            var error = mock(ResponseError.class);
+            lenient().when(error.getParsedPath()).thenReturn(List.of("repository", failed));
+            lenient().when(error.getMessage()).thenReturn(message);
+            when(response.getErrors()).thenReturn(failed.equals("none") ? List.of() : List.of(error));
+
+            service.enrichCommitMetadata(1L, "owner/repo", 1L);
+
+            assertThat(withoutAuthor).isEqualTo(known ? List.of(70L) : List.of());
+        }
+
         @Test
         void shouldWithholdTheTextOfACommitWhoseErasedCommitterHasNoEmail() {
             String sha = "f".repeat(40);
@@ -368,7 +412,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long commitId = 49L;
             commitNeedingEnrichment(sha, commitId);
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(held);
+            when(removals.holdForWrite(any())).thenReturn(held);
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,
@@ -392,7 +436,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             int enriched = service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            verify(fence)
+            verify(removals)
                     .holdForWrite(List.of(new PersonIdentity(1L, "2201", null), new PersonIdentity(1L, "2202", null)));
             // A refused hold means that an erasure restricted one of them after the check. The failure takes back the
             // contributor rows too, and the next run enriches the commit again.
@@ -405,7 +449,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldWriteTheWithheldTextOnceTheLastAuthorPageNamesNoErasedPerson() {
             Long commitId = 48L;
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(true);
+            when(removals.holdForWrite(any())).thenReturn(true);
             Map<String, Object> remainingAuthors = Map.of(
                     "nodes",
                     List.of(actor("Co-author", "co-author@example.com", 3003L)),
@@ -430,7 +474,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             verifyTextWrites(commitId, 1, null, null);
             verifyTextWrites(commitId, 1, HEADLINE, BODY);
             // The hold covers the first-page author, the committer and the later co-author.
-            verify(fence)
+            verify(removals)
                     .holdForWrite(List.of(
                             new PersonIdentity(1L, "3002", null),
                             new PersonIdentity(1L, "3003", null),
@@ -458,7 +502,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         void shouldKeepTheStoredTextWhenAnActorIsErasedWhileTheRemainingPagesAreFetched() {
             Long commitId = 50L;
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenReturn(false);
+            when(removals.holdForWrite(any())).thenReturn(false);
             respond(Map.of(
                     "repository.commit0",
                     overflowingCommit("c".repeat(40), commitId),
@@ -542,7 +586,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             Long commitId = 53L;
             commitNeedingEnrichment(sha, commitId);
             when(commitRepository.providerIdOfCommit(commitId)).thenReturn(1L);
-            when(fence.holdForWrite(any())).thenThrow(new IllegalStateException("hold failed"));
+            when(removals.holdForWrite(any())).thenThrow(new IllegalStateException("hold failed"));
             Map<String, Object> commitData = Map.of(
                     "oid",
                     sha,

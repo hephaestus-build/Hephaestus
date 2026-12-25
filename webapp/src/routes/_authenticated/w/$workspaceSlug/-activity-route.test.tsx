@@ -1123,15 +1123,12 @@ describe("Activity", () => {
 	});
 });
 
-/** Each row's position and name, in the order the table shows them. */
-function positions(): (string | null | undefined)[][] {
+/** The names, in the order the table shows them. */
+function peopleNames(): (string | null)[] {
 	return within(screen.getByRole("table", { name: "People" }))
 		.getAllByRole("row")
 		.slice(1)
-		.map((row) => [
-			within(row).getAllByRole("cell")[0]?.textContent,
-			within(row).getByRole("link").textContent,
-		]);
+		.map((row) => within(row).getByRole("link").textContent);
 }
 
 /** The people at once for the first read; every later read waits until `held` settles. */
@@ -1340,7 +1337,8 @@ describe("Workspace activity", () => {
 		await waitFor(() => expect(readsOf("/activity/people").length).toBeGreaterThan(0));
 		const [first] = readsOf("/activity/people");
 		expect(first?.search).toBe("?range=90d");
-		expect(readsOf("/activity/work")).toHaveLength(0);
+		// The newest work above the people is the first page of the timeline.
+		await waitFor(() => expect(readsOf("/activity/work")).toHaveLength(1));
 		expect(router.state.location.href).toBe("/w/acme/workspace-activity");
 	});
 
@@ -1553,7 +1551,7 @@ describe("Workspace activity", () => {
 		// The people already read hold the pickers' options.
 		expect(readsOf("/activity/facets")).toStrictEqual([]);
 		expect(router.state.location.search.view).toBe("timeline");
-		await user.click(screen.getByRole("tab", { name: "People" }));
+		await user.click(screen.getByRole("tab", { name: "Overview" }));
 		await waitFor(() =>
 			expect(router.state.location.href).toBe(
 				"/w/acme/workspace-activity?range=30d&team=core&repo=acme/api&sort=reviews&dir=asc",
@@ -1850,9 +1848,9 @@ describe("Workspace activity", () => {
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(readsOf("/activity/people").length).toBeGreaterThan(0));
 		expect(readsOf("/activity/people")[0]?.search).toBe("?range=90d");
-		expect(
-			screen.getByRole("columnheader", { name: /contributions/iu }).getAttribute("aria-sort"),
-		).toBe("descending");
+		expect(screen.getByRole("columnheader", { name: "Last work" }).getAttribute("aria-sort")).toBe(
+			"descending",
+		);
 	});
 
 	it("writes a sort to the address and drops it again at the default", async () => {
@@ -1861,21 +1859,14 @@ describe("Workspace activity", () => {
 
 		await user.click(await screen.findByRole("button", { name: /^Reviews/u }, ROUTE_RENDER_WAIT));
 		await waitFor(() => expect(router.state.location.searchStr).toBe("?sort=reviews"));
-		// Sorted by Reviews, Bob comes first, at position 1.
-		expect(positions()).toStrictEqual([
-			["1", "Bob"],
-			["2", "Ada"],
-		]);
-		await user.click(screen.getByRole("button", { name: /contributions/iu }));
+		expect(peopleNames()).toStrictEqual(["Bob", "Ada"]);
+		await user.click(screen.getByRole("button", { name: "Last work" }));
 		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/workspace-activity"));
-		// The same count is the same position, and a tie stays in name order.
-		expect(positions()).toStrictEqual([
-			["1", "Ada"],
-			["1", "Bob"],
-		]);
+		// Neither has a last work here, and a tie stays in name order.
+		expect(peopleNames()).toStrictEqual(["Ada", "Bob"]);
 	});
 
-	it("flips a sort to the fewest first, with the positions running backwards", async () => {
+	it("flips a sort to the fewest first", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter("/w/acme/workspace-activity");
 
@@ -1883,10 +1874,7 @@ describe("Workspace activity", () => {
 		await user.click(screen.getByRole("button", { name: /^Reviews/u }));
 
 		await waitFor(() => expect(router.state.location.searchStr).toBe("?sort=reviews&dir=asc"));
-		expect(positions()).toStrictEqual([
-			["2", "Ada"],
-			["1", "Bob"],
-		]);
+		expect(peopleNames()).toStrictEqual(["Ada", "Bob"]);
 	});
 
 	it("writes each repository as its own key, and Reset clears them and keeps focus in the filters", async () => {
@@ -2171,6 +2159,9 @@ describe("Workspace activity", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		const readsBefore = readsOf("/activity/people").length;
+		const everyonesWork = () =>
+			readsOf("/activity/work").filter(({ search }) => search === "?range=90d&size=30");
+		await waitFor(() => expect(everyonesWork()).toHaveLength(1));
 		await user.click(action);
 
 		await waitFor(() =>
@@ -2178,6 +2169,8 @@ describe("Workspace activity", () => {
 				"/workspaces/acme/activity/people/8/automation?treatAsAutomation=true",
 			]),
 		);
+		// An automation alone moves no work, so its work leaves the list.
+		await waitFor(() => expect(everyonesWork()).toHaveLength(2));
 		// The people are read again, so the account moves between the lists at once.
 		await waitFor(() => expect(readsOf("/activity/people").length).toBeGreaterThan(readsBefore));
 		await screen.findByText("Bob is treated as automation");

@@ -177,6 +177,27 @@ public class FeedbackCopy {
         return state == FeedbackCopyState.RETRACTED && readback == FeedbackCopyReadback.TRANSIENT;
     }
 
+    /** Whether a write of this copy may have reached the provider and nothing has settled it: only a check can. */
+    boolean visibilityUnknown() {
+        return state == FeedbackCopyState.WRITE_STARTED
+                && postedAt == null
+                && externalRef == null
+                && readback != FeedbackCopyReadback.ABSENT;
+    }
+
+    /**
+     * Whether a write of this new comment started and a complete read then did not find it. The comment can have been
+     * on the work, and a person can have removed it, so nobody knows whether the developer saw it. An edit is not such
+     * a copy: its comment was there before the edit.
+     */
+    public boolean postNotFound() {
+        return state == FeedbackCopyState.FAILED
+                && kind != FeedbackCopyKind.CHAT_TURN
+                && writeStartedAt != null
+                && readback == FeedbackCopyReadback.ABSENT
+                && editedRef == null;
+    }
+
     /** Whether the last correction of this copy ended without an answer that is final. */
     boolean correctionRetryable() {
         return readback == FeedbackCopyReadback.TRANSIENT

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -142,9 +141,6 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private StoredEvents storedEvents;
-
-    @Autowired
-    private PersonDataWriteFence personWriteFence;
 
     @Autowired
     private SlackDataEraser dataEraser;
@@ -368,7 +364,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         contextFence,
                         event -> {},
                         subjects),
-                personWriteFence,
+                removals,
                 subjects);
         var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status ->
                 consent.recordChannelMessageOptOut(workspaceId, TEAM, List.of(ALLOWED_USER), null, Instant.now())));

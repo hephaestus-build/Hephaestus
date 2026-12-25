@@ -7,9 +7,9 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -84,7 +84,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private WorkspacePersonDataCatalog catalog;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -540,7 +540,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
         var erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            fence.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
+            removals.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
             jdbc.update(
                     "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",

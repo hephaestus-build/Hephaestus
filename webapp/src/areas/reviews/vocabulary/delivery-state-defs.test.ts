@@ -13,7 +13,7 @@ import { withholdingReasonSentence } from "./withholding-defs";
 
 describe("deliveryOutcome for unconfirmed feedback", () => {
 	it.each([
-		["UNCONFIRMED", "Part of this feedback appeared on the work. The rest is not confirmed yet."],
+		["UNCONFIRMED", "Part of this feedback appeared on the work. The rest is not confirmed."],
 		["FAILED", "Part of this feedback appeared on the work. Another part failed to post."],
 	] as const)("describes confirmed partial exposure when %s", (state, description) => {
 		const facts = {

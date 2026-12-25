@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolution.State;
@@ -24,7 +24,7 @@ public class CommitIdentityResolutionService {
     private final CommitIdentityResolutionRepository resolutions;
     private final CommitIdentityChangeRepository changes;
     private final CommitErasure erasure;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
@@ -39,7 +39,7 @@ public class CommitIdentityResolutionService {
         return switch (answer) {
             case Answer.Account account -> {
                 var person = new PersonIdentity(providerId, Long.toString(account.nativeId()), null);
-                if (!fence.holdForWrite(List.of(person))) {
+                if (!removals.holdForWrite(List.of(person))) {
                     yield erased(resolutionId, providerId, email);
                 }
                 int changed = write(repositoryId, email, account.userId(), "resolved");

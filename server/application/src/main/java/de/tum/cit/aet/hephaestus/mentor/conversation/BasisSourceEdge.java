@@ -20,8 +20,8 @@ import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One source outside the conversation that a basis read: team evidence, a mirrored document or a repository whose words the server
- * released to the attempt. The row holds ids, a file name and a commit, never words. {@link ConversationBasis} writes and reads it. The row goes
+ * One source outside the conversation that a basis read: team evidence, a mirrored document, a repository or the
+ * person's goal, whose words the server released to the attempt. The row holds ids, a file name and a commit, never words. {@link ConversationBasis} writes and reads it. The row goes
  * with its turn. It has no foreign key to the source, so it outlives the source that an erasure looks for.
  */
 @Entity
@@ -44,6 +44,11 @@ public class BasisSourceEdge {
         REPOSITORY,
         /** One team item at the submitted version of the turn's immutable attachments. */
         TEAM_EVIDENCE,
+        /**
+         * The person's own goal, as its {@code personal_goal.goal_id} in the revision and never its words. It has no
+         * number, so its source id is 0.
+         */
+        GOAL,
     }
 
     /** How the source reached the attempt. */
@@ -57,7 +62,7 @@ public class BasisSourceEdge {
         FETCH,
         /** A repository that the attempt loaded with {@code load_context}. The load always counts, as a fetch does. */
         LOAD,
-        /** The attachments checked together for the situation that the attempt read. */
+        /** The situation that the attempt read: its attachments, checked together, and the person's goal. */
         SITUATION,
     }
 
@@ -70,7 +75,7 @@ public class BasisSourceEdge {
     @Column(name = "turn_id", nullable = false)
     private UUID turnId;
 
-    /** The first commit loaded, or the submitted version of the attached work. */
+    /** The first commit loaded, the submitted version of the attached work, or the id of the goal. */
     @Column(name = "source_revision", length = 64)
     private @Nullable String sourceRevision;
 

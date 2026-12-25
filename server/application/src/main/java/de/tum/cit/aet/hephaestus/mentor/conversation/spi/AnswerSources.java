@@ -13,11 +13,12 @@ import java.util.UUID;
 public interface AnswerSources {
 
     /**
-     * The sources of each basis that the account's personal attempts recorded, in order of first use, each source once.
-     * A basis that names no such attempt has none. It runs in the caller's transaction, which binds the account as its
-     * owner, so a basis of another account reads as none.
+     * The sources of each basis that the account's personal attempts recorded, in order of first use, each source once,
+     * with the goal that a turn of the workspace's conversation read. A basis that names neither has none. The caller
+     * passes only bases of the account's own conversation. It runs in the caller's transaction, which binds the account
+     * as its owner, so a personal attempt of another account reads as none.
      */
-    Map<UUID, List<Source>> of(long accountId, Collection<UUID> basisIds);
+    Map<UUID, List<Source>> of(long workspaceId, long accountId, Collection<UUID> basisIds);
 
     /**
      * One source and whether the person can still see it. {@code available} is false once the source is gone, and also

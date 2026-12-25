@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -24,7 +24,7 @@ class ScmRetainedOccasionEvidenceTest extends BaseUnitTest {
 
     private final ItemEventService events = mock(ItemEventService.class);
     private final ScmRetainedOccasionEvidence evidence =
-            new ScmRetainedOccasionEvidence(events, mock(PersonDataWriteFence.class), new ObjectMapper());
+            new ScmRetainedOccasionEvidence(events, mock(Removals.class), new ObjectMapper());
 
     @Test
     void shouldRefuseAPendingRecordThatCannotBeReadAsAnInvalidStoredRecord() {

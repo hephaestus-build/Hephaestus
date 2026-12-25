@@ -15,16 +15,23 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -33,6 +40,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     private static final String GOAL = "/user/personal-goal";
@@ -72,23 +81,32 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private ObjectMapper mapper;
+
     @Test
     void shouldSaveEditAndForgetWithoutAWorkspaceAndRejectEarlierRevisions() {
         var owner = signup();
         String token = token(owner);
-        assertThat(read(token)).isEqualTo(new PersonalGoalDTO(0, null));
+        assertThat(read(token)).isEqualTo(new PersonalGoalDTO(0, null, null));
         save(token, 0, WORDS)
                 .expectStatus()
                 .isOk()
                 .expectBody(PersonalGoalDTO.class)
-                .isEqualTo(new PersonalGoalDTO(1, WORDS));
+                .isEqualTo(new PersonalGoalDTO(1, WORDS, null));
         save(token, 1, EDIT)
                 .expectStatus()
                 .isOk()
                 .expectBody(PersonalGoalDTO.class)
-                .isEqualTo(new PersonalGoalDTO(2, EDIT));
+                .isEqualTo(new PersonalGoalDTO(2, EDIT, null));
         long other = signup();
-        assertThat(read(token(other))).isEqualTo(new PersonalGoalDTO(0, null));
+        assertThat(read(token(other))).isEqualTo(new PersonalGoalDTO(0, null, null));
         var tx = new TransactionTemplate(transactionManager);
         var denied = tx.execute(status -> {
             owners.ofJob(other);
@@ -103,9 +121,74 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody(PersonalGoalDTO.class)
-                .isEqualTo(new PersonalGoalDTO(3, null));
+                .isEqualTo(new PersonalGoalDTO(3, null, null));
         save(token, 0, WORDS).expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody(Void.class);
-        assertThat(read(token)).isEqualTo(new PersonalGoalDTO(3, null));
+        assertThat(read(token)).isEqualTo(new PersonalGoalDTO(3, null, null));
+    }
+
+    /** Only the workspace of the last save counts. A save without one takes the goal out of every answer. */
+    @Test
+    void shouldNameTheWorkspaceOfTheLastSaveWhileThePersonIsAMemberThere() {
+        long owner = signup();
+        String token = token(owner);
+        Workspace first = joined(owner);
+        Workspace second = joined(owner);
+
+        assertThat(saved(token, 0, WORDS, first.getWorkspaceSlug()))
+                .isEqualTo(new PersonalGoalDTO(1, WORDS, in(first)));
+        var saved = goalOf(owner);
+        assertThat(saved(token, 1, WORDS, second.getWorkspaceSlug()))
+                .isEqualTo(new PersonalGoalDTO(2, WORDS, in(second)));
+        assertThat(goalOf(owner).getGoalId()).isEqualTo(saved.getGoalId());
+
+        jdbc.update(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                second.getId(),
+                owner);
+        assertThat(read(token)).isEqualTo(new PersonalGoalDTO(2, WORDS, null));
+
+        assertThat(saved(token, 2, WORDS, first.getWorkspaceSlug()).usedIn()).isEqualTo(in(first));
+        assertThat(saved(token, 3, EDIT, null)).isEqualTo(new PersonalGoalDTO(4, EDIT, null));
+        assertThat(goalOf(owner).getWorkspaceId()).isNull();
+
+        assertThat(saved(token, 4, EDIT, first.getWorkspaceSlug()).usedIn()).isEqualTo(in(first));
+        forget(token, 5)
+                .expectStatus()
+                .isOk()
+                .expectBody(PersonalGoalDTO.class)
+                .isEqualTo(new PersonalGoalDTO(6, null, null));
+        assertThat(goalOf(owner).getWorkspaceId()).isNull();
+    }
+
+    @Test
+    void shouldRefuseToSaveAGoalForAWorkspaceThatThePersonIsNotAMemberOf() {
+        String token = token(signup());
+        Workspace foreign = joined(signup());
+
+        for (String slug : List.of(foreign.getWorkspaceSlug(), "no-such-workspace")) {
+            save(token, 0, WORDS, slug)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody()
+                    .jsonPath("$.detail")
+                    .isEqualTo("You are not a member of this workspace.");
+        }
+        save(token, 0, WORDS, "x".repeat(65)).expectStatus().isBadRequest().expectBody(Void.class);
+        assertThat(read(token)).isEqualTo(new PersonalGoalDTO(0, null, null));
+    }
+
+    @Test
+    void shouldExportTheGoalWithTheWorkspaceWhoseAnswersUseIt() {
+        long owner = signup();
+        Workspace workspace = joined(owner);
+        saved(token(owner), 0, WORDS, workspace.getWorkspaceSlug());
+        long export = seedExport(owner);
+
+        exporter.generate(export, owner);
+
+        var json = json(exportOf(owner, export));
+        assertThat(json.path("personalGoal").asString()).isEqualTo(WORDS);
+        assertThat(json.path("personalGoalWorkspace").asString()).isEqualTo(workspace.getWorkspaceSlug());
     }
 
     @Test
@@ -173,7 +256,7 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
-        assertThat(read(freshToken)).isEqualTo(new PersonalGoalDTO(1, WORDS));
+        assertThat(read(freshToken)).isEqualTo(new PersonalGoalDTO(1, WORDS, null));
     }
 
     @Test
@@ -186,7 +269,7 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
         String adminToken =
                 token(Objects.requireNonNull(accounts.save(administrator).getId()));
 
-        assertThat(read(adminToken)).isEqualTo(new PersonalGoalDTO(0, null));
+        assertThat(read(adminToken)).isEqualTo(new PersonalGoalDTO(0, null, null));
         client.get()
                 .uri(GOAL)
                 .headers(headers -> {
@@ -198,7 +281,7 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isBadRequest();
-        assertThat(read(ownerToken)).isEqualTo(new PersonalGoalDTO(1, WORDS));
+        assertThat(read(ownerToken)).isEqualTo(new PersonalGoalDTO(1, WORDS, null));
     }
 
     @Test
@@ -241,6 +324,24 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
         assertThat(kept.getPayload()).isEqualTo(otherPayload);
     }
 
+    /** The export names the workspace too. */
+    @Test
+    void shouldExpireTheReadyExportWhenOnlyTheWorkspaceOfTheGoalChanges() {
+        long owner = signup();
+        String token = token(owner);
+        save(token, 0, WORDS).expectStatus().isOk().expectBody(Void.class);
+        long export = seedExport(owner);
+        exporter.generate(export, owner);
+        assertThat(exportOf(owner, export).getStatus()).isEqualTo(AccountExport.Status.READY);
+
+        save(token, 1, WORDS, joined(owner).getWorkspaceSlug())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(exportOf(owner, export).getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
+    }
+
     @Test
     void shouldExpireOnlyTheOwnersReadyExportWhenTheGoalIsForgotten() {
         long owner = signup();
@@ -278,13 +379,13 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
         var workerPid = new CompletableFuture<Integer>();
         var resume = new CountDownLatch(1);
         doAnswer(call -> {
-                    var words = call.callRealMethod();
+                    var goal = call.callRealMethod();
                     workerPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
                     assertThat(resume.await(30, TimeUnit.SECONDS)).isTrue();
-                    return words;
+                    return goal;
                 })
                 .when(goalExport)
-                .words(owner);
+                .goal(owner);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var generating = executor.submit(() -> exporter.generate(export, owner));
             Future<Integer> forgetting;
@@ -367,10 +468,14 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec save(String token, long revision, String words) {
+        return save(token, revision, words, null);
+    }
+
+    private WebTestClient.ResponseSpec save(String token, long revision, String words, @Nullable String workspace) {
         return client.put()
                 .uri(GOAL)
                 .headers(headers -> headers.setBearerAuth(token))
-                .bodyValue(new SavePersonalGoalDTO(revision, words))
+                .bodyValue(new SavePersonalGoalDTO(revision, words, workspace))
                 .exchange();
     }
 
@@ -398,6 +503,30 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(PersonalGoalDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private PersonalGoalDTO saved(String token, long revision, String words, @Nullable String workspace) {
+        return Objects.requireNonNull(save(token, revision, words, workspace)
+                .expectStatus()
+                .isOk()
+                .expectBody(PersonalGoalDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private Workspace joined(long account) {
+        var workspace = workspaces.save(TestEntities.activeWorkspace(
+                "goal-" + UUID.randomUUID().toString().substring(0, 8)));
+        memberships.createMembership(workspace, account, Membership.WorkspaceRole.MEMBER);
+        return workspace;
+    }
+
+    private static PersonalGoalDTO.UsedIn in(Workspace workspace) {
+        return new PersonalGoalDTO.UsedIn(workspace.getWorkspaceSlug(), workspace.getDisplayName());
+    }
+
+    private JsonNode json(AccountExport export) {
+        return mapper.readTree(Objects.requireNonNull(export.getPayload()));
     }
 
     private long signup() {

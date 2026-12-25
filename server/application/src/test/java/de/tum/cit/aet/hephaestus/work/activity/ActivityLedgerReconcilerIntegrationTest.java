@@ -10,8 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
@@ -59,7 +60,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -117,7 +118,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         when(actorSelector.connectedProviderId(workspaceId)).thenReturn(Optional.of(providerId));
         reconciler = new ActivityLedgerReconciler(
                 ledgerRepository,
-                new ActivityPersonWriteAdmission(users, fence),
+                new ActivityPersonWriteAdmission(users, removals),
                 transactions,
                 actorSelector,
                 identityProviders,
@@ -261,21 +262,21 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var writerPid = new AtomicInteger();
-        var observedFence = mock(PersonDataWriteFence.class);
-        when(observedFence.holdForWrite(any())).thenAnswer(invocation -> {
+        var observed = mock(Removals.class);
+        when(observed.holdForWrite(any())).thenAnswer(invocation -> {
             writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            return fence.holdForWrite(invocation.getArgument(0));
+            return removals.holdForWrite(invocation.getArgument(0));
         });
         reconciler = new ActivityLedgerReconciler(
                 ledgerRepository,
-                new ActivityPersonWriteAdmission(users, observedFence),
+                new ActivityPersonWriteAdmission(users, observed),
                 transactions,
                 actorSelector,
                 identityProviders,
                 workspaceLocks);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                fence.holdForErasure(List.of(new PersonIdentity(providerId, "2", null)));
+                removals.holdForErasure(List.of(new PersonIdentity(providerId, "2", null)));
                 locked.countDown();
                 try {
                     if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Erasure timed out");

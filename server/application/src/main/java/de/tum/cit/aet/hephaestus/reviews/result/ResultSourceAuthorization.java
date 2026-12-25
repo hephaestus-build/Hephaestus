@@ -577,7 +577,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
         @Override
         public boolean accountSuppressed(long accountId) {
-            return suppressedAccounts.computeIfAbsent(accountId, removals::isAccountRemoved);
+            return suppressedAccounts.computeIfAbsent(
+                    accountId, key -> removals.removedAccounts(Set.of(key)).contains(key));
         }
 
         /**
@@ -606,7 +607,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
         boolean jobSuppressed(UUID job) {
             if (!suppressedJobs.containsKey(job) && pendingJobs.contains(job)) readPendingJobs();
-            return suppressedJobs.computeIfAbsent(job, id -> removals.isHeld(Removals.Held.REVIEW_JOB, id));
+            return suppressedJobs.computeIfAbsent(
+                    job,
+                    id -> removals.held(Removals.Held.REVIEW_JOB, Set.of(id)).contains(id));
         }
 
         boolean personSuppressed(PersonKey person) {

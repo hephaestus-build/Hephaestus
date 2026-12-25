@@ -29,6 +29,7 @@ const MEMBER_MAY = [
 	`POST ${HERE}/team-projects/{teamProjectId}/reviews`,
 	`PUT ${HERE}/conversation/entries/{entryId}/vote`,
 	`PUT ${HERE}/conversation/read`,
+	`PUT ${HERE}/mentoring-plans/{planId}/milestones/{milestone}`,
 	`PUT ${HERE}/onboarding/me/ai-choice`,
 	`PUT ${HERE}/onboarding/me/dismissal`,
 	`PUT ${HERE}/onboarding/me/get-started`,

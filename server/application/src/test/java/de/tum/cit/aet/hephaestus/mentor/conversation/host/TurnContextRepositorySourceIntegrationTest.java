@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -118,7 +118,7 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
         held = new ConversationTurns(
                 turnAccess,
                 beans.getBean(ConversationAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
+                beans.getBean(Removals.class),
                 beans.getBean(PersonDataCopyFence.class),
                 runs,
                 turns,

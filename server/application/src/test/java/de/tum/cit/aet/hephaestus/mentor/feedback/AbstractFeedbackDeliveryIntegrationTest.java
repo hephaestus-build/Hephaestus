@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -85,6 +87,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -405,6 +408,32 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     }
 
     /**
+     * Sends the summary, and the provider creates its comment, but the answer is lost. A person deletes the comment
+     * before the readback, which then finds nothing.
+     */
+    protected void leaveSummaryThatNoReadFound() {
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        provider.summaryFailure = Failure.NONE;
+        provider.physical.clear();
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+    }
+
+    /** The previous release planned a copy again also when no read had found it, and left its write fence. */
+    protected void retryAsThePreviousReleaseDid() {
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'PLANNED' WHERE workspace_id = ? AND feedback_id = ? AND state = 'FAILED'",
+                workspace.getId(),
+                feedbackId);
+        jdbc.update(
+                "UPDATE feedback SET state = 'READY', stop_reason = NULL WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                feedbackId);
+    }
+
+    /**
      * Moves the feedback's package writes back past {@code WRITE_SETTLED}, as if no request of them could land any
      * more, so readback may prove its copies absent.
      */
@@ -418,6 +447,27 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     /** Ends the lease of the feedback's running send, as if its process stopped. */
     protected void expireClaim() {
         ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
+    }
+
+    /** The admin gets one answer for each reason, so the rows show that the refused retry queued and changed nothing. */
+    protected void refuseRetry(UUID id) {
+        var before = copyProgress(id);
+        assertThatThrownBy(() -> store.retry(workspace.getId(), id, developerId))
+                .hasMessageContaining("This feedback cannot be retried.");
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, executionLane(id), context))
+                .isEmpty();
+        assertThat(copyProgress(id)).isEqualTo(before);
+    }
+
+    private List<Tuple> copyProgress(UUID id) {
+        return copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), id).stream()
+                .map(copy -> tuple(
+                        copy.getId(),
+                        copy.getState(),
+                        copy.getWriteStartedAt(),
+                        copy.getReadback(),
+                        copy.getLastError()))
+                .toList();
     }
 
     protected String executionLane(UUID id) {
@@ -509,6 +559,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected enum Failure {
         NONE,
         NOT_SENT,
+        /** The write started, and the provider proved that it did not take it. */
+        NOT_TAKEN,
         LIMITED,
         BEFORE_CREATE,
         AFTER_CREATE
@@ -622,6 +674,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             var summary = publication.summary();
             if (summary != null) {
                 if (!fence.beforeCreate(List.of(summary.copyId()), List.of())) return CopyWriteResult.of(List.of());
+                if (summaryFailure == Failure.NOT_TAKEN) return publication.notSent(CopyNotSentReason.DRAFTS_DISCARDED);
                 try {
                     var handle = postSummary(summary);
                     receipts.add(new CopyReceipt(

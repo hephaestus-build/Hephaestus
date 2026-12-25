@@ -5,5 +5,8 @@ import org.jspecify.annotations.Nullable;
 /** Reads the owner's goal while the export holds its source fence. */
 public interface AccountPersonalGoalExport {
     @Nullable
-    String words(long accountId);
+    Goal goal(long accountId);
+
+    /** The goal's words, and the address of the workspace whose private answers may use it, unless it has none. */
+    record Goal(String words, @Nullable String workspaceSlug) {}
 }

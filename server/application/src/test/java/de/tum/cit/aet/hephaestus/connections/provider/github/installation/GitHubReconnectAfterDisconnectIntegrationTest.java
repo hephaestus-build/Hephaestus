@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -137,6 +138,9 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private GitHubInstallations gitHubInstallations;
+
+    @Autowired
+    private GitHubPendingInstallationJob pendingInstallations;
 
     @Autowired
     private PersonDataCopyFence copies;
@@ -555,6 +559,109 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         assertThat(reload(deleted).getClosingAt()).isNotNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveTheInstallationOfAnOrganizationWaitingWhileTheDeletionOfItsWorkspaceRuns(boolean uninstalled) {
+        var admin = admin();
+        var account = account("Organization", admin);
+        var deleted = connectedWorkspace(admin, account);
+        long first = installationOf(deleted);
+        if (uninstalled) binding.end(first);
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
+        long next = newId();
+
+        deliver(created(next, account));
+        restart(account, next);
+
+        assertThat(installationConnections.findWorkspaceId(next))
+                .as("the deletion would uninstall it")
+                .isEmpty();
+        assertThat(status(next)).contains(GitHubInstallationStatus.PENDING);
+        assertThat(reload(deleted).getClosingAt() != null)
+                .as("the workspace does not reopen")
+                .isEqualTo(uninstalled);
+        assertThat(workspaceIdsOf(account)).containsExactly(deleted.getId());
+    }
+
+    @Test
+    void shouldGiveAnOrganizationANewWorkspaceAfterTheDeletionOfItsFormerOneEnded() {
+        var admin = admin();
+        var account = account("Organization", admin);
+        var deleted = connectedWorkspace(admin, account);
+        binding.end(installationOf(deleted));
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
+        long next = newId();
+        deliver(created(next, account));
+        doReturn(new AppInstallation(
+                        next,
+                        account.type(),
+                        new AppInstallation.Account(account.id(), account.login(), null),
+                        "all",
+                        null))
+                .when(installationTokens)
+                .installation(next);
+
+        decidePending();
+        assertThat(installationConnections.findWorkspaceId(next))
+                .as("the deletion still runs")
+                .isEmpty();
+        assertThat(lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(reload(deleted), Set.of(), null)))
+                .isTrue();
+        decidePending();
+
+        assertThat(installationConnections.findWorkspaceId(next))
+                .isPresent()
+                .get()
+                .isNotEqualTo(deleted.getId());
+        assertThat(status(next)).contains(GitHubInstallationStatus.ADOPTED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM provider_resource_operation WHERE kind = 'GITHUB' AND resource_id = ?",
+                        Integer.class,
+                        Long.toString(next)))
+                .as("the deletion does not uninstall the new installation")
+                .isZero();
+    }
+
+    /** The end of the connection freed the organization, and nobody can connect GitHub in that workspace again. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Organization", "User"})
+    void shouldGiveTheInstallationItsOwnWorkspaceWhenTheOneBeingDeletedHasNoConnectionLeft(String accountType) {
+        var admin = admin();
+        var account = account(accountType, admin);
+        var deleted = disconnectedWorkspace(admin, account);
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
+        long next = newId();
+
+        deliver(created(next, account));
+
+        assertThat(installationConnections.findWorkspaceId(next))
+                .isPresent()
+                .get()
+                .isNotEqualTo(deleted.getId());
+        assertThat(connections.findActive(deleted.getId(), IntegrationKind.GITHUB))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseThePersonWhoConnectsAWorkspaceThatAnOwnerDeletedInTheMeantime() {
+        var admin = admin();
+        var account = account("Organization", admin);
+        var workspace = disconnectedWorkspace(admin, account);
+        long installation = newId();
+        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
+                .value();
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", workspace.getId());
+        deliver(created(installation, account));
+
+        URI landing = callback(state, installation, account);
+
+        assertThat(landing.toString()).doesNotContain("status=success");
+        assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
+                .as("the deletion would uninstall it")
+                .isEmpty();
+        assertThat(status(installation)).as("it still can get a workspace").contains(GitHubInstallationStatus.PENDING);
+    }
+
     @Test
     void shouldLetTheWebhookWaitForThePersonWhoIsConnectingTheInstallation() throws Exception {
         var admin = admin();
@@ -636,6 +743,11 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         assertThat(status(installation)).contains(GitHubInstallationStatus.PENDING);
         assertThat(installationConnections.findWorkspaceId(installation)).isEmpty();
+    }
+
+    private void decidePending() {
+        ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
+        pendingInstallations.decidePending();
     }
 
     private Workspace reload(Workspace workspace) {

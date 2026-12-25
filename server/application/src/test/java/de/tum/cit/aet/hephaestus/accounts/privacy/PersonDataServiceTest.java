@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -79,7 +78,7 @@ class PersonDataServiceTest extends BaseUnitTest {
                 requests,
                 new PersonDataErasureHold(
                         suppression,
-                        mock(PersonDataWriteFence.class),
+                        mock(PersonRemovals.class),
                         mock(PersonDataCopyFence.class),
                         mock(AdministratorWorkspaceHold.class)),
                 mock(AccountDeletion.class),

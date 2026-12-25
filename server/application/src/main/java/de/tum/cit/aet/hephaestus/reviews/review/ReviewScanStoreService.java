@@ -142,11 +142,12 @@ public class ReviewScanStoreService implements ReviewScanStore {
                 .put("removalGuard", guard.name());
         review.setInventoryReceipt(receipt);
         if (complete) for (var id : present.stream().sorted().toList()) writer.restore(workspaceId, id);
-        if (guard == RemovalGuardState.APPLIED)
-            for (var id : missing) {
-                writer.remove(workspaceId, id, clock.instant());
-                results.endCurrent(workspaceId, id, ResultEndReason.REMOVED, clock.instant());
-            }
+        if (guard == RemovalGuardState.APPLIED) {
+            for (var id : missing) writer.remove(workspaceId, id, clock.instant());
+            // The results of all the items in one statement: item by item, they come in no id order.
+            results.lockOpenInIdOrder(workspaceId, missing.toArray(Long[]::new));
+            for (var id : missing) results.endCurrent(workspaceId, id, ResultEndReason.REMOVED, clock.instant());
+        }
     }
 
     @Override

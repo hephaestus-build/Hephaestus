@@ -10,7 +10,7 @@ public enum RowSweepRule {
      * KR-08: deletes a purged workspace's conversations, captured work, the kept places of its deleted feedback copies
      * (#5584) and its Mentoring Plans (#5602). Changes {@code conversation_entry}, {@code conversation_turn},
      * {@code conversation}, {@code captured_version}, {@code captured_work}, {@code feedback_copy_location},
-     * {@code mentoring_plan}, whose versions and people go with it.
+     * {@code mentoring_plan}, whose versions, people and people's own changes go with it.
      */
     WORKSPACE_PURGE(true),
 
@@ -31,7 +31,8 @@ public enum RowSweepRule {
      * records of what Hephaestus said after a review and its names in Mentoring Plans (#5602), to the account that
      * claimed it. Reads {@code account}, {@code agent_run}; changes {@code conversation_entry},
      * {@code conversation_turn}, {@code conversation}, {@code feedback_copy_location}, {@code review_feedback},
-     * {@code mentoring_plan_person}.
+     * {@code mentoring_plan_person}. It moves no {@code mentoring_plan_person_milestone}: only a person who signed in
+     * changes a milestone, so an unclaimed account has none.
      */
     ACCOUNT_ABSORB(true),
 

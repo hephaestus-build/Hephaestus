@@ -33,6 +33,7 @@ export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 export const GO_TO_LETTERS: ReadonlyMap<string, string> = new Map([
 	["practice-profile", "p"],
 	["activity", "a"],
+	["your-mentoring-plans", "m"],
 	["ask-hephaestus", "h"],
 	["workspace-activity", "w"],
 	["teams", "t"],
@@ -162,6 +163,13 @@ export function commandList({
 			);
 		}
 		page("activity", "Activity", "You", linkOptions({ to: "/w/$workspaceSlug/activity", params }));
+		page(
+			"your-mentoring-plans",
+			"Your Mentoring Plans",
+			"You",
+			linkOptions({ to: "/w/$workspaceSlug/mentoring-plans", params }),
+			["milestones"],
+		);
 		if (showConversation) {
 			page(
 				"ask-hephaestus",

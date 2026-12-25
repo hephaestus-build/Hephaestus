@@ -181,3 +181,30 @@ export const RETRACTABLE_AND_UNKNOWN: ReviewFeedbackDetail = {
 	),
 	copyCounts: { ...partlyRetracted.copyCounts, posted: 1, retracted: 0 },
 };
+
+/** The feedback after a complete read of the work did not find the copies whose write is unknown. */
+export function notFoundOnWork(
+	feedback: ReviewFeedbackDetail = unknownWriteOnWork("DONE"),
+): ReviewFeedbackDetail {
+	const copies = feedback.copies.map((copy): FeedbackCopy =>
+		copy.state === "WRITE_STARTED"
+			? {
+					...copy,
+					state: "FAILED",
+					readback: "ABSENT",
+					stopReason: null,
+					lastError: "The read of the work did not find the copy.",
+				}
+			: copy,
+	);
+	return {
+		...feedback,
+		copies,
+		copyCounts: {
+			...feedback.copyCounts,
+			writeStarted: 0,
+			failed: copies.filter((copy) => copy.state === "FAILED").length,
+		},
+		sends: feedback.sends.map((send) => ({ ...send, lastError: null })),
+	};
+}

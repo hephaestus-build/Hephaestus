@@ -30,15 +30,15 @@ if (!match) {
 const version = match.groups?.version ?? "";
 const runtime = isRecord(devEngines) ? devEngines.runtime : undefined;
 const manager = isRecord(devEngines) ? devEngines.packageManager : undefined;
-// The Node major is a decision (ADR 0036, ADR 0037); the patch release is Renovate's to move.
+// The Node major is a decision (ADR 0081, ADR 0089); the patch release is Renovate's to move.
 if (
 	!isRecord(runtime) ||
 	runtime.name !== "node" ||
 	typeof runtime.version !== "string" ||
-	!/^24\.\d+\.\d+$/u.test(runtime.version) ||
+	!/^26\.\d+\.\d+$/u.test(runtime.version) ||
 	runtime.onFail !== "error"
 ) {
-	throw new Error("package.json#devEngines.runtime must pin an exact Node 24 release");
+	throw new Error("package.json#devEngines.runtime must pin an exact Node 26 release");
 }
 const nodeVersion: string = runtime.version;
 // Renovate provisions the Node it updates the lockfile with from `engines`, so that field restates

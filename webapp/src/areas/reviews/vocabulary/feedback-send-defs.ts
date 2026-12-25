@@ -3,7 +3,10 @@ import { CheckCheckIcon, CircleHelpIcon, ClockIcon, LoaderIcon } from "lucide-re
 import type { FeedbackCopy, FeedbackSend, ReviewFeedbackDetail } from "@/api/types.gen";
 
 import { definitionFor, type StatusDefs } from "@/components/common/status-def";
-import { FEEDBACK_COPY_STATE_DEFS } from "@/components/practice-vocabulary/feedback-copy-defs";
+import {
+	copyNotFound,
+	FEEDBACK_COPY_STATE_DEFS,
+} from "@/components/practice-vocabulary/feedback-copy-defs";
 import {
 	isPartialDelivery,
 	partialDeliveryDescription,
@@ -324,6 +327,7 @@ function unconfirmedLine(feedback: ReviewFeedbackDetail): string {
 		return "A conversation linked it, but its appearance was not recorded, so it does not count as delivered.";
 	}
 	const check = deliveryCheck(feedback);
+	const notFound = feedback.copies.some(copyNotFound);
 	if (isPartialDelivery(feedback)) {
 		const description = partialDeliveryDescription(feedback);
 		switch (check) {
@@ -334,7 +338,9 @@ function unconfirmedLine(feedback: ReviewFeedbackDetail): string {
 				return `${description} Hephaestus is checking whether the remaining copies appeared on the work.`;
 			}
 			case undefined: {
-				return description;
+				return notFound
+					? `${description} Hephaestus does not post a comment again that it began to write and then did not find.`
+					: description;
 			}
 		}
 	}
@@ -347,7 +353,9 @@ function unconfirmedLine(feedback: ReviewFeedbackDetail): string {
 			return "Hephaestus is confirming whether a comment it began writing appeared on the work. Until the provider confirms it, it does not count as delivered.";
 		}
 		case undefined: {
-			return "A write to the work was not confirmed, so it does not count as delivered.";
+			return notFound
+				? "Hephaestus began to write a comment on the work, and then did not find it there. It does not count as delivered. A person may have removed it, so Hephaestus does not post it again."
+				: "A write to the work was not confirmed, so it does not count as delivered.";
 		}
 	}
 }

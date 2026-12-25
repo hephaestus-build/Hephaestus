@@ -14,7 +14,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -281,7 +281,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
                 coordinator,
                 exceptionClassifier,
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
-                new ErasedCommitActors(commitRepository, mock(PersonDataWriteFence.class), mock(CommitErasure.class)));
+                new ErasedCommitActors(commitRepository, mock(Removals.class), mock(CommitErasure.class)));
     }
 
     /** A semantic error the coordinator classifies as worth another attempt, retried without waiting. */

@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
@@ -489,7 +488,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 beans.getBean(PersonDataRequestRepository.class),
                 new PersonDataErasureHold(
                         beans.getBean(IdentityRestrictionService.class),
-                        beans.getBean(PersonDataWriteFence.class),
+                        beans.getBean(PersonRemovals.class),
                         beans.getBean(PersonDataCopyFence.class),
                         beans.getBean(AdministratorWorkspaceHold.class)),
                 beans.getBean(AccountDeletion.class),

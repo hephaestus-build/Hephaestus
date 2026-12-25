@@ -15,8 +15,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
@@ -82,7 +82,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
                 workspaceRepository,
                 repositoryToMonitorRepository,
                 mock(ResourceReaderRepository.class),
-                mock(PersonDataWriteFence.class),
+                mock(Removals.class),
                 filter,
                 sourceConnection,
                 mock(ReviewScopeRepositoryRepository.class),

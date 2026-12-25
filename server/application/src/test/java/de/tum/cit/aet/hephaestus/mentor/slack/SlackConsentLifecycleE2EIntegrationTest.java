@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -122,9 +121,6 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLocks workspaceLocks;
-
-    @Autowired
-    private PersonDataWriteFence personWriteFence;
 
     @Autowired
     private ReviewPracticeRepository assignments;
@@ -338,7 +334,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 contextFence,
                                 event -> {},
                                 identityResolver),
-                        personWriteFence,
+                        removals,
                         identityResolver),
                 (kind, refs) -> {},
                 mock(PersonDataCopyFence.class),

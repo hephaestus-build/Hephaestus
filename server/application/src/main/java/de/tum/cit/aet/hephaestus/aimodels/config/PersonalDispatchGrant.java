@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
@@ -45,7 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class PersonalDispatchGrant {
 
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
     private final CommittedConsentQuery consents;
     private final ObjectProvider<PersonalAttemptLeases> leases;
     private final InstanceLlmSettingsRepository settings;
@@ -61,7 +61,8 @@ class PersonalDispatchGrant {
         PersonalRoute route = credential.route();
         long account = credential.accountId();
         // The fence holds the account's identities, then its row FOR SHARE, and admits only an active account.
-        if (!fence.holdForAccountRecordWrite(account)) return refused(PersonalGrant.Reason.PERSON_UNAVAILABLE);
+        if (!removals.holdForAccount(account, Removals.AccountWrite.RECORD))
+            return refused(PersonalGrant.Reason.PERSON_UNAVAILABLE);
         // The lease holds the attempt row FOR SHARE, so a reclaim waits for this grant to end.
         if (!leaseHeld(credential)) return refused(PersonalGrant.Reason.STALE_ATTEMPT);
         PersonalGrant.Reason consent = PersonalAdmissionPolicy.grantConsentRefusal(

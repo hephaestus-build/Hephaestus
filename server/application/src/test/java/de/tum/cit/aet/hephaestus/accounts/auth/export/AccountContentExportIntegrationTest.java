@@ -133,6 +133,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         null,
                         List.of(),
                         List.of(),
+                        List.of(),
                         List.of()));
 
         assertThat(bundle.conversationMessages())

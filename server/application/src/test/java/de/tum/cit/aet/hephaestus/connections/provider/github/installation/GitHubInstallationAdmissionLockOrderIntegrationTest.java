@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -43,7 +43,7 @@ class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegratio
     private PersonDataCopyFence copies;
 
     @Autowired
-    private PersonDataWriteFence fence;
+    private PersonRemovals removals;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -87,7 +87,7 @@ class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegratio
             assertThat(admitted.await(30, SECONDS)).isTrue();
             Future<?> erasure = threads.submit(() -> transactions.executeWithoutResult(status -> {
                 copies.holdForErasure();
-                fence.holdForErasure(List.of(person));
+                removals.holdForErasure(List.of(person));
             }));
             awaitASessionBlockedBy(adoptionBackend.get(), erasure);
             erasureWaits.countDown();

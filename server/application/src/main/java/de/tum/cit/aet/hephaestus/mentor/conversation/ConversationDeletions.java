@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.time.Instant;
@@ -31,7 +31,7 @@ public class ConversationDeletions {
     private final ConversationEntryRepository entries;
     private final ConversationTurnRepository turns;
     private final ConversationRedaction redaction;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final ConversationScopeFence scopeFence;
     private final PrivacyJournal journal;
     private final ConversationHistoryRemoval historyRemoval;
@@ -45,7 +45,7 @@ public class ConversationDeletions {
      */
     @Transactional
     public void delete(long workspaceId, long accountId) {
-        ConversationService.holdWrite(writeFence, accountId);
+        ConversationService.holdWrite(removals, accountId);
         Optional<Conversation> found = conversations.findMain(workspaceId, accountId);
         if (found.isEmpty()) return;
         UUID mainId = found.get().getId();

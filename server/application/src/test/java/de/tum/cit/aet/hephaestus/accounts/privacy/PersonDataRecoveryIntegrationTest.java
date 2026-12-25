@@ -19,8 +19,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -28,7 +30,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -3159,8 +3160,14 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 registry,
                 beans.getBean(PersonDataRequestRepository.class),
                 new PersonDataErasureHold(
-                        new IdentityRestrictionService(jdbc, beans.getBean(PersonDataCopyFence.class), journal),
-                        beans.getBean(PersonDataWriteFence.class),
+                        new IdentityRestrictionService(
+                                jdbc,
+                                beans.getBean(PersonDataCopyFence.class),
+                                journal,
+                                beans.getBean(ErasedAddresses.class),
+                                beans.getBeanProvider(PersonAddresses.class).stream()
+                                        .toList()),
+                        beans.getBean(PersonRemovals.class),
                         beans.getBean(PersonDataCopyFence.class),
                         beans.getBean(AdministratorWorkspaceHold.class)),
                 beans.getBean(AccountDeletion.class),
@@ -3476,9 +3483,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredAccounts.class),
                                 beans.getBean(RestoredPersonalContextGrants.class),
                                 new RecoveryPeople(
-                                        resolver,
-                                        beans.getBean(IdentityRestrictionService.class),
-                                        beans.getBean(RestoredPeople.class))),
+                                        resolver, beans.getBean(Removals.class), beans.getBean(RestoredPeople.class))),
                         new RecoveryWorkspaceSteps(
                                 beans.getBean(RestoredWorkspacePurges.class),
                                 beans.getBean(RestoredSlackParticipants.class),

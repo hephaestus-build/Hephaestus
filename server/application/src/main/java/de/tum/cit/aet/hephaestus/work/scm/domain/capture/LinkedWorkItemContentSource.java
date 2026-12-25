@@ -133,7 +133,7 @@ public class LinkedWorkItemContentSource {
             long repositoryId = m.repositoryId();
             long pullRequestId = m.sourceId();
             PullRequest pullRequest =
-                    pullRequestRepository.findByIdWithAllForGate(pullRequestId).orElse(null);
+                    pullRequestRepository.findById(pullRequestId).orElse(null);
 
             // The provider's closing candidates before what the text mentions: a link made in the
             // provider's UI matches no `#N`.

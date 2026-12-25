@@ -1,7 +1,6 @@
 import { code, uses } from "./interfaces.ts";
 import { main, packageName, root, type Sources, typeName } from "./paths.ts";
-import { javaTokens } from "./references.ts";
-import { storeEntry, TABLE } from "./store.ts";
+import { storeEntry } from "./store.ts";
 
 // The lists of one group count the same dependency in the same way, so a count on the base binds each of them.
 const groups = [
@@ -24,7 +23,6 @@ export function canExpose(name: string) {
 	return (
 		name !== "legacy-entity-uses.txt" &&
 		(groups.some((group) => group.includes(name)) ||
-			name.endsWith("-table-reads.txt") ||
 			name === "mentor-provider-names.txt" ||
 			name === "moved-mentor-packages.txt")
 	);
@@ -122,38 +120,6 @@ export function movedUses(
 		);
 	}
 
-	function tableRead(name: string, key: string, count: number) {
-		const { type = "", table = "" } =
-			/^[\w.]+ (?<type>[\w.$]+) reads (?<table>\w+) of [\w.]+$/u.exec(key)?.groups ?? {};
-		const reader = source(type);
-		if (reader === undefined) {
-			return false;
-		}
-		// JPQL can name the entity instead of the table. The projected lists already identify
-		// the reader, the table and its owner, and bound the count across a change of list.
-		const previous = [
-			"legacy-native-table-reads.txt",
-			"split-native-table-reads.txt",
-			"moved-table-reads.txt",
-		]
-			.flatMap((list) => keys(lists(list)))
-			.find((entry) => entry.key === key);
-		if (previous !== undefined) {
-			return name === "moved-table-reads.txt" && moved.has(reader) && count <= previous.count;
-		}
-		const strings = [...(files.get(reader) ?? "").matchAll(javaTokens)]
-			.map(([token]) => token)
-			.filter((token) => token.startsWith('"'));
-		const mapped = () =>
-			[...moved.keys()].some((file) =>
-				[...(files.get(file) ?? "").matchAll(TABLE)].some((match) => match.groups?.table === table),
-			);
-		return (
-			strings.some((text) => new RegExp(String.raw`\b${table}\b`, "u").test(text)) &&
-			(moved.has(reader) || mapped())
-		);
-	}
-
 	/** A type or a field of a moved class that had this name before: `type a.B$C` or `field a.B$C#d`. */
 	function declared(key: string) {
 		const { type = "", field } =
@@ -197,9 +163,6 @@ export function movedUses(
 		if (name === "mentor-provider-names.txt") {
 			return declared(key);
 		}
-		return (
-			(counted || uncounted.has(name)) &&
-			(name.endsWith("-table-reads.txt") ? tableRead(name, key, count) : classUse(name, key, count))
-		);
+		return (counted || uncounted.has(name)) && classUse(name, key, count);
 	};
 }

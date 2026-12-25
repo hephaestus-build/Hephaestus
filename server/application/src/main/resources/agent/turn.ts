@@ -161,6 +161,52 @@ export function turnStage(toolName: string, args: unknown): PartialSnapshot["sta
 	return documentStage(text) ?? (namesRepository(text) ? REPOSITORY_STAGE : THINKING_STAGE);
 }
 
+/** `createdAt` of a hit is, for example, `Thu 2026-10-08 09:12 +02:00`. */
+const TIME_OF_HIT =
+	/^(?<day>\w{3} (?<date>\d{4}-\d{2}-\d{2})) (?<time>\d{2}:\d{2}) (?<offset>[+-]\d{2}:\d{2})$/u;
+
+/** The server adds no message to a hit that was written more than an hour from it (`findNearHits`). */
+const LONGEST_PAUSE_MS = 60 * 60 * 1000;
+
+/**
+ * The developer's last words in the talk that matches best, with what to do with them. It stands behind the hits,
+ * where the model writes the answer. Without it, the model often gave its own old advice as the point of the talk.
+ */
+export function theirLastWords(result: unknown): string | undefined {
+	const hits: unknown[] = isRecord(result) && Array.isArray(result.hits) ? result.hits : [];
+	let last: { day: string; excerpt: string } | undefined;
+	let before: { branch: unknown; at: number } | undefined;
+	for (const hit of hits) {
+		const when =
+			isRecord(hit) && typeof hit.createdAt === "string"
+				? TIME_OF_HIT.exec(hit.createdAt)?.groups
+				: undefined;
+		if (!isRecord(hit) || when === undefined) {
+			break;
+		}
+		const { day = "", date = "", time = "", offset = "" } = when;
+		const at = Date.parse(`${date}T${time}${offset}`);
+		// The hits of the next talk follow without a mark.
+		if (
+			before !== undefined &&
+			(hit.branch !== before.branch || at < before.at || at - before.at > LONGEST_PAUSE_MS)
+		) {
+			break;
+		}
+		before = { branch: hit.branch, at };
+		if (hit.from === "developer" && typeof hit.excerpt === "string") {
+			last = { day, excerpt: hit.excerpt };
+		}
+	}
+	if (last === undefined) {
+		return undefined;
+	}
+	return (
+		`In the talk that matches best, the developer said last (${last.day}): ${JSON.stringify(last.excerpt)}\n` +
+		"If they mean this talk, begin your answer with these words of theirs, not with your own old advice."
+	);
+}
+
 /** Writes one line to stderr; a failure among the parts is written as its `failureSummary`. */
 export function log(...parts: unknown[]) {
 	const line = parts
@@ -1099,7 +1145,9 @@ function turnTools(
 		name: "search_conversation",
 		label: "Search Conversation",
 		description:
-			"Search the messages of this conversation and its threads: the developer's and yours. " +
+			"Search the messages of this conversation and its threads, the developer's and yours, also the old ones " +
+			"that you do not see. A message matches with any of the words. The talk of the best match comes first, " +
+			"in the order in which it was written. " +
 			"`branch` is `main` (the main conversation), `this` (where you are) or `all` (the default). Without a " +
 			"query the newest messages come first. Dates are ISO-8601. Cite what you use with its date.",
 		parameters: {
@@ -1108,7 +1156,8 @@ function turnTools(
 			properties: {
 				query: {
 					type: "string",
-					description: "Words to find; quotes and OR work as in a web search.",
+					description:
+						"Words to find, in the language of the talk; quotes, OR and - work as in a web search.",
 				},
 				branch: { type: "string", enum: ["main", "this", "all"] },
 				before: { type: "string", description: "Only messages written before this instant." },
@@ -1128,7 +1177,12 @@ function turnTools(
 				query.limit = params.limit;
 			}
 			const result = await api.search(query, signalOf(signal));
-			return { content: [{ type: "text", text: JSON.stringify(result) }], details: {} };
+			const content = [{ type: "text" as const, text: JSON.stringify(result) }];
+			const theirs = query.query === undefined ? undefined : theirLastWords(result);
+			if (theirs !== undefined) {
+				content.push({ type: "text", text: theirs });
+			}
+			return { content, details: {} };
 		},
 	});
 	return [

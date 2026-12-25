@@ -203,8 +203,8 @@ export const PLAN_SUMMARIES: MentoringPlanSummary[] = [
 ];
 
 export const MEMBERS: PlanMember[] = [
-	{ accountId: "1", name: "Ada Lovelace", login: "ada" },
-	{ accountId: "2", name: "Alan Turing", login: "alan" },
-	{ accountId: "3", name: "Grace Hopper", login: "grace" },
-	{ accountId: "4", name: "Katherine Johnson", login: "katherine" },
+	{ accountId: "1", name: "Ada Lovelace", login: "ada", signedIn: true },
+	{ accountId: "2", name: "Alan Turing", login: "alan", signedIn: true },
+	{ accountId: "3", name: "Grace Hopper", login: "grace", signedIn: true },
+	{ accountId: "4", name: "Katherine Johnson", login: "katherine", signedIn: false },
 ];

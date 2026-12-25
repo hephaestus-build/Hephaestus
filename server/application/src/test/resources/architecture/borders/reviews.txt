@@ -30,3 +30,15 @@ Mentor ReviewFeedbackCountsDTO x6
 Mentor ReviewFeedbackRepairs x2
 Mentor ReviewFeedbackTabCount x2
 Mentor SealedFeedbackMode x2
+Mentor conversation_turn database-reads x1
+Mentor feedback reads x6
+Mentor feedback_basis reads x5
+Mentor feedback_copy reads x1
+Mentor feedback_decision reads x2
+Mentor review_composition_basis reads x1
+Mentor team_advice writes x1
+Mentor team_advice_revision reads x1
+Mentor team_message database-reads x3
+Mentor team_message database-writes x3
+Mentor team_message_source database-reads x3
+Mentor team_message_source database-writes x3

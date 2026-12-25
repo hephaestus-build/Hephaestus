@@ -36,7 +36,8 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Other tests hold the rest of the same picture. {@link ConnectionFoldersArchTest}: no provider uses another one, two
  * folders do not use each other, and no other module gets a credential. {@link ProviderClientsArchTest}: only an adapter
- * calls a provider. {@link TableOwnershipArchTest}: no other module reads the tables of Connections.
+ * calls a provider. {@link ModuleBordersArchTest}: no other module writes the tables of Connections, and no lower one
+ * reads them, except for the listed uses.
  */
 class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
     private static final String CONNECTION = "connection";

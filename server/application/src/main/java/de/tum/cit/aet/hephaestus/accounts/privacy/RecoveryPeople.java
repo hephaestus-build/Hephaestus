@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
@@ -36,7 +37,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class RecoveryPeople {
     private final PersonIdentityResolver resolver;
-    private final IdentityRestrictionService restrictions;
+    private final Removals removals;
     private final RestoredPeople people;
 
     /**
@@ -172,7 +173,7 @@ class RecoveryPeople {
 
         private boolean isErased(PersonIdentity identity) {
             return erasedIdentities.contains(identity)
-                    || restrictions.isRemoved(identity.providerId(), identity.subject(), identity.teamId());
+                    || removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId());
         }
 
         private static Replay about(Replay fact, long accountId) {

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A repair takes its locks in the order of an eraser of its results ({@code DerivedResultEraser}): the review, then
- * the cited results' keys, then the feedback. In another order, a repair and an erasure each hold what the other waits
+ * the cited results, then the feedback. In another order, a repair and an erasure each hold what the other waits
  * for.
  */
 @Tag("unit")
@@ -31,10 +31,10 @@ class FeedbackRepairLockOrderTest {
     private static final long WORKSPACE = 7L;
 
     @Test
-    void shouldLockTheReviewAndShareTheCitedResultKeysBeforeTheFeedback() {
+    void shouldLockTheReviewAndHoldTheCitedResultsBeforeTheFeedback() {
         var feedback = mock(FeedbackRepository.class);
         var reviews = mock(ReviewRepository.class);
-        var results = mock(ResultRepository.class);
+        var holds = mock(Results.class);
         var repairs = new FeedbackRepairService(
                 feedback,
                 mock(FeedbackCopyRepository.class),
@@ -44,7 +44,8 @@ class FeedbackRepairLockOrderTest {
                 JsonMapper.builder().build(),
                 mock(FeedbackDeliveryPolicy.class),
                 reviews,
-                results,
+                mock(ResultRepository.class),
+                holds,
                 mock(FeedbackReadbackRepeats.class),
                 mock(FeedbackCopiedIdentities.class));
         UUID review = UUID.randomUUID();
@@ -73,9 +74,9 @@ class FeedbackRepairLockOrderTest {
         assertThatThrownBy(() -> repairs.prepare(proposal, UUID.randomUUID(), "draft"))
                 .isSameAs(stop);
 
-        var order = inOrder(reviews, results, feedback);
+        var order = inOrder(reviews, holds, feedback);
         order.verify(reviews).lockByIdAndWorkspaceId(review, WORKSPACE);
-        order.verify(results).shareKeysInIdOrder(eq(WORKSPACE), aryEq(new UUID[] {first, second}));
+        order.verify(holds).hold(WORKSPACE, List.of(first, second));
         order.verify(feedback).lockAllByIdInAndWorkspaceId(anyCollection(), eq(WORKSPACE));
     }
 }

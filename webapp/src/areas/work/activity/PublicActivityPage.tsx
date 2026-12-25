@@ -143,6 +143,7 @@ export function PublicActivityPage({
 						people.status === "ready" ? { ...people, stale: people.stale || updating } : people
 					}
 					providerType={providerType}
+					audience="public"
 					order={order}
 					onOrderChange={onOrderChange}
 					repo={repo}

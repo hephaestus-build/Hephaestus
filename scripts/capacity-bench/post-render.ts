@@ -119,7 +119,7 @@ for (const resource of resources) {
 				{
 					name: "driver",
 					image:
-						"node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7",
+						"node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e",
 					command: ["node", "-e", "setInterval(() => {}, 2147483647)"],
 					securityContext: {
 						runAsUser: 1000,

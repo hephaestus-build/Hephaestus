@@ -1362,8 +1362,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     @Test
     void shouldTakeAnAnswerBackOnceWhenItsQuestionIsDeletedDuringTheSettlement() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
-        var running = claims.claim(asked.turn());
-        end(running, "Complete");
+        answer(asked);
         var claim =
                 ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
         assertThat(claim.fence().beginWrite(() -> {
@@ -1460,6 +1459,36 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                     return true;
                 },
                 "ORDER BY c.id FOR SHARE");
+    }
+
+    /** The later answer read the deleted question, so the app erases it, and Slack never told where it is. */
+    @ParameterizedTest(name = "deleted during the post: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldLookForAnUnconfirmedAnswerWhoseQuestionIsDeletedAfterAnEarlierOne(boolean during) {
+        var earlier = ask(main, ConversationTurn.Surface.SLACK);
+        answered(earlier, slackTime(Duration.ofMinutes(1), 1));
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        answer(asked);
+        if (during)
+            losesThePost(
+                    asked,
+                    () -> entries.deleteMessage(
+                            workspace.getId(), earlier.question().getId()));
+        else {
+            losesThePost(asked);
+            entries.deleteMessage(workspace.getId(), earlier.question().getId());
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT bool_and(redacted_at IS NOT NULL) FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
+                        Boolean.class,
+                        asked.turn().getId()))
+                .isTrue();
+
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+
+        assertThat(jdbc.queryForList(
+                        "SELECT wanted FROM agent_action WHERE idempotency_key=?", String.class, key(asked)))
+                .containsExactly("GONE");
     }
 
     @ParameterizedTest(name = "posted {0} minutes ago")
@@ -1782,9 +1811,16 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     /** The answer to the post never arrives, and the read of the DM does not tell which of two messages it is. */
     private void losesThePost(ConversationTurnService.Submission asked) {
-        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(_ -> {
-            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
-        }));
+        losesThePost(asked, () -> {});
+    }
+
+    private void losesThePost(ConversationTurnService.Submission asked, Runnable during) {
+        doAnswer(admittedPost(_ -> {
+                    during.run();
+                    throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+                }))
+                .when(slack)
+                .postAdmitted(anyLong(), any(), any());
         when(slack.readWorkspaceMessages(anyLong(), anyString(), any(), anyString(), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of("1.1", "1.2"), false));
         attempt(asked);

@@ -67,7 +67,7 @@ final class LegacyBoundaryBaseline {
     static void assertMatches(List<String> names, Collection<String> violations, Collection<String> mentoring) {
         assertMatches(String.join(", ", names), listedOnce(names), violations, ADVICE);
         assertThat(mentoring)
-                .as("Reach the Mentor and its tables only through its interface, and no other module's from it")
+                .as("Reach the Mentor and its entities only through its interface, and no other module's from it")
                 .isSubsetOf(listed(names.getLast()));
     }
 

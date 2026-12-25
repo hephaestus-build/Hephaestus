@@ -493,7 +493,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         if (whole != null)
             assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, id, whole, missing, null))
                     .isOne();
-        var pr = pullRequests.findByIdForReviewContext(id).orElseThrow();
+        var pr = pullRequests.findByIdWithRepository(id).orElseThrow();
         var repository = Objects.requireNonNull(pr.getRepository());
         var clients = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);

@@ -1,6 +1,6 @@
 ---
 title: Our work
-description: Save, edit and forget your personal goal, and agree weekly check-ins, with or without a workspace.
+description: Save, edit and forget your personal goal, choose where answers use it, and agree weekly check-ins.
 page_type: feature
 ---
 
@@ -12,15 +12,33 @@ Open it from the account menu.
 ## Your goal
 
 Your goal is what you want to get better at, in your own words.
-Hephaestus saves your goal, but does not use it in answers or reviews yet.
-It never shows your goal to a workspace or a team.
+In the workspace that you choose, Hephaestus takes it into account when it answers your private questions in the app.
+Hephaestus does not use it in reviews, in the weekly digest, in answers to your team or in Slack.
+No other person can see it on a page of Hephaestus, also not an admin.
 
 To save a goal:
 
 1. Write it in **What do you want to get better at?**, in up to 500 characters.
-2. Select **Save goal**.
+2. Under **Use it in private answers in**, choose a workspace.
+   A new goal starts with the workspace that you have open.
+   With **No workspace**, no answer uses your goal.
+3. Select **Save goal**.
 
-To change it, edit the words and select **Save changes**.
+To change the words or the workspace, edit them and select **Save changes**.
+The next question that you ask uses only the new goal.
+A question that Hephaestus is already answering can keep the earlier words.
+A goal counts in one workspace at a time.
+
+A goal that you saved before answers used goals is not in use.
+The page says so. To use it, choose a workspace and save it again.
+
+If you leave the workspace, no answer uses your goal.
+If you join that workspace again, private answers there use it again, unless you saved your goal since then.
+
+An answer that used your goal names it under **Sources** in [What Hephaestus used](./ask-hephaestus.mdx#what-hephaestus-used).
+The AI model that answers your question receives the words of your goal with the question.
+[Your AI choice](./user-settings.mdx#your-ai-choice) decides which models can answer you.
+With **No AI**, no model receives your goal.
 
 If you changed your goal in another tab or on another device, Hephaestus does not apply a save or a Forget from the older page.
 The page shows **Your goal changed elsewhere** and loads the saved goal.
@@ -31,8 +49,14 @@ Check it, then try again if you still want the change.
 
 **Forget goal** removes the words from your account.
 You cannot undo this.
+Questions that you ask after that do not use the goal.
+A question that Hephaestus is already answering can still use it.
 To set a goal again, write a new one and save it.
 Forget also deletes the check-ins that follow up your goal.
+
+Answers that already used your goal stay in your conversation when you change or forget it.
+Hephaestus can build on them in later answers.
+To erase them, [delete the messages or the whole conversation](./privacy.mdx#your-conversation).
 
 Forget asks you to confirm first.
 If you have not signed in recently, Hephaestus asks you to sign in again.

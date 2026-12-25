@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -51,6 +52,16 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         assertThatIllegalStateException().isThrownBy(() -> sources.findActive(42L));
         assertThatIllegalStateException().isThrownBy(() -> sources.findActive(42L, IntegrationKind.GITHUB));
         assertThatIllegalStateException().isThrownBy(() -> sources.findActive(42L, IntegrationKind.GITLAB));
+    }
+
+    @Test
+    void shouldFindTheCodeHostBesideAnActiveToolThatHoldsNoCode() {
+        var outline = row(IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", "team"), null);
+        active(outline);
+        assertThat(sources.findActive(42L)).isEmpty();
+
+        active(outline, row(IntegrationKind.GITLAB, GROUP, null));
+        assertThat(sources.findActive(42L)).contains(gitLab());
     }
 
     @Test
@@ -162,8 +173,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
     }
 
     private void active(SourceConnectionRow... rows) {
-        when(connections.findSourceConnections(42L, null, SourceConnectionReader.SOURCE_KINDS))
-                .thenReturn(List.of(rows));
+        when(connections.findActiveOrNamed(42L, null)).thenReturn(List.of(rows));
     }
 
     private static SourceConnectionRow row(

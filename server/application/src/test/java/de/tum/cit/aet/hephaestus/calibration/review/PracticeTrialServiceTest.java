@@ -52,7 +52,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -134,8 +136,14 @@ class PracticeTrialServiceTest {
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
         long person = REQUESTER + 1;
-        var detail = JsonNodeFactory.instance.objectNode().put("developerId", person);
-        when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, detail)));
+        long colleague = person + 1;
+        when(trials.items(WORKSPACE, TRIAL))
+                .thenReturn(Stream.of(colleague, person)
+                        .map(developer -> new TrialItem(
+                                ReviewItemState.TRIED,
+                                null,
+                                JsonNodeFactory.instance.objectNode().put("developerId", developer)))
+                        .toList());
         when(items.findAlsoRemoved(WORKSPACE, ITEM))
                 .thenReturn(
                         Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null)));
@@ -144,20 +152,20 @@ class PracticeTrialServiceTest {
                 .isTrue();
 
         // An erasure of the person began after the load, and has not cleared the report yet.
-        when(removals.isAccountRemoved(person)).thenReturn(true);
+        when(removals.removedAccounts(Set.of(person, colleague))).thenReturn(Set.of(person));
         var restricted = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(restricted.mayReadDetail()).isFalse();
         assertThat(restricted.trial().outcomeRemoved()).isTrue();
 
         // An erasure of a person whom only the source of the work names.
-        when(removals.isAccountRemoved(person)).thenReturn(false);
+        when(removals.removedAccounts(Set.of(person, colleague))).thenReturn(Set.of());
         when(sources.isSuppressed(WORKSPACE, "scm.pull_request", 9L)).thenReturn(true);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
 
         // An erasure of a person whom only the report still names.
         when(sources.isSuppressed(WORKSPACE, "scm.pull_request", 9L)).thenReturn(false);
-        when(removals.isHeld(Removals.Held.TRIAL, TRIAL)).thenReturn(true);
+        when(removals.held(Removals.Held.TRIAL, Set.of(TRIAL))).thenReturn(Set.of(TRIAL));
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isFalse();
 

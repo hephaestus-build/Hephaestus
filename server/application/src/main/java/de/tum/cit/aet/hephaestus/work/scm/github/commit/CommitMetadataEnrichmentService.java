@@ -148,12 +148,23 @@ public class CommitMetadataEnrichmentService {
      * ids of the other actors.
      */
     private static final class Actors {
+        private final boolean answerIsWhole;
+
         private boolean keepStoredText;
         private boolean authorErased;
         private boolean coAuthorErased;
         private boolean committerErased;
         private final Set<String> erasedEmails = new HashSet<>();
         private final Set<Long> subjects = new HashSet<>();
+
+        private Actors(boolean answerIsWhole) {
+            this.answerIsWhole = answerIsWhole;
+        }
+
+        /** Whether GitHub says that the actor has no account. Beside an error, a missing user says nothing. */
+        private boolean noAccount(Map<?, ?> actor) {
+            return answerIsWhole && actor.get("user") == null;
+        }
 
         private void addErasedAuthor(int ordinal, @Nullable String email) {
             if (ordinal == 0) authorErased = true;
@@ -489,8 +500,9 @@ public class CommitMetadataEnrichmentService {
                     continue;
                 }
 
-                StoredCommit stored =
-                        sourceWrites.write(grant, () -> storeCommit(commitData, sha, repositoryId, nameWithOwner));
+                var actors = new Actors(CommitAuthorEnrichmentService.isWhole(response, i));
+                StoredCommit stored = sourceWrites.write(
+                        grant, () -> storeCommit(commitData, sha, repositoryId, nameWithOwner, actors));
                 if (stored == null) {
                     continue;
                 }
@@ -522,7 +534,7 @@ public class CommitMetadataEnrichmentService {
      * @return the commit's overflow records, or {@code null} if the commit is not in the database
      */
     private @Nullable StoredCommit storeCommit(
-            Map<String, Object> commitData, String sha, Long repositoryId, String nameWithOwner) {
+            Map<String, Object> commitData, String sha, Long repositoryId, String nameWithOwner, Actors actors) {
         var commitOpt = commitRepository.findByShaAndRepositoryId(sha, repositoryId);
         if (commitOpt.isEmpty()) {
             log.debug("Commit not found in database: sha={}, repoId={}", sha, repositoryId);
@@ -532,7 +544,6 @@ public class CommitMetadataEnrichmentService {
         String context = "commit " + sha.substring(0, 7) + " in " + nameWithOwner;
 
         // A commit that names an erased person stores no row for them and loses their part of it (#6189, #6850).
-        var actors = new Actors();
         CommitWithAuthorCursor authorOverflow = processAuthors(commitData, commitId, sha, context, actors);
         processCommitter(commitData, commitId, actors);
         CommitWithPrCursor prOverflow = processAssociatedPullRequests(commitData, commitId, sha, repositoryId, context);
@@ -593,7 +604,7 @@ public class CommitMetadataEnrichmentService {
             String name = normalizeString(authorNode.get("name"));
             // Resolve user ID if available; an erased account counts even without an email
             Long nativeUserId = extractNativeUserId(authorNode);
-            if (erasedActors.erased(commitId, nativeUserId, email)) {
+            if (erasedActors.erased(commitId, nativeUserId, email, actors.noAccount(authorNode))) {
                 actors.addErasedAuthor(ordinal, email);
                 continue;
             }
@@ -636,7 +647,7 @@ public class CommitMetadataEnrichmentService {
         String email = normalizeString(committerMap.get("email"));
         String name = normalizeString(committerMap.get("name"));
         Long nativeUserId = extractNativeUserId(committerMap);
-        if (erasedActors.erased(commitId, nativeUserId, email)) {
+        if (erasedActors.erased(commitId, nativeUserId, email, actors.noAccount(committerMap))) {
             actors.addErasedCommitter(email);
             return;
         }
@@ -763,7 +774,8 @@ public class CommitMetadataEnrichmentService {
                 String email = normalizeString(authorNode.get("email"));
                 String name = normalizeString(authorNode.get("name"));
                 Long nativeUserId = extractNativeUserId(authorNode);
-                if (erasedActors.erased(overflow.commitId(), nativeUserId, email)) {
+                // The follow-up read does not say whether its answer is whole. The author enrichment asks again.
+                if (erasedActors.erased(overflow.commitId(), nativeUserId, email, false)) {
                     keepStoredText = true;
                     sourceWrites.write(grant, () -> {
                         erasedActors.remove(overflow.commitId(), false, true, false);

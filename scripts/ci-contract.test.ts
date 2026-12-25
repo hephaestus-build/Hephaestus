@@ -405,19 +405,19 @@ void describe("ci-contract: tooling", () => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		);
-		assert.equal(workflow.getIn(["jobs", "webapp-stories", "runs-on"]), "ubuntu-24.04");
+		assert.equal(workflow.getIn(["jobs", "webapp-storybook-build", "runs-on"]), "ubuntu-24.04");
 	});
 
 	void test("the gate builds Storybook, and only the visual review publishes it, comments and posts its status", async () => {
 		const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 		const stories = job(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
-			"webapp-stories",
+			"webapp-storybook-build",
 		);
 		// The story tests run from source, so this build is the gate's only proof that Storybook builds.
 		assert.equal((stories.match(/vp run --filter webapp build-storybook/gu) ?? []).length, 1);
 		assert.match(stories, /test -s webapp\/storybook-static\/preview-stats\.json/u);
-		assert.deepEqual(mapping(quality.getIn(["jobs", "webapp-stories", "permissions"])), {
+		assert.deepEqual(mapping(quality.getIn(["jobs", "webapp-storybook-build", "permissions"])), {
 			contents: "read",
 		});
 		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
@@ -425,7 +425,7 @@ void describe("ci-contract: tooling", () => {
 		// affected story check diffs from where the group leaves main. It diffs a pull request from HEAD^1. Its
 		// base.sha can be older, and its `before` is the previous head of the branch.
 		assert.equal(
-			namedStep(quality, ["jobs", "webapp-stories"], "Check affected story renders").getIn([
+			namedStep(quality, ["jobs", "webapp-storybook-build"], "Check affected story renders").getIn([
 				"env",
 				"BASE_SHA",
 			]),
@@ -1110,7 +1110,11 @@ void test("the prose gate ratchets on Linux and Windows with the base history", 
 		(item) => isMap(item) && String(item.get("uses")).startsWith("actions/checkout@"),
 	);
 	assert.ok(isMap(checkout));
-	assert.equal(checkout.getIn(["with", "fetch-depth"]), 0);
+	// The legs that check prose are not test shards, so they get the complete history.
+	assert.equal(
+		checkout.getIn(["with", "fetch-depth"]),
+		`\${{ startsWith(env.QUALITY_LEG, 'webapp-') && 2 || 0 }}`,
+	);
 	// Without Vale, a leg that checks prose fails on the missing tool, or reports nothing.
 	const vale = steps.items.find((item) => isMap(item) && item.getIn(["with", "tool"]) === "vale");
 	assert.ok(isMap(vale));

@@ -200,7 +200,7 @@ public class PracticesPersonDataCatalog
             + " b.feedback_id=f.id AND r.evidence_version=" + EvidenceVersion.MIGRATED + "))";
 
     /** Replaces the text of a migrated result and its children; guard_result_facts admits it on a migrated result. */
-    static final String ERASED_TEXT = "Erased text";
+    static final String ERASED_TEXT = EvidenceVersion.CLEARED_SUMMARY;
 
     private static final String ERASED = "'" + ERASED_TEXT + "'";
 
@@ -208,7 +208,7 @@ public class PracticesPersonDataCatalog
      * A migrated result keeps no derivable source kinds once its evidence is gone. When the upgrade could not record
      * them, the result stays withheld: a citation without a source kind withholds it as it did before.
      */
-    static final String WITHHELD_EVIDENCE = "CAST('{\"citations\":[{}]}' AS jsonb)";
+    static final String WITHHELD_EVIDENCE = EvidenceVersion.CLEARED_EVIDENCE;
 
     private static final String MIGRATED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
             + " END,explanation=NULL,example=NULL,coverage=NULL,evidence=CASE WHEN source_kinds IS NULL THEN "
@@ -535,17 +535,6 @@ public class PracticesPersonDataCatalog
                                 "workspace_id,review_id,practice_id,item_id",
                                 "",
                                 -175),
-                        new CopyingPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "result_mark",
-                                "result_mark",
-                                "t.result_id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,result_id,kind,reason,created_by_id,created_at,removed_by_id,removed_at,removal_reason",
-                                "id,workspace_id",
-                                "",
-                                -170),
                         // Lineage compares two results; it goes with either one.
                         new CopyingPersonDataStore(
                                 jdbc,
@@ -636,6 +625,26 @@ public class PracticesPersonDataCatalog
                                 return selection.rows().size();
                             }
                         },
+                        // Deleting a result deletes its marks (ON DELETE CASCADE) in the same commit. A mark step that
+                        // ran before the result step would commit on its own, and the result would stand without its
+                        // mark until the result step commits.
+                        new CopyingPersonDataStore(
+                                jdbc,
+                                mapper,
+                                bindings,
+                                "result_mark",
+                                "result_mark",
+                                "t.result_id IN(" + RESULT_IDS + ")",
+                                "id,workspace_id,result_id,kind,reason,created_by_id,created_at,removed_by_id,removed_at,removal_reason",
+                                "id,workspace_id",
+                                "",
+                                -149) {
+                            @Override
+                            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                                super.erase(selection, frozenScope);
+                                return selection.rows().size();
+                            }
+                        },
                         // A result of migrated history has no copy record, so nothing tells whose words it
                         // holds. In each workspace where the person was active, its text goes and its facts stay:
                         // practice and version, item and version, developer, outcome, severity, dates and end reason.
@@ -658,6 +667,8 @@ public class PracticesPersonDataCatalog
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 if (selection.rows().isEmpty()) return 0;
+                                // First the results, in id order: a mark's writer also locks the result first.
+                                byWorkspace(selection).forEach(lateFeedback::lockResults);
                                 var keys = Map.of(
                                         "keys",
                                         mapper.writeValueAsString(selection.rows().stream()

@@ -332,11 +332,7 @@ public class FeedbackSendQueue {
         var send = actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
         int unknown = (int) copies.lockByFeedbackId(workspaceId, feedbackId).stream()
-                .filter(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
-                        && c.getWriteStartedAt() != null
-                        && c.getPostedAt() == null
-                        && c.getExternalRef() == null
-                        && c.getReadback() != FeedbackCopyReadback.ABSENT)
+                .filter(FeedbackCopy::visibilityUnknown)
                 .count();
         if (row.getDestination() != FeedbackDestination.ON_WORK
                 || unknown == 0

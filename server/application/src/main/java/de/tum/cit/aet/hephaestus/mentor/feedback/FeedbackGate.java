@@ -554,7 +554,8 @@ public class FeedbackGate {
         }
 
         boolean accountSuppressed(long developerId) {
-            return suppressed.computeIfAbsent(developerId, removals::isAccountRemoved);
+            return suppressed.computeIfAbsent(
+                    developerId, key -> removals.removedAccounts(Set.of(key)).contains(key));
         }
 
         boolean deliverable(List<Result> support) {

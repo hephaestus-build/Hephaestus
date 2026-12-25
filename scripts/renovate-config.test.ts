@@ -208,7 +208,7 @@ void test("Gradle artifact updates use the repository JDK and retain human check
 	assert.ok(!config.enabledManagers.includes("maven"));
 	assert.ok(Array.isArray(config.packageRules));
 	for (const manager of ["gradle", "gradle-wrapper"]) {
-		const rule = config.packageRules
+		const rule: Record<string, unknown> | undefined = config.packageRules
 			.filter(isRecord)
 			.find(
 				(candidate) =>

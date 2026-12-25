@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
@@ -180,16 +180,16 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class KeyAfterARegistration {
         private final IdentityProviderLookup.Registration namespaces;
-        private final PersonDataWriteFence keys;
+        private final Removals removals;
 
-        KeyAfterARegistration(IdentityProviderLookup.Registration namespaces, PersonDataWriteFence keys) {
+        KeyAfterARegistration(IdentityProviderLookup.Registration namespaces, Removals removals) {
             this.namespaces = namespaces;
-            this.keys = keys;
+            this.removals = removals;
         }
 
         boolean holdAKey(IdentityProviderType type, String serverUrl, long accountId) {
             namespaces.registerIdentityProvider(type, serverUrl);
-            return keys.holdForAccountWrite(accountId);
+            return removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT);
         }
     }
 
@@ -329,13 +329,14 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * A hold of a person's key: the write fence, or an entry point that holds keys before it returns. The entry points
-     * are named because their fence sits two or three calls deep, beyond the one call that the rules follow.
+     * A hold of a person's key: a {@code hold} of {@link Removals}, or an entry point that holds keys before it returns.
+     * The entry points are named because their fence sits two or three calls deep, beyond the one call that the rules
+     * follow.
      */
     private static boolean keyHold(JavaCodeUnitAccess<?> access) {
         JavaClass owner = access.getTargetOwner();
         String name = access.getName();
-        return owner.isAssignableTo(PersonDataWriteFence.class)
+        return (owner.isAssignableTo(Removals.class) && name.startsWith("hold"))
                 || owner.getName().equals(IDENTITY_KEY_LOCK)
                 || (owner.isAssignableTo(PeopleRegistry.class) && HOLDS_KEYS.contains(name))
                 || (owner.isEquivalentTo(ProviderSyncLocks.class) && name.startsWith("lock"));

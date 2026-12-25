@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -60,7 +59,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * outlast a long inbox admission stall instead of being spent on the next few runs while it lasts. A GUID whose latest answer
  * was a client error is left alone, because the receiver refused it on purpose. The unrecovered gauge counts the
  * GUIDs that failed every attempt, while their last attempt is younger than {@link #WINDOW}; the reconciliation sync
- * is what remains for them.
+ * is what remains for them. Each server
+ * reports the count of its own last run, and no value while it does not know the count.
  *
  * @see <a href="https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks">Redelivering webhooks</a>: deliveries of the past 3 days
  *
@@ -129,6 +129,13 @@ public class GitHubWebhookRedelivery {
 
     static final String LOCK_AT_MOST = "PT12M";
 
+    /**
+     * How long a server reports its count of unrecovered events. It is longer than {@link #INTERVAL} with both budgets
+     * of a run. A server whose runs cannot read the deliveries, or do not get the lock, then stops reporting an old
+     * count.
+     */
+    static final Duration COUNT_VALID = INTERVAL.multipliedBy(3);
+
     private static final int PAGE_SIZE = 100;
     /** The least time between two redelivery requests: a backlog reaches the receiver as a stream, not a burst. */
     static final Duration PACE = Duration.ofMillis(200);
@@ -157,13 +164,16 @@ public class GitHubWebhookRedelivery {
     private final Counter unavailable;
     private final Counter paused;
     private final Counter truncated;
-    private final AtomicInteger unrecovered = new AtomicInteger();
+    private final AtomicReference<@Nullable Unrecovered> unrecovered = new AtomicReference<>();
     private final Sleeper sleeper;
     private final GitHubWebhookRedeliveryPositionRepository positions;
     private final ProviderChangesQuery providerChanges;
 
     /** The stored position as this server last read or wrote it; the gauge reads it. */
     private final AtomicReference<@Nullable Instant> position = new AtomicReference<>();
+
+    /** The events that failed every attempt, as the run at {@code countedAt} counted them. */
+    private record Unrecovered(int events, Instant countedAt) {}
 
     /** Waits between requests; a test replaces it. */
     @FunctionalInterface
@@ -199,9 +209,9 @@ public class GitHubWebhookRedelivery {
         this.paused = outcome(meterRegistry, "paused");
         this.truncated = outcome(meterRegistry, "truncated");
         // The registry holds its gauge's state weakly by default, and the gauge reads NaN once nothing else holds it.
-        Gauge.builder(GitHubConnectionMetricNames.WEBHOOK_UNRECOVERED, unrecovered, AtomicInteger::get)
+        Gauge.builder(GitHubConnectionMetricNames.WEBHOOK_UNRECOVERED, unrecovered, this::unrecovered)
                 .description("GitHub webhook events whose last delivery attempt in the past two hours failed and that"
-                        + " have no attempts left")
+                        + " have no attempts left; no value while the count is not known")
                 .strongReference(true)
                 .register(meterRegistry);
         TimeGauge.builder(
@@ -213,6 +223,13 @@ public class GitHubWebhookRedelivery {
                         + " server last read or wrote it")
                 .strongReference(true)
                 .register(meterRegistry);
+    }
+
+    private double unrecovered(AtomicReference<@Nullable Unrecovered> counted) {
+        Unrecovered count = counted.get();
+        return count == null || count.countedAt().plus(COUNT_VALID).isBefore(clock.instant())
+                ? Double.NaN
+                : count.events();
     }
 
     private double ageMillis(AtomicReference<@Nullable Instant> stored) {
@@ -237,9 +254,9 @@ public class GitHubWebhookRedelivery {
         }
         Instant start = clock.instant();
         Instant since = since(start);
-        Map<String, List<Delivery>> recent;
+        Recent read;
         try {
-            recent = recentByGuid(since, start.plus(READ_BUDGET));
+            read = recentByGuid(since, start.plus(READ_BUDGET));
         } catch (RuntimeException e) {
             unavailable.increment();
             log.warn(
@@ -247,6 +264,7 @@ public class GitHubWebhookRedelivery {
                     e.getClass().getSimpleName());
             return;
         }
+        Map<String, List<Delivery>> recent = read.byGuid();
         int lost = 0;
         Instant now = clock.instant();
         Instant deadline = now.plus(REDELIVERY_BUDGET);
@@ -269,6 +287,8 @@ public class GitHubWebhookRedelivery {
                 if (originalAt.isBefore(nextReadFrom)) nextReadFrom = originalAt;
             }
         }
+        // An unread page can hold a lost event, so a run that stopped early proves a loss but never that there is none.
+        unrecovered.set(read.complete() || lost > 0 ? new Unrecovered(lost, now) : null);
         // The oldest events leave the window first.
         due.sort(Comparator.comparing(
                 attempts -> Objects.requireNonNull(original(attempts)).deliveredAt()));
@@ -309,7 +329,6 @@ public class GitHubWebhookRedelivery {
         position.set(nextReadFrom);
         // A refused or rate-limited event keeps its attempts and is due again in the next run.
         int deferred = due.size() - redelivered;
-        unrecovered.set(lost);
         if (redelivered > 0 || lost > 0 || deferred > 0) {
             log.info(
                     "Requested {} webhook redeliveries from GitHub; {} events failed every attempt; {} due redeliveries"
@@ -362,10 +381,16 @@ public class GitHubWebhookRedelivery {
     }
 
     /**
-     * The deliveries since {@code since}, newest first within each GUID. It starts no page after {@code deadline}; an
+     * @param byGuid the attempts of each event, newest first
+     * @param complete false if the run stopped before it read every delivery that it wanted to read
+     */
+    private record Recent(Map<String, List<Delivery>> byGuid, boolean complete) {}
+
+    /**
+     * The deliveries since {@code since}. It starts no page after {@code deadline}; an
      * event whose original is on an unread page is then out of view, not miscounted.
      */
-    private Map<String, List<Delivery>> recentByGuid(Instant since, Instant deadline) {
+    private Recent recentByGuid(Instant since, Instant deadline) {
         Map<String, List<Delivery>> byGuid = new LinkedHashMap<>();
         String next = "/app/hook/deliveries?per_page=" + PAGE_SIZE;
         int page = 0;
@@ -373,20 +398,20 @@ public class GitHubWebhookRedelivery {
             var response = app.read(LONGEST_CALL, Delivery[].class, next);
             Delivery[] deliveries = response.getBody() == null ? new Delivery[0] : response.getBody();
             for (Delivery delivery : deliveries) {
-                if (delivery.deliveredAt().isBefore(since)) return byGuid;
+                if (delivery.deliveredAt().isBefore(since)) return new Recent(byGuid, true);
                 if (!delivery.handled()) continue;
                 byGuid.computeIfAbsent(delivery.guid(), guid -> new ArrayList<>())
                         .add(delivery);
             }
             next = nextPage(response.getHeaders().getFirst(HttpHeaders.LINK));
-            if (next == null) return byGuid;
+            if (next == null) return new Recent(byGuid, true);
         }
         truncated.increment();
         log.warn(
                 "Read only the first {} pages of GitHub App webhook deliveries before the run's page or time bound;"
                         + " older failed ones can stay without a redelivery",
                 page);
-        return byGuid;
+        return new Recent(byGuid, false);
     }
 
     /**

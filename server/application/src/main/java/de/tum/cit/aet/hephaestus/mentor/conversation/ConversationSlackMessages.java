@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -202,7 +203,8 @@ public class ConversationSlackMessages {
                 entries.lockUnredactedQuestion(workspaceId, questionId, turnId).isPresent();
         if (!unchanged) return false;
         // An admitted erasure of the person deletes the answers in their DM, so no new one may follow it (#5842).
-        if (removals.isAccountRemoved(root.get().getAccountId())) return false;
+        if (removals.removedAccounts(Set.of(root.get().getAccountId()))
+                .contains(root.get().getAccountId())) return false;
         requireDeliveryAllowed.run();
         return true;
     }

@@ -788,9 +788,7 @@ void describe("ci-contract: server", () => {
 								data.reviver,
 							);
 							assert.ok(context instanceof data.Dictionary);
-							const failed =
-								status === "failure" ||
-								(name === "Test Results - Webapp stories" && tests === "failure");
+							const failed = status === "failure";
 							assert.equal(
 								new Evaluator(parsed, context).evaluate().coerceString(),
 								failed ? "50" : "0",

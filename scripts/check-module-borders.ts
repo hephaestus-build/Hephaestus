@@ -36,14 +36,15 @@ function moduleOf(modules: ReadonlyMap<string, string>, name: string) {
 	return modules.get(nearest);
 }
 
-/** The uses of each other module in the list of one module. */
+/** The uses of each other module in the list of one module, separately for classes and for each kind of use of a table. */
 function sums(source: string) {
 	const result = new Map<string, number>();
 	for (const line of source.split(/\r?\n/u)) {
 		const entry = storeEntry(line);
 		if (entry) {
-			const other = entry.key.split(" ")[0] ?? "";
-			result.set(other, (result.get(other) ?? 0) + entry.count);
+			const [other = "", , kind] = entry.key.split(" ");
+			const uses = kind === undefined ? other : `${other} (${kind})`;
+			result.set(uses, (result.get(uses) ?? 0) + entry.count);
 		}
 	}
 	return result;
@@ -74,15 +75,20 @@ export function borderProblems(now: Side, base: Side): string[] {
 		if (received.has(path.parse(file).name)) {
 			continue;
 		}
-		for (const [other, count] of sums(source)) {
+		for (const [uses, count] of sums(source)) {
+			const [other = "", kind] = uses.split(" ");
 			if (received.has(other.toLowerCase())) {
 				continue;
 			}
-			const permitted = previous.get(other) ?? 0;
-			const closes = modules.get(other) === "closed" && before.get(other) !== "closed";
+			const permitted = previous.get(uses) ?? 0;
+			// A closed module refuses its classes and reads of its tables. A write and a key are refused before it closes.
+			const closes =
+				(kind === undefined || kind.endsWith("reads)")) &&
+				modules.get(other) === "closed" &&
+				before.get(other) !== "closed";
 			if (count > permitted && !closes) {
 				problems.push(
-					`${file}: the uses of ${other} grew from ${String(permitted)} to ${String(count)}. Do not add a line. Use a contract of a lower module, or declare an interface that the higher module implements.`,
+					`${file}: the uses of ${uses} grew from ${String(permitted)} to ${String(count)}. Do not add a line. Use a contract of a lower module, or declare an interface that the higher module implements.`,
 				);
 			}
 		}

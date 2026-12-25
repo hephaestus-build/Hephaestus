@@ -342,7 +342,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public boolean accountSuppressed(long id) {
-            return removals.isAccountRemoved(id);
+            return removals.removedAccounts(Set.of(id)).contains(id);
         }
     }
 
@@ -456,7 +456,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public boolean accountSuppressed(long id) {
-            return suppressedAccounts.computeIfAbsent(id, removals::isAccountRemoved);
+            return suppressedAccounts.computeIfAbsent(
+                    id, key -> removals.removedAccounts(Set.of(key)).contains(key));
         }
 
         private void checkWorkspace(long other) {

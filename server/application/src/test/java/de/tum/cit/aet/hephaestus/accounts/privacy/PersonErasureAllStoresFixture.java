@@ -1368,7 +1368,10 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("mentor_check_in", Map.of("id", checkIn)));
     }
 
-    /** A Mentoring Plan that names the person in each role. Row-level security hides the rows from an unbound role. */
+    /**
+     * A Mentoring Plan that names the person in each role, and a milestone that the person changed. Row-level security
+     * hides the rows from an unbound role.
+     */
     private void seedMentoringPlanPerson(Subject person) {
         UUID plan = UUID.randomUUID();
         owner.update("""
@@ -1382,6 +1385,12 @@ final class PersonErasureAllStoresFixture {
                     """, plan, role, person.account(), person.workspace());
             seeded.add(new SeededRow("mentoring_plan_person", Map.of("plan_id", plan, "role", role)));
         }
+        owner.update("""
+                INSERT INTO mentoring_plan_person_milestone(account_id, plan_id, milestone, workspace_id, days_later,
+                    left_out, done_at)
+                VALUES (?, ?, 'merged', ?, 3, false, now())
+                """, person.account(), plan, person.workspace());
+        seeded.add(new SeededRow("mentoring_plan_person_milestone", Map.of("plan_id", plan)));
     }
 
     /** Erasure removes personal references while preserving security notices addressed to other accounts. */

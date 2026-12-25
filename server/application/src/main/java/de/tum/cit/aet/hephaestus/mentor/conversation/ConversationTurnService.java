@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TurnRuns;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.time.Clock;
@@ -43,7 +43,7 @@ public class ConversationTurnService {
     private final ConversationEntryService entryService;
     private final ConversationRedaction redaction;
     private final PersonDataCopyFence copies;
-    private final PersonDataWriteFence writeFence;
+    private final Removals removals;
     private final ConversationTurnProgress progress;
     private final TurnRuns runs;
     private final ApplicationEventPublisher events;
@@ -57,7 +57,7 @@ public class ConversationTurnService {
             ConversationEntryService entryService,
             ConversationRedaction redaction,
             PersonDataCopyFence copies,
-            PersonDataWriteFence writeFence,
+            Removals removals,
             ConversationTurnProgress progress,
             TurnRuns runs,
             ApplicationEventPublisher events,
@@ -69,7 +69,7 @@ public class ConversationTurnService {
         this.entryService = entryService;
         this.redaction = redaction;
         this.copies = copies;
-        this.writeFence = writeFence;
+        this.removals = removals;
         this.progress = progress;
         this.runs = runs;
         this.events = events;
@@ -176,7 +176,7 @@ public class ConversationTurnService {
         long owner = conversations
                 .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
-        ConversationService.holdWrite(writeFence, owner);
+        ConversationService.holdWrite(removals, owner);
         Conversation conversation = entryService.lockWithTree(workspaceId, conversationId);
         Optional<ConversationTurn> earlier = turns.findByWorkspaceIdAndRequestId(workspaceId, requestId);
         if (earlier.isPresent()) {
@@ -306,7 +306,7 @@ public class ConversationTurnService {
         if (!kept.isEmpty()) copies.holdForCapture();
         // Before any row lock: a person erasure holds this fence while it deletes the ledger.
         boolean writable = turns.findAccountIdByIdAndWorkspaceId(turnId, workspaceId)
-                .map(writeFence::holdForAccountWrite)
+                .map(account -> removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
                 .orElse(false);
         List<JsonNode> stored = writable ? kept : List.of();
         ConversationTurn turn = held(workspaceId, turnId, epoch, runId);

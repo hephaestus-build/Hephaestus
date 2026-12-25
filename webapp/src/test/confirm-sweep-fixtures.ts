@@ -54,6 +54,7 @@ import {
 	TIMELINES,
 	VERSIONS,
 } from "@/areas/mentor/admin/plans/fixtures";
+import { OWN_PLAN } from "@/areas/mentor/plans/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -245,6 +246,8 @@ const installation = {
 	accountLogin: "acme",
 	receivedAt: CREATED,
 	status: "PENDING",
+	waitsFor: "APPROVAL",
+	joinsWorkspace: false,
 } satisfies Wire<GitHubInstallation>;
 
 /** Instance administration: every page under `/admin`. */
@@ -1104,6 +1107,9 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/mine`, () =>
 			HttpResponse.json([{ id: TEAM_PROJECT_ID, name: "Wayfinding" }]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/mentoring-plans`, () =>
+			HttpResponse.json([{ ...OWN_PLAN, contactName: "Ada Lovelace", youAreContact: true }]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
 			HttpResponse.json(PLAN_SUMMARIES),

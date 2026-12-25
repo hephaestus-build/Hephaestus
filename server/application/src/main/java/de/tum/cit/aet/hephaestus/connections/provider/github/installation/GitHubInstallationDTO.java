@@ -21,6 +21,18 @@ public record GitHubInstallationDTO(
         @NonNull Instant receivedAt,
         @Nullable Instant decidedAt,
 
-        @Schema(description = "The workspace that the adoption created; absent once that workspace is deleted")
+        @Schema(description = "What an undecided installation waits for; absent once an instance admin decided on it")
+        @Nullable
+        GitHubInstallationWait waitsFor,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description =
+                        "Whether an adoption continues the workspace that the GitHub account already has, instead of creating one")
+        boolean joinsWorkspace,
+
+        @Schema(
+                description =
+                        "The workspace that the adoption created or continued; absent once that workspace is deleted")
         @Nullable
         String workspaceSlug) {}

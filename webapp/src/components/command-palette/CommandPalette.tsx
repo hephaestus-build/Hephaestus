@@ -70,6 +70,7 @@ import {
 const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"practice-profile": Compass,
 	activity: Activity,
+	"your-mentoring-plans": Milestone,
 	"practices-across-the-workspace": ChartNoAxesGantt,
 	"workspace-activity": Building2,
 	teams: Users,

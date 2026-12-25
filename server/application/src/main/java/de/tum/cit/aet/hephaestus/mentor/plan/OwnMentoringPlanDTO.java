@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -13,8 +14,9 @@ record OwnMentoringPlanDTO(
         @NonNull UUID id,
         @NonNull PlanDocument plan,
 
-        @NonNull @Schema(description = "Your date for each milestone of the plan, in the order of the plan")
-        List<OwnDateDTO> dates,
+        @NonNull
+        @Schema(description = "Your dates and your changes for each milestone of the plan, in the order of the plan")
+        List<OwnMilestoneDTO> ownMilestones,
 
         @Schema(description = "The person whom you can ask about the plan") @Nullable
         String contactName,
@@ -22,11 +24,25 @@ record OwnMentoringPlanDTO(
         @Schema(requiredMode = RequiredMode.REQUIRED, description = "True when you are that person")
         boolean youAreContact) {
 
-    @Schema(name = "OwnMilestoneDate")
-    record OwnDateDTO(
+    @Schema(name = "OwnMilestone")
+    record OwnMilestoneDTO(
             @NonNull @Schema(description = "The key of the milestone")
             String milestone,
 
-            @NonNull @Schema(implementation = String.class, example = "2027-01-15")
-            LocalDate date) {}
+            @NonNull
+            @Schema(implementation = String.class, example = "2027-01-15", description = "The date of the plan")
+            LocalDate planDate,
+
+            @NonNull
+            @Schema(
+                    implementation = String.class,
+                    example = "2027-01-18",
+                    description = "Your date: the date of the plan and your days later")
+            LocalDate date,
+
+            @Schema(requiredMode = RequiredMode.REQUIRED) int daysLater,
+            @NonNull OwnMilestoneStatus status,
+
+            @Schema(description = "When you marked it as done") @Nullable
+            Instant doneAt) {}
 }

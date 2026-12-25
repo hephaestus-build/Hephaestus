@@ -93,6 +93,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -182,6 +184,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     ReviewAdmissionData admissions;
+
+    @Autowired
+    MeetingTransactions meetings;
 
     @Autowired
     ResultStore store;
@@ -780,6 +785,42 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         assertThat(lineageOf(second)).containsExactlyEntriesOf(Map.of(ProblemBaselineState.UNCHANGED, 1L));
         assertThat(identitiesOf(first)).containsExactly("key:problem-1");
+    }
+
+    /**
+     * The seal gives the identity of the ended result's problem, which changes that result, and it holds the open result
+     * then. A text holds both in id order. So the seal must lock the ended result with the open one.
+     */
+    @Test
+    void shouldLockTheEndedResultWhoseProblemHasNoIdentityInIdOrderToo() {
+        long ws = scenario.workspace().getId();
+        UUID ended;
+        UUID open;
+        int round = 0;
+        // The ids are random, and the ended result must come first.
+        do {
+            ended = sealed("k" + round, 60 - round, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
+            store.endCurrent(ws, scenario.item().getId(), ResultEndReason.WORK_CHANGED, Instant.now());
+            var colleague = new ReviewIntegrationData.Scenario(
+                    scenario.workspace(), data.member(ws), scenario.practice(), scenario.item());
+            open = data.result(colleague, ResultOutcome.NOT_MET, Instant.now()).getId();
+            round++;
+        } while (open.toString().compareTo(ended.toString()) < 0);
+        jdbcTemplate.update("UPDATE problem SET identity = NULL WHERE workspace_id = ? AND result_id = ?", ws, ended);
+        var inIdOrder = List.of(ended, open);
+
+        var outcome = meetings.meet(
+                Tx.stopping(
+                        () -> new TransactionTemplate(transactions).execute(status -> {
+                            for (var id : inIdOrder)
+                                jdbcTemplate.queryForList("SELECT id FROM result WHERE id=? FOR SHARE", id);
+                            return "held";
+                        }),
+                        "FOR SHARE"),
+                Tx.running(() -> sealed("newer", 1, ResultOutcome.NOT_MET, CapturedTextProbe.NONE)));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(identitiesOf(ended)).containsExactly("key:problem-1");
     }
 
     private List<@Nullable String> identitiesOf(UUID result) {

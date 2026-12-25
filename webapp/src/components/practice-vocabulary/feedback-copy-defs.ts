@@ -4,6 +4,7 @@ import {
 	CircleCheckIcon,
 	CircleDashedIcon,
 	EyeOffIcon,
+	FileQuestionIcon,
 	FileTextIcon,
 	LoaderIcon,
 	MapPinIcon,
@@ -13,7 +14,7 @@ import {
 
 import type { FeedbackCopy, FeedbackCopyCounts } from "@/api/types.gen";
 
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
 import { andList } from "@/lib/text";
 
 export type FeedbackCopyKind = FeedbackCopy["kind"];
@@ -86,6 +87,33 @@ export const FEEDBACK_COPY_STATE_DEFS: StatusDefs<FeedbackCopyState> = {
 		description: "It was posted, then removed or corrected on the provider.",
 	},
 };
+
+const COPY_NOT_FOUND_DEF: StatusDef = {
+	label: "Not found",
+	icon: FileQuestionIcon,
+	badgeVariant: "warning",
+	description:
+		"Hephaestus began to write it, and then did not find it on the work. A person may have removed it, so Hephaestus does not post it again.",
+};
+
+/**
+ * Whether a write of this copy started, and a complete read of the work then did not find it. The wire has no state
+ * for it: the copy is Failed, like one that the provider refused.
+ */
+export function copyNotFound(
+	copy: Pick<FeedbackCopy, "state" | "writeStartedAt" | "readback">,
+): boolean {
+	return copy.state === "FAILED" && copy.writeStartedAt !== null && copy.readback === "ABSENT";
+}
+
+/** The words of one copy on the work. */
+export function copyStateDef(
+	copy: Pick<FeedbackCopy, "state" | "writeStartedAt" | "readback">,
+): StatusDef {
+	return copyNotFound(copy)
+		? COPY_NOT_FOUND_DEF
+		: definitionFor(FEEDBACK_COPY_STATE_DEFS, copy.state);
+}
 
 const COUNT_ORDER = [
 	["posted", "posted"],

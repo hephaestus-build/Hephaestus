@@ -98,6 +98,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -124,9 +126,11 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -228,6 +232,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PlatformTransactionManager transactions;
+
+    @Autowired
+    MeetingTransactions meetings;
 
     @Autowired
     JdbcClient jdbc;
@@ -948,10 +955,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    @Test
-    void shouldRetainFileCaptureRefusalWithoutWithholdingTheWholeScanPractice() {
-        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
-        var other = Objects.requireNonNull(new TransactionTemplate(transactions).execute(tx -> {
+    /** Lists a second file for the scan's practice, which nothing has reviewed yet. */
+    private Item listAnotherFile(Review scan) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(tx -> {
             var created = new Item();
             created.setWorkspaceId(scan.getWorkspaceId());
             created.setKind(new ItemKind("scm.file"));
@@ -974,6 +980,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .update();
             return created;
         }));
+    }
+
+    @Test
+    void shouldRetainFileCaptureRefusalWithoutWithholdingTheWholeScanPractice() {
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+        var other = listAnotherFile(scan);
         var job = invocation(scan.getWorkspaceId(), scan.getId(), ReviewJobStatus.RUNNING);
         assignments.bind(
                 scan.getWorkspaceId(),
@@ -1398,6 +1410,62 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(store.reuse(current.getWorkspaceId(), id)).contains(result.getId());
     }
 
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "REUSED, false, COMPLETE, DONE, -",
+                "REUSED, true, CANCELLED, DONE, -",
+                "REUSED_AND_UNREACHED, false, PARTIAL, WITHHELD, NOT_RUN",
+                "NONE, false, PARTIAL, WITHHELD, NOT_RUN"
+            })
+    void shouldEndAPracticeThatNoFileStartedAsDoneOnlyWhenTheScanReusedEveryPair(
+            String pairs, boolean cancelled, ReviewStatus end, ReviewPracticeStatus status, @Nullable String reason) {
+        var original = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        data.result(scenario, original);
+        var current = data.scan(scenario, ReviewStatus.RUNNING, Instant.now().minusSeconds(10));
+        long workspaceId = current.getWorkspaceId();
+        jdbc.sql("UPDATE review_practice SET status='QUEUED',listing_complete=:listed WHERE workspace_id=:ws AND"
+                        + " review_id=:review")
+                .param("listed", !pairs.equals("NONE"))
+                .param("ws", workspaceId)
+                .param("review", current.getId())
+                .update();
+        if (pairs.equals("NONE"))
+            jdbc.sql("DELETE FROM review_item WHERE workspace_id=:ws AND review_id=:review")
+                    .param("ws", workspaceId)
+                    .param("review", current.getId())
+                    .update();
+        reuse.reuseListed(workspaceId, current.getId(), Instant.now().plusSeconds(60));
+        if (pairs.equals("REUSED_AND_UNREACHED")) listAnotherFile(current);
+
+        if (cancelled) assertThat(reviews.cancel(workspaceId, current.getId())).isTrue();
+        else
+            reviews.complete(
+                    workspaceId,
+                    current.getId(),
+                    new ReviewCompletion(ReviewStatus.COMPLETE, null, Instant.now(), current.getOrderedAt()));
+
+        var report = query.report(workspaceId, current.getId());
+        assertThat(report.status()).isEqualTo(end);
+        assertThat(report.counts().reused()).isEqualTo(pairs.equals("NONE") ? 0 : 1);
+        assertThat(report.practices()).singleElement().satisfies(practice -> {
+            assertThat(practice.status()).isEqualTo(status);
+            assertThat(practice.reason()).isEqualTo(reason);
+        });
+        assertThat(summaries
+                        .summary(reports.require(workspaceId, current.getId()))
+                        .practices())
+                .singleElement()
+                .satisfies(practice -> {
+                    assertThat(practice.status()).isEqualTo(status);
+                    assertThat(practice.reason()).isEqualTo(reason);
+                    // The observation that the scan kept, not a claim that it recorded none.
+                    assertThat(Objects.requireNonNull(practice.results()).notMet())
+                            .isEqualTo(pairs.equals("NONE") ? 0 : 1);
+                });
+    }
+
     @Test
     void shouldReadAnOlderScanAsOperationalAndCountItsReusedPairAsReviewed() {
         var original = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
@@ -1570,14 +1638,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var present = new ArrayList<Long>();
         present.add(scenario.file().getId());
         for (int n = 0; n < 4; n++) {
-            var file = new Item();
-            file.setWorkspaceId(scenario.owner().workspace().getId());
-            file.setKind(new ItemKind("scm.file"));
-            file.setParentId(scenario.repository().getId());
-            file.setPath("src/Other" + n + ".java");
-            file.setCreatedAt(Instant.now().minusSeconds(7200));
-            items.saveAndFlush(file);
-            present.add(file.getId());
+            present.add(file("src/Other" + n + ".java").getId());
         }
         var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
         store.inventory(scan.getWorkspaceId(), scan.getId(), present.subList(0, 4), true);
@@ -1594,6 +1655,65 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(RemovalGuardState.INCOMPLETE_LISTING);
         assertThat(items.findById(scenario.file().getId()).orElseThrow().getRemovedAt())
                 .isNull();
+    }
+
+    /**
+     * Two files are missing, and the first of them has the result with the later id. The deletion of results locks them
+     * in id order, so an end of the results file by file would hold the later one and wait for the earlier one.
+     */
+    @Test
+    void shouldEndTheResultsOfAllRemovedFilesInIdOrder() {
+        var other = new ScanReportTestData.Scenario(scenario.owner(), scenario.repository(), file("src/Other.java"));
+        var present = new ArrayList<Long>();
+        for (int n = 0; n < 9; n++)
+            present.add(file("src/Present" + n + ".java").getId());
+        UUID earlier;
+        UUID later;
+        // The ids are random, and one scan stores one result of a file, so each attempt is a scan of its own.
+        do {
+            earlier = data.result(
+                            other,
+                            data.scan(
+                                    other, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60)))
+                    .getId();
+            later = data.result(
+                            scenario,
+                            data.scan(
+                                    scenario,
+                                    ReviewStatus.COMPLETE,
+                                    Instant.now().minusSeconds(60)))
+                    .getId();
+        } while (later.toString().compareTo(earlier.toString()) < 0);
+        var inIdOrder = List.of(earlier, later);
+        var scan = data.scan(scenario, ReviewStatus.RUNNING, Instant.now());
+
+        var outcome = meetings.meet(
+                Tx.stopping(
+                        () -> new TransactionTemplate(transactions).execute(status -> {
+                            for (var id : inIdOrder)
+                                jdbcTemplate.queryForList("SELECT id FROM result WHERE id=? FOR UPDATE", id);
+                            return "locked";
+                        }),
+                        "FOR UPDATE"),
+                Tx.running(() -> {
+                    store.inventory(scan.getWorkspaceId(), scan.getId(), present, true);
+                    return "removed";
+                }));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT end_reason FROM result WHERE id IN (?,?)", String.class, earlier, later))
+                .containsExactly("REMOVED", "REMOVED");
+    }
+
+    private Item file(String path) {
+        var file = new Item();
+        file.setWorkspaceId(scenario.owner().workspace().getId());
+        file.setKind(new ItemKind("scm.file"));
+        file.setParentId(scenario.repository().getId());
+        file.setPath(path);
+        file.setCreatedAt(Instant.now().minusSeconds(7200));
+        return items.saveAndFlush(file);
     }
 
     @Test

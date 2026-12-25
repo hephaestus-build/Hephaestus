@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
@@ -29,22 +28,21 @@ import tools.jackson.databind.JsonNode;
 class PracticeContractAdapter implements PracticeVersions {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
-    private final PracticeDrafts drafts;
 
     @Override
     public Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
-        return drafts.withDrafts(() -> versions.findWithPractices(workspaceId, versionIds).stream()
+        return versions.findWithPracticesAndDrafts(workspaceId, versionIds).stream()
                 .map(version -> facts(version.getPractice(), version))
-                .collect(toUnmodifiableMap(VersionFacts::id, Function.identity())));
+                .collect(toUnmodifiableMap(VersionFacts::id, Function.identity()));
     }
 
     @Override
     public Map<Long, PresentPractice> practices(long workspaceId, Set<Long> practiceIds) {
         if (practiceIds.isEmpty()) return Map.of();
-        return drafts.withDrafts(() -> practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds).stream()
+        return practices.findWithDraftsByWorkspaceIdAndIdIn(workspaceId, practiceIds).stream()
                 .map(PracticeContractAdapter::present)
-                .collect(toUnmodifiableMap(PresentPractice::id, Function.identity())));
+                .collect(toUnmodifiableMap(PresentPractice::id, Function.identity()));
     }
 
     @Override

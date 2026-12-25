@@ -158,18 +158,20 @@ void test("every CI step that uploads attempt reports is recognised as the job's
 					typeof upload === "string" &&
 					(upload.startsWith("actions/upload-artifact@") ||
 						upload === "./.github/actions/upload-artifact-retry") &&
-					isMap(inputs) &&
-					/-reports-\$\{\{ github\.run_attempt \}\}/u.test(String(inputs.get("name")))
+					isMap(inputs)
 				) {
-					steps.push(String(node.get("name")));
+					const step = String(node.get("name"));
+					// The job counts as reported by its step, and the report is found by its artifact.
+					const found = String(inputs.get("name")).endsWith(`-reports-\${{ github.run_attempt }}`);
+					assert.equal(REPORT_STEP.test(step), found, `${file}: ${step}`);
+					if (found) {
+						steps.push(step);
+					}
 				}
 			},
 		});
 	}
 	assert.ok(steps.length >= 4, `found only ${steps.length} report uploads`);
-	for (const name of steps) {
-		assert.match(name, REPORT_STEP);
-	}
 });
 
 void test("reruns are listed once, even where two day windows share a bound", () => {

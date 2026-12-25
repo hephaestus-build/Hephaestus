@@ -235,7 +235,9 @@ A write that the provider confirmed is not read back.
 `outcome` is `found`, `absent` or `unknown`.
 
 `found` records the copy as delivered.
-`absent` records that the copy is not on the work. Only an admin retry posts it again.
+`absent` records that a complete read did not find the copy on the work. Hephaestus does not post it again.
+The copy can have been there before a person removed it, so new feedback then stays Unconfirmed.
+
 `unknown` keeps the feedback Unconfirmed. A later attempt reads back again, up to eight attempts.
 The `feedback_copy.readback` column records only `absent` and `unknown`: a copy that readback found looks the same as a copy that its write confirmed.
 
@@ -258,6 +260,7 @@ The servers count each change into a settled state, when the change commits.
 
 `destination` is `on_work`, `practice_page` or `conversation`.
 `state` is `delivered`, `withheld`, `failed` or `rejected`.
+Unconfirmed feedback is not settled, so this counter does not count it.
 The `reason` of withheld feedback is its stop reason in lowercase, as staff read it, for example `not_sent_again` or `conversation_expired`. Other states have `none`.
 Feedback that fails and then delivers after a retry counts once as `failed` and once as `delivered`.
 

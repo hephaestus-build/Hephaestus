@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.MentorModelProxy;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
@@ -94,7 +94,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     private ProjectTeams projectTeams;
 
     @Autowired
-    private PersonDataWriteFence writeFence;
+    private Removals removals;
 
     @Autowired
     private MentorAttemptBasisRecorder basisRecorder;
@@ -388,7 +388,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                     reviewKeys,
                     teamAi,
                     projectTeams,
-                    writeFence,
+                    removals,
                     List.of(),
                     basisRecorder);
             return Objects.requireNonNull(new TransactionTemplate(transactions)

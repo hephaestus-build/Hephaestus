@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAiRefusal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -38,7 +39,8 @@ class MemberAiReadinessAdapter implements MemberAiReadiness {
     @Override
     @Transactional(readOnly = true)
     public Optional<ReviewAiRefusal> practiceReviewRefusal(long workspaceId, long accountId) {
-        if (removals.isAccountRemoved(accountId)) return Optional.of(ReviewAiRefusal.PERSON_ERASED);
+        if (removals.removedAccounts(Set.of(accountId)).contains(accountId))
+            return Optional.of(ReviewAiRefusal.PERSON_ERASED);
         var decision = preferences.forDeveloper(accountId);
         if (!decision.permitsAi()) return Optional.of(ReviewAiRefusal.NO_AI);
         var subject = List.<@Nullable Long>of(accountId);

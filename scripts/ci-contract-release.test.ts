@@ -234,18 +234,16 @@ void describe("ci-contract: release", () => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		);
-		const upload = namedStep(
-			workflow,
-			["jobs", "webapp-stories"],
-			"Retain full Storybook test diagnostics",
-		);
-		const retained = stepInputs(upload);
-		assert.equal(upload.get("if"), "always()");
-		assert.equal(retained.get("retention-days"), 14);
-		assert.deepEqual(asString(retained.get("path"), "report paths").trim().split("\n"), [
-			"webapp/test-results",
-			"docs/images/readme",
-		]);
+		for (const [name, reports, retainedPath] of [
+			["webapp-stories-1", "Retain full Storybook test diagnostics", "webapp/test-results"],
+			["webapp-storybook-build", "Retain the generated images", "docs/images/readme"],
+		] as const) {
+			const upload = namedStep(workflow, ["jobs", name], reports);
+			const retained = stepInputs(upload);
+			assert.equal(upload.get("if"), "always()", name);
+			assert.equal(retained.get("retention-days"), 14, name);
+			assert.equal(retained.get("path"), retainedPath, name);
+		}
 	});
 
 	void test("enforces the release vulnerability policy before an image enters an index", async () => {
@@ -1485,14 +1483,6 @@ void test("only a request starts the visual review, no gate waits for it, and a 
 		namedStep(review, jobPath, "Create Storybook status check").get("if"),
 		`\${{ github.event_name == 'pull_request' && !cancelled() }}`,
 	);
-	const stories = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
-	const gate = namedStep(stories, ["jobs", "webapp-stories"], "Evaluate stories checks");
-	assert.equal(gate.get("if"), "always()");
-	assert.deepEqual(Object.keys(asRecord(gate.toJSON(), "gate").env ?? {}).toSorted(), [
-		"DRAFT_TIER",
-		"LIGHT_TIER",
-		"STORYBOOK_TESTS",
-	]);
 });
 
 void test("supported-release failures use the shared tracking issue reporter", async () => {

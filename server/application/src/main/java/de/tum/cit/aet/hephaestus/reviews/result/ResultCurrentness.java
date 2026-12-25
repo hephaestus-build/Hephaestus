@@ -47,21 +47,22 @@ public class ResultCurrentness {
     /** Ends each result of {@code stale} that is still open, under the item lock. */
     public void end(long workspaceId, long itemId, Set<UUID> stale) {
         if (stale.isEmpty()) return;
-        itemLocks.lock(workspaceId, itemId);
-        end(
-                workspaceId,
-                results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspaceId, itemId),
-                stale::contains,
-                clock.instant());
+        end(workspaceId, lockOpen(workspaceId, itemId), stale::contains, clock.instant());
     }
 
     public @Nullable ResultEndReason prepareClaim(long workspaceId, Result result, Instant at) {
-        itemLocks.lock(workspaceId, result.getItemId());
-        reconcile(workspaceId, results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspaceId, result.getItemId()), at);
+        reconcile(workspaceId, lockOpen(workspaceId, result.getItemId()), at);
         if (items.find(workspaceId, result.getItemId()).isEmpty()) return ResultEndReason.REMOVED;
         return freshness.states(workspaceId, List.of(result)).get(result.getId()) == Currentness.STALE
                 ? ResultEndReason.WORK_CHANGED
                 : null;
+    }
+
+    /** The open results of the item, which the caller can now end in any order. */
+    private List<Result> lockOpen(long workspaceId, long itemId) {
+        itemLocks.lock(workspaceId, itemId);
+        results.lockOpenInIdOrder(workspaceId, itemId);
+        return results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspaceId, itemId);
     }
 
     private void reconcile(long workspaceId, List<Result> current, Instant at) {

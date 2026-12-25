@@ -68,6 +68,30 @@ public record WorkItemDTO(
         ISSUE
     }
 
+    @Schema(description = "A pull request or issue, with what a link to it shows")
+    public record ActivityWorkReferenceDTO(
+            @NonNull WorkItemType type,
+            @NonNull Integer number,
+            @NonNull String title,
+            @NonNull State state,
+            @NonNull Boolean isDraft,
+            @Nullable String htmlUrl,
+            @NonNull ActivityRepositoryDTO repository) {
+
+        /** From stored names, so that a query needs no type of the mirror. */
+        public static ActivityWorkReferenceDTO of(
+                String type,
+                int number,
+                String title,
+                String state,
+                boolean draft,
+                @Nullable String htmlUrl,
+                ActivityRepositoryDTO repository) {
+            return new ActivityWorkReferenceDTO(
+                    WorkItemType.valueOf(type), number, title, State.valueOf(state), draft, htmlUrl, repository);
+        }
+    }
+
     /** The work, or null when it is gone or was deleted upstream. */
     public static @Nullable WorkItemDTO fromAvailable(@Nullable Issue work) {
         return work == null || work.getDeletedAt() != null ? null : from(work);

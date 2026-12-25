@@ -403,7 +403,7 @@ public class OAuthCallbackController {
         return failure(
                 kind.name(),
                 ConnectFailure.WORKSPACE_NOT_FOUND,
-                "The workspace no longer exists.",
+                "The workspace was deleted or is being deleted.",
                 HttpStatus.NOT_FOUND,
                 wantsJson);
     }

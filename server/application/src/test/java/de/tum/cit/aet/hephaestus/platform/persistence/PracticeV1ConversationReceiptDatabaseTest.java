@@ -49,6 +49,12 @@ class PracticeV1ConversationReceiptDatabaseTest {
                         + "conversation_turn_id='" + FOREIGN_TURN + "' WHERE id='" + COPY + "'",
                 "23514");
         claim(database);
+        // Only a copy on the work can lose its fence: a conversation may have shown the words.
+        reject(
+                database,
+                "UPDATE feedback_copy SET state='FAILED',readback='ABSENT',write_started_at=NULL WHERE id='" + COPY
+                        + "'",
+                "55000");
         // A post without words still needs the shape of a completed write: here no answer is bound.
         reject(database, receipt(), "55000");
         var digest = PracticeMigrationFixture.column(

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import java.util.List;
@@ -13,10 +13,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ActivityPersonWriteAdmission {
     private final ActivityScmFacts scm;
-    private final PersonDataWriteFence fence;
+    private final Removals removals;
 
     public boolean hold(User actor) {
-        return fence.holdForWrite(List.of(identity(actor)));
+        return removals.holdForWrite(List.of(identity(actor)));
     }
 
     public boolean holdActor(long actorId) {
@@ -30,7 +30,7 @@ public class ActivityPersonWriteAdmission {
                 actors.stream().map(ActivityPersonWriteAdmission::identity).toList();
         if (identities.isEmpty()) return List.of();
         // Acquire the whole ordered lock set before filtering. Re-entry cannot invert the lock order.
-        if (fence.holdForWrite(identities))
+        if (removals.holdForWrite(identities))
             return actors.stream().map(User::getId).toList();
         return actors.stream().filter(this::hold).map(User::getId).toList();
     }
