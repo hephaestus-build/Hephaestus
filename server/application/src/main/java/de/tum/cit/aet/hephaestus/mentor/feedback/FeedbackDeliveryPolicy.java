@@ -44,6 +44,11 @@ public class FeedbackDeliveryPolicy {
         return record(row, gate.evaluate(row, stage));
     }
 
+    /** {@link FeedbackGate#stoppedSinceReview}. */
+    public boolean stoppedSinceReview(Feedback row) {
+        return gate.stoppedSinceReview(row);
+    }
+
     /**
      * {@link #check} for the pieces of one workspace, decided by one gate read and keyed by feedback id.
      */

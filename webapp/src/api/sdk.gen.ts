@@ -429,6 +429,7 @@ export { setConversationVote } from "./sdk/setConversationVote.gen.js";
 export { setGroupFeedbackMode } from "./sdk/setGroupFeedbackMode.gen.js";
 export { setMemberHidden } from "./sdk/setMemberHidden.gen.js";
 export { setPracticeFeedbackMode } from "./sdk/setPracticeFeedbackMode.gen.js";
+export { setPracticeState } from "./sdk/setPracticeState.gen.js";
 export { setReviewScheduleEnabled } from "./sdk/setReviewScheduleEnabled.gen.js";
 export { setTeamProjectWorkEnd } from "./sdk/setTeamProjectWorkEnd.gen.js";
 export { setTeamWorkRetention } from "./sdk/setTeamWorkRetention.gen.js";

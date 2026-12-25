@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDefinitionOptionsDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeVersionDTO;
+import de.tum.cit.aet.hephaestus.practices.dto.SetPracticeStateRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.UpdatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -83,6 +84,22 @@ public class PracticeCatalogController {
             @PathVariable String practiceSlug,
             @RequestBody @Valid UpdatePracticeRequestDTO input) {
         return presenter.present(ctx.id(), practices.updatePractice(ctx, practiceSlug, input));
+    }
+
+    @PatchMapping("/{practiceSlug}/state")
+    @RequireAtLeastWorkspaceAdmin
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
+    @Operation(
+            operationId = "setPracticeState",
+            summary = "Stop or resume a practice",
+            description = "A stopped practice starts no review and sends no feedback. It keeps its version, results,"
+                    + " feedback mode and group. A resume starts nothing by itself: a review that was"
+                    + " queued before the stop leaves the practice out, and feedback that waited is not sent.")
+    public PracticeDTO setState(
+            WorkspaceContext ctx,
+            @PathVariable String practiceSlug,
+            @RequestBody @Valid SetPracticeStateRequestDTO input) {
+        return presenter.present(ctx.id(), practices.setState(ctx, practiceSlug, input.state()));
     }
 
     @RecentSignInExempt(reason = "a workspace admin can add the practice again from the catalog")

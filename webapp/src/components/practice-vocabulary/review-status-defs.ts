@@ -241,6 +241,7 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 		"Not reviewed yet: the checks of this commit wait for a maintainer to approve their workflows.",
 	NO_CHECKS_REPORTED:
 		"Not reviewed: this practice needs the checks of this commit, and none were reported.",
+	PRACTICE_STOPPED: "Not reviewed: an admin stopped this practice before the review started.",
 	WORKSPACE_INACTIVE: "The workspace was not active when the candidate observation arrived.",
 	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:

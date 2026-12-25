@@ -25,10 +25,12 @@ public class FeedbackModeQueryAdapter implements FeedbackModeQuery {
         var workspace = defaults.rawDefaultFeedbackMode(workspaceId);
         boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         return practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds).stream()
-                .collect(Collectors.toUnmodifiableMap(
-                        Practice::getId,
-                        practice -> FeedbackPlaces.of(
-                                FeedbackModeResolver.effectiveModeOf(practice, workspace),
-                                FeedbackModeResolver.workCopyOn(practice, workspace, workspaceWorkCopy))));
+                .collect(Collectors.toUnmodifiableMap(Practice::getId, practice -> {
+                    var mode = FeedbackModeResolver.effectiveModeOf(practice, workspace);
+                    return practice.isStopped()
+                            ? FeedbackPlaces.stopped(mode)
+                            : FeedbackPlaces.of(
+                                    mode, FeedbackModeResolver.workCopyOn(practice, workspace, workspaceWorkCopy));
+                }));
     }
 }

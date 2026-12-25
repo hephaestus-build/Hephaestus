@@ -6,6 +6,7 @@ import type {
 	PracticeDefinition,
 	PracticeGroup,
 	PracticeReleaseProposal,
+	PracticeState,
 	PracticeVersion,
 } from "@/api/types.gen";
 import { definitionOf, mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
@@ -84,6 +85,7 @@ interface MockPracticeInput {
 	feedbackMode?: FeedbackModeAssignment;
 	catalogOrigin?: CatalogOrigin;
 	version?: Partial<PracticeVersion>;
+	state?: PracticeState;
 }
 
 export function mockPracticeOf({
@@ -96,12 +98,14 @@ export function mockPracticeOf({
 	feedbackMode = inheritedFeedbackMode(),
 	catalogOrigin: origin = OWN_ORIGIN,
 	version,
+	state = "ACTIVE",
 }: MockPracticeInput): Practice {
 	const currentVersion = practiceVersion(definition, { id: `${id}01`, ...version });
 	return {
 		id,
 		slug,
 		kind,
+		state,
 		groupSlug,
 		position,
 		currentVersion,

@@ -23,8 +23,10 @@ import {
 	WorkspaceFeedbackSendingSettings,
 	type FeedbackSendingUpdate,
 } from "@/areas/practices/admin/practices/WorkspaceFeedbackSendingSettings";
+import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { FEEDBACK_MODE_DEFS } from "@/components/practice-vocabulary/feedback-mode-defs";
 import {
@@ -857,6 +859,7 @@ function PracticeFeedbackModeRow({
 				</ItemTitle>
 				<ItemDescription className="flex flex-wrap items-center gap-1.5">
 					<WorkTypeLabel itemKind={practice.kind} />
+					{practice.state === "STOPPED" && <StatusBadge def={PRACTICE_STATE_DEFS.STOPPED} />}
 				</ItemDescription>
 				{!reviewedByHephaestus(practice) && <ReviewedByNote practice={practice} />}
 			</ItemContent>

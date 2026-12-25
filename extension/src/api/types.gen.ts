@@ -3075,7 +3075,8 @@ export type FeedbackStopReason =
 	| "DEADLINE_PASSED"
 	| "RESTORE_HELD"
 	| "LINEAGE_CLOSED"
-	| "WRITTEN_BY_ANOTHER_ACCOUNT";
+	| "WRITTEN_BY_ANOTHER_ACCOUNT"
+	| "PRACTICE_STOPPED";
 
 export type FeedbackTriage = {
 	resolved: boolean;
@@ -5774,6 +5775,10 @@ export type Practice = {
 	portable: boolean;
 	position: number;
 	slug: string;
+	/**
+	 * A stopped practice starts no review and sends no feedback until an admin resumes it
+	 */
+	state: PracticeState;
 	updatedAt: string | null;
 };
 
@@ -6315,7 +6320,7 @@ export type PracticeStandingResult = {
 	title: string;
 };
 
-export type PracticeState = "ACTIVE" | "DRAFT";
+export type PracticeState = "ACTIVE" | "STOPPED" | "DRAFT";
 
 export type PracticeTraceEntry = {
 	about: AboutRole | null;
@@ -9160,6 +9165,13 @@ export type SetFeedbackModeRequest = {
 
 export type SetMemberHiddenRequest = {
 	hidden: boolean;
+};
+
+/**
+ * Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
+ */
+export type SetPracticeStateRequest = {
+	state: PracticeState;
 };
 
 export type SetReviewScheduleEnabledRequest = {
@@ -28654,6 +28666,41 @@ export type GetPracticeGuidanceResponses = {
 
 export type GetPracticeGuidanceResponse =
 	GetPracticeGuidanceResponses[keyof GetPracticeGuidanceResponses];
+
+export type SetPracticeStateData = {
+	body: SetPracticeStateRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		practiceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/state";
+};
+
+export type SetPracticeStateErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetPracticeStateError = SetPracticeStateErrors[keyof SetPracticeStateErrors];
+
+export type SetPracticeStateResponses = {
+	/**
+	 * OK
+	 */
+	200: Practice;
+};
+
+export type SetPracticeStateResponse = SetPracticeStateResponses[keyof SetPracticeStateResponses];
 
 export type ListPracticeVersionsData = {
 	body?: never;

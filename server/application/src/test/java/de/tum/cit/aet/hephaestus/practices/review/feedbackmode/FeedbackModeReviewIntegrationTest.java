@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -104,6 +105,31 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         practice.setFeedbackMode(FeedbackMode.OFF);
         practices.saveAndFlush(practice);
         assertThat(service.listReviewedPractices(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .extracting(Practice::getId)
+                .contains(practice.getId());
+    }
+
+    @Test
+    void shouldListAPracticeAsReviewedOnlyWhileItIsNotStopped() {
+        var owner = persistUser("stopped-owner");
+        var workspace = createWorkspace("stopped-list", "Stopped", "stopped-org", AccountType.ORG, owner);
+        var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(),
+                "stopped-review",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
+
+        service.setState(ctx, practice.getSlug(), PracticeState.STOPPED);
+        assertThat(service.listReviewedPractices(ctx))
+                .extracting(Practice::getId)
+                .doesNotContain(practice.getId());
+
+        service.setState(ctx, practice.getSlug(), PracticeState.ACTIVE);
+        assertThat(service.listReviewedPractices(ctx))
                 .extracting(Practice::getId)
                 .contains(practice.getId());
     }

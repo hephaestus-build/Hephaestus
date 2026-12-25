@@ -74,7 +74,7 @@ const TEAM_WORK_PREFIX = "team.";
 
 /** A practice without a definition has no reviewer to name, so a setup cannot offer it. */
 function reviewPractices(all: Practice[]): TeamReviewPractice[] {
-	return all.flatMap(({ id, slug, kind, currentVersion }) =>
+	return all.flatMap(({ id, slug, kind, state, currentVersion }) =>
 		currentVersion.definition === null
 			? []
 			: {
@@ -84,6 +84,7 @@ function reviewPractices(all: Practice[]): TeamReviewPractice[] {
 					kind,
 					teamWork: kind.startsWith(TEAM_WORK_PREFIX),
 					reviewedBy: currentVersion.definition.reviewedBy.by,
+					stopped: state === "STOPPED",
 				},
 	);
 }

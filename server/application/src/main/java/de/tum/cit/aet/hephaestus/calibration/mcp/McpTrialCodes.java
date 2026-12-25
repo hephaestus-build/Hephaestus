@@ -44,6 +44,8 @@ final class McpTrialCodes {
                 + " work"),
         WORKSPACE_INACTIVE("The workspace is not active, so Hephaestus reviews no work in it. Start the trial again"
                 + " when the workspace is active"),
+        PRACTICE_STOPPED("An admin stopped the practice, so this review did not run it. A trial reviews a stopped"
+                + " practice too: start a new trial"),
         PRACTICES_DISABLED(
                 "Practice reviews are off in the workspace, so the trial stopped. This says nothing about the"
                         + " work. Start the trial again when they are on"),
@@ -168,6 +170,7 @@ final class McpTrialCodes {
                     ReviewWithholdings.NO_CHECKS_REPORTED -> Step.WAIT_FOR_CHECKS;
             case ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED, ReviewWithholdings.ITEM_CAPABILITY_UNSUPPORTED ->
                 Step.UNSUPPORTED_ITEM;
+            case ReviewWithholdings.PRACTICE_STOPPED -> Step.PRACTICE_STOPPED;
             case ReviewWithholdings.VERSION_UNAVAILABLE -> Step.VERSION_GONE;
             case ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE -> Step.TRY_AGAIN;
             default -> Step.OTHER;
