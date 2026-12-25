@@ -1,0 +1,49 @@
+{
+	"contracts": [
+		{
+			"module": "Practices",
+			"contract": "PracticeVersions",
+			"kind": "call",
+			"calls": [
+				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
+				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
+				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
+			]
+		}
+	],
+	"values": [
+		{
+			"module": "Practices",
+			"value": "PresentPractice",
+			"parts": [
+				"id: long",
+				"slug: String",
+				"position: int",
+				"group: PresentPractice.Group?",
+				"inUse: boolean",
+				"feedbackMode: String?",
+				"current: VersionFacts"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "PresentPractice.Group",
+			"parts": ["slug: String", "name: String", "position: int"]
+		},
+		{
+			"module": "Practices",
+			"value": "VersionFacts",
+			"parts": [
+				"id: long",
+				"practiceId: long",
+				"practiceSlug: String",
+				"number: int",
+				"title: String?",
+				"reviewDigest: String",
+				"about: String?",
+				"whyItMatters: String?",
+				"whatGoodLooksLike: String?"
+			]
+		}
+	]
+}

@@ -763,7 +763,11 @@ void describe("ci-contract: merge-queue", () => {
 		const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const build = workflow.getIn(["jobs", "Build", "needs"]);
 		assert.ok(isSeq(build));
-		assert.deepEqual(build.toJSON(), ["detect-changes", "server-package"]);
+		assert.deepEqual(build.toJSON(), ["detect-changes", "server-package", "server-test-classes"]);
+		// The image chain is the longest of a merge group, so no part of it waits for the test classes.
+		for (const name of ["Image-build", "Browser-tests"]) {
+			assert.ok(!needsClosure(workflow, name).has("server-test-classes"), name);
+		}
 		assert.deepEqual(needsOf(workflow, "Image-build"), [
 			"detect-changes",
 			"server-package",
@@ -827,6 +831,7 @@ void describe("ci-contract: merge-queue", () => {
 		assert.ok(isSeq(gate));
 		for (const name of [
 			"server-package",
+			"server-test-classes",
 			"Build",
 			"Test",
 			"Image-build",
