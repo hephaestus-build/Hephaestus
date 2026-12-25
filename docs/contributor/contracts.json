@@ -2,6 +2,12 @@
 	"contracts": [
 		{
 			"module": "Practices",
+			"contract": "DraftErasure",
+			"kind": "port",
+			"calls": ["deleteAll(workspaceId: long, practiceId: long): void"]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeLocks",
 			"kind": "call",
 			"calls": [
