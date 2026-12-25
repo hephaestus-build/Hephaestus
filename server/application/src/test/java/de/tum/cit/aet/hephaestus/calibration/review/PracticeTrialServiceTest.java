@@ -124,7 +124,7 @@ class PracticeTrialServiceTest {
         assertThat(loaded.outcomeRemoved()).isTrue();
         assertThat(loaded.outcome()).isNull();
         assertThat(loaded.withheldReason()).isNull();
-        assertThat(loaded.practiceVersionNumber()).as("the tried version").isEqualTo(2);
+        assertThat(loaded.practiceVersionNumber()).as("the proposed version").isEqualTo(2);
         assertThat(loaded.practiceState()).isEqualTo(PracticeState.DRAFT);
         assertThat(loaded.currentVersion()).isFalse();
         var order = inOrder(trials, practices);

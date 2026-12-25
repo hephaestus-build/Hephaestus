@@ -60,7 +60,7 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
         var answer = new LinkedHashMap<Long, PresentPractice>();
         answer.put(4L, practice(4L, "board-a", "ACTIVE"));
         answer.put(3L, practice(3L, "board-b", "DRAFT"));
-        answer.put(2L, practice(2L, "board-c", "ACTIVE"));
+        answer.put(2L, practice(2L, "board-c", "STOPPED"));
         when(present.practices(WORKSPACE, Set.of(2L, 3L, 4L))).thenReturn(answer);
 
         assertThat(adapter.slugsInUse(WORKSPACE, Set.of(2L, 3L, 4L)))

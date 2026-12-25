@@ -392,7 +392,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 null,
                 PracticeState.DRAFT,
-                null,
                 null));
         var stopped = practice(workspace, "hold-stopped", DefinitionTestFixtures.definition());
         stopped.stop(Instant.now());
