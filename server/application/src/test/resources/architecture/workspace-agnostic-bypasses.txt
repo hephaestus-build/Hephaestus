@@ -621,9 +621,9 @@ de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeController
 de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionRepository
 de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService
-de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository
-de.tum.cit.aet.hephaestus.practices.PracticeRepository
-de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository
+de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository
+de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository
+de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository
 de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.page(java.util.UUID, int)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper

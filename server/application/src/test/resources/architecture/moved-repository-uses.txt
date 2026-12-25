@@ -3,12 +3,12 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Practices has no port for the rows behind practices.PracticeRepository yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x2
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x1
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository x2
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository x1
 
 # Practices has no port for the rows behind practices.PracticeVersionRepository yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x2
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x1
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository x2
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository x1
 
 # Reviews has no port for the rows behind reviews.job.ReviewCompositionBasisRepository yet.
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository x3
