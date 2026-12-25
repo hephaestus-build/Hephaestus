@@ -607,7 +607,7 @@ jobs:
               - 'server/application/src/main/java/**/mentor/gateway/**'
               - 'server/application/src/main/java/**/aimodels/proxy/**'
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
-              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,PublicWorkspaceHost,Release,Slack}Properties.java'
+              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release,Slack}Properties.java'
               # ci-server-image.test.ts checks that each path of `server-image-platform` names a file.
               - 'server/application/{project.toml,build.gradle.kts,gradle.lockfile}'
               - 'server/application/src/main/resources/application-cds-training.yml'
@@ -1100,7 +1100,7 @@ jobs:
               - 'server/application/src/main/java/**/mentor/gateway/**'
               - 'server/application/src/main/resources/application*.yml'
               # The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
-              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,PublicWorkspaceHost,Release}Properties.java'
+              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release}Properties.java'
               - '.github/workflows/ci-kubernetes.yml'
               - '.github/actions/setup-kubernetes-tools/**'
               - '.github/actions/docker-hub-mirror/**'

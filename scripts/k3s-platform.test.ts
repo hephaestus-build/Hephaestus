@@ -417,21 +417,17 @@ await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, a
 	assert.equal(redirect.spec.hostnames, undefined);
 	assert.deepEqual(redirect.spec.parentRefs, [{ name: "traefik-gateway", sectionName: "web" }]);
 
-	for (const certificates of [
-		rendered(...args, ...extra),
-		rendered(...args, ...extra, "--public-workspace-hosts", "--dns01-issuer", "zone-dns"),
-	]) {
-		assert.equal(certificates.status, 0, certificates.stderr);
-		for (const host of ["old.example.org", "alias.example.org"]) {
-			const certificate = named(certificates.resources, "Certificate", `${host}-tls`);
-			assert.ok(certificate && isRecord(certificate.metadata) && isRecord(certificate.spec));
-			assert.equal(certificate.metadata.namespace, "traefik");
-			assert.deepEqual(certificate.spec, {
-				secretName: `${host}-tls`,
-				dnsNames: [host],
-				issuerRef: { kind: "ClusterIssuer", name: "gateway" },
-			});
-		}
+	const certificates = rendered(...args, ...extra);
+	assert.equal(certificates.status, 0, certificates.stderr);
+	for (const host of ["old.example.org", "alias.example.org"]) {
+		const certificate = named(certificates.resources, "Certificate", `${host}-tls`);
+		assert.ok(certificate && isRecord(certificate.metadata) && isRecord(certificate.spec));
+		assert.equal(certificate.metadata.namespace, "traefik");
+		assert.deepEqual(certificate.spec, {
+			secretName: `${host}-tls`,
+			dnsNames: [host],
+			issuerRef: { kind: "ClusterIssuer", name: "gateway" },
+		});
 	}
 
 	const custom = path.join(
@@ -443,16 +439,6 @@ await test("each extra host gets an HTTPS listener and an HTTP-01 certificate, a
 		for (const [refused, message] of [
 			[["--extra-host", "old.example.org", "--extra-host", "old.example.org"], /given twice/u],
 			[["--extra-host", "heph.example.org"], /is the --host/u],
-			[
-				[
-					"--extra-host",
-					"acme.heph.example.org",
-					"--public-workspace-hosts",
-					"--dns01-issuer",
-					"zone",
-				],
-				/is a workspace host of heph\.example\.org/u,
-			],
 			[["--extra-host", "Old.example.org"], /lowercase DNS name/u],
 			[["--extra-host", ""], /one lowercase DNS name/u],
 			[["--extra-host", "*"], /one lowercase DNS name/u],
@@ -497,25 +483,13 @@ await test("the node options take only an address and a DNS name", (t) => {
 	}
 });
 
-await test("workspace certificates use DNS-01, and backup Jobs get their own client identity", (t) => {
+await test("backup Jobs get their own client identity", (t) => {
 	if (skipsOnWindows(t)) {
 		return;
 	}
-	const result = rendered(
-		"--host",
-		"heph.example.org",
-		"--email",
-		"ops@example.org",
-		"--public-workspace-hosts",
-		"--dns01-issuer",
-		"zone-dns",
-	);
+	const result = rendered("--host", "heph.example.org", "--email", "ops@example.org");
 	assert.equal(result.status, 0, result.stderr);
 	const { resources } = result;
-	const gateway = named(resources, "Certificate", "hephaestus-tls");
-	assert.ok(gateway && isRecord(gateway.spec) && isRecord(gateway.spec.issuerRef));
-	assert.deepEqual(gateway.spec.dnsNames, ["heph.example.org", "*.heph.example.org"]);
-	assert.equal(gateway.spec.issuerRef.name, "zone-dns");
 	const backup = named(resources, "Certificate", "hephaestus-postgresql-backup-tls");
 	assert.ok(
 		backup &&
@@ -526,11 +500,6 @@ await test("workspace certificates use DNS-01, and backup Jobs get their own cli
 	assert.equal(backup.spec.commonName, "hephaestus-backup");
 	assert.equal(backup.spec.issuerRef.name, "hephaestus-postgresql-ca");
 	assert.ok(backup.spec.usages.includes("client auth"));
-	assert.notEqual(
-		rendered("--host", "heph.example.org", "--email", "ops@example.org", "--public-workspace-hosts")
-			.status,
-		0,
-	);
 });
 
 await test(
@@ -585,7 +554,7 @@ function checkKubelet(
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-kubelet-"));
 	try {
 		cpSync(PLATFORM, directory, { recursive: true });
-		writeFileSync(path.join(directory, "site.yaml"), "publicWorkspaceHosts:\n  enabled: true\n");
+		writeFileSync(path.join(directory, "site.yaml"), "host: heph.example.org\n");
 		writeFileSync(path.join(directory, "configz.json"), JSON.stringify({ kubeletconfig: live }));
 		writeFileSync(
 			path.join(directory, "nodes.json"),
@@ -1508,55 +1477,35 @@ await test("repeat installs require an explicit certificate choice before changi
 		mkdirSync(path.join(directory, "bin"));
 		// A regressed guard must never reach a real sudo during a unit test.
 		writeFileSync(path.join(directory, "bin", "sudo"), "#!/bin/sh\nexit 97\n", { mode: 0o755 });
-		for (const enabled of [true, false]) {
-			writeFileSync(
-				path.join(directory, "site.yaml"),
-				`publicWorkspaceHosts:\n  enabled: ${String(enabled)}\n`,
-			);
-			const args = ["--host", "heph.example.org", "--email", "ops@example.org"];
-			const implicit = installerAt(directory, ...args);
-			assert.notEqual(implicit.status, 0);
-			assert.match(implicit.stderr, /site.yaml exists: choose/u);
-			assert.deepEqual(implicit.resources, []);
-			const wildcard = renderedAt(
-				directory,
-				...args,
-				"--public-workspace-hosts",
-				"--dns01-issuer",
-				"zone-dns",
-			);
-			assert.equal(wildcard.status, 0, wildcard.stderr);
-			assert.deepEqual(
-				named(wildcard.resources, "Certificate", "hephaestus-tls")?.spec,
-				named(
-					rendered(...args, "--public-workspace-hosts", "--dns01-issuer", "zone-dns").resources,
-					"Certificate",
-					"hephaestus-tls",
-				)?.spec,
-			);
-			const customFile = path.join(directory, "saved-certificates.yaml");
-			writeFileSync(
-				customFile,
-				wildcard.resources.map((resource) => JSON.stringify(resource)).join("\n---\n"),
-				{ mode: 0o600 },
-			);
-			const custom = renderedAt(directory, ...args, "--certificates", customFile);
-			assert.equal(custom.status, 0, custom.stderr);
-			assert.deepEqual(custom.resources, wildcard.resources);
-			const standard = renderedAt(directory, ...args, "--standard-certificates");
-			assert.equal(standard.status, 0, standard.stderr);
-			const issuer = named(standard.resources, "ClusterIssuer", "gateway");
-			assert.ok(issuer && isRecord(issuer.spec) && isRecord(issuer.spec.acme));
-			assert.equal(issuer.spec.acme.server, "https://acme-v02.api.letsencrypt.org/directory");
-			const preview = renderedAt(directory, ...args);
-			assert.equal(preview.status, 0, preview.stderr);
-			assert.deepEqual(preview.resources, standard.resources);
-			assert.notEqual(
-				renderedAt(directory, ...args, "--standard-certificates", "--certificates", customFile)
-					.status,
-				0,
-			);
-		}
+		writeFileSync(path.join(directory, "site.yaml"), "host: heph.example.org\n");
+		const args = ["--host", "heph.example.org", "--email", "ops@example.org"];
+		const implicit = installerAt(directory, ...args);
+		assert.notEqual(implicit.status, 0);
+		assert.match(implicit.stderr, /site.yaml exists: choose/u);
+		assert.deepEqual(implicit.resources, []);
+		const saved = rendered(...args, "--staging");
+		const customFile = path.join(directory, "saved-certificates.yaml");
+		writeFileSync(
+			customFile,
+			saved.resources.map((resource) => JSON.stringify(resource)).join("\n---\n"),
+			{ mode: 0o600 },
+		);
+		const custom = renderedAt(directory, ...args, "--certificates", customFile);
+		assert.equal(custom.status, 0, custom.stderr);
+		assert.deepEqual(custom.resources, saved.resources);
+		const standard = renderedAt(directory, ...args, "--standard-certificates");
+		assert.equal(standard.status, 0, standard.stderr);
+		const issuer = named(standard.resources, "ClusterIssuer", "gateway");
+		assert.ok(issuer && isRecord(issuer.spec) && isRecord(issuer.spec.acme));
+		assert.equal(issuer.spec.acme.server, "https://acme-v02.api.letsencrypt.org/directory");
+		const preview = renderedAt(directory, ...args);
+		assert.equal(preview.status, 0, preview.stderr);
+		assert.deepEqual(preview.resources, standard.resources);
+		assert.notEqual(
+			renderedAt(directory, ...args, "--standard-certificates", "--certificates", customFile)
+				.status,
+			0,
+		);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
