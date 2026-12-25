@@ -10,7 +10,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -24,6 +31,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
@@ -172,6 +180,15 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     @Autowired
     ApplicationEventPublisher events;
 
+    @Autowired
+    AccountRepository accounts;
+
+    @Autowired
+    IdentityProviderRepository identityProviders;
+
+    @Autowired
+    PracticesPersonDataCatalog personData;
+
     /** Where the work is when the write starts. */
     private static final FeedbackTarget.Place NOW =
             new FeedbackTarget.Place("https://example.test", "octo/renamed#1", 42L, null, null);
@@ -263,6 +280,53 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(run(reopening)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.threads).containsEntry(thread, false);
         assertThat(provider.changes).containsExactly(thread, thread);
+    }
+
+    /** With a personal token the actor is a person. Their data request finds it also after they removed the link. */
+    @Test
+    void shouldExportAndClearTheActorOfARemovedLinkAndOfNobodyElse() {
+        var first = sealed("v1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        sealed("v2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        long tokenOwner = linked(IdentityProviderType.GITHUB, Threads.BOT);
+        long sameKeyOnGitLab = linked(IdentityProviderType.GITLAB, Threads.BOT);
+        long otherKey = linked(IdentityProviderType.GITHUB, PERSON);
+        jdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", tokenOwner);
+        var actors = personData.contributors().stream()
+                .filter(store -> store.store().equals("feedback_thread_resolution_actor"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(eraseActors(actors, sameKeyOnGitLab)).isZero();
+        assertThat(eraseActors(actors, otherKey)).isZero();
+        assertThat(resolution(thread).getActor()).isEqualTo(Threads.BOT);
+
+        var scope = new PersonScope(tokenOwner, List.of(), List.of());
+        assertThat(actors.export(actors.select(scope), scope))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("actor").asString()).isEqualTo(Threads.BOT));
+        assertThat(eraseActors(actors, tokenOwner)).isEqualTo(1);
+        assertThat(resolution(thread).getActor()).isNull();
+        assertThat(resolution(thread).isResolved()).isTrue();
+    }
+
+    private long eraseActors(PersonDataContributor actors, long account) {
+        var scope = new PersonScope(account, List.of(), List.of());
+        return Objects.requireNonNull(transactions.execute(status -> actors.erase(actors.select(scope), scope)));
+    }
+
+    /** A new account with one link, at a provider address of its own. */
+    private long linked(IdentityProviderType type, String key) {
+        long account =
+                Objects.requireNonNull(accounts.save(new Account("Token owner")).getId());
+        var at =
+                identityProviders.saveAndFlush(new IdentityProvider(type, "https://" + UUID.randomUUID() + ".example"));
+        jdbc.update("""
+                INSERT INTO identity(account_id,provider_id,provider_user_key,linked_at,linked_via)
+                VALUES (?,?,?,now(),'MANUAL')
+                """, account, at.getId(), key);
+        return account;
     }
 
     /** The start limits what a review reads, not which note it closes. */
