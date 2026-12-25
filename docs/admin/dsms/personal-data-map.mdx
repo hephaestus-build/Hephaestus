@@ -43,8 +43,9 @@ their deliveries, are selected only when the person is the developer they are ab
 Provider-owned source attribution is shared by scope selection and processing suppression:
 `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/scm/ScmPersonSourceIdentityContributor.java`,
 `server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/SlackPersonSourceIdentityContributor.java`,
-`server/application/src/main/java/de/tum/cit/aet/hephaestus/work/outline/OutlinePersonSourceIdentityContributor.java`
-and `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/submission/adapter/TeamPersonSourceIdentityContributor.java`.
+`server/application/src/main/java/de/tum/cit/aet/hephaestus/work/outline/OutlinePersonSourceIdentityContributor.java`,
+`server/application/src/main/java/de/tum/cit/aet/hephaestus/work/submission/adapter/TeamPersonSourceIdentityContributor.java`
+and `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/submission/adapter/CapturedPersonSourceIdentityContributor.java`.
 Each guard checks the requesting workspace in SQL. Mirror sync cannot bypass a native-identity control.
 `server/application/src/main/java/de/tum/cit/aet/hephaestus/work/registry/RegisteredSourceSuppressions.java`
 asks the owner of the item kind whom a source names, and then asks Accounts which of these people are restricted.

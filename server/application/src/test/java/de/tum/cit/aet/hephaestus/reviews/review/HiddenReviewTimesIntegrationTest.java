@@ -261,6 +261,10 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(hidden);
         assertThat(ids(body("/practices/reviews?size=100&from=" + DAY + "&to=" + DAY.plusSeconds(60))))
                 .contains(hidden);
+        assertThat(ids(
+                        body("/practices/reviews?size=100"),
+                        List.of(hidden, later.getReviewId(), earlier.getReviewId())))
+                .containsExactly(later.getReviewId(), earlier.getReviewId(), hidden);
     }
 
     /** R16: the overview counts a hidden review on its UTC day, with every other review of that day. */

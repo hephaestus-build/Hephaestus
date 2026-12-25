@@ -40,9 +40,8 @@ export const Request = meta.story({
 		await expect(
 			canvas.getByText(/for a team, only current members of that team can see it\./u),
 		).toBeVisible();
-		await expect(canvas.getByText(/for a private review, only you can see it\./u)).toBeVisible();
 		await expect(canvas.getByText(/see your workspaces and read your feedback\./u)).toBeVisible();
-		await expect(canvas.queryByText(/talk with the mentor/u)).toBeNull();
+		await expect(canvas.queryByText(/private review|talk with the mentor/u)).toBeNull();
 		const approve = canvas.getByRole("button", { name: "Approve" });
 		await expect(approve).toHaveAttribute("aria-disabled", "true");
 		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
