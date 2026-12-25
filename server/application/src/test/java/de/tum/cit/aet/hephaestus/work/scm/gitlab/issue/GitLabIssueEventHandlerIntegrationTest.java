@@ -20,6 +20,9 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
@@ -28,12 +31,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -102,6 +107,9 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabIssueProcessor processor;
+
+    @Autowired
+    private DeletedIssues deletedIssues;
 
     @Autowired
     private IssueRepository issueRepository;
@@ -561,6 +569,49 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .isNotNull();
         }
 
+        @Test
+        void shouldNotStoreAnErasedIssueAgainWhenAnEventOrASyncIsLate() throws Exception {
+            handleOnRoute(loadPayload("issue.open"));
+            var lateEvent = edited(loadPayload("issue.open"), REVIEWED_BODY);
+            var lateRead = sync(REVIEWED_BODY, List.of());
+            var erased = DeletedIssuesFixture.found(currentIssue());
+            long workspaceId = Objects.requireNonNull(savedWorkspace.getId());
+            transactionTemplate.executeWithoutResult(status -> deletedIssues.erase(
+                    workspaceId, savedRepo, IdentityProviderType.GITLAB, DeletedItemKind.ISSUE, erased));
+
+            handleOnRoute(lateEvent);
+            assertThat(storedItems()).isEmpty();
+
+            var written = processor.processFromSync(
+                    lateRead, ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+            assertThat(written).isInstanceOf(GitLabItemWrite.Skipped.class);
+            assertThat(storedItems()).isEmpty();
+        }
+
+        /** GitLab numbers issues and merge requests in two sequences, by ID and by number. */
+        @Test
+        void shouldStoreAnIssueWhenAnErasedMergeRequestHadItsNumberAndItsId() throws Exception {
+            var mergeRequest = new PullRequest();
+            mergeRequest.setNativeId(NATIVE_ISSUE_ID);
+            mergeRequest.setProviderId(savedRepo.getProviderId());
+            mergeRequest.setRepository(savedRepo);
+            mergeRequest.setNumber(ISSUE_IID);
+            mergeRequest.setTitle("A merge request");
+            mergeRequest.setState(Issue.State.OPEN);
+            mergeRequest.setHtmlUrl(savedRepo.getHtmlUrl() + "/-/merge_requests/" + ISSUE_IID);
+            mergeRequest.setCreatedAt(Instant.parse("2026-01-01T10:00:00Z"));
+            mergeRequest.setUpdatedAt(Instant.parse("2026-01-01T10:00:00Z"));
+            var erased = DeletedIssuesFixture.found(issueRepository.save(mergeRequest));
+            long workspaceId = Objects.requireNonNull(savedWorkspace.getId());
+            transactionTemplate.executeWithoutResult(status -> deletedIssues.erase(
+                    workspaceId, savedRepo, IdentityProviderType.GITLAB, DeletedItemKind.MERGE_REQUEST, erased));
+            assertThat(storedItems()).isEmpty();
+
+            handleOnRoute(loadPayload("issue.open"));
+
+            assertThat(currentIssue().getNativeId()).isEqualTo(NATIVE_ISSUE_ID);
+        }
+
         private GitLabIssueEventDTO edited(GitLabIssueEventDTO opened, String body) {
             var attrs = Objects.requireNonNull(opened.objectAttributes());
             return new GitLabIssueEventDTO(
@@ -903,5 +954,11 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             handle(handler, event);
             return null;
         });
+    }
+
+    /** Every issue and merge request of the test's repository, a hidden one included. */
+    private List<@Nullable String> storedItems() {
+        return fixtureJdbc.queryForList(
+                "SELECT issue_type FROM issue WHERE repository_id = ?", String.class, savedRepo.getId());
     }
 }

@@ -68,6 +68,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "PullRequestReview",
             "PullRequestReviewComment",
             "PullRequestReviewThread",
+            "DeletedItem",
             "IssueComment",
             "Label",
             "Milestone",

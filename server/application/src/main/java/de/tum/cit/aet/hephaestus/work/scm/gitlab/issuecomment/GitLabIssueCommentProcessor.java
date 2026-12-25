@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -58,6 +60,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
     private final Clock clock;
     private final GitLabItemIdentity identity;
+    private final DeletedItems deletedItems;
 
     public GitLabIssueCommentProcessor(
             GitLabUserService gitLabUserService,
@@ -70,7 +73,8 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             ApplicationEventPublisher eventPublisher,
             EntityManager entityManager,
             Clock clock,
-            GitLabItemIdentity identity) {
+            GitLabItemIdentity identity,
+            DeletedItems deletedItems) {
         super(gitLabUserService, userRepository, labelRepository);
         this.entityManager = entityManager;
         this.commentRepository = commentRepository;
@@ -80,6 +84,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.identity = identity;
+        this.deletedItems = deletedItems;
     }
 
     /**
@@ -124,9 +129,21 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                     || parent.getDeletedAt() != null) return null;
         }
         if (belongsToAnotherParent(event, parent, providerId)) return null;
+        // Before a stub, a thread or a review is stored for the note, a diff note included.
+        if (!event.isSystemNote()
+                && !event.isInternalNote()
+                && deletedItems.contains(repositoryId, DeletedItemKind.NOTE, note.id())) {
+            log.debug("Skipped GitLab note: reason=deletedOnGitLab, noteId={}", note.id());
+            return null;
+        }
         if (parent == null) {
             if (event.isSystemNote() || event.isInternalNote() || skipsNoteOfErasedAuthor(note.authorId(), providerId))
                 return null;
+            if (deletedItems.contains(
+                    repositoryId, mr != null ? DeletedItemKind.MERGE_REQUEST : DeletedItemKind.ISSUE, nativeId)) {
+                log.debug("Skipped GitLab note: reason=parentDeletedOnGitLab, noteId={}", note.id());
+                return null;
+            }
             // Another address can already hold this native ID. A concurrent insert instead rolls the delivery
             // back for inbox retry, which checks the winning row from the start.
             if (issueRepository
@@ -196,6 +213,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
 
         // The author comes before the row lock, as on the webhook, so both paths take the locks in one order.
         User author = findOrCreateAuthor(authorOf(data), providerId);
+        if (isDeleted(Objects.requireNonNull(parent.getRepository()).getId(), data.id())) return null;
         Optional<IssueComment> existingOpt =
                 commentRepository.findForUpdateByNativeIdAndProviderId(data.id(), providerId);
         if (belongsToAnotherParent(existingOpt, parent, data.id())) return null;
@@ -283,6 +301,14 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
      */
     public boolean isErasedAuthor(SyncNoteData data, Long providerId) {
         return isErased(authorOf(data), providerId);
+    }
+
+    /**
+     * Whether GitLab deleted the note. A sync counts such a note as handled, never as missing: it read the note before
+     * the deletion.
+     */
+    public boolean isDeleted(long repositoryId, long noteId) {
+        return deletedItems.contains(repositoryId, DeletedItemKind.NOTE, noteId);
     }
 
     /**

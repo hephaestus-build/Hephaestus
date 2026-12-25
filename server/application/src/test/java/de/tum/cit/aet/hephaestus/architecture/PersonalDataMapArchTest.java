@@ -140,6 +140,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "commit_pull_request",
             "connection",
             "connection_activity",
+            // Which issues, merge requests and comments a provider deleted: a repository and the provider's ID, no
+            // words and no author.
+            "deleted_item",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github_webhook_redelivery_position",

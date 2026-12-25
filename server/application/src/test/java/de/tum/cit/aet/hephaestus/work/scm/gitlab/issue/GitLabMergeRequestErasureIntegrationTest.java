@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
@@ -162,11 +163,12 @@ class GitLabMergeRequestErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         var found = deletedIssues.findPullRequests(repository.getId(), Set.of(), saysDeleted(), () -> false);
-        transactions.executeWithoutResult(
-                status -> deletedIssues.erase(workspaceId, repository, IdentityProviderType.GITLAB, found));
+        transactions.executeWithoutResult(status -> deletedIssues.erase(
+                workspaceId, repository, IdentityProviderType.GITLAB, DeletedItemKind.MERGE_REQUEST, found));
 
         assertThat(found.issues())
-                .containsExactly(new StoredIssue(mergeRequest.getId(), mergeRequest.getNativeId(), NUMBER, null, null));
+                .containsExactly(
+                        new StoredIssue(mergeRequest.getId(), mergeRequest.getNativeId(), NUMBER, null, null, null));
         for (String table : Set.of(
                 "issue_comment",
                 "pull_request_review",

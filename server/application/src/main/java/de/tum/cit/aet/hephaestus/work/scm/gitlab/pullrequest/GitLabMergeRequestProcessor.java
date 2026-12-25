@@ -11,8 +11,11 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeR
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness.reviewState;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -74,6 +77,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private final IssueRepository issueRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
+    private final DeletedItems deletedItems;
 
     public GitLabMergeRequestProcessor(
             GitLabUserService gitLabUserService,
@@ -85,7 +89,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             UserRepository userRepository,
             LabelRepository labelRepository,
             ApplicationEventPublisher eventPublisher,
-            GitLabItemIdentity identity) {
+            GitLabItemIdentity identity,
+            DeletedItems deletedItems) {
         super(gitLabUserService, userRepository, labelRepository);
         this.pullRequestRepository = pullRequestRepository;
         this.writer = writer;
@@ -94,6 +99,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         this.issueRepository = issueRepository;
         this.eventPublisher = eventPublisher;
         this.identity = identity;
+        this.deletedItems = deletedItems;
     }
 
     /**
@@ -284,6 +290,11 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             log.debug("Skipped confidential merge request: iid={}", attrs.iid());
             return null;
         }
+        if (deletedItems.contains(
+                Objects.requireNonNull(context.repository()).getId(), DeletedItemKind.MERGE_REQUEST, attrs.id())) {
+            log.debug("Skipped merge request event: reason=deletedOnGitLab, iid={}", attrs.iid());
+            return null;
+        }
 
         // Stale webhook detection BEFORE upsert to avoid data regression.
         // Returns existing entity so callers can still publish lifecycle events.
@@ -309,12 +320,20 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         attrs.id())) {
                     return null;
                 }
+                Instant eventUpdatedAt = parseGitLabTimestamp(attrs.updatedAt());
+                if (existing.getDeletedAt() != null
+                        && ListedItems.keepsHidden(existing.getDeletedAt(), eventUpdatedAt)) {
+                    log.debug(
+                            "Skipped webhook of a deleted merge request: iid={}, eventUpdatedAt={}",
+                            attrs.iid(),
+                            eventUpdatedAt);
+                    return null;
+                }
                 before = existing.getState();
                 wasDraft = existing.isDraft();
                 previousHead = existing.getHeadRefOid();
                 previousTitle = existing.getTitle();
                 previousBody = existing.getBody();
-                Instant eventUpdatedAt = parseGitLabTimestamp(attrs.updatedAt());
                 boolean continuesHead = "update".equals(attrs.action())
                         && attrs.oldrev() != null
                         && attrs.oldrev().equals(existing.getHeadRefOid())
@@ -492,7 +511,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         PullRequest pr = pullRequestRepository
                 .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
                 .orElse(null);
-        if (pr == null || pr.getState() != Issue.State.MERGED) {
+        if (pr == null || pr.getDeletedAt() != null || pr.getState() != Issue.State.MERGED) {
             return false;
         }
         eventPublisher.publishEvent(new ScmDomainEvent.PullRequestMerged(
@@ -604,8 +623,13 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
         Long providerId = repository.getProviderId();
 
-        // Locked before the users below, in the order the webhook path takes the same locks.
         long repositoryId = repository.getId();
+        if (deletedItems.contains(repositoryId, DeletedItemKind.MERGE_REQUEST, nativeId)) {
+            log.debug("Skipped MR processing: reason=deletedOnGitLab, iid={}", data.iid());
+            return new GitLabItemWrite.Skipped<>();
+        }
+
+        // Locked before the users below, in the order the webhook path takes the same locks.
         Optional<PullRequest> existingOpt =
                 pullRequestRepository.findForUpdateByRepositoryIdAndNumber(repositoryId, mrNumber);
         if (existingOpt.isPresent()

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.issuecomment;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -67,6 +69,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     private final PullRequestRepository pullRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final GitHubMisfiledWork misfiledWork;
+    private final DeletedItems deletedItems;
 
     public GitHubIssueCommentProcessor(
             IssueCommentRepository commentRepository,
@@ -77,13 +80,15 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             MilestoneRepository milestoneRepository,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork) {
+            GitHubMisfiledWork misfiledWork,
+            DeletedItems deletedItems) {
         super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
         this.commentRepository = commentRepository;
         this.issueRepository = issueRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.eventPublisher = eventPublisher;
         this.misfiledWork = misfiledWork;
+        this.deletedItems = deletedItems;
     }
 
     /**
@@ -186,6 +191,12 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
 
         // If parent doesn't exist, create a minimal entity from webhook data
         if (issue == null) {
+            if (!issueDto.isPullRequest()
+                    && issueId != null
+                    && deletedItems.contains(context.repository().getId(), DeletedItemKind.ISSUE, issueId)) {
+                log.debug("Skipped comment: reason=issueDeletedOnGitHub, commentId={}", dto.id());
+                return null;
+            }
             issue = createMinimalParentEntityWithRetry(issueDto, context);
             if (issue == null) {
                 log.warn(
@@ -203,10 +214,16 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     /**
      * Internal method that processes a comment given a resolved parent Issue/PR.
      */
-    private IssueComment processCommentInternal(GitHubCommentDTO dto, Issue issue, ProcessingContext context) {
+    private @Nullable IssueComment processCommentInternal(
+            GitHubCommentDTO dto, Issue issue, ProcessingContext context) {
         Long issueId = issue.getId();
         Long commentId = Objects.requireNonNull(dto.id());
         Long providerId = Objects.requireNonNull(context.providerId());
+        long repositoryId = Objects.requireNonNull(context.repository()).getId();
+        if (deletedItems.contains(repositoryId, DeletedItemKind.COMMENT, commentId)) {
+            log.debug("Skipped comment: reason=deletedOnGitHub, commentId={}", commentId);
+            return null;
+        }
         Optional<IssueComment> existingOpt =
                 commentRepository.findForUpdateByNativeIdAndProviderId(commentId, providerId);
         boolean isNew = existingOpt.isEmpty();
@@ -287,7 +304,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     }
 
     /**
-     * Delete an issue comment by ID.
+     * Delete an issue comment by ID, and remember the ID, so no later delivery stores the comment again.
      * Publishes a Deleted domain event.
      * <p>
      * IMPORTANT: For bidirectional @OneToMany with orphanRemoval=true,
@@ -303,6 +320,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             return;
         }
 
+        deletedItems.add(
+                Objects.requireNonNull(context.repository()).getId(), DeletedItemKind.COMMENT, List.of(commentId));
         commentRepository
                 .findByNativeIdAndProviderId(commentId, Objects.requireNonNull(context.providerId()))
                 .ifPresent(comment -> {
