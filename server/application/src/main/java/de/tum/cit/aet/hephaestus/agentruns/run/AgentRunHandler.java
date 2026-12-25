@@ -34,7 +34,7 @@ public interface AgentRunHandler {
      * without server runs keeps the default, which refuses every call.
      *
      * <p>After the removal fence closes admission, {@link AgentRuns#cancelPersonalAnswers} takes only the runs
-     * and their calls in its own transaction. It releases both before erasure takes any domain row.
+     * and their calls in its own transaction. It releases both before erasure deletes the Mentor attempts.
      *
      * @throws IllegalStateException when this transaction does not hold the owner lock
      */

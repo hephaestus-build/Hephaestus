@@ -618,7 +618,7 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
   The owner thus deletes an ended server run with `retire`, and an erasure that names a server run in `forget` must hold its owner lock.
   The reaper and `AgentRunAuthority.require` call `AgentRunHandler.lock` first.
 - [Preparation for person erasure](./transactions.mdx) takes only the runs and their calls after the write fence closes.
-  It commits before the erasure takes the Mentor rows.
+  It commits before the erasure deletes the Mentor attempts.
 - These paths serve only sandbox work and know no owner locks, so they skip server runs:
 
   | Path | Why it skips a server run |
