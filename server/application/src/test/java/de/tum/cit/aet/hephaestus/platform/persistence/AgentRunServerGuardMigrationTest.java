@@ -176,6 +176,92 @@ class AgentRunServerGuardMigrationTest {
         }
     }
 
+    @Test
+    void shouldKeepWorkspaceOwnersAndRequireAnImmutableAccountForPersonalAnswers() throws Exception {
+        String changelog = "-feat-personal-run-owner.xml";
+        String name = "agent_run_owner_" + UUID.randomUUID().toString().replace("-", "");
+        var database = PostgreSQLTestContainer.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        PracticeMigrationFixture.upgradeBefore(owner, CONTEXT, changelog);
+        var source = new DriverManagerDataSource(owner.jdbcUrl(), owner.username(), owner.password());
+        var jdbc = new JdbcTemplate(source);
+        jdbc.update("""
+                INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
+                VALUES (?, 'run-owner', 'Run owner', 'run-owner', 'ORG', 'ACTIVE')
+                """, WORKSPACE);
+        UUID shared = serverRun(jdbc, WORKSPACE, "ANSWER", "answer:shared", "{\"workspace\":0}");
+        UUID draft = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO agent_run(id, kind, band, concurrency_key, deadline)
+                VALUES (?, 'DRAFT_REPORT', 'BACKGROUND', ?, now() + interval '1 hour')
+                """, draft, "draft:" + UUID.randomUUID() + ":1");
+        UUID orphan = serverRun(jdbc, null, "ANSWER", "place:" + UUID.randomUUID(), "{\"account\":0}");
+        try (var connection = source.getConnection();
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            assertThatThrownBy(() -> PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, changelog))
+                    .hasStackTraceContaining("A run without a workspace has no account");
+            jdbc.update("DELETE FROM agent_run WHERE id = ?", orphan);
+            PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, changelog);
+            assertThat(jdbc.queryForObject("SELECT workspace_id FROM agent_run WHERE id = ?", Long.class, shared))
+                    .isEqualTo(WORKSPACE);
+            assertThat(jdbc.queryForObject(
+                            "SELECT account_id IS NULL AND workspace_id IS NULL FROM agent_run WHERE id = ?",
+                            Boolean.class,
+                            draft))
+                    .isTrue();
+            long account = Objects.requireNonNull(
+                    jdbc.queryForObject("INSERT INTO account(display_name) VALUES ('Asker') RETURNING id", Long.class));
+            long other = Objects.requireNonNull(jdbc.queryForObject(
+                    "INSERT INTO account(display_name) VALUES ('Reader') RETURNING id", Long.class));
+            assertThatThrownBy(() -> serverRun(jdbc, null, "ANSWER", "place:" + UUID.randomUUID(), "{\"account\":0}"))
+                    .hasMessageContaining("ck_agent_run_account");
+            assertThatThrownBy(() -> jdbc.update("UPDATE agent_run SET account_id = ? WHERE id = ?", account, shared))
+                    .hasMessageContaining("ck_agent_run_account");
+            assertThatThrownBy(() -> jdbc.update("UPDATE agent_run SET account_id = ? WHERE id = ?", account, draft))
+                    .hasMessageContaining("ck_agent_run_account");
+            assertThatThrownBy(() -> serverRun(jdbc, null, "FEEDBACK", "place:" + UUID.randomUUID(), "{\"account\":0}"))
+                    .hasMessageContaining("ck_agent_run_account");
+            UUID answer = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp,
+                        state, started_at, lease_epoch, leased_until)
+                    VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":0}',
+                        'LEASED', now(), 2, now() + interval '1 minute')
+                    """, answer, account, "place:" + UUID.randomUUID());
+            assertThatThrownBy(() -> jdbc.update("UPDATE agent_run SET account_id = ? WHERE id = ?", other, answer))
+                    .hasMessageContaining("A run keeps its account");
+            assertThatThrownBy(() -> jdbc.update("DELETE FROM account WHERE id = ?", account))
+                    .hasMessageContaining("sfk_agent_run_account");
+            UUID personal = attempt(jdbc, account, null, answer);
+            assertThatThrownBy(() -> call(
+                            jdbc, UUID.randomUUID(), null, "PERSONAL_CONVERSATION", personal, answer, 2, other, "OPEN"))
+                    .hasMessageContaining("sfk_llm_usage_event_account_run");
+            UUID paid = UUID.randomUUID();
+            assertThat(call(jdbc, paid, null, "PERSONAL_CONVERSATION", personal, answer, 2, account, "OPEN"))
+                    .isOne();
+            assertThatThrownBy(() ->
+                            jdbc.update("UPDATE llm_usage_event SET payer_account_id = ? WHERE id = ?", other, paid))
+                    .hasMessageContaining("sfk_llm_usage_event_account_run");
+            assertThatThrownBy(() -> call(
+                            jdbc, UUID.randomUUID(), null, "PERSONAL_CONVERSATION", personal, answer, 2, null, "ENDED"))
+                    .hasMessageContaining("ck_llm_usage_personal_run_payer");
+            jdbc.update("DELETE FROM agent_run WHERE id = ?", answer);
+            assertThat(jdbc.queryForObject(
+                            "SELECT payer_account_id FROM llm_usage_event WHERE id = ?", Long.class, paid))
+                    .isEqualTo(account);
+            assertThat(jdbc.queryForObject("SELECT run_id FROM llm_usage_event WHERE id = ?", UUID.class, paid))
+                    .isNull();
+            PracticeMigrationFixture.rollbackOnly(liquibase, CONTEXT, changelog);
+            assertThat(jdbc.queryForObject("SELECT workspace_id FROM agent_run WHERE id = ?", Long.class, shared))
+                    .isEqualTo(WORKSPACE);
+        }
+    }
+
     private static UUID serverRun(
             JdbcTemplate jdbc, @Nullable Long workspace, String kind, String subject, String stamp) {
         UUID id = UUID.randomUUID();

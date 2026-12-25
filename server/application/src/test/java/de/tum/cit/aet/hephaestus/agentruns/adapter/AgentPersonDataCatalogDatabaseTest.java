@@ -114,6 +114,30 @@ class AgentPersonDataCatalogDatabaseTest {
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                 mock(ConversationContextLocks.class),
                 mock(OwnerScope.class));
+        UUID ownAnswer = UUID.randomUUID();
+        UUID anotherAnswer = UUID.randomUUID();
+        long otherAccount = Objects.requireNonNull(plain.queryForObject(
+                "INSERT INTO account(display_name) VALUES ('Other asker') RETURNING id", Long.class));
+        String answer = """
+                INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
+                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":0}')
+                """;
+        plain.update(answer, ownAnswer, person.accountId(), "place:" + UUID.randomUUID());
+        plain.update(answer, anotherAnswer, otherAccount, "place:" + UUID.randomUUID());
+        var answers = runtime.contributors().stream()
+                .filter(store -> store.store().equals("agent_run"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(answers.select(person).rows())
+                .singleElement()
+                .satisfies(row -> assertThat(row.columns()).containsEntry("id", ownAnswer.toString()));
+        assertThat(answers.export(answers.select(person), person))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.propertyNames())
+                            .containsExactlyInAnyOrder("kind", "state", "created_at", "started_at", "ended_at");
+                    assertThat(row.path("kind").asString()).isEqualTo("ANSWER");
+                });
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()
@@ -130,6 +154,10 @@ class AgentPersonDataCatalogDatabaseTest {
                 .isEmpty();
         assertThat(plain.queryForList("SELECT id FROM composition_record WHERE id=?", UUID.class, compositionId))
                 .isEmpty();
+        assertThat(plain.queryForList(
+                        "SELECT id FROM agent_run WHERE id IN (?, ?)", UUID.class, ownAnswer, anotherAnswer))
+                .containsExactly(anotherAnswer);
+        verify(runs).cancelPersonalAnswers(992106L);
         verify(runs).forget(eq(992101L), argThat(forgotten -> forgotten.contains(Objects.requireNonNull(run))));
         assertThat(plain.queryForList(
                         "SELECT id FROM result WHERE id=?",

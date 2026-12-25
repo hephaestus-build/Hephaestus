@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798242547273-1" author="hephaestus">
+        <comment>A generation is not an account ID. Never infer the owner of an existing answer from its stamp.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.agent_run IN ACCESS EXCLUSIVE MODE;
+DO $$
+DECLARE
+ missing bigint;
+BEGIN
+ SELECT count(*) INTO missing FROM public.agent_run WHERE workspace_id IS NULL AND kind <> 'DRAFT_REPORT';
+ IF missing > 0 THEN
+  RAISE EXCEPTION 'A run without a workspace has no account (% affected). Only report drafts can have neither. Check the run owners before the upgrade.', missing;
+ END IF;
+END $$;
+ALTER TABLE public.agent_run
+    ADD COLUMN account_id bigint,
+    ADD CONSTRAINT uk_agent_run_account UNIQUE (id, account_id),
+    ADD CONSTRAINT sfk_agent_run_account FOREIGN KEY (account_id) REFERENCES public.account(id) ON DELETE RESTRICT NOT VALID,
+    ADD CONSTRAINT ck_agent_run_account CHECK (
+        (workspace_id IS NOT NULL AND account_id IS NULL AND kind <> 'DRAFT_REPORT')
+        OR (workspace_id IS NULL AND account_id IS NOT NULL AND kind = 'ANSWER')
+        OR (workspace_id IS NULL AND account_id IS NULL AND kind = 'DRAFT_REPORT')) NOT VALID;
+CREATE INDEX idx_agent_run_account ON public.agent_run (account_id) WHERE account_id IS NOT NULL;
+
+CREATE FUNCTION public.guard_run_account() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ RAISE EXCEPTION 'A run keeps its account' USING ERRCODE = '55000';
+END $$;
+CREATE TRIGGER agent_run_account_fixed AFTER UPDATE OF account_id ON public.agent_run
+    FOR EACH ROW WHEN (NEW.account_id IS DISTINCT FROM OLD.account_id)
+    EXECUTE FUNCTION public.guard_run_account();
+
+ALTER TABLE public.llm_usage_event
+    ADD CONSTRAINT sfk_llm_usage_event_account_run FOREIGN KEY (run_id, payer_account_id)
+        REFERENCES public.agent_run(id, account_id) ON DELETE SET NULL (run_id) NOT VALID,
+    ADD CONSTRAINT ck_llm_usage_personal_run_payer CHECK (
+        source_type <> 'PERSONAL_CONVERSATION' OR run_id IS NULL OR payer_account_id IS NOT NULL) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.agent_run IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+ IF EXISTS (SELECT FROM public.agent_run WHERE account_id IS NOT NULL) THEN
+  RAISE EXCEPTION 'An answer belongs to an account. Restore the verified pre-upgrade backup.';
+ END IF;
+END $$;
+ALTER TABLE public.llm_usage_event DROP CONSTRAINT sfk_llm_usage_event_account_run,
+    DROP CONSTRAINT ck_llm_usage_personal_run_payer;
+DROP TRIGGER agent_run_account_fixed ON public.agent_run;
+DROP FUNCTION public.guard_run_account();
+ALTER TABLE public.agent_run DROP COLUMN account_id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798242547273-2" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.agent_run VALIDATE CONSTRAINT sfk_agent_run_account, VALIDATE CONSTRAINT ck_agent_run_account;
+            ALTER TABLE public.llm_usage_event VALIDATE CONSTRAINT sfk_llm_usage_event_account_run,
+                VALIDATE CONSTRAINT ck_llm_usage_personal_run_payer;
+        </sql>
+        <!-- The first change set removes the validated constraints. -->
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

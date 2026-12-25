@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -24,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -32,7 +32,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @DisplayName("Agent runs that the server holds Integration")
@@ -52,6 +54,9 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountGenerations accountGenerations;
+
+    @Autowired
+    private Removals removals;
 
     @Autowired
     private AgentRunTiming timing;
@@ -90,7 +95,7 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
                 members,
                 timing,
                 List.of(handler));
-        runs.readAccountGenerations(accountGenerations);
+        runs.readAccountGenerations(accountGenerations, removals);
     }
 
     @Test
@@ -123,6 +128,7 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT workspace_id FROM agent_run WHERE id = ?", Long.class, run.id()))
                 .isNull();
         assertThat(column(run.id(), "holder")).isEqualTo("SERVER");
+        assertThat(runs.find(run).orElseThrow().getAccountId()).isEqualTo(account);
         assertThat(runs.find(run).orElseThrow().getAuthorizationStamp().account())
                 .isEqualTo(generation);
         assertThatThrownBy(() -> enqueue(
@@ -131,6 +137,52 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
                         "feedback:" + account,
                         Instant.now().plus(Duration.ofMinutes(10))))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldFenceAnAccountWriteUntilCommitAndRefuseAnAccountThatAlreadyLeft() {
+        long account = account();
+        var scope =
+                new RunScope.Account(account, accountGenerations.active(account).orElseThrow());
+        var other = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        other.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        transactions.executeWithoutResult(tx -> {
+            runs.enqueueServer(
+                    scope, AgentRunKind.ANSWER, AgentRunBand.INTERACTIVE, "place:" + UUID.randomUUID(), deadline);
+            assertThatThrownBy(() -> other.executeWithoutResult(nested -> jdbc.queryForObject(
+                            "SELECT id FROM account WHERE id = ? FOR NO KEY UPDATE NOWAIT", Long.class, account)))
+                    .isInstanceOf(CannotAcquireLockException.class);
+        });
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
+        assertThatThrownBy(() -> enqueue(scope, AgentRunKind.ANSWER, "place:" + UUID.randomUUID(), deadline))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_run WHERE account_id = ?", Long.class, account))
+                .isOne();
+    }
+
+    @Test
+    void shouldEndOnlyTheRemovedAccountsLeasedAnswersAndFenceLateWrites() {
+        long account = account();
+        long other = account();
+        Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
+        AgentRunRef answer = enqueue(
+                new RunScope.Account(account, accountGenerations.active(account).orElseThrow()),
+                AgentRunKind.ANSWER,
+                "place:" + UUID.randomUUID(),
+                deadline);
+        AgentRunRef retained = enqueue(
+                new RunScope.Account(other, accountGenerations.active(other).orElseThrow()),
+                AgentRunKind.ANSWER,
+                "place:" + UUID.randomUUID(),
+                deadline);
+        var lease = claimServer(answer).orElseThrow();
+        assertThat(claimServer(retained)).isPresent();
+        transactions.executeWithoutResult(status -> runs.cancelPersonalAnswers(account));
+        assertThat(column(answer.id(), "stop_reason")).isEqualTo("CANCELLED");
+        assertThat(column(retained.id(), "state")).isEqualTo("LEASED");
+        var renewed = transactions.execute(status -> runs.renew(lease.fence()));
+        assertThat(renewed).isEmpty();
     }
 
     @Test
@@ -209,7 +261,6 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     void shouldNotClaimAnAccountRunWhenTheAccountGenerationRose() {
         Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
         long account = account();
-        handler.account = OptionalLong.of(account);
         AgentRunRef ofAccount = enqueue(
                 new RunScope.Account(account, accountGenerations.active(account).orElseThrow()),
                 AgentRunKind.ANSWER,
@@ -489,7 +540,6 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndAnAccountAnswerWhenTheAccountGenerationChanges() {
         long account = account();
-        handler.account = OptionalLong.of(account);
         AgentRunRef run = enqueue(
                 new RunScope.Account(account, accountGenerations.active(account).orElseThrow()),
                 AgentRunKind.ANSWER,
@@ -582,7 +632,6 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     private final class AnswerHandler implements WorkspaceRunHandler {
         private final List<String> events = new ArrayList<>();
         private boolean locked = true;
-        private OptionalLong account = OptionalLong.empty();
         private Instant asked = Instant.now();
 
         @Override
@@ -605,11 +654,6 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
         public Optional<Members.Work> work(AgentRunRef run) {
             return Optional.of(new Members.Work(
                     run.workspaceId(), new Members.People(Set.of(asker)), ServingUse.PERSONAL_QUESTION, asked));
-        }
-
-        @Override
-        public OptionalLong account(AgentRunRef run) {
-            return account;
         }
 
         @Override

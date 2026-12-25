@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
@@ -86,6 +87,7 @@ public class AgentRuns {
     private @Nullable EvaluationObservations evaluation;
 
     private @Nullable AccountGenerations accounts;
+    private @Nullable Removals removals;
 
     @Autowired(required = false)
     void observeEvaluation(EvaluationObservations observer) {
@@ -94,8 +96,9 @@ public class AgentRuns {
 
     /** Only the server role has accounts. Without them, no run that carries an account stamp is claimed. */
     @Autowired(required = false)
-    void readAccountGenerations(AccountGenerations generations) {
+    void readAccountGenerations(AccountGenerations generations, Removals removals) {
         accounts = generations;
+        this.removals = removals;
     }
 
     @PersistenceContext
@@ -200,6 +203,7 @@ public class AgentRuns {
                 new AgentRun(
                         UUID.randomUUID(),
                         workspaceId,
+                        null,
                         kind,
                         band,
                         concurrencyKey,
@@ -209,9 +213,12 @@ public class AgentRuns {
             case RunScope.Account account -> {
                 if (kind != AgentRunKind.ANSWER)
                     throw new IllegalArgumentException("Only an answer runs for an account, not " + kind);
+                if (removals == null || !removals.holdForAccount(account.accountId(), Removals.AccountWrite.RECORD))
+                    throw new IllegalStateException("The account cannot accept a new answer");
                 yield new AgentRun(
                         UUID.randomUUID(),
                         AgentRunRef.INSTANCE_SCOPE,
+                        account.accountId(),
                         kind,
                         band,
                         concurrencyKey,
@@ -262,9 +269,8 @@ public class AgentRuns {
                             .map(members::mayServe)
                             .filter(ServingAnswer.Go.class::isInstance)
                             .isPresent();
-        OptionalLong account = handler.account(run);
-        OptionalLong current =
-                account.isPresent() && accounts != null ? accounts.active(account.getAsLong()) : OptionalLong.empty();
+        Long account = stamped.getAccountId();
+        OptionalLong current = account != null && accounts != null ? accounts.active(account) : OptionalLong.empty();
         return current.isPresent() && current.getAsLong() == requested;
     }
 
@@ -870,6 +876,12 @@ public class AgentRuns {
         int cancelled = runs.cancelAll(runIds);
         settled(runs.settleOpenCallsOfRuns(runIds));
         return cancelled;
+    }
+
+    /** Removal has fenced new answers. End the account's existing claims before detaching its calls. */
+    @Transactional
+    public void cancelPersonalAnswers(long accountId) {
+        settled(runs.cancelPersonalAnswers(accountId));
     }
 
     private void observeRun(AgentRunFence fence, EvaluationObservations.RunState state, @Nullable Enum<?> reason) {

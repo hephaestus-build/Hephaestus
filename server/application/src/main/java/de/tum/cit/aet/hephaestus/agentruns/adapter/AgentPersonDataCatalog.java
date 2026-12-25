@@ -31,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({
+    "agent_run",
     "review_job",
     "review_composition_basis",
     "work_place_handoff",
@@ -91,6 +92,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "id,workspace_id",
                         "",
                         -83),
+                new PersonalAnswerStore(),
                 new ComposerTranscriptStore(),
                 new AgentJobStore(),
                 new LedgerStore(
@@ -121,6 +123,27 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "updated_by_account_id=NULL",
                         400));
+    }
+
+    private final class PersonalAnswerStore extends LiveJdbcPersonDataStore {
+        PersonalAnswerStore() {
+            super(
+                    AgentPersonDataCatalog.this.jdbc,
+                    AgentPersonDataCatalog.this.mapper,
+                    "agent_run",
+                    "agent_run",
+                    "t.account_id=:account",
+                    "kind,state,created_at,started_at,ended_at",
+                    "id,account_id",
+                    "",
+                    -84);
+        }
+
+        @Override
+        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            Long account = frozenScope.accountId();
+            if (account != null) agentRuns.cancelPersonalAnswers(account);
+        }
     }
 
     private record JobRow(UUID id, long workspaceId, boolean active, boolean evidence) {}
@@ -428,7 +451,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             List<UUID> calls = personalCalls(selection);
             if (!calls.isEmpty()) {
                 jdbc.update("""
-                        UPDATE llm_usage_event e SET source_id = NULL, payer_account_id = NULL,
+                        UPDATE llm_usage_event e SET source_id = NULL, payer_account_id = NULL, run_id = NULL,
                             call_state = CASE WHEN e.call_state='OPEN' THEN 'SETTLED' ELSE e.call_state END,
                             measurement_verification = CASE WHEN e.call_state='OPEN'
                                                             THEN 'UNVERIFIABLE' ELSE e.measurement_verification END,
