@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
@@ -233,15 +235,16 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.record(custody)).thenReturn(true);
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
+        var sources = mock(ConversationContextRequest.Sources.class);
         new PreparedConversationFeedbackContentSource(
                         query, answers, copies, mock(ConversationConsentGate.class), mapper)
-                .contribute(
-                        new ConversationContextRequest(
-                                1, 5, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
-                        files);
+                .contribute(new ConversationContextRequest(1, 5, UUID.randomUUID(), null, Access.FULL, sources), files);
         var document = mapper.readTree(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY));
         assertThat(document.path("preparedConversationFeedback")).hasSize(3);
         assertThat(document.path("waiting").asInt()).isEqualTo(4);
+        for (var listed : waiting.subList(0, 3))
+            verify(sources).feedback(listed.feedbackId(), PreparedConversationFeedbackContentSource.OUTPUT_KEY);
+        verifyNoMoreInteractions(sources);
     }
 
     @Test

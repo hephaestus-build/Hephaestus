@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,13 +12,17 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -89,6 +94,11 @@ class RecentAuthoredWorkContentSourceTest extends BaseUnitTest {
         assertThat(payload.get("issues").get(0).get("reviewsResource").asString())
                 .isEqualTo("inputs/context/review_attempts/issue/77.json");
         assertThat(payload.has("status")).isFalse();
+        var sources = mock(ConversationContextRequest.Sources.class);
+        source.contribute(
+                new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null, Access.FULL, sources), new HashMap<>());
+        verify(sources).scmItem(4009553323L, RecentAuthoredWorkContentSource.OUTPUT_KEY);
+        verify(sources).scmItem(77L, RecentAuthoredWorkContentSource.OUTPUT_KEY);
     }
 
     @Test

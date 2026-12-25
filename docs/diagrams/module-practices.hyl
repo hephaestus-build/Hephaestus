@@ -1,0 +1,142 @@
+// The target for Practices: its three parts.
+// Left border: the other modules and the web app. Right border: what Work can read.
+// The page docs/contributor/modules/practices.mdx says what main has today.
+umlDiagram(showComponentKeyword = false) {
+    // @shared-style
+    // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
+    styles {
+        vars {
+            providedInterfaceSize = 21
+            requiredInterfaceSize = 41
+            strokeWidth = 1.5
+            componentIconSize = 13
+        }
+        type("span") {
+            fontSize = 17
+        }
+        cls("label-element") {
+            vAlign = "center"
+            hAlign = "center"
+        }
+        cls("provided-interface") {
+            width = 21
+            height = 21
+        }
+        cls("required-interface") {
+            width = 41
+            height = 41
+        }
+        cls("port-element") {
+            width = 12
+            height = 12
+        }
+        cls("component-icon") {
+            vAlign = "top"
+            height = 13
+        }
+        cls("frame") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 7
+                }
+            }
+        }
+        // The top margin puts the name in the middle of its box.
+        cls("b0Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 81
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b1Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 52
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b2Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 182
+                    marginBottom = 0
+                }
+            }
+        }
+    }
+
+    module = component("Practices") styles {
+        class += "frame"
+    } layout {
+        pos = apos(535, 244)
+        width = 790
+        height = 488
+    }
+    apos(140, 36) -- apos(930, 36)
+    b0 = component("Practice") styles {
+        class += "b0Box"
+    } layout {
+        pos = apos(350, 154)
+        width = 340
+        height = 188
+    }
+    b1 = component("Catalog") styles {
+        class += "b1Box"
+    } layout {
+        pos = apos(350, 385)
+        width = 340
+        height = 130
+    }
+    b2 = component("Version") styles {
+        class += "b2Box"
+    } layout {
+        pos = apos(820, 255)
+        width = 140
+        height = 390
+    }
+    p0 = module.port(0.57582)
+    module.provides("Practices\nAPI", 0.57582, dist = 32, namePos = [-56, 0])
+    p0 -- b0 with {
+        over = start(0).line(end(0.577128))
+    }
+    p1 = module.port(0.546107)
+    module.provides("Practice\nVersions", 0.546107, dist = 32, namePos = [-53, 0])
+    p1 -- b0 with {
+        over = start(0).line(end(0.5))
+    }
+    p2 = module.port(0.516393)
+    module.requires("Draft\nErasure", 0.516393, dist = 32, namePos = [-51, 0])
+    p2 -- b0 with {
+        over = start(0).line(end(0.422872))
+    }
+    p3 = module.port(0.442623)
+    module.provides("Practices\nAPI", 0.442623, dist = 32, namePos = [-56, 0])
+    p3 -- b1 with {
+        over = start(0).line(end(0.555769))
+    }
+    p4 = module.port(0.41291)
+    module.requires("Workspace\nEvents", 0.41291, dist = 32, namePos = [-62, 0])
+    p4 -- b1 with {
+        over = start(0).line(end(0.444231))
+    }
+    i5 = b0.provides("Practice\nChanges", 0.330882, dist = 36, namePos = [60, 0])
+    i5Use = b1.requires(0.669118, i5) with {
+        over = start(0).line(end(0))
+    }
+    i6 = b2.provides("Saved Versions", 0.564744, dist = 115, namePos = [0, -31])
+    i6Use = b0.requires(0.0, i6) with {
+        over = start(0).line(end(0))
+    }
+    i7 = b2.provides("Saved Versions", 0.416667, dist = 115, namePos = [0, -31])
+    i7Use = b1.requires(0.0, i7) with {
+        over = start(0).line(end(0))
+    }
+    p8 = module.port(0.01332)
+    module.requires("Evidence", 0.01332, dist = 32, namePos = [56, 0])
+    p8 -- b2 with {
+        over = start(0.5).line(end(0.009615))
+    }
+}

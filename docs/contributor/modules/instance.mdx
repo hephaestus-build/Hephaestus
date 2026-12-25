@@ -1,0 +1,88 @@
+---
+title: Instance
+description: The target for the Instance module. Its three parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has this module with the name `operations`, and of the three packages only `research`. The work is in [#7490](https://github.com/hephaestus-build/Hephaestus/issues/7490).
+
+- Instance collects what leaves this installation for readers outside of it. It takes it back as far as that is possible.
+- It decides which number is public, if a dataset may leave, and if a report about Hephaestus may be public.
+- It is the highest module: it asks the others, and nobody asks it. The module that obeys a setting of the installation stores it.
+
+## The three parts
+
+The web app is at the left border. At the right border is what each part asks of the other modules.
+
+<SystemDiagram name="module-instance" title="Component view: Instance, the target" alt="Component diagram of the target for Instance: Public Pages, Research Exports and Product Reports, with the interfaces of the other modules.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Instance API | Public Pages, Research Exports, Product Reports | The web app |
+| Reviews | Reviews | Public Pages |
+| Mentor Figures | Mentor | Public Pages, Research Exports |
+| Results | Reviews | Research Exports |
+| Practice Versions | Practices | Research Exports |
+| Work Items | Work | Research Exports |
+| Runs | AI | Product Reports |
+| Messages | Delivery | Product Reports |
+| Notices | Delivery | Product Reports |
+| Provider Calls | Connections | Public Pages, Product Reports |
+| Followed Repositories | Work | Product Reports |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Public Pages** | `instance.pages` | What this installation shows to everybody: which count is shown, how it is rounded, and when it is hidden. |
+| **Research Exports** | `instance.research` | If a dataset may leave, who was in it, and when its copy outside is gone. |
+| **Product Reports** | `instance.reports` | If a report about Hephaestus may be public, and what happened to it. |
+
+No interface joins two of these parts. They are in one module because each of them asks high modules, and no module calls them.
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| Instance API | Anybody opens the page with the public numbers. An admin exports a dataset for a study. Ada reports a fault in Hephaestus. | **Yes** |
+| Reviews | Public Pages asks how many reviews ran in this half-year. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)). Reviews implements an interface of Instance |
+| Mentor Figures | Public Pages asks how many pieces of feedback arrived. A study needs the feedback of the people who agreed. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)) |
+| Results | A study needs the results of the people who agreed, in one period. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)) |
+| Practice Versions | If a practice is from the catalog, the dataset gives its name. If a workspace wrote it, the dataset does not. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)) |
+| Work Items | The dataset says if a review was about a pull request, an issue or a document. It never has the text. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)). Instance reads the table of Work |
+| Runs | A report needs a draft without names and secrets before it can be public. | **Changes** ([#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
+| Messages | Ada's report becomes an issue in our repository at GitHub. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
+| Notices | An issue could not be changed at GitHub, and the admins get a notice. | **Changes** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)) |
+| Provider Calls | Somebody closes the issue at GitHub. Product Reports reads its state and tells Ada. | **Changes.** Delivery reads it today |
+| Followed Repositories | No workspace may follow the private repository for reports. | **Changes** ([#7512](https://github.com/hephaestus-build/Hephaestus/issues/7512)). Instance implements an interface of Workspaces |
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**Ada takes back the consent to research.**
+
+1. An instance admin asks for a dataset (*Instance API*). Research Exports asks People who agreed.
+2. It reads *Results*, *Mentor Figures*, *Practice Versions* and *Work Items* in one transaction. So all of them show the same moment.
+3. While the file is made, Ada says no. Just before the file is given out, Research Exports asks again. The answer is not the same, and there is no file.
+4. If Ada says no a month later, the file is outside. Research Exports shows the admin the code that the researchers must delete. The admin confirms that they did.
+
+**A report becomes public, and private again.**
+
+1. Ada reports a fault and allows us to publish it. The report is stored first and is private.
+2. Product Reports asks for a draft (*Runs*). If the draft has the name of a person, the report stays private.
+3. A second report has a clean draft. Product Reports asks for an issue in our public repository (*Messages*).
+4. Ada changes their mind, and Delivery moves the issue. If that fails, the admins get a notice (*Notices*).
+
+## What still changes
+
+- Reviews, the Mentor and Practices implement interfaces of Instance. In the target Instance asks them ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)).
+- The settings of the installation go to the modules that obey them ([#7543](https://github.com/hephaestus-build/Hephaestus/issues/7543)).
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

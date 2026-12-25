@@ -7,8 +7,6 @@
 # Owner: Delivery
 de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmDeliveryMarkers.java GITHUB x4 | Delivery reads the provider from the marker of a posted copy.
 de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmDeliveryMarkers.java GITLAB x2 | Delivery reads the provider from the marker of a posted copy.
-de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmFeedbackTargetResolver.java GITHUB x3 | Delivery writes the provider's number sign and subject prefix.
-de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmFeedbackTargetResolver.java GITLAB x3 | Delivery writes the provider's number sign and subject prefix.
 
 # Owner: Work
 de/tum/cit/aet/hephaestus/work/scm/context/ConversationContextQueryRepository.java GITLAB x5 | The query for open review requests takes a switch for the GitLab meaning of a request.
@@ -29,6 +27,7 @@ de/tum/cit/aet/hephaestus/work/scm/domain/issue/IssueRepository.java GITLAB x2 |
 de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentProvenance.java GITHUB x3 | The reference to a posted comment has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentProvenance.java GITLAB x4 | The reference to a posted comment has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentRepository.java GITHUB x1 | GitHub numbers issues and pull requests in one space.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/EvidenceAdapter.java GITHUB x1 | GitHub numbers issues and pull requests together, so the place of an issue names it by its path.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/IssueItemDescriptor.java GITHUB x4 | The descriptor lists the provider events that produce an item event.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/IssueItemDescriptor.java GITLAB x4 | The descriptor lists the provider events that produce an item event.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestChecksSource.java GITHUB x1 | Only GitHub check results are stored.

@@ -3,12 +3,7 @@
 	"publicationContext": "v1:7:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
 	"history": {
 		"item": {
-			"id": "7",
 			"kind": "scm.pull_request",
-			"parentId": "1",
-			"provider": "GITHUB",
-			"label": "acme/app#7",
-			"title": "Retry record fetches",
 			"url": "https://github.com/acme/app/pull/7"
 		},
 		"feedback": [

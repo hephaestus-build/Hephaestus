@@ -56,12 +56,12 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        files.put(
-                OUTPUT_KEY,
-                objectMapper.writeValueAsBytes(buildPayload(
-                        request.workspaceId(),
-                        request.developerId(),
-                        request.sources().everySurface())));
+        var payload = buildPayload(
+                request.workspaceId(), request.developerId(), request.sources().everySurface());
+        payload.path("deliveredFeedback")
+                .forEach(row -> request.sources()
+                        .feedback(UUID.fromString(row.path("feedbackId").asString()), OUTPUT_KEY));
+        files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
     }
 
     public ObjectNode buildPayload(Long workspaceId, Long developerId, boolean everySurface) {
@@ -132,6 +132,7 @@ public class DeliveredFeedbackContentSource implements ContentSource {
                     .filter(this::readable);
             if (found.isEmpty()) return root.put("status", "NOT_FOUND");
             var entry = found.get();
+            sources.feedback(entry.feedbackId(), path);
             root.put("feedbackId", entry.feedbackId().toString())
                     .put(
                             "deliveredAt",

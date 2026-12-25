@@ -35,6 +35,9 @@ public final class ReviewCallRefusals {
     /** Counted only, without a log line. */
     private static final String ONLY_COUNTED = "INPUTS_GONE";
 
+    /** Counted only for a person. For a work place or a team it says that the workspace no longer allows the model. */
+    private static final String ONLY_COUNTED_FOR_A_PERSON = "AI_CHOICE";
+
     /** Passing reasons of a call that the provider can bill. */
     private static final Set<String> PAID = Set.of("NO_ANSWER", "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE");
 
@@ -221,11 +224,7 @@ public final class ReviewCallRefusals {
                 .addKeyValue("mentor.attempt.id", attemptId)
                 .addKeyValue("mentor.attempt.epoch", leaseEpoch)
                 .addKeyValue("mentor.check.refusal", reason.name())
-                .addKeyValue(
-                        "mentor.attempt.end_reason",
-                        result instanceof CommitResult.Settled settled
-                                ? settled.end().name()
-                                : "NONE")
+                .addKeyValue("mentor.attempt.end_reason", shownToStaff(end(result)))
                 // What the check said can quote the model's answer, so it is not logged.
                 .log(message);
     }
@@ -234,13 +233,21 @@ public final class ReviewCallRefusals {
         return result instanceof CommitResult.Settled settled ? settled.end() : null;
     }
 
+    /** What a person chose about AI is private to them, so a line that names the review reads as for other authority. */
+    private static String shownToStaff(MentorAttempt.@Nullable EndReason end) {
+        if (end == null) return "NONE";
+        return (end == MentorAttempt.EndReason.CONSENT_CHANGED ? MentorAttempt.EndReason.AUTHORIZATION_CHANGED : end)
+                .name();
+    }
+
     private static void log(
             ReviewModelCalls.Call call,
             String reason,
             MentorAttempt.@Nullable EndReason end,
             boolean expected,
             String message) {
-        if (ONLY_COUNTED.equals(reason)) return;
+        if (ONLY_COUNTED.equals(reason)
+                || (ONLY_COUNTED_FOR_A_PERSON.equals(reason) && call.scope() instanceof ReviewScope.Personal)) return;
         log.atLevel(expected ? Level.INFO : Level.WARN)
                 .addKeyValue("event.name", "mentor.review.call_refused")
                 .addKeyValue("workspace.id", call.review().workspaceId())
@@ -248,7 +255,7 @@ public final class ReviewCallRefusals {
                 .addKeyValue("mentor.attempt.id", call.attemptId())
                 .addKeyValue("mentor.attempt.epoch", call.leaseEpoch())
                 .addKeyValue("mentor.call.reason", reason)
-                .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name())
+                .addKeyValue("mentor.attempt.end_reason", shownToStaff(end))
                 .log(message);
     }
 

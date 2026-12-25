@@ -158,12 +158,26 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
 
     /** ADR 0125 decision 1: staff never read that a consent is not in place, so it answers as work not visible. */
     @Test
-    void shouldAnswerAWithheldConsentExactlyAsWorkThatHephaestusMayNotRead() {
-        var consent = advice.handle(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "consent"));
-        var notVisible = advice.handle(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "connection"));
+    void shouldAnswerAndLogAWithheldConsentExactlyAsWorkThatHephaestusMayNotRead() {
+        var logger = (Logger) LoggerFactory.getLogger(ItemCaptureProblemAdvice.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            var consent = advice.handle(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "consent"));
+            var notVisible = advice.handle(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "connection"));
 
-        assertThat(consent.getStatusCode()).isEqualTo(notVisible.getStatusCode());
-        assertThat(consent.getBody()).isEqualTo(notVisible.getBody());
+            assertThat(consent.getStatusCode()).isEqualTo(notVisible.getStatusCode());
+            assertThat(consent.getBody()).isEqualTo(notVisible.getBody());
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(appender.list).hasSize(2);
+        var line = appender.list.getFirst();
+        assertThat(line.getKeyValuePairs()).isEqualTo(appender.list.get(1).getKeyValuePairs());
+        assertThat(line.getFormattedMessage()).isEqualTo(appender.list.get(1).getFormattedMessage());
+        assertThat(line.getThrowableProxy()).isNull();
     }
 
     private static void assertWorkUnreadable(@Nullable ProblemDetail problem, String code) {

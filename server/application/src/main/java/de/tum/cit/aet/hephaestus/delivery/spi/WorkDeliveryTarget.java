@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
-import java.util.Optional;
-
-/** The provider's durable identity for a workspace item, from the local mirror. */
+/** Whether an answer on an item can still go out. */
 public interface WorkDeliveryTarget {
-    Optional<String> find(long workspaceId, long itemId);
+    /** False when the work was deleted, and when the workspace does not monitor its repository. */
+    boolean isReachable(long workspaceId, long itemId);
 }

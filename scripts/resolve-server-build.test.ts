@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { isMap, isSeq, parseDocument } from "yaml";
 
+import { jobRuns } from "./ci-contract-support.ts";
 import {
 	imageAttestations,
 	imageManifestJob,
@@ -15,6 +16,7 @@ const repository = "hephaestus-build/Hephaestus";
 const commit = "a".repeat(40);
 const requiredJobs = [
 	"Server package",
+	"Server test classes",
 	"Build / Generated API",
 	"Build / Database migrations",
 	"Build / PostgreSQL drills",
@@ -242,6 +244,29 @@ await test("main reuses immutable verified artifacts without bypassing validatio
 	assert.equal(upload.get("uses"), "./.github/actions/upload-artifact-retry");
 	assert.equal(upload.hasIn(["with", "required"]), false);
 	assert.equal(upload.getIn(["with", "name"]), `\${{ env.SERVER_BUILD_ARTIFACT }}`);
+});
+
+await test("a push takes no test classes from the merge group, and compiles them only for a version bump", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+	const source = JSON.stringify(workflow.getIn(["jobs", "server-test-classes"]));
+	assert.doesNotMatch(source, /resolve-server-build|download-artifact|steps\.reuse/u);
+	// Every selection that a server change makes. The suites run on a push only for a version bump.
+	const outputs = {
+		should_skip: "false",
+		"server-tests": "true",
+		"queue-tier": "false",
+		"queue-images-complete": "false",
+	};
+	for (const bump of ["true", "false"]) {
+		const runs = (name: string) =>
+			jobRuns(workflow, name, "push", {
+				"detect-changes": { result: "success", outputs: { ...outputs, "version-bump": bump } },
+				"server-package": { result: "success" },
+				"server-test-classes": { result: bump === "true" ? "success" : "skipped" },
+			});
+		assert.equal(runs("server-test-classes"), bump === "true");
+		assert.equal(runs("Test"), bump === "true");
+	}
 });
 
 await test("a push reuses the images of the successful queue run of its exact commit", async () => {

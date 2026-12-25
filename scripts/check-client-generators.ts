@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 
 import { parse } from "yaml";
 
@@ -115,8 +116,12 @@ export function classifySkips(
 	};
 }
 
-/** Runs a command, shows its output as it comes, and returns the output with its exit status. */
+/**
+ * Runs a command and returns its output with its exit status. Shows each line as it comes, after
+ * `label`, because the two round trips write to one log.
+ */
 async function runLogged(
+	label: string,
 	command: string,
 	args: readonly string[],
 	options: { cwd?: string; env?: Record<string, string | undefined> } = {},
@@ -127,12 +132,14 @@ async function runLogged(
 		stdio: ["ignore", "pipe", "pipe"],
 	});
 	const chunks: string[] = [];
-	const collect = (chunk: Buffer) => {
-		chunks.push(chunk.toString("utf8"));
-		process.stdout.write(chunk);
-	};
-	child.stdout.on("data", collect);
-	child.stderr.on("data", collect);
+	for (const stream of [child.stdout, child.stderr]) {
+		stream.setEncoding("utf8").on("data", (chunk: string) => {
+			chunks.push(chunk);
+		});
+		createInterface({ input: stream }).on("line", (line) => {
+			console.log(`[${label}] ${line}`);
+		});
+	}
 	const exited = Promise.withResolvers<{ ok: boolean; status: string }>();
 	child.once("error", exited.reject);
 	child.once("close", (code, signal) => {
@@ -154,7 +161,7 @@ async function swiftRoundTrip(work: string, cache: string): Promise<string> {
 	const scratch = path.join(cache, "swift");
 	await mkdir(scratch, { recursive: true });
 	const { uid, gid } = userInfo();
-	const { ok, status, log } = await runLogged("docker", [
+	const { ok, status, log } = await runLogged("swift", "docker", [
 		"run",
 		"--rm",
 		"--user",
@@ -206,7 +213,7 @@ async function kotlinRoundTrip(work: string): Promise<void> {
 	);
 	const java =
 		process.env.JAVA_HOME === undefined ? "java" : path.join(process.env.JAVA_HOME, "bin", "java");
-	const generated = await runLogged(java, [
+	const generated = await runLogged("kotlin", java, [
 		"-jar",
 		await kotlinGenerator(),
 		"generate",
@@ -221,7 +228,7 @@ async function kotlinRoundTrip(work: string): Promise<void> {
 	if (!generated.ok) {
 		throw new Error(`OpenAPI Generator failed on the spec, java exited with ${generated.status}`);
 	}
-	const built = await runLogged(path.join(ROOT, "server", "gradlew"), [
+	const built = await runLogged("kotlin", path.join(ROOT, "server", "gradlew"), [
 		"--project-dir",
 		project,
 		"--no-daemon",
@@ -235,28 +242,42 @@ async function kotlinRoundTrip(work: string): Promise<void> {
 	}
 }
 
+/** Builds and decodes the Swift client, then fails on a skip that a public response reaches. */
+async function checkSwift(work: string, cache: string): Promise<void> {
+	const log = await swiftRoundTrip(work, cache);
+	const { publicSkips, otherSkips } = classifySkips(
+		skippedSchemas(log),
+		parse(await readFile(path.join(ROOT, SPEC), "utf8")),
+		await readPublicOperations(path.join(ROOT, PUBLIC_OPERATIONS)),
+	);
+	console.log(
+		`swift-openapi-generator skipped ${otherSkips.length} schemas that no public response reaches:`,
+	);
+	console.log(otherSkips.map(({ pointer }) => `  ${pointer}`).join("\n"));
+	for (const { pointer, message } of publicSkips) {
+		console.log(
+			`::error title=Client generators::swift-openapi-generator drops ${pointer}, which a public response reaches (ADR 0103 rule 2): ${message}`,
+		);
+	}
+	if (publicSkips.length > 0) {
+		process.exitCode = 1;
+	}
+}
+
 async function main(): Promise<void> {
 	const work = await mkdtemp(path.join(tmpdir(), "client-generators-"));
 	const cache = process.env.CLIENT_GENERATORS_CACHE ?? toolCache("client-generators");
 	try {
-		const log = await swiftRoundTrip(work, cache);
-		const { publicSkips, otherSkips } = classifySkips(
-			skippedSchemas(log),
-			parse(await readFile(path.join(ROOT, SPEC), "utf8")),
-			await readPublicOperations(path.join(ROOT, PUBLIC_OPERATIONS)),
-		);
-		console.log(
-			`swift-openapi-generator skipped ${otherSkips.length} schemas that no public response reaches:`,
-		);
-		console.log(otherSkips.map(({ pointer }) => `  ${pointer}`).join("\n"));
-		for (const { pointer, message } of publicSkips) {
-			console.log(
-				`::error title=Client generators::swift-openapi-generator drops ${pointer}, which a public response reaches (ADR 0103 rule 2): ${message}`,
-			);
-		}
-		await kotlinRoundTrip(work);
-		if (publicSkips.length > 0) {
-			process.exitCode = 1;
+		// Both run to their end, so one run names a fault in each client.
+		for (const result of await Promise.allSettled([
+			checkSwift(work, cache),
+			kotlinRoundTrip(work),
+		])) {
+			if (result.status === "rejected") {
+				const reason: unknown = result.reason;
+				console.log(`::error::${reason instanceof Error ? reason.message : String(reason)}`);
+				process.exitCode = 1;
+			}
 		}
 	} finally {
 		await rm(work, { recursive: true, force: true });
@@ -264,10 +285,5 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-	try {
-		await main();
-	} catch (error) {
-		console.log(`::error::${error instanceof Error ? error.message : String(error)}`);
-		process.exitCode = 1;
-	}
+	await main();
 }

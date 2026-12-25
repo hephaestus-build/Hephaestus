@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -19,9 +22,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -101,6 +106,15 @@ class ActivityContentSourceTest extends BaseUnitTest {
                         .asInt())
                 .as("the newest rows stay")
                 .isEqualTo(100);
+        var sources = mock(ConversationContextRequest.Sources.class);
+        source.contribute(
+                new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null, Access.FULL, sources), new HashMap<>());
+        var shown = payload.findValues("sourceId").stream()
+                .map(JsonNode::asLong)
+                .distinct()
+                .toList();
+        assertThat(shown).hasSizeGreaterThan(1).contains(100L);
+        shown.forEach(item -> verify(sources, atLeastOnce()).scmItem(item, ActivityContentSource.OUTPUT_KEY));
     }
 
     @Test

@@ -39,8 +39,10 @@ public interface DeliveryMarkers {
      *
      * @param providerTarget {@code github:<repository id>#<number>}, {@code gitlab:<project id>!<iid>} for a merge
      *     request, or {@code gitlab:<project id>#<iid>} for an issue
+     * @param serverUrl the address of the provider instance that owns the work
+     * @param path the path of the repository there now
      */
-    record WorkItem(String providerTarget) implements MarkerTarget {}
+    record WorkItem(String providerTarget, String serverUrl, String path) implements MarkerTarget {}
 
     /** A Slack DM or channel thread, read from {@code oldestTs} up to {@code latestTs} (open when null), all pages. */
     record SlackConversation(

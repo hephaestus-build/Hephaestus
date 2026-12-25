@@ -43,7 +43,8 @@ public class MentorReviewSignals {
                     MentoringLogField.of(MentoringLogKey.REVIEW_ID, review),
                     MentoringLogField.of(MentoringLogKey.JOB_ID, job),
                     MentoringLogField.of(MentoringLogKey.EVENT_DISPOSITION, disposition),
-                    MentoringLogField.of(MentoringLogKey.EVENT_REASON, refused == null ? Absent.NONE : refused));
+                    MentoringLogField.of(
+                            MentoringLogKey.EVENT_REASON, refused == null ? Absent.NONE : shownToStaff(refused)));
         });
     }
 
@@ -56,7 +57,8 @@ public class MentorReviewSignals {
         var work = outcome(decision == null ? null : decision.work());
         var fields = new ArrayList<MentoringLogField>();
         fields.add(MentoringLogField.of(MentoringLogKey.REQUEST_STATE, state));
-        fields.add(MentoringLogField.of(MentoringLogKey.REQUEST_END_REASON, reason == null ? Absent.NONE : reason));
+        fields.add(MentoringLogField.of(
+                MentoringLogKey.REQUEST_END_REASON, reason == null ? Absent.NONE : shownToStaff(reason)));
         fields.add(MentoringLogField.of(MentoringLogKey.REQUEST_WORK, work));
         fields.add(MentoringLogField.of(
                 MentoringLogKey.REQUEST_ADVICE, outcome(decision == null ? null : decision.advice())));
@@ -71,6 +73,18 @@ public class MentorReviewSignals {
             counts.requestEnded(state, reason, work);
             LOG.info(MentoringLogEvent.REVIEW_REQUEST_ENDED, fields.toArray(MentoringLogField[]::new));
         });
+    }
+
+    /** The record names the review, and a person's AI choice is private: it reads as an owner whom no write admits. */
+    private static MentorEvent.Reason shownToStaff(MentorEvent.Reason reason) {
+        return reason == MentorEvent.Reason.AUTHOR_NOT_CONSENTING ? MentorEvent.Reason.OWNER_REFUSED : reason;
+    }
+
+    /** The same for the end of a request: it reads as a changed authorization. */
+    private static MentorRequest.EndReason shownToStaff(MentorRequest.EndReason reason) {
+        return reason == MentorRequest.EndReason.CONSENT_CHANGED
+                ? MentorRequest.EndReason.AUTHORIZATION_CHANGED
+                : reason;
     }
 
     private static ReviewOutcome outcome(@Nullable ReviewOutcome outcome) {

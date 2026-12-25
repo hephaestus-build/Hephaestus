@@ -58,7 +58,9 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: 60
   INTEGRATION_COUNT: "8"
   SERVER_BUILD_ARTIFACT: server-build-${{ github.run_id }}
-  # The suites run the package job's compiled classes. docs/contributor/ci-cd.mdx § Build once says why.
+  SERVER_TEST_CLASSES_ARTIFACT: server-test-classes-${{ github.run_id }}
+  # The suites run the package job's main classes and the test classes that were compiled beside it.
+  # docs/contributor/ci-cd.mdx § Build once says why.
   ORG_GRADLE_PROJECT_packagedServer: "true"
 
 jobs:
@@ -80,6 +82,7 @@ jobs:
         with:
           phase: start
           artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -87,6 +90,7 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         with:
           phase: wait
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       # server/gradle.properties allows two workers, for a contributor's machine. This runner has four cores.
       - name: Verify test tier and shard discovery, and run the architecture tests
         if: env.TEST_TIER == 'architecture'
@@ -166,6 +170,7 @@ jobs:
         with:
           phase: start
           artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -181,6 +186,7 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         with:
           phase: wait
+          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait

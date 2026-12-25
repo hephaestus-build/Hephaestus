@@ -1,0 +1,98 @@
+---
+title: The ten modules
+description: The target for the modules of the server. Which module decides what, which module uses which, and what main has today.
+page_type: explanation
+---
+
+The server moves from twelve modules to ten.
+These pages show the target. They do not describe the code on main today.
+[System design § Module borders](../system-design.mdx#module-borders) says how main is packaged and which tests hold the borders.
+[ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) has the decision, the rules for the borders and the reasons.
+The work is in [#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479).
+
+## The picture
+
+An arrow points at the module that is used, and all arrows point down.
+Every module above Accounts and Workspaces uses these two. The Mentor and Instance use every module below them.
+So these four are wide boxes without arrows.
+
+A lower module never knows a higher one.
+If it needs something from above, it declares an interface, and the higher module offers it.
+
+<SystemDiagram name="modules" title="Component view: the ten modules of the server, the target" alt="Component diagram of the ten modules of the server, from Instance at the top to Accounts at the bottom, with their uses.">
+
+| Module | Uses |
+| --- | --- |
+| Instance | Every module below it |
+| Mentor | Every module below it |
+| Reviews | Practices, Work, AI, Connections, Workspaces, Accounts |
+| Practices | Work, Workspaces, Accounts |
+| Work | Delivery, Connections, Workspaces, Accounts |
+| AI | Delivery, Workspaces, Accounts |
+| Delivery | Connections, Workspaces, Accounts |
+| Connections | Workspaces, Accounts |
+| Workspaces | Accounts |
+| Accounts | No other module |
+
+</SystemDiagram>
+
+From the lowest module to the highest:
+
+| Module | What only this module decides |
+| --- | --- |
+| [Accounts](./accounts.mdx) | Who a person is, what they agreed to, and when a removal of their data is complete |
+| [Workspaces](./workspaces.mdx) | Who belongs together, in which role, and if Hephaestus may work for them now |
+| [Connections](./connections.mdx) | If Hephaestus may use an account at a provider now, and with which credential |
+| [Delivery](./delivery.mdx) | If and when a message leaves, and if it arrived |
+| [AI](./ai.mdx) | Which run is next, with which model, and if a call may be paid |
+| [Work](./work.mdx) | What an item is, in which version, and who may see it |
+| [Practices](./practices.mdx) | What a practice says, which version is in use, and where its feedback may go |
+| [Reviews](./reviews.mdx) | What the work shows about the practices, and if a result is true now |
+| [Mentor](./mentor.mdx) | What a person is told, on their work and in a conversation |
+| [Instance](./instance.mdx) | Which figures, research data and reports about Hephaestus leave this installation |
+
+The platform is not a module. It holds the technical mechanisms, and it depends on no module.
+
+## One path through the picture
+
+1. Ada pushes to a pull request. Connections receives the event, and Work stores what changed.
+2. Reviews hears it. It asks Practices for the questions, Work for the evidence and AI for a run. Then it stores the results.
+3. The Mentor hears that the review ended, writes the feedback and gives it to Delivery.
+4. Delivery asks Connections for the access and writes one comment.
+
+## How to read the page of a module
+
+Each page has one picture of one module. It is a UML component diagram.
+
+- The outer box is the module. The boxes in it are its parts, and each part is one package.
+- The part that offers an interface has the full circle. The part that uses it has the half circle.
+- A small square on the border passes an interface to the part behind it. The table below the picture names the other side.
+
+The tables say for each interface what main has today:
+
+| On main | Meaning |
+| --- | --- |
+| **Yes** | Main has an interface, an event or an address for this use. Its name or its package can be different. |
+| **Changes** | Main does this in another way, for example with other types, in another module or with a direct read. |
+| **Not built yet** | Main does not do this. |
+
+A link in this column is the issue that makes the change.
+
+The modules also use general interfaces of Accounts and Workspaces: *People*, *Removals*, *Audit Log*, *Data Owner* and *Members*.
+Only the pages of Accounts and Workspaces show them.
+
+## What main has today
+
+- `ModulithVerificationTest` checks twelve modules. `target-modules.tsv` gives each package its module in the target.
+- AI is two modules on main, `agentruns` and `aimodels` ([#7554](https://github.com/hephaestus-build/Hephaestus/issues/7554)).
+- Instance has the name `operations`.
+- `calibration`, the trials of practices, is a module of its own. It goes to Reviews ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)).
+- Some uses still point up. The files in `borders/` beside the map list them.
+- Of the packages in these pictures, main has those of Connections. Other modules have a few packages with the same name, and their pages name them.
+
+No test compares these pictures with the code yet. The one exception on main is [Connections](../connections.mdx), whose picture of today has a test.
+
+## Next steps
+
+- [System design](../system-design.mdx) describes the server on main.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

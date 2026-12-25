@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
@@ -19,10 +20,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -50,6 +53,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
     private final AssessmentPort assessments;
     private final List<ItemSourceAccess> sources;
     private final RegisteredItemLabels labels;
+    private final ItemIndexService items;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -60,7 +64,9 @@ public class ReviewAttemptsContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(overview(request.workspaceId(), request.developerId())));
+        var payload = overview(request.workspaceId(), request.developerId());
+        name(request.workspaceId(), payload, request.sources(), OUTPUT_KEY);
+        files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
     }
 
     /** One pull request's or issue's retained reviews, read now; {@code NOT_FOUND} when none is the developer's. */
@@ -68,7 +74,35 @@ public class ReviewAttemptsContentSource implements ContentSource {
     @Transactional(readOnly = true)
     public Optional<JsonNode> read(
             long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
-        return selectionOf(path).map(selection -> render(workspaceId, accountId, Optional.of(selection)));
+        return selectionOf(path).map(selection -> {
+            var document = render(workspaceId, accountId, Optional.of(selection));
+            name(workspaceId, document, sources, path);
+            return document;
+        });
+    }
+
+    /** Names the reviewed work, whose title each attempt shows, and its parent: a review has the title of its pull request. */
+    private void name(long workspaceId, JsonNode document, ConversationContextRequest.Sources sources, String file) {
+        var reviewed = items.findAll(
+                        workspaceId,
+                        document.findValues("itemId").stream()
+                                .map(JsonNode::asLong)
+                                .distinct()
+                                .toList())
+                .values();
+        var parents = items.findAll(
+                        workspaceId,
+                        reviewed.stream()
+                                .map(ItemRef::parentId)
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .toList())
+                .values();
+        Stream.concat(reviewed.stream(), parents.stream()).forEach(item -> {
+            Long sourceId = item.sourceId();
+            // The label of any other kind has no other person's words: a document is the developer's own.
+            if (sourceId != null && segmentOf(item.kind()).isPresent()) sources.scmItem(sourceId, file);
+        });
     }
 
     public record ItemSelection(ItemKind kind, long sourceId) {}

@@ -69,6 +69,32 @@ class PreparationFailureTest {
                 Arguments.of(new EvidenceCollectionException("unknown", null), PreparationFailure.Kind.UNKNOWN));
     }
 
+    /** ADR 0125 decision 1: a log line that names a review never tells that a consent is not in place. */
+    @Test
+    void shouldShowAWithheldConsentAsWorkThatThisServerMayNotRead() {
+        var consent = PreparationFailure.of(
+                PreparationFailure.Stage.INPUTS,
+                new JobPreparationException(
+                        JobPreparationException.Reason.CONSENT_WITHHELD,
+                        "consent",
+                        new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "consent")));
+        var notVisible = PreparationFailure.of(
+                PreparationFailure.Stage.INPUTS,
+                new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "connection"));
+
+        assertThat(consent.shownToStaff()).isEqualTo(notVisible.shownToStaff());
+        assertThat(consent.shownToStaff().toString()).doesNotContainIgnoringCase("consent");
+        assertThat(consent.captureCode()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD);
+    }
+
+    @Test
+    void shouldShowEveryOtherFailureAsItIs() {
+        var failure = PreparationFailure.of(
+                PreparationFailure.Stage.INPUTS, new ItemCaptureException(ItemCaptureCode.SOURCE_TOO_LARGE, "large"));
+
+        assertThat(failure.shownToStaff()).isSameAs(failure);
+    }
+
     @ParameterizedTest
     @MethodSource("failures")
     void shouldPreserveKnownTypesOnlyThroughPreparationWrappers(Throwable failure, PreparationFailure.Kind kind) {

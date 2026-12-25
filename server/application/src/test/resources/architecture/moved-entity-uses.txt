@@ -58,29 +58,18 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x1
 
-# Work owns work.scm.domain.issue.Issue. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue x13
-
 # Work owns work.scm.domain.issuecomment.IssueComment. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment x1
 
 # Work owns work.scm.domain.pullrequest.PullRequest. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest x4
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest x1
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest x11
-
-# Work owns work.scm.domain.pullrequestreview.PullRequestReview. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview x1
 
 # Work owns work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment x1
 
 # Work owns work.scm.domain.repository.Repository. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x6
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x2
-
-# Work owns work.scm.domain.user.User. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.user.User x1
 
 # Workspaces owns workspaces.RepositoryToMonitor. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x21

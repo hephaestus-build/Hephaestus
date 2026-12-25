@@ -58,6 +58,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -159,6 +160,10 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         documents.saveAndFlush(document);
 
         assertThatThrownBy(() -> resolver.pin(fixture.item(), null))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.ITEM_REMOVED));
+        assertThatThrownBy(() -> resolver.currentState(fixture.item()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refused -> assertThat(refused.code()).isEqualTo(ItemCaptureCode.ITEM_REMOVED));
@@ -379,6 +384,58 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
             resolver.capture(pinned, request());
             return copied.writers();
         }
+    }
+
+    /** The facts page of a document reads this state, so it must not tell what a person chose. */
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldStateTheStoredDocumentWhateverItsWriterChose(boolean content) {
+        var fixture = readableDocument("https://wiki.example.com");
+        Objects.requireNonNull(entities).flush();
+        if (!content) dropContent(fixture);
+
+        assertThat(resolver.currentState(fixture.item())).isEqualTo(Map.of("state", "ACTIVE"));
+        for (var choice : AiChoice.values()) {
+            choose(fixture.collaboratorId(), choice);
+            Objects.requireNonNull(entities).clear();
+            assertThat(resolver.currentState(fixture.item())).as("%s", choice).isEqualTo(Map.of("state", "ACTIVE"));
+        }
+        jdbc.update(
+                "UPDATE outline_document SET archived_at=now() WHERE id=?",
+                fixture.item().sourceId());
+        Objects.requireNonNull(entities).clear();
+        assertThat(resolver.currentState(fixture.item())).isEqualTo(Map.of("state", "ARCHIVED"));
+    }
+
+    /** Staff read the answer to an event or a request from this code alone. */
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldRefuseADocumentForNoAiWithTheCodeOfALostConnection(boolean content) {
+        var refused = readableDocument("https://wiki.example.com");
+        var disconnected = readableDocument("https://wiki.example.com");
+        Objects.requireNonNull(entities).flush();
+        if (!content) {
+            dropContent(refused);
+            dropContent(disconnected);
+        }
+        choose(refused.collaboratorId(), AiChoice.NO_AI);
+        jdbc.update(
+                "UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=?",
+                disconnected.item().workspaceId());
+        Objects.requireNonNull(entities).clear();
+
+        assertUnavailable(refused.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertUnavailable(disconnected.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
+        assertThatThrownBy(() -> resolver.currentState(disconnected.item()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
+    }
+
+    private void dropContent(ReadableDocument fixture) {
+        jdbc.update(
+                "UPDATE outline_document SET body_markdown=NULL,content_hash=NULL WHERE id=?",
+                fixture.item().sourceId());
     }
 
     @Test

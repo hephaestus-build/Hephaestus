@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
@@ -125,6 +128,13 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
         assertThat(review.has("waitingDays"))
                 .as("when the review was requested is not stored")
                 .isFalse();
+        var sources = mock(ConversationContextRequest.Sources.class);
+        provider.contribute(
+                new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null, Access.FULL, sources), new HashMap<>());
+        for (long issue = 101; issue <= 100 + WorkspaceContentSource.MAX_LISTED; issue++)
+            verify(sources).scmItem(issue, WorkspaceContentSource.OUTPUT_KEY);
+        verify(sources).scmItem(7L, WorkspaceContentSource.OUTPUT_KEY);
+        verifyNoMoreInteractions(sources);
     }
 
     @Test

@@ -12,7 +12,8 @@
  *   verify   every workload ready, and a sandbox of each SandboxTemplate passed the isolation
  *            gate (scripts/sandbox-isolation.ts)
  *   request  one HTTPS request to the web app and the API through that Gateway
- *   backup-drill  pgBackRest to a throwaway S3 server, then a point-in-time restore on a fresh node
+ *   backup-drill  installs the release, then pgBackRest to a throwaway S3 server and a point-in-time
+ *            restore on a fresh node
  *   turn-roll  a TURN run in its conversation sandbox through a server rollout, with the capacity
  *            bench's fake model provider, then a Slack message that gets its answer, with a Slack Web API
  *            fake. --pod-cidr opens both fakes to the release
@@ -1561,18 +1562,71 @@ async function postgresMajorVersion(): Promise<number> {
 	return major;
 }
 
+/** Adds the restore's node to the cluster. The source volume is bound to an older node, so PostgreSQL stays there. */
+async function replacementNode(): Promise<void> {
+	const nodeName = `${DEV_CLUSTER}-restore-${process.pid}`;
+	await run("k3d", [
+		"node",
+		"create",
+		nodeName,
+		"--cluster",
+		DEV_CLUSTER,
+		"--role",
+		"agent",
+		"--k3s-arg",
+		"--kubelet-arg=pod-max-pids=4096",
+		"--k3s-node-label",
+		`hephaestus.build/restore-drill=${process.pid}`,
+		"--wait",
+		"--timeout",
+		"120s",
+	]);
+	// The new node is a sandbox node too, with a firewall of its own. Loading replaces the table on the others.
+	await sandboxIcmp(DEV_CLUSTER);
+}
+
+/** Waits until the restored PostgreSQL has replayed the WAL archive and accepts writes. */
+async function recoveryEnds(): Promise<void> {
+	let recovered = false;
+	let recoveryFailure: unknown;
+	for (let attempt = 0; attempt < 150; attempt += 1) {
+		try {
+			const recovery = await psql("SELECT pg_is_in_recovery()");
+			if (recovery.trim() === "f") {
+				recovered = true;
+				break;
+			}
+		} catch (error) {
+			recoveryFailure = error;
+		}
+		await sleep(2000);
+	}
+	if (!recovered) {
+		throw new Error("PostgreSQL did not finish recovery before clone lockdown", {
+			cause: recoveryFailure,
+		});
+	}
+}
+
 /**
  * The backup and restore drill of docs/admin/backup-restore.mdx, on the bundled
- * PostgreSQL: a full backup, a row that only the WAL archive holds, a dropped table, and then a
- * point-in-time restore on a replacement node and volume that brings both rows back.
+ * PostgreSQL: a database without backups that turns them on, a full backup, a row that only the WAL
+ * archive holds, a dropped table, and then a point-in-time restore on a replacement node and volume
+ * that brings both rows back.
  */
-export async function backupDrill(work: string, podCidr: string): Promise<void> {
+export async function backupDrill(
+	work: string,
+	podCidr: string,
+	extra: readonly string[] = [],
+	profiles: readonly string[] = ["dev"],
+): Promise<void> {
 	const context =
 		process.env.CI === "true" ? await output("kubectl", ["config", "current-context"]) : "";
 	if (context.trim() !== `k3d-${DEV_CLUSTER}`) {
 		throw new Error("the destructive replacement-node drill requires the disposable CI cluster");
 	}
-	const credentials = await s3Storage(work);
+	// An installation without backups, with its servers running. An operator turns backups on in that state.
+	const [credentials] = await Promise.all([s3Storage(work), install(work, extra, profiles)]);
 	// Other field managers than `prepare`'s, so that these keys join the Secrets' existing ones.
 	const join = async (name: string, data: Record<string, string>) => {
 		await kubectl(
@@ -1637,7 +1691,16 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 		},
 	});
 	const backupOn = await drillLayer(work, source, "backup", backup({ enabled: false, time: "" }));
-	await install(work, backupOn);
+	const nodes = asArray(
+		asRecord(parseJson(await kubectl(["get", "nodes", "-o", "json"])), "nodes").items,
+		"nodes.items",
+	)
+		.filter((node) => asRecord(asRecord(node, "node").spec, "node spec").unschedulable !== true)
+		.map((node) =>
+			asString(asRecord(asRecord(node, "node").metadata, "node metadata").name, "node name"),
+		);
+	// A node takes a while to pull what each node runs, and the roll of the servers takes longer.
+	await Promise.all([install(work, backupOn), replacementNode()]);
 	// PostgreSQL reads the bucket's keys at its start, and an install that changes no value of its Pod keeps it.
 	await kubectl(["-n", NAMESPACE, "rollout", "restart", `statefulset/${RELEASE}-postgresql`]);
 	await kubectl([
@@ -1727,33 +1790,6 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 		asArray(asRecord(template.spec, "StatefulSet spec").volumeClaimTemplates, "claims")[0],
 		"claim template",
 	);
-	const nodes = asArray(
-		asRecord(parseJson(await kubectl(["get", "nodes", "-o", "json"])), "nodes").items,
-		"nodes.items",
-	)
-		.filter((node) => asRecord(asRecord(node, "node").spec, "node spec").unschedulable !== true)
-		.map((node) =>
-			asString(asRecord(asRecord(node, "node").metadata, "node metadata").name, "node name"),
-		);
-	const nodeName = `${DEV_CLUSTER}-restore-${process.pid}`;
-	await run("k3d", [
-		"node",
-		"create",
-		nodeName,
-		"--cluster",
-		DEV_CLUSTER,
-		"--role",
-		"agent",
-		"--k3s-arg",
-		"--kubelet-arg=pod-max-pids=4096",
-		"--k3s-node-label",
-		`hephaestus.build/restore-drill=${process.pid}`,
-		"--wait",
-		"--timeout",
-		"120s",
-	]);
-	// The new node is a sandbox node too, with a firewall of its own. Loading replaces the table on the others.
-	await sandboxIcmp(DEV_CLUSTER);
 	const replacement = asArray(
 		asRecord(
 			parseJson(
@@ -1838,25 +1874,7 @@ export async function backupDrill(work: string, podCidr: string): Promise<void> 
 		throw failure;
 	}
 	await install(work, [...backupOn, ...paused]);
-	let recovered = false;
-	let recoveryFailure: unknown;
-	for (let attempt = 0; attempt < 150; attempt += 1) {
-		try {
-			const recovery = await psql("SELECT pg_is_in_recovery()");
-			if (recovery.trim() === "f") {
-				recovered = true;
-				break;
-			}
-		} catch (error) {
-			recoveryFailure = error;
-		}
-		await sleep(2000);
-	}
-	if (!recovered) {
-		throw new Error("PostgreSQL did not finish recovery before clone lockdown", {
-			cause: recoveryFailure,
-		});
-	}
+	await recoveryEnds();
 	const restoredPod = asRecord(
 		parseJson(
 			await kubectl(["-n", NAMESPACE, "get", "pod", `${RELEASE}-postgresql-0`, "-o", "json"]),
@@ -5536,7 +5554,12 @@ if (import.meta.main) {
 					"backup-drill needs --pod-cidr <the cluster's Pod CIDR>, for the storage egress rule",
 				);
 			}
-			await backupDrill(work, cidr);
+			await backupDrill(
+				work,
+				cidr,
+				values.set.flatMap((setting) => ["--set", setting]),
+				values.profile,
+			);
 			break;
 		}
 		case "turn-roll":

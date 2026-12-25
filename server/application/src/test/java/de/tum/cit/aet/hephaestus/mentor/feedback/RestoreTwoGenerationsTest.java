@@ -42,7 +42,8 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         keepCopiesWithoutTheirOriginalSend(target, anchored);
         barrier(true);
         var id = enqueue(target, 1, "new-key");
-        var first = marker(target, deliveryKey(target, FeedbackSendAction.POST, 1), 1, "summary");
+        // Not the key of the first post: the prepared copy has that key, so the check would find the copy itself.
+        var first = marker(target, "lost", 1, "summary");
         String secondKey = deliveryKey(target, FeedbackSendAction.EDIT, 2);
         var second = marker(target, secondKey, 2, "summary");
         var note = marker(target, secondKey, 2, "line-1");
@@ -112,7 +113,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         settle(approved, () -> {}).run();
 
         assertThat(row).isIn("69a", "75");
-        assertThat(reads).containsExactly(new DeliveryMarkers.WorkItem(target));
+        assertThat(reads).containsExactly(target);
         assertThat(adoptions)
                 .containsExactly(List.of(new WorkCopyGenerations.FoundPart(
                         "summary", lost.nativeRef(), lost.threadRef(), lost.key(), 2, null)));

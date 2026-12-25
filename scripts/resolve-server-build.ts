@@ -8,6 +8,7 @@ import { output } from "./lib/process.ts";
 const shardCount = committedShards();
 const requiredJobs = [
 	"Server package",
+	"Server test classes",
 	"Build / Generated API",
 	"Build / Database migrations",
 	"Build / PostgreSQL drills",

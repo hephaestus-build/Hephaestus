@@ -160,21 +160,11 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
      * delete them, but the thread may still be in Slack.
      */
     private ItemSnapshot currentSnapshot(ItemRef item) {
-        Long sourceId = item.sourceId();
-        if (!supports(item) || sourceId == null) throw invisible();
-        var stored = threads.findByWorkspaceIdAndId(item.workspaceId(), sourceId)
-                .orElseThrow(
-                        () -> new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is no longer stored"));
-        // Erasing the person who wrote every message clears the thread's last message: its stored words are gone.
-        if (stored.getLastTs() == null)
-            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread has no stored messages left");
-        var thread = threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
-                .orElseThrow(() -> new ItemCaptureException(
-                        ItemCaptureCode.CONSENT_WITHHELD, "The channel's consent is not active"));
-        var active = connectionFor(item.workspaceId(), thread).orElseThrow(() -> unusable(item.workspaceId()));
+        var stored = connected(item);
+        var thread = stored.thread();
         switch (projection.threadReadability(
                 item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs())) {
-            case NOT_FOUND -> throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Thread was removed");
+            case NOT_FOUND -> throw removed();
             case CONSENT_NOT_ACTIVE -> throw participantsRefuse();
             // The turn's current words come back with the next sync. Without them it reads as an empty reply.
             case WORDS_ERASED ->
@@ -206,7 +196,7 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
         return new ItemSnapshot(
                 item,
                 ThreadEvents.version(mapper.writeValueAsBytes(payload), thread.getLastTs()),
-                active,
+                stored.connection(),
                 Map.of(),
                 roles,
                 new ItemLabel(
@@ -218,6 +208,39 @@ public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
                         thread.getSlackChannelName(),
                         null,
                         IntegrationKind.SLACK));
+    }
+
+    private record Connected(SlackThreadRepository.SettledCandidateRow thread, WorkspaceConnectionRef connection) {}
+
+    /** The stored thread of a consented channel, with its active connection. It asks nothing about the participants. */
+    private Connected connected(ItemRef item) {
+        Long sourceId = item.sourceId();
+        if (!supports(item) || sourceId == null) throw invisible();
+        var stored = threads.findByWorkspaceIdAndId(item.workspaceId(), sourceId)
+                .orElseThrow(
+                        () -> new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread is no longer stored"));
+        // Erasing the person who wrote every message clears the thread's last message: its stored words are gone.
+        if (stored.getLastTs() == null)
+            throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread has no stored messages left");
+        var thread = threads.findConsentedCandidateRow(item.workspaceId(), sourceId)
+                .orElseThrow(() -> new ItemCaptureException(
+                        ItemCaptureCode.CONSENT_WITHHELD, "The channel's consent is not active"));
+        var active = connectionFor(item.workspaceId(), thread).orElseThrow(() -> unusable(item.workspaceId()));
+        return new Connected(thread, active);
+    }
+
+    /** A thread has no state of its own. One with no live message is removed, whatever its participants chose. */
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
+    public Map<String, String> currentState(ItemRef item) {
+        var thread = connected(item).thread();
+        if (messages.countLiveTurns(item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs()) == 0)
+            throw removed();
+        return Map.of();
+    }
+
+    private static ItemCaptureException removed() {
+        return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Thread was removed");
     }
 
     /** A thread that nobody else wrote in is withheld, as one whose writers all chose No AI. */

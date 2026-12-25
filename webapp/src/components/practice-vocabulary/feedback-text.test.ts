@@ -56,6 +56,67 @@ describe("linkWork", () => {
 		]);
 	});
 
+	describe.each([
+		{ provider: "GITHUB", kind: "scm.pull_request", sigil: "#" },
+		{ provider: "GITLAB", kind: "scm.pull_request", sigil: "!" },
+	] as const)("with works of two repositories on $provider", ({ provider, kind, sigil }) => {
+		const piece = (container: string, number: number): ItemRef => ({
+			id: `${container} ${number}`,
+			kind,
+			label: `${sigil}${number}`,
+			url: `https://provider.example/${container}/${number}`,
+			container,
+			provider,
+		});
+		const server = piece("group/server", 12);
+		const webapp = piece("group/webapp", 12);
+
+		it("leaves a label that two known works share as words", () => {
+			const body = `See ${sigil}12.`;
+			expect(linkWork(body, [server, webapp])).toStrictEqual([text(body)]);
+		});
+
+		it("links a label that only one known work has, also when that work is known twice", () => {
+			expect(linkWork(`See ${sigil}12.`, [server, { ...server }])).toStrictEqual([
+				text("See "),
+				{ type: "work", ref: server },
+				text("."),
+			]);
+		});
+
+		it("links a full name to the work of that repository", () => {
+			expect(linkWork(`See Group/server${sigil}12.`, [server, webapp])).toStrictEqual([
+				text("See Group/server"),
+				{ type: "work", ref: server },
+				text("."),
+			]);
+		});
+
+		it.each(["group/other", "other", "my-group/server", "group/server/sub"])(
+			"leaves the label after %s, which is no known repository, as words",
+			(name) => {
+				const body = `See ${name}${sigil}12.`;
+				expect(linkWork(body, [server])).toStrictEqual([text(body)]);
+			},
+		);
+
+		it("links both ends of a range", () => {
+			const next = piece("group/server", 13);
+			expect(linkWork(`${sigil}12-${sigil}13`, [server, next])).toStrictEqual([
+				{ type: "work", ref: server },
+				text("-"),
+				{ type: "work", ref: next },
+			]);
+		});
+	});
+
+	it("never links a merge request's label to an issue", () => {
+		const issue = { ...pullRequest(21), kind: "scm.issue" };
+		expect(linkWork("In !21 the fix rode along.", [issue])).toStrictEqual([
+			text("In !21 the fix rode along."),
+		]);
+	});
+
 	it("keeps a run with no reference as one piece of text", () => {
 		expect(linkWork("Just a note.", [pullRequest(6)])).toStrictEqual([
 			{ type: "text", text: "Just a note." },

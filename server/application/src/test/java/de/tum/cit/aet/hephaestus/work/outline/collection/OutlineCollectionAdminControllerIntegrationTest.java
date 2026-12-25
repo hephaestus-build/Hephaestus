@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -291,6 +292,28 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     @Test
     @WithAdminUser
+    @DisplayName("PATCH cannot bring back a collection that Outline deleted, and cannot mark one as deleted")
+    void patchState_deletedCollection() {
+        ensureAdminMembership(workspace);
+        seedCollection(MirrorState.DELETED, SyncStatus.COMPLETE);
+
+        patchState(COLLECTION_ID, MirrorState.DELETED).expectStatus().isBadRequest();
+        patchState(COLLECTION_ID, MirrorState.ENABLED)
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.UNKNOWN_OUTLINE_COLLECTION.uri().toString());
+
+        assertThat(collectionRepository
+                        .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), connectionId, COLLECTION_ID)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(MirrorState.DELETED);
+    }
+
+    @Test
+    @WithAdminUser
     @DisplayName("DELETE removes the registry row and hard-deletes the collection's mirrored documents")
     void deleteErasesMirroredDocuments() {
         ensureAdminMembership(workspace);
@@ -489,7 +512,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .uri("/workspaces/{slug}/outline/collections/{id}", workspace.getWorkspaceSlug(), collectionId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new UpdateOutlineCollectionStateRequestDTO(state))
+                .bodyValue(Map.of("state", state))
                 .exchange();
     }
 

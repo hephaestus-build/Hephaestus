@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -11,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextReques
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -24,22 +28,29 @@ class SlackThreadsCaptureSourceTest extends BaseUnitTest {
     @Mock
     private ThreadProjection projection;
 
+    @Mock
+    private SlackThreadRepository threads;
+
     @Test
-    void contributesProjectedDeveloperConversationPayload() throws Exception {
-        SlackThreadsCaptureSource source = new SlackThreadsCaptureSource(projection, objectMapper);
-        when(projection.buildPayload(11L, 22L))
-                .thenReturn(objectMapper.createObjectNode().put("source", "slack"));
+    void contributesTheProjectedConversationsAndNamesEachStoredThread() throws Exception {
+        SlackThreadsCaptureSource source = new SlackThreadsCaptureSource(projection, threads, objectMapper);
+        var projected = objectMapper.createObjectNode().put("source", "slack");
+        projected.putArray("conversations").addObject().put("channel", "C1").put("threadTs", "1.5");
+        when(projection.buildPayload(11L, 22L)).thenReturn(projected);
+        var stored = mock(SlackThread.class);
+        when(stored.getId()).thenReturn(33L);
+        when(threads.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(11L, "C1", "1.5"))
+                .thenReturn(Optional.of(stored));
+        var sources = mock(ConversationContextRequest.Sources.class);
 
         Map<String, byte[]> files = new HashMap<>();
         source.contribute(
-                new ConversationContextRequest(
-                        11L, 22L, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
-                files);
+                new ConversationContextRequest(11L, 22L, UUID.randomUUID(), null, Access.FULL, sources), files);
 
         assertThat(files).containsOnlyKeys(SlackThreadsCaptureSource.OUTPUT_KEY);
         JsonNode payload =
                 objectMapper.readTree(Objects.requireNonNull(files.get(SlackThreadsCaptureSource.OUTPUT_KEY)));
         assertThat(payload.path("source").asString()).isEqualTo("slack");
-        verify(projection).buildPayload(11L, 22L);
+        verify(sources).chatThread(33L, SlackThreadsCaptureSource.OUTPUT_KEY);
     }
 }

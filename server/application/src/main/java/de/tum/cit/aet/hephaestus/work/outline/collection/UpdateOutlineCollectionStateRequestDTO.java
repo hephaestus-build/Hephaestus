@@ -13,4 +13,17 @@ import org.jspecify.annotations.NonNull;
 @Schema(description = "Transition a mirrored Outline collection to a target mirror state (pause / resume)")
 public record UpdateOutlineCollectionStateRequestDTO(
         @NonNull @NotNull @Schema(description = "Target mirror state", requiredMode = Schema.RequiredMode.REQUIRED)
-        MirrorState state) {}
+        Target state) {
+    /** The states an admin can choose. {@link MirrorState#DELETED} comes only from Outline. */
+    public enum Target {
+        ENABLED,
+        PAUSED;
+
+        MirrorState mirrorState() {
+            return switch (this) {
+                case ENABLED -> MirrorState.ENABLED;
+                case PAUSED -> MirrorState.PAUSED;
+            };
+        }
+    }
+}

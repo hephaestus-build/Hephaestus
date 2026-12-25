@@ -41,7 +41,7 @@ on:
         type: boolean
         default: false
       backup-drill:
-        description: Qualify replacement-storage recovery on the latest amd64 leg
+        description: Add the job that qualifies replacement-storage recovery on the latest minor on amd64
         type: boolean
         default: false
       history-drill:
@@ -84,18 +84,18 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: ./.github/actions/setup-toolchain
-        if: ${{ !(env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true') }}
+        if: ${{ !(env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false') }}
         with:
           install: "none"
       - uses: ./.github/actions/setup-toolchain
-        if: env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true'
+        if: env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false'
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-helm
       - uses: ./.github/actions/setup-kubernetes-tools
       # The render runs `helm lint --strict` on each set of values before it renders them.
       - name: Lint the chart and validate every rendered resource on the lowest and the latest Kubernetes
-        if: env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true'
+        if: env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false'
         run: |
           set -euo pipefail
           node scripts/kubernetes-cluster.ts render > manifests.yaml
@@ -169,7 +169,7 @@ jobs:
       # turn-roll installs its own release with the fake provider. Installing it first here would
       # wait for the same application twice and extend the queue's critical path.
       - name: Install, upgrade and verify
-        if: env.DRILLS != 'true'
+        if: env.DRILLS == 'false'
         env:
           COMMIT: ${{ inputs.commit }}
         run: |
@@ -201,14 +201,17 @@ jobs:
           # shellcheck disable=SC2086
           node scripts/kubernetes-cluster.ts turn-removal --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES \
             --set "release.version=v0.0.1-cluster" --pod-cidr 10.42.0.0/16
-      # k3s gives Pods 10.42.0.0/16, where the drill's S3 server runs.
-      # The nightly run opts in, and so does each cluster run of a change to the drill's inputs.
+      # k3s gives Pods 10.42.0.0/16, where the drill's S3 server runs. The drill installs its own source release.
       - name: Back up, then restore to a point in time
-        if: ${{ inputs.backup-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true' }}
-        run: node scripts/kubernetes-cluster.ts backup-drill --work "$RUNNER_TEMP/kubernetes-cluster" --pod-cidr 10.42.0.0/16
+        if: ${{ env.DRILLS == 'restore' }}
+        run: |
+          set -euo pipefail
+          if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
+          # shellcheck disable=SC2086 # PROFILES is a list of flags.
+          node scripts/kubernetes-cluster.ts backup-drill --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES --pod-cidr 10.42.0.0/16
       # A node that joins gets the agent image from the DaemonSet, and its first sandbox pulls nothing.
       - name: Start a sandbox on a new node without an image pull
-        if: ${{ env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true' }}
+        if: ${{ env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
         run: |
           set -euo pipefail
           if [ "$GVISOR" = true ]; then set -- --gvisor "$RUNNER_TEMP/gvisor"; fi
@@ -221,7 +224,7 @@ jobs:
         run: node scripts/kubernetes-memory-drill.ts release-images.tsv
       # Last: after `kubectl rollout undo`, a Helm change to the server conflicts (ci-cd.mdx § Release history drill).
       - name: Record release history through a restart and two rollbacks
-        if: ${{ inputs.history-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS != 'true' }}
+        if: ${{ inputs.history-drill && env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
         run: node scripts/release-history-drill.ts
       - wait-all: true
       - name: Record the cluster state
@@ -262,6 +265,24 @@ jobs:
       PROFILES: --profile dev
       GVISOR: "true"
       DRILLS: "true"
+    steps: *k3d-steps
+
+  # The nightly run opts in, and so does each cluster run of a change to the drill's inputs.
+  k3d-restore:
+    name: k3s 1.37 amd64 restore
+    if: inputs.backup-drill && !inputs.drills-only
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    env:
+      KUBERNETES_MINOR: "1.37"
+      NODE_IMAGE: docker.io/rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
+      KUBERNETES_ARCH: amd64
+      PROFILES: --profile dev
+      GVISOR: "true"
+      DRILLS: "restore"
     steps: *k3d-steps
 
   k3d-1-35-amd64:

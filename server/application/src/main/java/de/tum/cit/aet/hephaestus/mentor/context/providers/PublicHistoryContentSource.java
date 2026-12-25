@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
-import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -63,19 +62,7 @@ public class PublicHistoryContentSource {
             }
         var item = assignments.getFirst().item();
         var label = labels.modelLabels(job.getWorkspaceId(), List.of(item)).get(item.itemId());
-        var ref = new ItemRefDTO(
-                Long.toString(item.itemId()),
-                item.kind().value(),
-                item.parentId() == null ? null : Long.toString(item.parentId()),
-                label == null ? null : label.integration(),
-                label == null
-                        ? item.kind().value()
-                        : label.noun() + (label.number() == null ? "" : " #" + label.number()),
-                label == null ? null : label.title(),
-                label == null ? null : label.url(),
-                label == null ? null : label.container(),
-                item.path(),
-                null);
+        var ref = new PublicFeedbackSnapshot.Item(item.kind().value(), label == null ? null : label.url());
         var projection = selected.stream()
                 .map(entry -> mapper.treeToValue(entry.publicHistory(), PublicFeedbackSnapshot.Entry.class))
                 .toList();

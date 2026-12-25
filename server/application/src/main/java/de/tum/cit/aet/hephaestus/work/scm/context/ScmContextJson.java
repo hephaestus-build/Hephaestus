@@ -1,8 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -12,6 +16,18 @@ final class ScmContextJson {
     private static final int MAX_BODY_CHARS = 1_000;
 
     private ScmContextJson() {}
+
+    /** Names every item that the document at {@code file} shows under {@code key}, its id. */
+    static void nameItems(ConversationContextRequest.Sources sources, JsonNode document, String key, String file) {
+        document.findValues(key).forEach(id -> sources.scmItem(id.asLong(), file));
+    }
+
+    /** Names an item whose words the document at {@code file} holds, and its repository. */
+    static void nameItem(ConversationContextRequest.Sources sources, Issue item, String file) {
+        sources.scmItem(item.getId(), file);
+        Repository repository = item.getRepository();
+        if (repository != null && repository.getId() != null) sources.repository(repository.getId(), file);
+    }
 
     /** @return whether the body was clipped */
     static boolean putComment(

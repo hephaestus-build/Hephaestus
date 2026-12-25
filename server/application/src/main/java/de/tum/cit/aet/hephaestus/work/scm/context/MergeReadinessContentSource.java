@@ -127,9 +127,10 @@ public class MergeReadinessContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        ConversationContextRequest req = request;
+        ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
+        nameItems(request.sources(), payload, OUTPUT_KEY);
         try {
-            files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(buildPayload(req.workspaceId(), req.developerId())));
+            files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {
             throw new IllegalStateException("Failed to serialize merge readiness context", e);
         }
@@ -144,9 +145,18 @@ public class MergeReadinessContentSource implements ContentSource {
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.REPEATABLE_READ)
     public Optional<JsonNode> read(
             long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
-        return pullRequestIdOf(path)
-                .map(id ->
-                        inspectPayload(workspaceId, accountId, id, repository -> sources.repository(repository, path)));
+        return pullRequestIdOf(path).map(id -> {
+            ObjectNode document =
+                    inspectPayload(workspaceId, accountId, id, repository -> sources.repository(repository, path));
+            nameItems(sources, document, path);
+            return document;
+        });
+    }
+
+    /** The pull requests, with the words of everyone who has a role on them, and the issues that they close. */
+    private static void nameItems(ConversationContextRequest.Sources sources, JsonNode document, String file) {
+        ScmContextJson.nameItems(sources, document, "pullRequestId", file);
+        ScmContextJson.nameItems(sources, document, "issueId", file);
     }
 
     public static Optional<Long> pullRequestIdOf(String key) {

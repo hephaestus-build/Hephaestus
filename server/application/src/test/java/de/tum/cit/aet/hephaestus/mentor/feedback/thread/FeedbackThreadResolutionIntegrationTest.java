@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -172,6 +172,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     @Autowired
     ApplicationEventPublisher events;
 
+    /** Where the work is when the write starts. */
+    private static final FeedbackTarget.Place NOW =
+            new FeedbackTarget.Place("https://example.test", "octo/renamed#1", 42L, null, null);
+
     private final Threads provider = new Threads();
     private FeedbackTarget target;
     private ReviewIntegrationData.Scenario scenario;
@@ -191,7 +195,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
                         .map(facts -> facts.id())
                         .collect(Collectors.toSet()));
-        var targets = mock(FeedbackTargetResolver.class);
+        var targets = FeedbackTargetResolverMocks.unmoved();
         target = new FeedbackTarget(
                 new ItemRef(
                         scenario.workspace().getId(),
@@ -204,6 +208,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                         IntegrationKind.GITHUB, scenario.workspace().getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
         when(targets.resolveExisting(any())).thenAnswer(call -> target);
+        when(targets.current(any()))
+                .thenAnswer(call -> call.<FeedbackTarget>getArgument(0).at(NOW));
         // A proxy applies the steps' own transaction boundaries, as the bean's proxy does.
         var proxy = new ProxyFactory(new FeedbackThreadSteps(
                 resolutions,
@@ -237,6 +243,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(resolving.getState()).isEqualTo(FeedbackThreadResolutionState.PENDING);
         assertThat(run(resolving)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.threads).containsEntry(thread, true);
+        assertThat(provider.place).isEqualTo(NOW);
         var resolved = resolution(thread);
         assertThat(resolved.getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
         assertThat(resolved.getActor()).isEqualTo(Threads.BOT);
@@ -958,6 +965,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         @Nullable
         Runnable during;
 
+        FeedbackTarget.@Nullable Place place;
+
         IntegrationKind kind = IntegrationKind.GITHUB;
 
         @Override
@@ -972,6 +981,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
         @Override
         public ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor) {
+            place = target.place();
             var hook = during;
             during = null;
             if (hook != null) hook.run();

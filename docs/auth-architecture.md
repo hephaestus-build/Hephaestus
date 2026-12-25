@@ -52,8 +52,11 @@ A SQL statement of another module reads `person_view`, a view that Accounts owns
 For a key, the view says what public pages show, whether AI may read the person's text, and whether anything new may be recorded.
 It holds no name, email address or login, no status of an account and no kind of a restriction.
 A key can have several rows, and one row that refuses is sufficient. A key without a row has no answer.
+A link that the person removed can still have a row. A statement that needs the current link must ask for it.
 An erasure at an Outline server without a team counts at every team. A statement that asks what may be recorded about an Outline identity must also ask for the key without a team.
-Older statements still read the tables. The lists of the [module rules](./contributor/system-design.mdx) name those in Java, and those lists can only become shorter.
+A statement that needs the status of an account reads `account_view`, which also belongs to Accounts.
+It has one row for each account, with the status and whether the person refuses AI. Each statement has its own rule about the status.
+Older statements still read the tables.
 
 An active link to a claimed account prevents another account from linking the same identity.
 After a disconnect, a person can link that identity to another account with fresh provider proof.

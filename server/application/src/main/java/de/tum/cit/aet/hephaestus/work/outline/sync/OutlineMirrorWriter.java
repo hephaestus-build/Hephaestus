@@ -130,14 +130,14 @@ public class OutlineMirrorWriter {
     }
 
     /**
-     * See {@link OutlineMirrorTransactions#recordCollectionDeleted}.
+     * See {@link OutlineMirrorTransactions#markCollectionDeleted}.
      *
      * @throws ObjectOptimisticLockingFailureException if the write lost the race twice
      */
-    public void recordCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
+    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
         retryOnce(
                 () -> {
-                    transactions.recordCollectionDeleted(source, collectionId, attempt);
+                    transactions.markCollectionDeleted(source, collectionId, attempt);
                     return null;
                 },
                 collectionId);

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
@@ -18,8 +19,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -124,11 +127,18 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
                 .containsExactly(answeredProblem.toString());
         assertThat(rows.get(1).path("body").asString()).isEqualTo("The open point");
         assertThat(rows.get(1).has("answeredProblemIds")).isFalse();
-        assertThat(source.read(1L, 2L, rows.get(0).path("resource").asString(), ConversationContextRequest.Sources.NONE)
+        var sources = mock(ConversationContextRequest.Sources.class);
+        String detail = rows.get(0).path("resource").asString();
+        assertThat(source.read(1L, 2L, detail, sources)
                         .orElseThrow()
                         .path("body")
                         .asString())
                 .isEqualTo("Both points");
+        source.contribute(
+                new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null, Access.FULL, sources), new HashMap<>());
+        verify(sources).feedback(comment.feedbackId(), detail);
+        verify(sources).feedback(comment.feedbackId(), DeliveredFeedbackContentSource.OUTPUT_KEY);
+        verify(sources).feedback(other.feedbackId(), DeliveredFeedbackContentSource.OUTPUT_KEY);
     }
 
     /** A turn that reads one surface gets no answer words; they can be from an app answer (ADR 0123 decision 4). */

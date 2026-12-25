@@ -168,7 +168,12 @@ Hephaestus applies the deletion also while the workspace is suspended or Outline
 There is one exception. The event of a deleted document must show the document as deleted and contain the time of its last change. If it does not, Hephaestus asks Outline first, so it does not take this event in a suspended workspace.
 
 If the event of a deleted document does not arrive, the next complete Outline sync of its collection finds the deletion.
-If the event of a deleted collection does not arrive, no sync erases its documents. The collection then shows an error. To erase the documents, select **Remove and erase…** in the actions menu of the collection ([Connect Outline](/user/integrations#connect-outline)).
+That sync also erases the text of a document that Outline no longer shows to the API key. For a document in the trash, Outline can give the same answer.
+If the event of a deleted collection does not arrive, the next complete Outline sync of the workspace finds the deletion. This also applies to a paused collection.
+
+Outline before 0.85 does not tell Hephaestus if the collection is deleted or hidden from the API key. Then no sync erases its documents. The collection shows an error, unless it is paused. To erase the documents, select **Remove and erase…** in the actions menu of the collection ([Connect Outline](/user/integrations#connect-outline)).
+
+A deleted collection stays in the list with the state **Deleted in Outline** until you remove it.
 
 ## Messages deleted or edited in Slack
 

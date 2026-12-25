@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -89,6 +90,14 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** The ones among {@code ids} that are still stored. */
     @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids")
     List<UUID> findStoredIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    /** The ones among {@code ids} that are stored with their words: a person's erasure clears migrated history. */
+    @Query(
+            value =
+                    "SELECT id FROM result WHERE workspace_id = :workspaceId AND id = ANY(:ids) AND evidence_version <> "
+                            + EvidenceVersion.MIGRATED,
+            nativeQuery = true)
+    Set<UUID> findIdsWithWords(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     /** The ones among {@code ids} that ended. */
     @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.endedAt IS NOT NULL")

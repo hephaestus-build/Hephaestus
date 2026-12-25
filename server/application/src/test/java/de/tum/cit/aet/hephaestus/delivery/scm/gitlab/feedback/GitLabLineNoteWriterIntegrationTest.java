@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
@@ -39,6 +41,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -89,8 +92,11 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         .version(call.getArgument(1))
                         .integration(new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspace.getId(), null, 1L))
                         .build());
+        var place = new Evidence.Place(
+                IntegrationKind.GITLAB.name(), "https://gitlab.example.test", "group/project!42", 42L, base, head);
+        doReturn(Optional.of(place)).when(workEvidence).place(workspace.getId(), itemId, reviewed.value(), base);
         var resolution = new FeedbackTargetResolver(
-                basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)));
+                basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)), workEvidence);
         assertThat(context.getBean(ReviewSnapshotQuery.class).requestedByComment(workspace.getId(), reviewId, itemId))
                 .isEqualTo(command);
         prepare(true);
@@ -139,8 +145,8 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 targets,
                 new GitLabDiffVersionReader(calls),
                 ScmFeedbackFixtures.formatter());
-        var corrector =
-                new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections);
+        var corrector = new PostedCopyCorrector(
+                copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections, resolution);
         sender = sender(new FeedbackSendService(
                 transactions,
                 resolution,

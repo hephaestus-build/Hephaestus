@@ -80,6 +80,26 @@ class ReviewProducerSignalsTest {
     }
 
     @Test
+    void shouldLogTheSharedReasonAndCountTheExactOne() {
+        var chosen = new ReviewProducerChosen(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                7L,
+                FeedbackProducer.OBSERVATIONS,
+                FeedbackProducerReason.AUTHOR_NOT_CONSENTING);
+
+        try (var logs = new LogCapture(ReviewProducerSignals.class)) {
+            transaction.executeWithoutResult(status -> context.publishEvent(chosen));
+
+            assertThat(logs.events("review.producer.chosen"))
+                    .singleElement()
+                    .satisfies(fields -> assertThat(fields).containsEntry("feedback.producer.reason", "owner_refused"));
+        }
+
+        assertThat(produced("observations", "author_not_consenting")).isEqualTo(1);
+    }
+
+    @Test
     void shouldCountAndLogNothingForASealThatRollsBack() {
         try (var logs = new LogCapture(ReviewProducerSignals.class)) {
             transaction.executeWithoutResult(status -> {

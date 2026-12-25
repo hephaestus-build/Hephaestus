@@ -18,7 +18,7 @@ inputs:
     required: false
     default: ""
   path:
-    description: "The directory that receives the files. `wait` reads it from its `start`"
+    description: "The directory that receives the files. `wait` needs the path of its `start`. Downloads to different paths can overlap"
     required: false
     default: ""
 runs:
@@ -67,13 +67,13 @@ runs:
           unzip -q -o "$work/artifact.zip" -d "$DESTINATION"
           echo "Downloaded artifact $id (sha256:$digest)"
         }
-        dir="$RUNNER_TEMP/artifact-download"
+        dir="$RUNNER_TEMP/artifact-download-${DESTINATION//\//-}"
         case "$PHASE" in
           "") download ;;
           start)
             [ -n "$DESTINATION" ] || fail "start needs a path"
-            # A second start would write its status over the first one's.
-            mkdir "$dir" || fail "This job has already started a download in the background"
+            # A second start to the same path would write its status over the first one's.
+            mkdir "$dir" || fail "This job has already started a download to $DESTINATION in the background"
             # As in postgres-image: the background shell holds the lock until it has written its status, and it
             # writes to a file, because a process that keeps the step's output open would hold the step open.
             exec 9>"$dir/lock"
@@ -86,7 +86,7 @@ runs:
             exec 9>&-
             ;;
           wait)
-            [ -e "$dir/lock" ] || fail "wait ran without a start"
+            [ -e "$dir/lock" ] || fail "wait ran without a start for the path '$DESTINATION'"
             flock "$dir/lock" true
             cat "$dir/log"
             exit "$(cat "$dir/status")"

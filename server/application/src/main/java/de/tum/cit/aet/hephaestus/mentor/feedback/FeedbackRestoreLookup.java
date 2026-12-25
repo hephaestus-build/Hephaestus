@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,12 +31,13 @@ import org.springframework.transaction.annotation.Transactional;
 class FeedbackRestoreLookup {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
-    private final WorkRestoreTarget targets;
+    private final Evidence evidence;
     private final ItemIndexService items;
     private final GitProviderRegistry actors;
     private final PersonIdentityResolver identities;
 
     /**
+     * @param work what the marker reader needs to find the work at its provider
      * @param ownLane the lane of the action under check, else the lane in the stored markers of started copies. A claim
      *     of the developer's account keeps it, although a new copy of the claimed account gets another one.
      * @param ownKeys the action's key and the stored keys of copies the check needs to verify
@@ -47,7 +48,7 @@ class FeedbackRestoreLookup {
      * @param startedParts the stored marker and any existing receipt of each started part the check needs to verify
      */
     record Snapshot(
-            String providerTarget,
+            DeliveryMarkers.WorkItem work,
             UUID feedbackId,
             long accountId,
             List<Long> candidateAccounts,
@@ -56,7 +57,11 @@ class FeedbackRestoreLookup {
             Set<String> ownKeys,
             int ownGeneration,
             Set<String> foreignKeys,
-            Map<String, StartedPart> startedParts) {}
+            Map<String, StartedPart> startedParts) {
+        String providerTarget() {
+            return work.providerTarget();
+        }
+    }
 
     record StartedPart(
             DeliveryKeys.@Nullable WorkMarker marker,
@@ -84,14 +89,14 @@ class FeedbackRestoreLookup {
         if (row == null || row.getDestination() != FeedbackDestination.ON_WORK) return Optional.empty();
         Long itemId = row.getItemId();
         if (itemId == null) return Optional.empty();
-        var target = targets.restoreTarget(workspaceId, itemId).orElse(null);
-        if (target == null) return Optional.empty();
+        var work = evidence.work(workspaceId, itemId).orElse(null);
+        if (work == null) return Optional.empty();
 
-        var children = new ArrayList<>(items.childIds(workspaceId, target.itemId()));
-        children.add(target.itemId());
+        var children = new ArrayList<>(items.childIds(workspaceId, work.itemId()));
+        children.add(work.itemId());
         var accounts = new LinkedHashSet<>(feedback.restoreCandidateAccounts(workspaceId, children));
         accounts.add(row.getDeveloperId());
-        Long author = target.authorActorId();
+        Long author = work.authorActorId();
         if (author != null)
             Optional.ofNullable(actors.actors(List.of(author)).get(author))
                     .flatMap(actor -> identities.accountFor(
@@ -120,8 +125,7 @@ class FeedbackRestoreLookup {
                         .map(DeliveryKeys.WorkMarker::lane)
                         .filter(Objects::nonNull)
                         .findFirst())
-                .orElseGet(
-                        () -> new WorkCopyDelivery(workspaceId, target.providerTarget(), row.getDeveloperId()).lane());
+                .orElseGet(() -> new WorkCopyDelivery(workspaceId, work.target(), row.getDeveloperId()).lane());
         int ownGeneration = storedMarkers.stream()
                 .map(DeliveryKeys.WorkMarker::gen)
                 .filter(Objects::nonNull)
@@ -132,11 +136,11 @@ class FeedbackRestoreLookup {
         for (var copy : checked)
             if (copy.getWriteStartedAt() != null) startedParts.put(part(copy), StartedPart.of(copy));
         return Optional.of(new Snapshot(
-                target.providerTarget(),
+                new DeliveryMarkers.WorkItem(work.target(), work.serverUrl(), work.path()),
                 feedbackId,
                 row.getDeveloperId(),
                 List.copyOf(accounts),
-                expectedParts(target.providerTarget(), workCopies, deliveryKey, reconciling),
+                expectedParts(work.target(), workCopies, deliveryKey, reconciling),
                 ownLane,
                 Set.copyOf(ownKeys),
                 ownGeneration,

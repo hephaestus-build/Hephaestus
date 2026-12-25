@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
@@ -89,6 +90,12 @@ public class SharedTestDoubles {
     @Primary
     OutlineContentClient outlineContentClient() {
         return mock(OutlineContentClient.class);
+    }
+
+    @Bean
+    @Primary
+    OutlineDeletionCheck outlineDeletionCheck() {
+        return mock(OutlineDeletionCheck.class);
     }
 
     @Bean

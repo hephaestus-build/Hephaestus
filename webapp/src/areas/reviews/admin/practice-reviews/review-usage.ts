@@ -68,3 +68,13 @@ export function attemptCostText(attempt: ReviewUsageAttempt): string {
 	const cost = formatCostUsd(Number(attempt.costUsd));
 	return attempt.includesUpperBound ? `up to ${cost}, usage of some calls not measured` : cost;
 }
+
+/** Tokens read leave out cache reads and cache writes, like the total "Tokens read" of the review. */
+export function attemptUsageText({
+	calls,
+	inputTokens,
+	outputTokens,
+}: Pick<ReviewUsageAttempt, "calls" | "inputTokens" | "outputTokens">): string {
+	const callsText = calls === 1 ? "1 call" : `${formatNumber(calls)} calls`;
+	return `${formatNumber(inputTokens)} tokens read · ${formatNumber(outputTokens)} written · ${callsText}`;
+}

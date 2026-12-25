@@ -11,10 +11,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.Collection;
@@ -55,8 +54,7 @@ public class FeedbackSendQueue {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
-    private final Optional<WorkRestoreTarget> restoreTargets;
-    private final WorkDeliveryTarget deliveryTargets;
+    private final Evidence evidence;
     private final FeedbackBasisRepository basis;
     private final WorkCopyGenerationRepository generations;
 
@@ -176,7 +174,9 @@ public class FeedbackSendQueue {
 
     Optional<String> workTarget(Feedback row) {
         Long itemId = row.getItemId();
-        return itemId == null ? Optional.empty() : deliveryTargets.find(row.getWorkspaceId(), itemId);
+        return itemId == null
+                ? Optional.empty()
+                : evidence.work(row.getWorkspaceId(), itemId).map(Evidence.Work::target);
     }
 
     private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {
@@ -274,10 +274,9 @@ public class FeedbackSendQueue {
         Long item = row.getItemId();
         // An unresolved target uses a local key and the epoch, so no provider read can satisfy its check.
         if (item == null) return new RestoreScope.Target("feedback:" + row.getId(), Instant.EPOCH);
-        return restoreTargets
-                .flatMap(resolver -> resolver.restoreTarget(row.getWorkspaceId(), item))
-                .map(target -> new RestoreScope.Target(
-                        target.providerTarget(), Objects.requireNonNullElse(target.targetCreatedAt(), Instant.EPOCH)))
+        return evidence.work(row.getWorkspaceId(), item)
+                .map(work -> new RestoreScope.Target(
+                        work.target(), Objects.requireNonNullElse(work.createdAt(), Instant.EPOCH)))
                 .orElseGet(() -> new RestoreScope.Target("item:" + item, Instant.EPOCH));
     }
 
