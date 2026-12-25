@@ -124,6 +124,25 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveTheDefaultAloneWhenAProgramStillSendsItWithTheReviewSettings() {
+        patch(admin, PRACTICES, etag(PRACTICES), Map.of("defaultFeedbackMode", "ON_REQUEST"))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        patch(admin, REVIEWS, etag(REVIEWS), Map.of("defaultFeedbackMode", "OFF", "workCopyEnabled", true))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        patch(admin, REVIEWS, etag(REVIEWS), Map.of("reset", List.of("DEFAULT_FEEDBACK_MODE")))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+
+        assertStoredMode("ON_REQUEST");
+    }
+
+    @Test
     void shouldRefuseApproveFirst() {
         patch(admin, PRACTICES, etag(PRACTICES), Map.of("defaultFeedbackMode", "APPROVE_FIRST"))
                 .expectStatus()

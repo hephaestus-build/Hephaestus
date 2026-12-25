@@ -19,7 +19,7 @@ record PracticeSettingsProjection(
              "properties": {
                "etag": {"type": "string", "description": "Send this with a change to the settings"},
                "defaultFeedbackMode": {"type": "string"},
-               "defaultFeedbackModeOverride": {"type": ["string", "null"], "description": "The workspace's own default; null inherits the instance's"},
+               "defaultFeedbackModeOverride": {"type": ["string", "null"], "description": "The workspace's own default; null while nobody has chosen one, and then Automatic applies with no copy on the work"},
                "workCopyEnabled": {"type": "boolean", "description": "Whether the workspace default lets a copy appear on the work. A default with no stored mode has it off"}}}
             """;
 

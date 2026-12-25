@@ -550,6 +550,19 @@ describe("review route", () => {
 		expect(screen.queryByRole("switch", { name: "Send feedback" })).toBeNull();
 	});
 
+	it("says that the review settings did not load when the workspace default fails", async () => {
+		stubWorkspace([
+			http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
+				HttpResponse.json({ status: 500 }, { status: 500 }),
+			),
+		]);
+
+		renderRouteAt("/w/acme/admin/practices/review");
+
+		await screen.findByText("We could not load the review settings", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("radiogroup", { name: "Workspace feedback mode" })).toBeNull();
+	});
+
 	// Null restores inheritance; Off is an explicit choice and cannot serve as reset.
 	it("overrides a practice's feedback mode and makes it inherit again with an explicit null", async () => {
 		const bodies: SetFeedbackModeRequest[] = [];

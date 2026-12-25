@@ -7,13 +7,13 @@ import org.jspecify.annotations.Nullable;
 
 /** The reset is applied before the values, so one request can reset the default and choose a new one. */
 @Schema(
-        description = "Update what a workspace sets for all its practices. Null fields unchanged; 'reset' clears to"
-                + " inherit.")
+        description = "Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a"
+                + " stored choice.")
 public record UpdatePracticeSettingsRequestDTO(
         @Schema(
                 description =
-                        "The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset restores"
-                                + " inheritance.")
+                        "The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset removes"
+                                + " the stored mode, and Automatic applies with no copy on the work.")
         @Nullable
         FeedbackMode defaultFeedbackMode,
 
@@ -24,5 +24,5 @@ public record UpdatePracticeSettingsRequestDTO(
         @Nullable
         Boolean workCopyEnabled,
 
-        @Schema(description = "Fields to reset back to inherit") @Nullable
+        @Schema(description = "Fields whose stored choice is removed") @Nullable
         Set<PracticeSettingsField> reset) {}
