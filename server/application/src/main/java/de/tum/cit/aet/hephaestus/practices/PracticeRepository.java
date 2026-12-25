@@ -47,7 +47,7 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     List<Practice> findByWorkspaceIdAndIdIn(Long workspaceId, Collection<Long> ids);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
-    List<Practice> findWithDraftsByWorkspaceIdAndIdIn(Long workspaceId, Collection<Long> ids);
+    List<Practice> findWithDraftsByWorkspaceIdAndIdInOrderBySlugAsc(Long workspaceId, Collection<Long> ids);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
