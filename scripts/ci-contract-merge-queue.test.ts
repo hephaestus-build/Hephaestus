@@ -2708,7 +2708,7 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	]) {
 		for (const queue of [false, true]) {
 			assert.equal(jobRuns(kubernetes, "k3d-drills", event, {}, false, { queue }), queue);
-			for (const key of ["k3d", "k3d-drills", "k3d-1-35-amd64", "k3d-1-35-arm64"]) {
+			for (const key of ["k3d", "k3d-drills", "k3d-restore", "k3d-1-35-amd64", "k3d-1-35-arm64"]) {
 				const localEnv = jobs.getIn([key, "env"]);
 				assert.ok(isMap(localEnv));
 				const jobValues = asRecord(localEnv.toJSON(), `${key} environment`);
@@ -2748,12 +2748,13 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 					selected("Verify kubelet memory eviction order on a disposable node"),
 					drills && event !== "pull_request" && event !== "merge_group",
 				);
-				assert.equal(selected("Install, upgrade and verify"), !drills);
+				const restore = key === "k3d-restore";
+				assert.equal(selected("Install, upgrade and verify"), !drills && !restore);
 				assert.equal(
 					selected("Start a sandbox on a new node without an image pull"),
 					key === "k3d",
 				);
-				assert.equal(selected("Back up, then restore to a point in time"), key === "k3d");
+				assert.equal(selected("Back up, then restore to a point in time"), restore);
 				assert.equal(
 					selected("Record release history through a restart and two rollbacks"),
 					key === "k3d",
@@ -2833,7 +2834,12 @@ void test("replacement-storage recovery runs nightly and in each cluster run of 
 		"recovery selector",
 	);
 	const input = cicd.getIn(["jobs", "Kubernetes", "with", "backup-drill"]);
-	const drill = namedStep(kubernetes, ["jobs", "k3d"], "Back up, then restore to a point in time");
+	// The step of that job is the subject of the test above. Here, the input decides whether the job runs.
+	const recovers = (event: string, enabled: unknown) =>
+		jobRuns(kubernetes, "k3d-restore", event, {}, false, {
+			queue: event !== "pull_request",
+			"backup-drill": enabled,
+		});
 	for (const [file, relevant] of [
 		["deploy/chart/hephaestus/templates/postgresql-backup.yaml", true],
 		["deploy/chart/hephaestus/templates/networkpolicy.yaml", true],
@@ -2860,27 +2866,34 @@ void test("replacement-storage recovery runs nightly and in each cluster run of 
 				String(relevant && ["pull_request", "merge_group"].includes(event)),
 				`${event}: ${file}`,
 			);
-			assert.equal(
-				evaluateLeg(drill.get("if"), event === "merge_group", {
-					minor: "1.37",
-					arch: "amd64",
-					"backup-drill": enabled === "true",
-				}),
-				enabled,
-			);
+			assert.equal(recovers(event, enabled === "true"), enabled === "true");
 		}
 	}
 	const enabled = nightly.getIn(["jobs", "Kubernetes", "with", "backup-drill"]);
 	assert.equal(enabled, true);
+	assert.equal(recovers("schedule", enabled), true);
 	assert.deepEqual(
-		clusterMatrix(true, true)
-			.include.filter((leg) => leg.leg === "k3d")
-			.filter(
-				(leg) => evaluateLeg(drill.get("if"), true, { ...leg, "backup-drill": enabled }) === "true",
-			)
-			.map((leg) => `${leg.minor} ${leg.arch}`),
-		["1.37 amd64"],
+		clusterMatrix(true, false, true, true).include.filter((leg) => leg.leg === "restore"),
+		[{ leg: "restore", minor: "1.37", arch: "amd64" }],
 	);
+	for (const key of [["runs-on"], ["env", "NODE_IMAGE"], ["env", "PROFILES"], ["env", "GVISOR"]]) {
+		const value = kubernetes.getIn(["jobs", "k3d-restore", ...key]);
+		assert.ok(value !== undefined, key.join("."));
+		assert.equal(value, kubernetes.getIn(["jobs", "k3d", ...key]), key.join("."));
+	}
+	const command = (key: string, name: string) =>
+		String(namedStep(kubernetes, ["jobs", key], name).get("run"));
+	const restore = command("k3d-restore", "Back up, then restore to a point in time");
+	assert.match(
+		restore,
+		/kubernetes-cluster\.ts backup-drill --work "[^"]+" \$PROFILES /u,
+		"the recovery installs the profiles of its job",
+	);
+	const gvisor =
+		/^if \[ "\$GVISOR" = true \]; then PROFILES="\$PROFILES .*runtimeClassName=gvisor.*$/mu;
+	const sandboxed = gvisor.exec(restore)?.[0];
+	assert.ok(sandboxed !== undefined, "the recovery installs its sandboxes with gVisor");
+	assert.equal(sandboxed, gvisor.exec(command("k3d", "Install, upgrade and verify"))?.[0]);
 	assert.equal(
 		kubernetes.getIn(["on", "workflow_call", "inputs", "backup-drill", "default"]),
 		false,
