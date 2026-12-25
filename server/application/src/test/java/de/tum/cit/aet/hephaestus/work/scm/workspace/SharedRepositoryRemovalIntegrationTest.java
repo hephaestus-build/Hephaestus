@@ -293,7 +293,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         assertDisconnected(tenant);
         assertThat(repositories.findById(mirror.id())).isPresent();
 
-        assertThat(eraseDue(tenant)).isTrue();
+        assertThat(eraseDue(tenant)).isEqualTo(ConnectionErasures.Outcome.DONE);
 
         assertErased(mirror);
     }
@@ -335,7 +335,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 strategy);
     }
 
-    private boolean eraseDue(Tenant tenant) {
+    private ConnectionErasures.Outcome eraseDue(Tenant tenant) {
         var connection = connections.findByWorkspaceId(tenant.workspaceId()).getFirst();
         return erasures.eraseDue(tenant.workspaceId(), Objects.requireNonNull(connection.getId()));
     }

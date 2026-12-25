@@ -8,15 +8,11 @@ import java.util.Set;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * Erases the rows that one module owns when a connection ends. Each module implements it once for its own rows, not
- * once per provider. Connections calls every implementation that covers the kind, in one transaction with the end of
- * the connection: first each {@link #hold}, then it takes the workspace's context fence, then each {@link #erase} in
- * the order of {@link Rows}. A failure rolls back all of them, and the connection stays.
+ * Erases one module's rows after a connection ends. Each call joins the transaction that Connections opens for that
+ * module. A retry starts with the first owner, so an owner must also succeed when its rows are already gone.
  *
- * <p>The server does not start when a provider that it can connect has no implementation for one of the {@link Rows}.
- *
- * <p>Both methods join the caller's transaction and are idempotent. The two steps and their order are in {@code
- * docs/contributor/transactions.mdx} § Lock in one order.
+ * <p>For a workspace purge or a restore, the caller owns the transaction. All owners must then take their source
+ * locks before the first context fence (see the lock order in {@code docs/contributor/transactions.mdx}).
  */
 @NamedInterface(name = "spi", propagate = false)
 public interface ConnectionDataErasure {
@@ -46,6 +42,7 @@ public interface ConnectionDataErasure {
     /** What that person could expect to lose here and does not. */
     Set<Kept> keeps(IntegrationKind kind);
 
-    /** Erases the rows. Connections holds the workspace's context fence exclusively. */
-    void erase(WorkspaceConnectionRef ref);
+    /** Erases a batch under the exclusive context fence. Return {@link ErasureProgress#MORE} only after reducing the
+     * number of rows left. Throw on failure so the transaction rolls back. */
+    ErasureProgress erase(WorkspaceConnectionRef ref);
 }

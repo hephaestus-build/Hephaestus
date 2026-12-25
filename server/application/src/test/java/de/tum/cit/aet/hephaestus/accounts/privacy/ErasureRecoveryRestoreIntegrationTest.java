@@ -487,7 +487,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(connections.findById(slackId).orElseThrow().getEraseAfter())
                 .isAfter(Instant.now().plus(6, ChronoUnit.DAYS));
-        assertThat(erasures.eraseDue(workspace.getId(), slackId)).isFalse();
+        assertThat(erasures.eraseDue(workspace.getId(), slackId)).isEqualTo(ConnectionErasures.Outcome.SKIPPED);
         assertThat(slackText(message)).isEqualTo("Words that an admin kept");
     }
 

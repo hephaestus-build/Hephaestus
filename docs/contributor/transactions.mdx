@@ -417,14 +417,19 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A deletion that Slack reports shares the workspace and the channel row too.
   Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.
   The webhook receiver shares the channel row after the connection, and before it stores the event of a new channel message.
-- The end of a connection erases the rows of several modules in one transaction (`ConnectionErasures`).
-  Each module implements `ConnectionDataErasure` for its own rows, and Connections calls all of them in this order:
-  1. `hold` of each owner. Slack takes its channels. Outline takes its collections, then its documents.
+- After a disconnect, `ConnectionErasures` calls each owner of derived rows before the owner of the source rows.
+  A module can need the source IDs to find its derived rows.
+  Each call to `ConnectionErasureStep#eraseDue` has its own transaction.
+  1. Lock the workspace, then the connection. Check the lifecycle generation and the erasure date again.
+     Another pass can finish and the connection can start and end again between calls.
+  2. Call `ConnectionDataErasure#hold`. Slack takes its channels. Outline takes its collections, then its documents.
      GitHub and GitLab take the removal locks of the repositories.
-  2. The context fence.
-  3. `erase` of the derived rows: the results and their feedback.
-  4. `erase` of the source rows: the mirrored work, documents or messages. Slack then deletes its outbox actions.
+  3. Take the exclusive context fence and call `erase` for this owner.
+     Slack deletes its outbox actions after the rows that they serve.
+     If rows remain, commit the batch and leave the date for the [next pass](./lifecycles.mdx).
 
+  A workspace purge or a restore must finish in the caller's transaction.
+  Call every `hold` before the fence, then erase all batches in the same order.
   `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.

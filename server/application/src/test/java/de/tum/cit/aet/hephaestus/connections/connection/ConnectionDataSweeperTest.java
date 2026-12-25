@@ -34,12 +34,22 @@ class ConnectionDataSweeperTest extends BaseUnitTest {
     void shouldReportAFailureAndEraseTheRestWhenOneErasureFails() {
         when(connections.findDueErasures(NOW)).thenReturn(List.of(due(1), due(2), due(3)));
         when(erasures.eraseDue(1, 1)).thenThrow(new IllegalStateException("still referenced"));
-        when(erasures.eraseDue(2, 2)).thenReturn(true);
-        when(erasures.eraseDue(3, 3)).thenReturn(false);
+        when(erasures.eraseDue(2, 2)).thenReturn(ConnectionErasures.Outcome.DONE);
+        when(erasures.eraseDue(3, 3)).thenReturn(ConnectionErasures.Outcome.SKIPPED);
 
         sweeper().sweepNow();
 
         verify(runs).ended(1, false);
+    }
+
+    @Test
+    void shouldReportAnIncompletePassWhenAnOwnerHasRowsLeft() {
+        when(connections.findDueErasures(NOW)).thenReturn(List.of(due(1)));
+        when(erasures.eraseDue(1, 1)).thenReturn(ConnectionErasures.Outcome.MORE);
+
+        sweeper().sweepNow();
+
+        verify(runs).ended(0, false);
     }
 
     /** The connection has ended already, so the request of the admin does not fail with its erasure. */

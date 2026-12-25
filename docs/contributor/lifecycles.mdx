@@ -290,10 +290,12 @@ A running sync does not stop it either. Work closes the sync job in the same tra
 A write of the sync that began before the end commits first, and a later one finds that the connection ended.
 A running review does not stop it. Reviews cancels each open review of the tool's work in the same transaction (`ConnectionResultErasure#onAccessEnded`), so a result that arrives later is refused.
 The date is the time of an admin's disconnect, and 7 days after a Slack removal notice.
-The second step erases the data in a transaction of its own (`ConnectionErasures#eraseDue`).
+The second step erases the data in a separate transaction for each module (`ConnectionErasures#eraseDue`).
+Each pass starts with the derived rows. If a module fails or has more rows, the next pass repeats the work.
+The last transaction erases the remaining source rows, records the erasure and clears the date.
 The admin's request tries it at once, and `ConnectionDataSweeper` tries each due erasure every ten minutes.
 While an erasure is due, the workspace cannot connect a tool of the same family.
-This date is a fact of an `DISCONNECTED` connection, not a state of its own.
+The date belongs to the `DISCONNECTED` state.
 Each accepted transition clears it, so a reconnect before the date keeps the data.
 A disconnect request for a connection that still has a future date makes the erasure due at once.
 The column has no CHECK that ties it to `DISCONNECTED`.
