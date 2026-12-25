@@ -7,12 +7,12 @@ import { asRecord, asString, parseJson } from "./lib/json.ts";
 
 const pin = {
 	repository: "mcr.microsoft.com/playwright",
-	tag: "v1.64.1-noble",
+	tag: "v1.66.1-noble",
 	digest: `sha256:${"a".repeat(64)}`,
 };
 
 void test("the browser image must pin the official image and match the installed package", async () => {
-	assert.equal(browserImage(pin, "1.64.1"), `${pin.repository}:${pin.tag}@${pin.digest}`);
+	assert.equal(browserImage(pin, "1.66.1"), `${pin.repository}:${pin.tag}@${pin.digest}`);
 	for (const invalid of [
 		null,
 		{},
@@ -20,7 +20,7 @@ void test("the browser image must pin the official image and match the installed
 		{ ...pin, digest: "latest" },
 		{ ...pin, tag: "v1.63.0-noble" },
 	]) {
-		assert.throws(() => browserImage(invalid, "1.64.1"));
+		assert.throws(() => browserImage(invalid, "1.66.1"));
 	}
 	const pkg = asRecord(parseJson(await readFile("webapp/package.json", "utf8")), "webapp package");
 	const version = asString(asRecord(pkg.devDependencies, "dependencies").playwright, "Playwright");
