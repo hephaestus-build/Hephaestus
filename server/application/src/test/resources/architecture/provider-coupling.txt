@@ -4,8 +4,6 @@
 # Format: <file under src/main/java> <name> x<count> | <reason for a new name or higher count>.
 # Use the item kind's descriptor for its traits (ADR 0095). Lower or remove a line when you remove a use.
 de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB x1
-de/tum/cit/aet/hephaestus/work/activity/overview/ActivityPeopleQueryRepository.java GITHUB x2
-de/tum/cit/aet/hephaestus/work/activity/overview/ActivityPeopleQueryRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB x1
 de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain x6
 de/tum/cit/aet/hephaestus/agentruns/adapter/AgentPersonDataCatalog.java scm.issue x1

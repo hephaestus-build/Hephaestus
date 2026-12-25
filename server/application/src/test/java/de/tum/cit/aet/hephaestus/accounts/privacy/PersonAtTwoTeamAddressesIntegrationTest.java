@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -299,6 +300,25 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(person);
     }
 
+    /** Without a team, the choice counts at the linked server only, for each way in which a document names a person. */
+    @ParameterizedTest
+    @ValueSource(strings = {"created_by_subject", "updated_by_subject", "collaborator_subjects"})
+    void shouldKeepADocumentFromAiWhenAPersonThatItNamesChoseNoAiAtItsServer(String named) {
+        var document = document(connect(FORMER, TEAM));
+        var elsewhere = document(connect(PRESENT, TEAM));
+        for (String other : List.of("created_by_subject", "updated_by_subject", "collaborator_subjects")) {
+            if (!other.equals(named)) jdbc.update("UPDATE outline_document SET " + other + " = NULL");
+        }
+        long person = signedIn("Person", former, "");
+        assertThat(projected(document, withoutTeam(document))).as("no answer").isTrue();
+
+        jdbc.update(
+                "UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?", AiChoice.NO_AI.name(), person);
+
+        assertThat(projected(document, withoutTeam(document))).isFalse();
+        assertThat(projected(elsewhere, withoutTeam(elsewhere))).isTrue();
+    }
+
     @Test
     void shouldKeepALinkWithoutATeamAtItsOwnAddress() {
         long person = signedIn("Person", former, "");
@@ -386,10 +406,27 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean projected(OutlineDocument document) {
+        return projected(document, source(document));
+    }
+
+    /** The database admits no active Outline connection without a team, but the query must answer for such a source. */
+    private OutlineSource withoutTeam(OutlineDocument document) {
+        var stored = source(document);
+        return new OutlineSource(
+                stored.connectionId(), stored.workspaceId(), true, stored.serverUrl(), stored.origin(), null);
+    }
+
+    private OutlineSource source(OutlineDocument document) {
+        var source = outlineSources
+                .find(document.getWorkspaceId(), document.getConnectionId())
+                .orElseThrow();
+        assertThat(source.active()).isTrue();
+        return source;
+    }
+
+    private boolean projected(OutlineDocument document, OutlineSource source) {
         long workspace = document.getWorkspaceId();
         long id = Objects.requireNonNull(document.getId());
-        var source = outlineSources.find(workspace, document.getConnectionId()).orElseThrow();
-        assertThat(source.active()).isTrue();
         boolean read = documents
                 .findByWorkspaceIdAndIdForProjection(workspace, source, id)
                 .isPresent();

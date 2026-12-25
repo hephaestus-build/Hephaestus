@@ -57,6 +57,8 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     private static final String EMAIL = "author@example.com";
@@ -82,6 +84,12 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderLookup origins;
+
+    @Autowired
+    private ActivityLedgerRepository ledger;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private CommitIdentityResolutionRepository resolutions;
@@ -148,6 +156,25 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
         assertThat(actor(event)).isNull();
         assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
                 .isNull();
+    }
+
+    /** The write admission leaves an erased author out before. The statement refuses them also without it. */
+    @Test
+    void shouldNotNameAnErasedAuthorThatTheAdmissionLetThrough() {
+        jdbc.update("UPDATE git_commit SET author_id=? WHERE id=?", correct, commit);
+        databaseTestUtils.erase(providerId, "2", "");
+
+        assertThat(correctActors()).isZero();
+        assertThat(actor(event)).isEqualTo(wrong);
+
+        jdbc.update("DELETE FROM identity_restriction WHERE provider_id=?", providerId);
+        assertThat(correctActors()).isOne();
+        assertThat(actor(event)).isEqualTo(correct);
+    }
+
+    private int correctActors() {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> ledger.correctCommitActors(resolution, List.of(correct))));
     }
 
     /** An erasure selects its rows and can then wait, and the provider's answer arrives in that time. */
