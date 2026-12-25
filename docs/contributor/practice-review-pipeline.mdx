@@ -2815,11 +2815,25 @@ If the provider did not confirm the removal, the same request again queues it ag
 
 ### Draft practices
 
-A draft practice has `practice.state` `DRAFT`. The Hibernate filter `Practice.IN_USE` is on in every session, so no entity query sees a draft: no selection, schedule, scan, member view or MCP read tool.
-`PracticeDrafts` turns the filter off only for the admin paths that save, try, activate and delete drafts.
+A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, or has `WithDrafts` in its name. Thus a draft reaches no selection, schedule, scan, member view or MCP tool that reads practices in use.
+A query that names the state leaves out `DRAFT` and does not ask for `ACTIVE`, so a stopped practice stays visible.
 
-Native SQL bypasses the filter. `DraftPracticeFilterArchTest` fails on a native read of `practice` that does not say `state <> 'DRAFT'`.
-It exempts only the classes that it names.
+The queries with `WithDrafts` in their name include drafts. The admin paths that save, try, activate and delete drafts use these queries. Trials and the reads of recorded reviews use them too.
+
+Do not hide drafts with a Hibernate filter. While a filter is enabled in a session, Hibernate keeps the plan of no query, and it translates each JPQL query again on every call.
+Without a filter it can keep the plan of a query, but not of a query with a list parameter or an entity graph.
+
+`DraftPracticeFilterArchTest` fails on:
+
+- a method of `PracticeRepository` that names neither the state nor drafts.
+- a declared JPQL query of another repository that reads practices, or a derived query of `PracticeVersionRepository` that does. Only `PracticeVersionRepository.findWithPracticesAndDrafts` may do this.
+- other code that names `Practice.class`, has `FROM Practice` or `JOIN Practice` in a query, or joins the practice of a version. The test does not see each form of a query that code builds itself.
+- an inherited read, such as `findAll`.
+- a new association that leads to practices.
+- an enabled Hibernate filter.
+- a native read of `practice` that does not say `state <> 'DRAFT'`.
+
+Of the native reads, it exempts only those in the classes that it names.
 They read practices only through results or scan memberships, or delete a purged workspace's practices.
 
 A version that `PracticeVersionService.propose` saves beside a practice in use has `proposed` set. Its column is `practice_version.tried`. It never becomes current. The version at a point in time, the previous definition, the version history and the practice page leave proposed versions out.
