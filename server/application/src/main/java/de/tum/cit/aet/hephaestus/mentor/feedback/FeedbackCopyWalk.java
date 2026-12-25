@@ -125,9 +125,8 @@ class FeedbackCopyWalk {
         var others =
                 reviewIds.stream().filter(review -> !onWork.containsKey(review)).toList();
         if (!others.isEmpty()) {
-            var actionable = FeedbackStopReason.PERSON_ACTIONABLE.stream()
-                    .map(Enum::name)
-                    .toList();
+            var actionable =
+                    FeedbackStopReason.SHOWN_TO_PERSON.stream().map(Enum::name).toList();
             feedback.findNewestOnWork(workspaceId, others, developerId, actionable)
                     .forEach(row -> onWork.put(row.getReviewId(), row));
         }

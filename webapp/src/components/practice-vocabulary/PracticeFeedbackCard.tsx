@@ -10,6 +10,7 @@ import { type ComponentProps, type ComponentType, type ReactNode, useId, useStat
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { FOCUS_RING } from "@/components/common/focus";
 import { InfoTip } from "@/components/common/InfoTip";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -37,7 +38,7 @@ import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
-import { removalChoice } from "./comment-removal";
+import { REMOVE_COMMENTS_CONFIRMATION, removalChoice } from "./comment-removal";
 import { COPY_TITLE, type CopySummary, copySummaryText } from "./copy-on-the-work";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
@@ -176,8 +177,8 @@ export interface PracticeFeedbackCardEntry {
 /**
  * A card whose words the page cannot show: newer feedback replaced it before the reader answered
  * it, its practice no longer sends feedback to the page, or its evidence is gone. Its copy on the
- * work is still live, so the card keeps the work and that copy, and nothing else. It is never new
- * and takes no answer.
+ * work is still live, so the card keeps the work and that copy, and nothing else. It is never new.
+ * The one answer that it takes is a disagreement that removes the comments.
  */
 export interface CopyOnlyFeedbackCardEntry {
 	kind: "copy-only";
@@ -234,23 +235,20 @@ export interface FeedbackRatingProps {
 	 * has a card that the work resolved, or that a practice change or a disagreement closed.
 	 */
 	onResolve?: (answer: ResolvingAnswer) => void;
+	/**
+	 * Disagrees and removes the comments, after the reader confirmed it. Only a card that shows only its
+	 * copy has it: without the words, there is nothing else to answer.
+	 */
+	onRemoveComments?: () => void;
 }
 
 /**
  * The copy on the work, closed by default. Closed, it says the line of the page's summary. Open, only
  * the copy's own read speaks, which may be newer. A card whose work got no copy has nothing to open.
- * Once the reader has opened it, the control stays also when the copy is gone: a post that was refused
- * can leave no copy, and the open section says why.
+ * Once the reader has opened it, the control stays also when the copy is gone, so the open section
+ * does not disappear while they read it.
  */
-function CopyDisclosure({
-	summary,
-	children,
-	whileClosed,
-}: {
-	summary?: CopySummary;
-	children?: ReactNode;
-	whileClosed?: ReactNode;
-}) {
+function CopyDisclosure({ summary, children }: { summary?: CopySummary; children?: ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const [everOpened, setEverOpened] = useState(false);
 	const now = new Date(useNow());
@@ -263,7 +261,7 @@ function CopyDisclosure({
 		return null;
 	}
 	return (
-		// Above the card's link, which would take a press on a command.
+		// Above the card's link, which would take a press on this control.
 		<div className={cn("relative z-10 border-t px-4 py-2", INNER_RULE)}>
 			<Collapsible
 				open={open}
@@ -296,13 +294,12 @@ function CopyDisclosure({
 					{copySummaryText(summary, (date) => formatDayTime(date, now))}
 				</p>
 			)}
-			{!open && whileClosed}
 		</div>
 	);
 }
 
 export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
-	/** A card that shows only its copy on the work draws none of the rating, answer or open handlers. */
+	/** A card that shows only its copy on the work draws only `onRemoveComments` of the handlers. */
 	card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry;
 	/** Opens the practice's own words; without it, like its siblings, the button is not drawn. */
 	onLearnMore?: () => void;
@@ -320,11 +317,6 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
-	/**
-	 * Mounted while the copy's control is closed, and draws nothing: the route keeps following there a
-	 * command that runs on this copy, so that the closed line does not stay behind.
-	 */
-	copyWhileClosed?: ReactNode;
 	className?: string;
 }
 
@@ -429,12 +421,7 @@ function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
 export function PracticeFeedbackCard(props: PracticeFeedbackCardProps) {
 	const { card } = props;
 	return isCopyOnly(card) ? (
-		<CopyOnlyCard
-			card={card}
-			copy={props.copy}
-			copyWhileClosed={props.copyWhileClosed}
-			className={props.className}
-		/>
+		<CopyOnlyCard {...props} card={card} />
 	) : (
 		<WordedCard {...props} card={card} />
 	);
@@ -444,18 +431,21 @@ export function PracticeFeedbackCard(props: PracticeFeedbackCardProps) {
 const COPY_ONLY_HEADING = "This page no longer shows this feedback";
 
 /**
- * Only the work and the copy on it: no words, evidence, next step, meter, state badge or answer.
- * The copy's control and its commands are the same as on every other card.
+ * Only the work and the copy on it: no words, evidence, next step, meter or state badge. The copy's
+ * control is the same as on every other card. Its confirmation shows the copy again, whose links are
+ * the only way to see what goes.
  */
 function CopyOnlyCard({
 	card: { work, preparedAt, copySummary },
 	copy,
-	copyWhileClosed,
+	pending = false,
+	onRemoveComments,
 	className,
-}: Pick<PracticeFeedbackCardProps, "copy" | "copyWhileClosed" | "className"> & {
+}: Pick<PracticeFeedbackCardProps, "copy" | "pending" | "onRemoveComments" | "className"> & {
 	card: CopyOnlyFeedbackCardEntry;
 }) {
 	const headingId = useId();
+	const [confirming, setConfirming] = useState(false);
 	const shownTimestamp = `Created ${formatDayTime(preparedAt, new Date(useNow()))}`;
 	return (
 		<article
@@ -474,9 +464,7 @@ function CopyOnlyCard({
 				</h3>
 				<p className="max-w-3xl text-sm text-foreground">Only its copy on the work shows here.</p>
 			</div>
-			<CopyDisclosure summary={copySummary} whileClosed={copyWhileClosed}>
-				{copy}
-			</CopyDisclosure>
+			<CopyDisclosure summary={copySummary}>{copy}</CopyDisclosure>
 			<div
 				className={cn(
 					"flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2.5 text-xs",
@@ -487,7 +475,31 @@ function CopyOnlyCard({
 					<ClockIcon className="size-3.5 shrink-0" aria-hidden />
 					<time dateTime={preparedAt.toISOString()}>{shownTimestamp}</time>
 				</span>
+				{onRemoveComments && (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="ml-auto"
+						pending={pending}
+						onClick={() => setConfirming(true)}
+					>
+						<DisagreeIcon aria-hidden />
+						{copySummary.copyState === "REMOVAL_ASKED" ? "Ask again to remove" : DISAGREE.label}
+					</Button>
+				)}
 			</div>
+			{onRemoveComments && (
+				<ConfirmDialog
+					subject={confirming ? work : null}
+					title={() => REMOVE_COMMENTS_CONFIRMATION.title}
+					description={REMOVE_COMMENTS_CONFIRMATION.description}
+					details={() => <div>{copy}</div>}
+					confirmLabel={REMOVE_COMMENTS_CONFIRMATION.confirmLabel}
+					onConfirm={onRemoveComments}
+					onClose={() => setConfirming(false)}
+				/>
+			)}
 		</article>
 	);
 }
@@ -526,7 +538,6 @@ function WordedCard({
 	onOpenGroup,
 	onOpenObservation,
 	copy,
-	copyWhileClosed,
 	className,
 }: PracticeFeedbackCardProps & { card: PracticeFeedbackCardEntry }) {
 	const headingId = useId();
@@ -781,9 +792,7 @@ function WordedCard({
 				</div>
 			</div>
 
-			<CopyDisclosure summary={copySummary} whileClosed={copyWhileClosed}>
-				{copy}
-			</CopyDisclosure>
+			<CopyDisclosure summary={copySummary}>{copy}</CopyDisclosure>
 
 			{/* When it was written, and how the reader rates it. */}
 			<div

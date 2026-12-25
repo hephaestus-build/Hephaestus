@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackContentDigest;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility;
@@ -40,7 +39,6 @@ class FeedbackDeliveryRoleContextTest {
             FeedbackGate.class,
             FeedbackHistoryQueryService.class,
             PreviousPracticePageFeedback.class,
-            FeedbackDecisionService.class,
             FeedbackPreparationService.class,
             FeedbackCompositionContextService.class,
             PracticePageSupportReader.class,

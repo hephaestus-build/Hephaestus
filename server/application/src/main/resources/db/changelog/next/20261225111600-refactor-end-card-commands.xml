@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798171986000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="card_command" columnName="state"/>
+            <columnExists tableName="card_command" columnName="settled_at"/>
+        </preConditions>
+        <comment>Rows to correct: the commands of card_command that are still PENDING. No server settles a command from this release on. They get the new state ENDED: Hephaestus no longer records the command, and the state of the comment says what became of it. DONE would say that a removal is confirmed, and each reason of REFUSED would say why it failed, and neither is known. No other row changes: the decision of a withdrawal or a restore stays, and its waiting send in agent_action goes on with the deadline that it has. So the comment of a withdrawal still goes, and the upgrade itself posts nothing. The check then refuses PENDING, and the unique index of the open commands has no row left to guard. NOT VALID adds the check without a second table scan under the lock; the next change set validates it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE card_command DROP CONSTRAINT ck_card_command_state;
+            UPDATE card_command SET state = 'ENDED', settled_at = clock_timestamp() WHERE state = 'PENDING';
+            ALTER TABLE card_command ADD CONSTRAINT ck_card_command_state CHECK (state IN ('DONE','REFUSED','ENDED')) NOT VALID;
+            DROP INDEX uk_card_command_pending;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE card_command DROP CONSTRAINT ck_card_command_state;
+                UPDATE card_command SET state = 'PENDING', settled_at = NULL WHERE state = 'ENDED';
+                ALTER TABLE card_command ADD CONSTRAINT ck_card_command_state CHECK (state IN ('PENDING','DONE','REFUSED')) NOT VALID;
+                CREATE UNIQUE INDEX uk_card_command_pending ON card_command (copy_feedback_id) WHERE state = 'PENDING';
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798171986000-2" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE card_command VALIDATE CONSTRAINT ck_card_command_state;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

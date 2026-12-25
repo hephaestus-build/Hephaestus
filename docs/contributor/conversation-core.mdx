@@ -130,9 +130,8 @@ A scoped projection binds the workspace, the audience, the place kind and the pl
 - **Staged results.** `publish_package`, `edit_own` and `reply_on_work` return a staged draft. The commit admits it.
 - **The action outbox.** The commit inserts one effect on the target's ordering key. The first-write transaction checks the create predicate and marks the write started. Then the outbox writes with its marker and reads the provider back.
 - **One delivery key.** The `delivery_key` comes from source facts. Replay, readback and restore use the same key, so a write happens once.
-- **Typed commands.** The conversation agent can offer a command, such as "Leave this problem out", on the item card. Only the person issues it, after a preview. The composer gets the command and its IDs, never the person's reason.
 
-The copy deadline is 2 hours after the seal. No template comment exists: an uncomposed copy is withheld, and the item card offers "Request a new copy" at once.
+The copy deadline is 2 hours after the seal. No template comment exists: an uncomposed copy is withheld.
 ADR 0122 decision 8 says when a withheld copy leads to a private message.
 
 ## Lifecycles
@@ -141,12 +140,12 @@ ADR 0122 decision 8 says when a withheld copy leads to a private message.
 
 This diagram includes states and transitions that main does not reach yet. Issue [#6477](https://github.com/hephaestus-build/Hephaestus/issues/6477) tracks a rewrite against the code.
 
-This state machine shows the delivery of the copy on the work, with the states of `feedback.state`. Look at `WITHHELD`: each cause has its own guard, and "Request a new copy" starts the copy again.
+This state machine shows the delivery of the copy on the work, with the states of `feedback.state`. Look at `WITHHELD`: each cause has its own guard.
 
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a copy on the work
-    accDescr: The seal inserts a PENDING copy with a deadline two hours later, or a silent draw withholds it at the seal with STUDY_SILENCE. A composer commit before the deadline makes it READY. The deadline withholds a PENDING copy and a READY Automatic copy. A merge or close withholds it, and a newer version replaces it, before a write starts. The first-write transaction then makes it DELIVERED, UNCONFIRMED or FAILED. Request a new copy and Post these exact words restart a withheld copy.
+    accDescr: The seal inserts a PENDING copy with a deadline two hours later, or a silent draw withholds it at the seal with STUDY_SILENCE. A composer commit before the deadline makes it READY. The deadline withholds a PENDING copy and a READY Automatic copy. A merge or close withholds it, and a newer version replaces it, before a write starts. The first-write transaction then makes it DELIVERED, UNCONFIRMED or FAILED. Nothing restarts a withheld copy.
     direction LR
     [*] --> PENDING : seal / deadline_at = seal + 2 hours
     [*] --> WITHHELD : seal [silent draw] / STUDY_SILENCE
@@ -160,9 +159,8 @@ stateDiagram-v2
     READY --> DELIVERED : first-write transaction, write, readback confirms
     READY --> UNCONFIRMED : first-write transaction, write, readback cannot confirm
     READY --> FAILED : first-write transaction, provider refuses
-    WITHHELD --> PENDING : Request a new copy / next generation, new deadline
-    WITHHELD --> READY : Post these exact words [Automatic]
-    DELIVERED --> PENDING : Request a new copy [every copy RETRACTED]
+    WITHHELD --> [*]
+    DELIVERED --> [*]
     REPLACED --> [*]
     FAILED --> [*]
     UNCONFIRMED --> [*]
@@ -191,8 +189,6 @@ After a restore, egress stays held until restore reads the markers at each provi
 An effect whose identity or absence it cannot prove is suppressed and listed (ADR 0151 decision 4).
 
 A silent draw of a delivery experiment withholds the copy at the seal with `STUDY_SILENCE`, and no composer turn starts. ADR 0149 decision 7 owns that disposition.
-"Request a new copy" also takes the next generation, and the composer writes a fresh copy.
-Withdraw retracts the copy at the provider: its `feedback_copy` rows end `RETRACTED`, and the `feedback` row stays `DELIVERED`.
 The review stays Complete in every case. A withheld copy is a delivery fact, never missing evidence.
 
 ## Slack
@@ -219,7 +215,6 @@ These rules always hold. Each one has the ADR decision that states it and the te
 | Invariant | Decision | Test |
 | --- | --- | --- |
 | A composer turn reads no private row, and a foreign ID resolves to nothing. | ADR 0121 decisions 4 and 5 | The composer isolation tests, and the suite on the packaged server ([#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550)) |
-| A stale or repeated confirmation writes nothing. | ADR 0121 decision 8 | `PreviewDriftTest`, `RepeatedConfirmationTest` |
 | At its deadline, the server withholds every unstaged `PENDING` copy and every Automatic `READY` copy whose write did not start. This also holds while the executor is stopped. | ADR 0122 decision 4 | `ExpiredReadyWithStoppedExecutorTest` |
 | A Slack turn never uses an app-only entry. At every level it reads language and answer length. It reads other personal records only under the Slack grant, from a closed list. | ADR 0123 decisions 4 and 5 | `AppCanaryNotInSlackTest`, `SlackGrantReadsTest` |
 | Only readback decides a started write. Its ordering key moves past an uncertain write after a proof or an explicit reconciliation. A proof shows presence or non-acceptance. | ADR 0151 decision 2 | `UncertainLaneWaitsForProofTest`, `CrashBetweenStartAndCopyFenceTest` |
@@ -233,7 +228,7 @@ These counters fence stale work.
 | --- | --- | --- | --- |
 | Lease epoch | `agent_run` ([Agent runs](./agent-runs.mdx)) | Each lease of the run | Each write and each model call of an attempt that lost its lease. ADR 0158 decision 9 fences the commit of the mentor runtime, and [Agent runs](./agent-runs.mdx) fences the rest. |
 | Request version | One request of the mentor runtime (ADR 0158 decision 4) | An edit of the question of an open request | Work on an older version, at its next commit (ADR 0158 decision 9) |
-| Copy generation | The copy on the work of one target | Request a new copy (ADR 0122 decision 9) | A preview receipt, a staged copy or a delivery key of an older generation. ADR 0121 decision 8, ADR 0122 decision 2 and ADR 0151 decision 1 state these fences. |
+| Copy generation | The copy on the work of one target | Each send that Hephaestus queues to post or edit a copy on that work. After a database restore, the readback raises it to the highest generation that it finds on the work. | A preview receipt, a staged copy or a delivery key of an older generation. ADR 0121 decision 8, ADR 0122 decision 2 and ADR 0151 decision 1 state these fences. |
 | Person authorization generation | The account, `account.authority_generation` (ADR 0134 decision 1) | The account leaving active or losing an identity link. A narrowing of one of its memberships, or of the person, such as "Keep out of this space" on a record. | A context read, a model request or a send of a run or action with an older stamp |
 | Workspace authorization generation | The workspace (ADR 0134 decision 1) | A membership change, or the workspace leaving active | Nothing. One membership change raises it for everybody in the workspace, so no check compares it. A run asks `Members.mayServe` for its own person. A mentor request in the app compares the person generation and needs a current membership in an active workspace. |
 | Slack binding generation | One Slack connection, `connection.authorization_generation` | A reconnect, a reinstall, a disconnect, another team, or its workspace leaving active. A key rotation does not. | A mentor request admitted through that connection, at each recheck. A Slack request carries no workspace generation: the person generation and a current membership refuse one person, and this generation refuses the whole connection. |
@@ -266,7 +261,7 @@ It reports only a failed retry, so this counter is the only signal of the busy p
 
 ## Trade-offs
 
-- **No fallback comment.** A template comment at the deadline would put text on the work that no composer checked. The design withholds the copy and gives the person "Request a new copy".
+- **No fallback comment.** A template comment at the deadline would put text on the work that no composer checked. The copy stays withheld, and the person reads its words on the practice page. The next review can post a new copy.
 - **A composer for each shared place.** One agent for the person and the work could read private rows while it writes in public. A separate composer with scoped projections makes that boundary a SQL fact that isolation tests check.
 - **Two writers for one review.** The composer writes for the team, and the mentor runtime writes for the person. Citation tokens keep the outcomes equal, but not the emphasis.
 

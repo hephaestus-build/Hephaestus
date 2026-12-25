@@ -1,6 +1,6 @@
 ---
 title: Practice reviews and feedback mode
-description: Turn on practice reviews, choose the work they cover and how feedback is sent, and correct or withdraw feedback.
+description: Turn on practice reviews, choose the work they cover and how feedback is sent, and correct observations.
 page_type: feature
 ---
 
@@ -224,16 +224,20 @@ The check asks GitHub or GitLab again and posts nothing.
 While a comment is unconfirmed, later reviews post no new feedback for that developer on that work.
 Hephaestus never posts a confirmed comment again.
 
-After you [withdraw feedback](#withdraw-feedback), a copy can stay on the work when GitHub or GitLab did not confirm its removal.
-The feedback then shows **Retraction incomplete**.
-If it also shows **Retry withdrawal**, select it to remove the copy again.
+After you [mark an observation incorrect](#correct-an-observation), Hephaestus tries for a few minutes to take the comment back.
+Until GitHub or GitLab confirms it, the feedback says that the comment can still be on the work.
+If it still says so later, open the feedback and select **Retry removal**.
+Hephaestus then tries again to take back the comments that rest on the incorrect observation, and changes no other comment.
+
+Feedback that someone withdrew in an earlier version can still show **Retraction incomplete**.
+If it also shows **Retry removal**, select it to remove the copy again.
+The developer cannot remove the comments of such feedback with **Disagree**.
 
 A copy can also stay when the workspace now uses another GitHub or GitLab account than the one that wrote it.
-The feedback then says that another account wrote the comment, and Hephaestus could not remove it.
 You have two ways to remove the comment:
 
 - Ask someone who can delete other people's comments in that repository or project to delete it on the work.
-- Connect the earlier account to the workspace again, then select **Retry withdrawal**.
+- Connect the earlier account to the workspace again. Then select **Retry removal**.
 
 For the same reason, Hephaestus can withhold an edit of a comment. The earlier words then stay on the work.
 
@@ -243,7 +247,6 @@ On **Overview**, the **Partly delivered** row counts feedback where one copy arr
 ## Correct an observation
 
 You can mark observations from operational reviews.
-For a personal review, [withdraw the feedback](#withdraw-feedback) instead.
 Open the observation from the **Observations** or **Problems** tab.
 
 - Select **Mark incorrect** when the observation was wrong when it was made, and give a reason.
@@ -262,22 +265,16 @@ The web app cannot remove an older mark from a personal observation. You can sti
 A developer's answers to feedback, a disagreement included, are theirs. You do not see them.
 [Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
 
-## Withdraw feedback
+### When you cannot mark the observation
 
-Withdraw feedback when correct observations led to wrong words.
+You cannot mark an observation from a personal review.
+A mark also does not fit when the observation is right but the words of the feedback are wrong.
+In both cases you cannot take the feedback back in Hephaestus, but there are two other ways:
 
-1. Open the feedback.
-2. Select **Withdraw feedback**, add a note, and confirm.
+- The developer can select [**Disagree**](./practice-profile.mdx#disagree-with-feedback) on their card and also remove the comment from their work.
+- Someone who can delete other people's comments in that repository or project can delete the comment on the work.
 
-Copies on the work are retracted, and the feedback leaves the developer's practice pages.
-The observations behind it stay unchanged.
-
-To reverse it, select **Restore feedback**.
-Restored feedback returns to the practice pages if its observations can still be shown.
-On the work, Hephaestus writes the original words back into the same comments.
-If no comment was posted yet, Hephaestus posts the comments after the usual checks.
-If only some were posted, the others can stay unposted, and their delivery then counts as failed.
-It posts no comment if newer feedback on the same work took its place.
+Feedback that was withdrawn in an earlier version stays withdrawn, and you cannot restore it.
 
 ## Unavailable evidence
 

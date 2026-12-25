@@ -993,14 +993,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands/{operationId}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -1897,10 +1889,6 @@
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews",
 		"access": "reserved"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/decisions",
-		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck",

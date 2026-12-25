@@ -19,6 +19,18 @@ erDiagram
         BIGINT expires_at
     }
 
+    CardCommand {
+        UUID operation_id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        UUID copy_feedback_id FK "NOT NULL"
+        VARCHAR(16) command "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        VARCHAR(16) reason
+        TIMESTAMPTZ confirmed_at "NOT NULL"
+        TIMESTAMPTZ settled_at
+    }
+
     EventPublication {
         UUID id PK
         TEXT listener_id "NOT NULL"
@@ -80,6 +92,7 @@ erDiagram
     }
 
     Account["Account · Accounts"]
+    Feedback["Feedback · Mentor"]
     MentorRequest["MentorRequest · Mentor"]
     Workspace["Workspace · Workspaces"]
 
@@ -89,6 +102,9 @@ erDiagram
     Workspace ||--|| WorkspacePracticeRepository : has
 
     %% One-to-Many relationships
+    Feedback ||--o{ CardCommand : copy_feedback_id
+    Feedback ||--o{ CardCommand : feedback_id
+    Workspace ||--o{ CardCommand : has
     MentorRequest ||--o{ ReplyCoverage : references
     Account ||--o{ SupportShare : account_id
     Account ||--o{ SupportShare : recipient_account_id
@@ -101,5 +117,6 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
+    class Feedback referenceEntity
     class MentorRequest referenceEntity
     class Workspace referenceEntity

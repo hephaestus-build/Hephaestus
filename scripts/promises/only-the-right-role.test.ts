@@ -22,7 +22,6 @@ const MEMBER_MAY = [
 	`DELETE ${HERE}/team-projects/{teamProjectId}/versions/{versionId}`,
 	`PATCH ${HERE}/conversation/turns/{turnId}/status`,
 	`POST ${HERE}/conversation/turns`,
-	`POST ${HERE}/practices/feedback/{feedbackId}/card/commands`,
 	`POST ${HERE}/practices/review-requests`,
 	`POST ${HERE}/product-feedback`,
 	`POST ${HERE}/reviews/{reviewId}/discussion/questions`,

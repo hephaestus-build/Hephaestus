@@ -78,10 +78,8 @@ function TraceStack(props: Omit<TraceLevelProps, "path" | "onOpen">) {
 								feedback:
 									richReviewFixture.feedbackById.get(record.id) ?? feedbackDetail(record.id),
 							}}
-							onChangeWithdrawal={fn(async () => undefined)}
-							isChangingWithdrawal={false}
-							onRetryWithdrawal={fn()}
-							isRetryingWithdrawal={false}
+							onRetryRemoval={fn()}
+							isRetryingRemoval={false}
 							onCheckDelivery={fn()}
 							isCheckingDelivery={false}
 						/>

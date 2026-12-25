@@ -37,8 +37,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.dto.PracticePageFeedbackDTO;
@@ -135,6 +134,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -176,7 +176,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private PracticePageFeedbackService practicePage;
 
     @Autowired
-    private FeedbackDecisionService decisions;
+    private ApplicationContext context;
 
     @Autowired
     private PersonDataService personData;
@@ -733,13 +733,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
-    /** The author's own decision about feedback on the work, and the send that it queues. */
+    /** The author's own decision about feedback on the work in an earlier release, and the send that it queued. */
     private void decide(ClaimedReview review, UUID feedback, FeedbackDecisionAction action) {
-        decisions.decide(
-                review.workspaceId(),
-                feedback,
-                review.developerId(),
-                new FeedbackDecisionInput(action, null, "Decided by the author."));
+        EarlierDecisions.decide(context, review.workspaceId(), feedback, review.developerId(), action);
         drain();
     }
 
