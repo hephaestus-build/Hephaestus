@@ -248,9 +248,11 @@ class ResultFreshnessTest {
         var missing = result();
         var rows = facts(List.of(ended, missing));
         var states = freshness.freshness(1, rows, Map.of());
-        assertThat(states.get(ended.getId()).validity())
+        assertThat(states.get(ended.getId()))
+                .extracting(Freshness::validity)
                 .isEqualTo(new ResultValidity.Old(ResultEndReason.REPLACED, false));
-        assertThat(states.get(missing.getId()).validity())
+        assertThat(states.get(missing.getId()))
+                .extracting(Freshness::validity)
                 .isEqualTo(new ResultValidity.Old(ResultEndReason.REMOVED, false));
     }
 
