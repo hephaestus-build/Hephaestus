@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
@@ -78,6 +79,9 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewQueue runtimeQueue;
+
+    @Autowired
+    private AgentRuns agentRuns;
 
     @Autowired
     private ReviewRuntimeRepository runtimeRows;
@@ -186,7 +190,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         var saved = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, second));
         assertThat(saved.getReviewId()).isEqualTo(first.getReviewId());
-        assertThat(jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(first.getReviewId(), workspace.getId()))
+        assertThat(RuntimeJobTestData.jobsOf(jdbc, workspace.getId(), first.getReviewId()))
                 .hasSize(2);
         assertThat(Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT kind FROM review WHERE id=? AND workspace_id=?",
@@ -435,7 +439,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                                 false)));
         when(facts.facts(workspace.getId(), List.of(first.getReviewId(), retained), from, to))
                 .thenReturn(new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of(), 0, 0));
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, facts);
+        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, agentRuns, modelUsage, facts);
         var timing = adapter.timing(workspace.getId(), from, to, at.plusSeconds(10));
         assertThat(Objects.requireNonNull(timing.stages().get("ASKED")).count()).isEqualTo(2);
         assertThat(timing.waitingLong()).isZero();

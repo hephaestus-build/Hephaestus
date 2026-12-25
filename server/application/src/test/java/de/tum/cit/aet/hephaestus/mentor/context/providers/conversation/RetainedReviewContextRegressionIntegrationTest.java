@@ -74,9 +74,9 @@ class RetainedReviewContextRegressionIntegrationTest extends BaseIntegrationTest
         // Retain only an inert failed invocation and its original key. No assignment, result or evidence is invented,
         // and no persisted row is changed to manufacture unavailable history.
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,
                 submitted_at,started_at,completed_at)
-            VALUES(:job,:review,:ws,'FAILED',:run,'DONE',:trace,
+            VALUES(:job,:review,:ws,'FAILED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'DONE',:trace,
                 jsonb_build_object('itemId',CAST(:item AS bigint),'assignments',jsonb_build_array(
                     jsonb_build_object('reviewId',CAST(:review AS text),'practiceId',CAST(:practice AS bigint),
                         'itemId',CAST(:item AS bigint)))),

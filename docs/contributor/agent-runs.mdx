@@ -712,7 +712,19 @@ A received final usage block remains valid when the connection fails after it.
 
 ## Reviews
 
-`ReviewRunKind` is the handler of review jobs. A job's attempt number is its run's epoch less one (`ReviewRunKind.attempt`). For a waiting job, it is the number of its next claim.
+`ReviewRunKind` is the handler of review jobs. The number of an attempt is the epoch of its claim less one (`ReviewRunKind.attempt`).
+A person sees the number of the current or last attempt (`AgentRunFacts.reviewAttempt`). For a waiting job, it is the number of the next claim.
+
+`review_job.attempt` is the number of the last claim that took the job, or -1 before the first claim.
+Only the claim writes it (`ReviewJobRepository.lockForClaim`). A requeue, a hand-over and a resume keep it.
+Thus, a waiting job still has the number of an attempt that no longer holds it.
+`ReviewJob.isHeldBy` says whether an attempt holds the job: the job runs, on the run of the attempt, with its number.
+The runs of one job never repeat a number, so a caller that does not know the run compares the number only.
+A write of an attempt to its job checks this first. `ReviewJob.endedUnder` is for what an attempt reads or releases after its end.
+Only the run says if the lease of the holder is live, so a write that needs a live lease also asks `AgentRuns`. A write that locks both locks the job first.
+
+Reviews asks `AgentRuns` where a run stands. Only four queries of `ReviewJobRepository` that admit a claim still read `agent_run`:
+`poolLoad`, `findStartingModels`, `findDueModels` and `hasEarlierFirstMeasurement`.
 The constraint trigger `review_job_run_agrees` refuses a commit where a job and its run disagree:
 a queued job needs a queued run. A running job needs a leased run. An ended job needs an ended run.
 
