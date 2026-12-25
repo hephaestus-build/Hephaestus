@@ -178,6 +178,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             Set<String> nativeSqlRepositoryMethods = Set.of(
                     "TeamAdviceRevisionRepository.insertWritten",
                     "TeamAdviceSourceRepository.insertSource",
+                    // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
+                    // @Param.
+                    "BasisSourceEdgeRepository.bindDocument",
                     "AgentActionRepository.insertAdmitted",
                     "AgentActionRepository.insertExecuting",
                     "ActivityEventRepository.insertIfAbsent",
@@ -467,6 +470,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
+                    "MembershipDecisions", // Reads exist on every role; the recent sign-in check is server-only.
                     "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is
                     // server-only.

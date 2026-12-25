@@ -547,10 +547,11 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         authored = issueRepository.save(authored);
         Issue unreadable = issue(course, 63, tutor, "Someone else's task.");
         Set<Long> heard = new TreeSet<>();
+        Set<Long> items = new TreeSet<>();
         var sources = new ConversationContextRequest.Sources() {
             @Override
-            public void outlineDocument(long documentId, String file) {
-                throw new AssertionError("An issue holds no Outline document");
+            public void scmItem(long itemId, String file) {
+                items.add(itemId);
             }
 
             @Override
@@ -566,11 +567,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(found.path("issue").path("parentIssue").path("number").asInt())
                 .isEqualTo(61);
         assertThat(heard).containsExactlyInAnyOrder(course.getId(), planning.getId());
+        assertThat(items).containsExactlyInAnyOrder(authored.getId(), parent.getId());
 
         heard.clear();
+        items.clear();
         issueDetail.read(
                 workspace.getId(), accountId(student), IssueDetailSource.resourceOf(unreadable.getId()), sources);
         assertThat(heard).isEmpty();
+        assertThat(items).isEmpty();
     }
 
     /** #5277: a pull request's merge readiness document reports the pull request's repository. */
@@ -578,10 +582,11 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldReportThePullRequestsRepositoryForItsMergeReadiness() {
         PullRequest authored = pullRequest(course, 64, student);
         Set<Long> heard = new TreeSet<>();
+        Set<Long> items = new TreeSet<>();
         var sources = new ConversationContextRequest.Sources() {
             @Override
-            public void outlineDocument(long documentId, String file) {
-                throw new AssertionError("A merge readiness holds no Outline document");
+            public void scmItem(long itemId, String file) {
+                items.add(itemId);
             }
 
             @Override
@@ -598,6 +603,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .isPresent();
 
         assertThat(heard).containsExactly(course.getId());
+        assertThat(items).containsExactly(authored.getId());
     }
 
     @Test

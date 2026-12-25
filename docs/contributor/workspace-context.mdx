@@ -230,6 +230,17 @@ public void delete(WorkspaceContext ctx, @PathVariable Long id) { ... }
 public void updateSettings(WorkspaceContext ctx, @RequestBody SettingsDTO dto) { ... }
 ```
 
+## Who may join, leave or change a role
+
+`MembershipRequest` owns the rule, and `membership-cases.tsv` lists its cases.
+It takes what the workspace holds of the person, and one wish.
+It answers with the change, with no change, or with a refusal and its reason.
+It also says who the last owner is.
+
+The caller loads the facts under its locks, asks, and stores the answer.
+A service or a query does not compare a role, a role source or an end itself to decide a wish.
+A write that another transaction can overtake also names the row state that it expects in SQL.
+
 ## May work go on
 
 `Members` answers if work for a person may go on in a workspace.

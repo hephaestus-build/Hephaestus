@@ -235,7 +235,7 @@ An owner can delete the workspace and change any role in it, so this change carr
 
 The gate uses the same policy, window, refusal and confirmation dialog.
 Only the member's current role decides whether a change needs it.
-Thus, `MembershipService.authorizeRoleChange` asks under the workspace lock instead of the method interceptor.
+Thus, `MembershipService` asks under the workspace lock instead of the method interceptor.
 The handlers declare `@RequiresRecentSignIn(OWNER_CHANGE)`.
 `RecentSignInByDefaultArchTest` now requires a declaration on every workspace role mutation.
 A refusal records `WORKSPACE_OWNER_CHANGE` on the authentication audit trail.
