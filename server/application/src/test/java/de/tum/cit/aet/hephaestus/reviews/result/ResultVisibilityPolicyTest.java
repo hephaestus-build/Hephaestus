@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.time.Instant;
@@ -28,9 +29,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentMatchers;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -93,7 +98,10 @@ class ResultVisibilityPolicyTest {
                         practice.current(),
                         practice.current(),
                         Freshness.current(Instant.parse("2026-11-01T10:00:00Z"))))
-                .isEqualTo(new Freshness(Currentness.UNVERIFIABLE, UnverifiableReason.RECORD_MISSING, null));
+                .isEqualTo(new Freshness(
+                        new ResultValidity(Currentness.UNVERIFIABLE, null, false),
+                        UnverifiableReason.RECORD_MISSING,
+                        null));
         assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isEmpty();
         r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
@@ -107,17 +115,29 @@ class ResultVisibilityPolicyTest {
     void shouldKeepWhyTheSourcesAreUnverifiableAndWhenTheyWereLastVerified() {
         var r = result();
         var capturedAt = Instant.parse("2026-11-03T14:05:00Z");
-        var unreadable = new Freshness(Currentness.UNVERIFIABLE, UnverifiableReason.WORK_UNREADABLE, capturedAt);
+        var unreadable = new Freshness(
+                new ResultValidity(Currentness.UNVERIFIABLE, null, false),
+                UnverifiableReason.WORK_UNREADABLE,
+                capturedAt);
 
         assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
                 .isEqualTo(unreadable);
         r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
         assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
-                .isEqualTo(Freshness.stale(capturedAt));
+                .isEqualTo(Freshness.ended(ResultEndReason.REPLACED, capturedAt));
     }
 
-    @Test
-    void aChangedStandardMakesProofStale() {
+    @ParameterizedTest
+    @CsvSource({
+        "CURRENT,      false, CURRENT,      ",
+        "CURRENT,      true,  STALE,        ",
+        "STALE,        false, STALE,        WORK_CHANGED",
+        "STALE,        true,  STALE,        WORK_CHANGED",
+        "UNVERIFIABLE, false, UNVERIFIABLE, ",
+        "UNVERIFIABLE, true,  STALE,        "
+    })
+    void shouldKeepEachKnownChange(
+            Currentness work, boolean changed, Currentness expected, @Nullable ResultEndReason reason) {
         var r = result();
         var current = practice.current();
         var old = new PracticeVersionFacts(
@@ -129,9 +149,33 @@ class ResultVisibilityPolicyTest {
                 current.name(),
                 "v6:" + "b".repeat(64),
                 current.definition());
-        assertThat(ResultVisibilityPolicy.freshness(r.facts(), old, practice.current(), Freshness.current(null))
-                        .currentness())
-                .isEqualTo(Currentness.STALE);
+        var capturedAt = r.getRecordedAt();
+        var source = Freshness.compared(work, capturedAt);
+        var pin = changed ? old : current;
+        var checked = ResultVisibilityPolicy.freshness(r.facts(), pin, current, source);
+        assertThat(checked.validity()).isEqualTo(new ResultValidity(expected, reason, changed));
+        assertThat(checked.capturedAt()).isEqualTo(capturedAt);
+        assertThat(ResultVisibilityPolicy.freshness(r.facts(), pin, pin, source))
+                .isEqualTo(source);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ResultEndReason.class)
+    void shouldKeepTheRecordedEndWhenThePracticeAlsoChanged(ResultEndReason reason) {
+        var row = result();
+        row.end(reason, row.getRecordedAt().plusSeconds(1));
+        var pin = practice.current();
+        var next = new PracticeVersionFacts(
+                1,
+                pin.id() + 1,
+                practice.id(),
+                practice.slug(),
+                2,
+                pin.name(),
+                "v6:" + "b".repeat(64),
+                pin.definition());
+        var checked = ResultVisibilityPolicy.freshness(row.facts(), pin, next, Freshness.current(null));
+        assertThat(checked.validity()).isEqualTo(new ResultValidity(Currentness.STALE, reason, true));
     }
 
     @Test

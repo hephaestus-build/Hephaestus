@@ -133,10 +133,11 @@ public class ResultVisibilityPolicy {
     public static Freshness freshness(
             ResultFacts result, @Nullable PracticeVersionFacts pinned, PracticeVersionFacts current, Freshness source) {
         if (result.migratedHistory()) return Freshness.recordMissing();
-        if (result.endedAt() != null) return Freshness.stale(source.capturedAt());
+        var ended = result.endReason();
         if (pinned == null || !matches(result, pinned) || !result.carriesCapturedProof())
-            return Freshness.recordMissing();
-        return pinned.reviewDigest().equals(current.reviewDigest()) ? source : Freshness.stale(source.capturedAt());
+            return ended == null ? Freshness.recordMissing() : Freshness.ended(ended, source.capturedAt());
+        var work = ended == null ? source : Freshness.ended(ended, source.capturedAt());
+        return work.withPractice(!pinned.reviewDigest().equals(current.reviewDigest()));
     }
 
     private static boolean matches(ResultFacts result, PracticeVersionFacts version) {

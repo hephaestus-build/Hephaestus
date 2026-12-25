@@ -307,7 +307,7 @@ public class ResultQueriesImpl implements ResultQueries {
         practices.bindCurrentPins(workspaceId, joined, where, params);
         var candidates = session()
                 .createNativeQuery(
-                        "SELECT DISTINCT r.id,r.workspace_id,r.review_id,r.practice_id,r.item_id,r.ended_at" + joined
+                        "SELECT DISTINCT r.id,r.workspace_id,r.review_id,r.practice_id,r.item_id,r.end_reason" + joined
                                 + where + " AND (" + CURRENTNESS + ")='CURRENT'",
                         ResultFreshness.Claim.class)
                 .setProperties(params)
