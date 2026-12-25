@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ErasableExportSources;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundle;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.mentor.checkin.CheckIns;
@@ -61,8 +62,24 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .doNotHaveFullyQualifiedName(MEMORY + "PersonalGoalExportAdapter")
                 .should()
                 .dependOnClassesThat()
-                .belongToAnyOf(AccountPersonalGoalExport.class)
+                .haveFullyQualifiedName(AccountPersonalGoalExport.class.getName())
                 .because("the export reads the goal only for its owner, under the export source fence")
+                .check(classes);
+        // The service makes the exported goal, and the bundle carries it into the owner's file.
+        noClasses()
+                .that()
+                .doNotBelongToAnyOf(
+                        AccountPersonalGoalExport.class,
+                        ExportGenerationWorker.class,
+                        ErasableExportSources.class,
+                        ExportBundle.class,
+                        PersonalGoals.class)
+                .and()
+                .doNotHaveFullyQualifiedName(MEMORY + "PersonalGoalExportAdapter")
+                .should()
+                .dependOnClassesThat()
+                .haveFullyQualifiedName(AccountPersonalGoalExport.Goal.class.getName())
+                .because("only the owner's export carries the words of the goal in this form")
                 .check(classes);
     }
 

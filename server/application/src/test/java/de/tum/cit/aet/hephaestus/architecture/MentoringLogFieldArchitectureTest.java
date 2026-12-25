@@ -161,6 +161,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Prompt",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
             "de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery",
+            // Names the goal that an answer read, by its id. It writes to no log, meter or span.
+            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
             "de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility",
             "de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace",
