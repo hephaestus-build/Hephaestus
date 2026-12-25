@@ -1046,8 +1046,9 @@ for ((taskName, command) in
                 // other modules.
                 // workspace_standing is the view that Workspaces offers to the SQL of other
                 // modules.
-                // person_view is the view that Accounts offers to the SQL of other modules.
-                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                // person_view and account_view are the views that Accounts offers to the SQL of
+                // other modules.
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,view:account_view,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

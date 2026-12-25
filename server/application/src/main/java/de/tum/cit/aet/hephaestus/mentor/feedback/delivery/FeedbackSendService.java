@@ -343,7 +343,9 @@ public class FeedbackSendService {
         }
         var publication = publication(attempt, planned);
         var result = writer.postPackage(
-                target, publication, new PackageFence(transactions, workspaceId, feedbackId, owner, writes));
+                targets.current(target),
+                publication,
+                new PackageFence(transactions, workspaceId, feedbackId, owner, writes));
         // The hold comes with the first write, so no copy started: each stays planned.
         if (writes.busy()) return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
         transactions.receipt(workspaceId, feedbackId, owner, result.receipts());

@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.HashSet;
 import java.util.List;
@@ -27,7 +27,7 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
     private final AgentActions actions;
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
-    private final WorkDeliveryTarget targets;
+    private final Evidence evidence;
     private final FeedbackSendQueue sends;
     private final WorkCopyGenerationRepository generations;
     private final ObjectMapper mapper;
@@ -66,8 +66,9 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
             return feedback.findByIdAndWorkspaceId(feedbackId, workspaceId).isPresent() ? Adoption.BUSY : Adoption.GONE;
         if (row.getDeveloperId() != accountId || row.getDestination() != FeedbackDestination.ON_WORK)
             throw new IllegalArgumentException("The feedback does not own the found copy lane.");
-        String target = targets.find(workspaceId, Objects.requireNonNull(row.getItemId()))
-                .orElseThrow();
+        String target = evidence.work(workspaceId, Objects.requireNonNull(row.getItemId()))
+                .orElseThrow()
+                .target();
         // The copy lane names the account that the copy was queued for, which a claim can change since. The lane of the
         // action names only the work, so a match of that lane with the current target still proves the same target.
         if (!new WorkCopyDelivery(workspaceId, target, accountId).lane().equals(copyLane)

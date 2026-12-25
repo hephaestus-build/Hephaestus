@@ -1751,11 +1751,19 @@ void test("release eviction uses only its drill cluster and captured images and 
 		);
 	}
 	for (const event of ["workflow_run", "workflow_dispatch"]) {
-		for (const name of ["k3d", "k3d-drills", "k3d-1-35-amd64", "k3d-1-35-arm64", "calico"]) {
+		for (const name of [
+			"k3d",
+			"k3d-drills",
+			"k3d-restore",
+			"k3d-1-35-amd64",
+			"k3d-1-35-arm64",
+			"calico",
+		]) {
 			assert.equal(
 				jobRuns(kubernetes, name, event, {}, false, {
 					queue: true,
 					arm64: true,
+					"backup-drill": true,
 					"drills-only": true,
 				}),
 				name === "k3d-drills",

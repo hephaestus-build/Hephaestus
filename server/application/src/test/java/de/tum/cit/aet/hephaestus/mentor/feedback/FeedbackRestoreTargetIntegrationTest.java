@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -42,9 +41,6 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     private ItemIndexService itemIndex;
 
     @Autowired
-    private WorkRestoreTarget targets;
-
-    @Autowired
     private RestoreCheckStore restoreChecks;
 
     @ParameterizedTest
@@ -52,9 +48,9 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
     void shouldSkipALaterCopyWhenTheCanonicalTargetWasRead(
             IdentityProviderType providerKind, boolean pullRequest, String providerTarget) {
         createReviewOn(mirrorWork(providerKind, pullRequest));
-        var target = targets.restoreTarget(workspace.getId(), itemId).orElseThrow();
-        assertThat(target.providerTarget()).isEqualTo(providerTarget);
-        assertThat(target.targetCreatedAt()).isEqualTo(AT);
+        var target = workEvidence.work(workspace.getId(), itemId).orElseThrow();
+        assertThat(target.target()).isEqualTo(providerTarget);
+        assertThat(target.createdAt()).isEqualTo(AT);
         UUID feedbackId =
                 piece(FeedbackDestination.ON_WORK, FeedbackState.READY, null).getId();
         String lane = FeedbackSendQueue.lane(feedbackId) + ":"

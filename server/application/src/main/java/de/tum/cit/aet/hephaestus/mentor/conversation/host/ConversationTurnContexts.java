@@ -29,13 +29,15 @@ import java.time.Clock;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -233,11 +235,75 @@ public class ConversationTurnContexts {
             throw new IllegalStateException("A turn's context is built outside any transaction");
     }
 
+    /** A fetched document and the sources whose words it holds. The handoff that answers it binds them ({@link #bindFetch}). */
+    record Fetched(String document, List<ConversationBasis.Source> sources) {
+        boolean holdsRepositoryWords() {
+            return sources.stream().anyMatch(source -> source.kind() == BasisSourceEdge.SourceKind.REPOSITORY);
+        }
+    }
+
     /**
-     * A fetched document and the repositories whose words it holds. The handoff that answers the fetch binds them
-     * ({@link #bindFetch}).
+     * Keeps what the context sources name, for the handoff that releases their documents.
+     *
+     * @param items the issues and pull requests by the file that holds them, which {@link #namePeople} turns into people
      */
-    record Fetched(String document, Set<Long> repositories) {}
+    private record NamedSources(
+            List<ConversationBasis.Source> named, Map<String, Set<Long>> items, boolean everySurface)
+            implements ConversationContextRequest.Sources {
+        @Override
+        public void outlineDocument(long documentId, String file) {
+            name(BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, documentId, file);
+        }
+
+        @Override
+        public void repository(long repositoryId, String file) {
+            name(BasisSourceEdge.SourceKind.REPOSITORY, repositoryId, file);
+        }
+
+        @Override
+        public void scmItem(long itemId, String file) {
+            items.computeIfAbsent(file, named -> new HashSet<>()).add(itemId);
+        }
+
+        @Override
+        public void chatThread(long threadId, String file) {
+            name(BasisSourceEdge.SourceKind.CHAT_THREAD, threadId, file);
+        }
+
+        @Override
+        public void result(UUID resultId, String file) {
+            named.add(ConversationBasis.Source.of(BasisSourceEdge.SourceKind.RESULT, resultId, file));
+        }
+
+        @Override
+        public void feedback(UUID feedbackId, String file) {
+            named.add(ConversationBasis.Source.of(BasisSourceEdge.SourceKind.FEEDBACK, feedbackId, file));
+        }
+
+        private void name(BasisSourceEdge.SourceKind kind, long id, String file) {
+            named.add(new ConversationBasis.Source(kind, id, file));
+        }
+    }
+
+    /**
+     * Names everyone who has a role on an item now, because an erasure cannot see a comment that is deleted by then. It
+     * names the item too while the author of a commit there has no profile.
+     */
+    private void namePeople(NamedSources sources) {
+        Set<Long> all = sources.items().values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        // Asked first: an author who is linked between the two reads is then named twice, and not at all otherwise.
+        var unlinked = turns.withUnlinkedAuthors(all);
+        var people = turns.peopleOn(all);
+        sources.items()
+                .forEach((file, items) -> items.stream()
+                        .filter(unlinked::contains)
+                        .forEach(item -> sources.name(BasisSourceEdge.SourceKind.SCM_ITEM, item, file)));
+        sources.items()
+                .forEach((file, items) -> items.stream()
+                        .flatMap(item -> people.getOrDefault(item, Set.of()).stream())
+                        .distinct()
+                        .forEach(person -> sources.name(BasisSourceEdge.SourceKind.PERSON, person, file)));
+    }
 
     private Access access(TurnAttempt turn) {
         if (hasFullAccess(turn)) return Access.FULL;
@@ -255,41 +321,23 @@ public class ConversationTurnContexts {
     Optional<Fetched> document(TurnAttempt turn, String path) {
         requireNoTransaction();
         Access access = access(turn);
-        Set<Long> repositories = new TreeSet<>();
         boolean everySurface = access == Access.FULL;
-        var sources = new ConversationContextRequest.Sources() {
-            @Override
-            public void outlineDocument(long documentId, String file) {
-                // No Outline document is fetched by its path: Outline sends its documents in the archive.
-                throw new IllegalStateException("An Outline document is not fetched");
-            }
-
-            @Override
-            public void repository(long repositoryId, String file) {
-                repositories.add(repositoryId);
-            }
-
-            @Override
-            public boolean everySurface() {
-                return everySurface;
-            }
-        };
-        return ContextFolderPaths.requestedDocument(path)
+        var sources = new NamedSources(new ArrayList<>(), new HashMap<>(), everySurface);
+        var found = ContextFolderPaths.requestedDocument(path)
                 .flatMap(relative ->
-                        contextBuilder.read(turn.workspaceId(), turn.accountId(), relative, access, sources))
-                .map(item -> new Fetched(
-                        mapper.writerWithDefaultPrettyPrinter()
-                                .writeValueAsString(ContextTimes.local(
-                                        item,
-                                        everySurface ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE)),
-                        Set.copyOf(repositories)));
+                        contextBuilder.read(turn.workspaceId(), turn.accountId(), relative, access, sources));
+        namePeople(sources);
+        return found.map(item -> new Fetched(
+                mapper.writerWithDefaultPrettyPrinter()
+                        .writeValueAsString(ContextTimes.local(
+                                item, everySurface ? situations.zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE)),
+                List.copyOf(sources.named())));
     }
 
-    /** Binds the repositories of a fetched document, in the handoff that answers the fetch ({@link ConversationTurns#read}). */
+    /** Binds the sources of a fetched document, in the handoff that answers the fetch ({@link ConversationTurns#read}). */
     void bindFetch(TurnAttempt turn, Fetched fetched) {
         if (access(turn) == Access.WORKSPACE) throw ConversationTurns.busy();
-        turns.bindFetch(
-                turn.workspaceId(), turn.turnId(), BasisSourceEdge.SourceKind.REPOSITORY, fetched.repositories());
+        turns.bindFetch(turn.workspaceId(), turn.turnId(), fetched.sources());
     }
 
     /**
@@ -372,31 +420,10 @@ public class ConversationTurnContexts {
             ZoneId zone,
             Access access,
             List<ConversationBasis.Source> sources) {
-        boolean everySurface = access == Access.FULL;
+        var named = new NamedSources(sources, new HashMap<>(), access == Access.FULL);
         Map<String, byte[]> built = contextBuilder.build(new ConversationContextRequest(
-                turn.workspaceId(),
-                turn.accountId(),
-                turn.conversationId(),
-                questionEntryId,
-                access,
-                new ConversationContextRequest.Sources() {
-                    @Override
-                    public void outlineDocument(long documentId, String file) {
-                        sources.add(new ConversationBasis.Source(
-                                BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, documentId, file));
-                    }
-
-                    @Override
-                    public void repository(long repositoryId, String file) {
-                        sources.add(new ConversationBasis.Source(
-                                BasisSourceEdge.SourceKind.REPOSITORY, repositoryId, file));
-                    }
-
-                    @Override
-                    public boolean everySurface() {
-                        return everySurface;
-                    }
-                }));
+                turn.workspaceId(), turn.accountId(), turn.conversationId(), questionEntryId, access, named));
+        namePeople(named);
         Map<String, byte[]> local = new LinkedHashMap<>();
         built.forEach((key, bytes) -> local.put(key, local(bytes, zone)));
         return local;

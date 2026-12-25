@@ -49,6 +49,8 @@ public class OutlineCollection {
     public enum MirrorState {
         ENABLED,
         PAUSED,
+        /** Deleted in Outline, which cannot restore it. Its documents are cleared, and only a removal ends this state. */
+        DELETED,
     }
 
     /** Whether a clean full pass has completed since registration (or since the last reset). */

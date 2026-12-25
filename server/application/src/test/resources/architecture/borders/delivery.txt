@@ -21,9 +21,7 @@ Work GitLabSyncConstants x2
 Work ItemCaptureCode x1
 Work ItemCaptureException x1
 Work ItemRef x6
-Work ItemVersion x3
 Work LiveHead x2
 Work ScmDiffVersionSource x1
-Work ScmVersion x5
 Work WorkMarkerPages x4
 Work WorkMarkerReader x4

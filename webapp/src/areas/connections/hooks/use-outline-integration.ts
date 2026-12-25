@@ -16,7 +16,7 @@ import {
 	replaceConnectionTokenMutation,
 	updateOutlineCollectionStateMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { OutlineMirrorState } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
+import type { UpdateOutlineCollectionStateRequest } from "@/api/types.gen";
 import type { OutlineConnectInput } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
@@ -222,7 +222,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		state,
 	}: {
 		collectionId: string;
-		state: OutlineMirrorState;
+		state: UpdateOutlineCollectionStateRequest["state"];
 	}) => {
 		await updateCollectionState.mutateAsync({
 			path: { workspaceSlug, collectionId },

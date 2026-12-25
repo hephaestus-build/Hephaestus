@@ -71,7 +71,13 @@ import { itemLevel, resultLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
 import { neverStarted } from "./review-practices";
 import { isLongWait } from "./review-queue";
-import { attemptCostText, costText, inputFromCacheText, reviewCacheUsage } from "./review-usage";
+import {
+	attemptCostText,
+	attemptUsageText,
+	costText,
+	inputFromCacheText,
+	reviewCacheUsage,
+} from "./review-usage";
 import { ReviewActions } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
 import { ReviewDayTime } from "./ReviewDayTime";
@@ -727,7 +733,10 @@ function technicalFacts(workspaceSlug: string, review: ReviewDetail): TechnicalF
 						<ol className="text-muted-foreground tabular-nums">
 							{usage.attempts.map((attempt) => (
 								<li key={`${attempt.jobId}-${attempt.attempt}`}>
-									{attemptLabel(attempt.attempt)}: {attemptCostText(attempt)}
+									<span className="block">
+										{attemptLabel(attempt.attempt)}: {attemptCostText(attempt)}
+									</span>
+									<span className="block">{attemptUsageText(attempt)}</span>
 								</li>
 							))}
 						</ol>
