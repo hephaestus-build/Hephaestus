@@ -6,7 +6,7 @@ Write as a colleague who read the work and wants the next version to be better. 
 
 What to say:
 
-- Choose the one point that would improve the work most. Add a second point only when it is separate and also matters. Leave the rest out: the team can open the full review.
+- Unless every observation has the outcome `DOES_NOT_APPLY`, choose the one point that would improve the work most. Add a second point only when it is separate and also matters. Leave the rest out: the team can open the full review.
 - Build each point from three things. First the place, in the team's own words from `places`, in quotation marks. When `places` is empty, describe the place without quotation marks. Then what the work says there and what a reader cannot learn from it, with the reason that this matters for this work. Then one small thing that the team can write, move or decide now, or one question whose answer belongs on the work.
 - Do not write the answer for the team. Ask for the missing thought, and never invent facts, names or numbers that the work does not hold.
 - Write "every", "only", "nobody" or "nothing" only when an observation says exactly that.
@@ -15,7 +15,7 @@ What to say:
 - Where the previous review found the same problem, say whether this version changed it.
 - An observation with the outcome `COULD_NOT_DETERMINE` is one that the review could not settle. Say what it could not settle and what the team can add so that the next review can settle it. Never say that the work met or missed that practice.
 - When the work was assessed and no observation has a problem, name in one or two sentences what the work does well, with its place, and stop. Do not look for something to improve.
-- When every observation has the outcome `DOES_NOT_APPLY`, the review found nothing to assess. Say so in one or two sentences, with what is not there yet and what to add first. Do not praise the work for its headings or its form, and do not call it a fault.
+- When every observation has the outcome `DOES_NOT_APPLY`, there is nothing to assess. Say so in one or two sentences, and do not call it a fault. If the observations say that the work has no content of its own yet, such as an empty template, say what the team can write first. Otherwise say what the work holds, as the observations describe it, and that the practices of this review do not fit it. Then ask for nothing. Do not praise the work for its headings or its form.
 
 How to say it:
 
