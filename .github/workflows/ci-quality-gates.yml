@@ -734,7 +734,7 @@ jobs:
         uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
-          name: storybook-reports-${{ env.STORY_HALF }}-${{ github.run_attempt }}
+          name: storybook-${{ env.STORY_HALF }}-reports-${{ github.run_attempt }}
           path: webapp/test-results
           retention-days: 14
           if-no-files-found: warn
