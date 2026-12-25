@@ -2867,6 +2867,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isNotEmpty()
                 .allSatisfy(calls -> calls.forEach(
                         call -> assertThat(call.has("payer_account_id")).isFalse()));
+        assertThat(export.path("stores").path("git_commit")).isNotEmpty();
         assertThat(export.path("stores").path("git_commit_authored_content"))
                 .filteredOn(row -> row.path("id").asLong() == 997020L)
                 .singleElement()

@@ -68,9 +68,15 @@ class CommitsWithoutTheirSignerMigrationTest {
 
             assertThat(PracticeMigrationFixture.column(database, COLUMN)).hasSize(1);
             assertThat(PracticeMigrationFixture.column(database, TRIGGER_MODE)).containsExactly("A");
+            PracticeMigrationFixture.execute(
+                    database, "UPDATE git_commit SET signature_signer_login = 'signer' WHERE id IN (984303, 984304)");
             markAndWriteBack(database, 984303, "author_erased");
             assertThat(PracticeMigrationFixture.column(database, COMMITS))
                     .contains("984303 [] - new-committer@x", "984304 [Headline] author@x committer@x");
+            assertThat(PracticeMigrationFixture.column(
+                            database, "SELECT id::text FROM git_commit WHERE signature_signer_login IS NOT NULL"))
+                    .as("the function of the previous release clears the signer again")
+                    .containsExactly("984304");
         }
     }
 
