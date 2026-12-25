@@ -430,7 +430,8 @@ Without a filter, Hibernate can keep the plan of a read, but not of a read with 
 `DraftPracticeFilterArchTest` fails on:
 
 - a query of the practice repository that names neither;
-- a read of practices through the entity manager, or in another repository, except the one that the test names;
+- a query of another repository that reads practices, except the one that the test names;
+- other code that names the entity `Practice` in a query or a class literal;
 - an inherited read, such as `findAll`, that the test does not name with a reason;
 - an association that leads to practices, other than from their versions;
 - an enabled Hibernate filter.
