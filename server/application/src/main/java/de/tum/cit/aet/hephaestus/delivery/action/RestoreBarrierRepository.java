@@ -51,19 +51,21 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * Gives every live action the barrier and its first outcome, replacing an older barrier's. A row that this build
      * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
      * decoding test is NULL, not false, so it counts as undecodable explicitly. It locks the rows in id order, as a
-     * claim does that moves the actions of an account, so the two never wait for each other in a cycle.
+     * claim does that moves the actions of an account, so the two never wait for each other in a cycle. The removal of a
+     * Slack reply repeats, although a reply is checked ({@link ActionKind#restoreScopeRule(Wanted)}).
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
     @Query(
             value = """
             WITH locked AS MATERIALIZED (
-              SELECT id FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
+              SELECT id, kind IN (:repeat) OR (kind = 'SLACK_POST' AND wanted = 'GONE') AS repeats
+                FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
                    restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
-                     , false) THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
+                     , false) THEN 'NOT_DECODED' WHEN locked.repeats THEN 'REPEATS' ELSE 'PENDING' END,
                    check_after = CASE WHEN COALESCE(\s""" + AgentActionRepository.DECODABLE + """
-                     , false) AND kind NOT IN (:repeat) THEN clock_timestamp() END,
+                     , false) AND NOT locked.repeats THEN clock_timestamp() END,
                    check_leased_until = NULL, check_token = NULL, checks = 0
              FROM locked WHERE agent_action.id = locked.id
             """,
@@ -222,7 +224,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
                WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('ADMITTED', 'EXECUTING')
                  AND (CAST(:token AS uuid) IS NULL OR check_token = :token)
                  AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
             """ + AgentActionRepository.ENDED, nativeQuery = true)
     Optional<AgentActionRepository.SettledRow> endUnproven(
             @Param("id") UUID id,
@@ -311,7 +313,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
                      ended_at = clock_timestamp(), updated_at = clock_timestamp()
                WHERE id = :id AND check_token = :token AND restore_outcome = 'PENDING'
                  AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
             """ + AgentActionRepository.ENDED, nativeQuery = true)
     Optional<AgentActionRepository.SettledRow> found(
             @Param("id") UUID id, @Param("token") UUID token, @Param("ref") @Nullable String readbackRef);

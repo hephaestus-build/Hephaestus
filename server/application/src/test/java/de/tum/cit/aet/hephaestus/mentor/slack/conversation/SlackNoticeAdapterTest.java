@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -77,7 +78,8 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 mock(ModelLinkHosts.class),
                 mapper,
                 workspaces,
-                EgressGuards.open());
+                EgressGuards.open(),
+                mock(SlackReplyRemoval.class));
         adapter =
                 new SlackNoticeAdapter(posts, beans.getBeanProvider(SlackOnboardingService.class), connections, mapper);
     }
@@ -264,7 +266,13 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     @Test
     void shouldFindTheEarlierNoticeWhenARepeatedNoticeIsCheckedAfterARestore() {
         var attempt = repeated(false);
-        when(client.readRestoreMessages(eq(WORKSPACE), eq("T1"), eq(CHANNEL), any(), eq("100.1"), any()))
+        when(client.readOwnMessages(
+                        argThat(history -> history.workspaceId() == WORKSPACE
+                                && history.team().equals("T1")
+                                && history.channel().equals(CHANNEL)
+                                && history.oldest().equals("100.1")),
+                        eq(ConnectionPurpose.RESTORE_READBACK),
+                        any()))
                 .thenReturn(new SlackMessageService.Matches(List.of("101.0"), false));
 
         assertThat(adapter.check(new ActionCheck(

@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
@@ -35,7 +37,8 @@ import tools.jackson.databind.ObjectMapper;
  * Names the Slack reply that may hold a claimed copy's words. The rule reads only rows that a redaction keeps: the
  * turn, the DM recorded on its question when the send was admitted (else its conversation's Slack DM), the
  * {@code slack_ts} of the reply and the question, and the question's entry id, which the reply carries as metadata.
- * The post's outbox row is gone once the question is redacted, while the reply can stay in Slack.
+ * The outbox cannot name it: once the question is redacted, the row of the post is gone or is the row of the removal,
+ * while the reply can stay in Slack.
  */
 @Component
 @ConditionalOnServerRole
@@ -78,7 +81,7 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
     /**
      * One line for each DM with answers that Slack may hold without having confirmed them, from {@link ConversationEntryRepository#UNLINKED} rows.
      * An answer that Slack refused or that was not sent is not among them, and one under way is not yet. A redaction
-     * forgets the outbox row, so an answer without one counts: nothing proves it absent.
+     * or the retention forgets the outbox row, so an answer without one counts: nothing proves it absent.
      */
     static List<ExternalDelivery> unconfirmed(List<JsonNode> unlinked, AgentActions actions) {
         record Dm(long workspaceId, String name) {}
@@ -96,12 +99,15 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
             var sends = actions.byKeys(workspace, rows.keySet());
             rows.forEach((key, row) -> {
                 var send = sends.get(key);
+                // A reply that is taken back may be in Slack until Slack confirms that it is gone.
                 boolean possible = send == null
-                        || switch (send.state()) {
-                            case UNCERTAIN, DONE -> true;
-                            case EXECUTING -> send.createdAt().isBefore(overdue);
-                            case ADMITTED, FAILED, CANCELLED -> false;
-                        };
+                        || (send.wanted() == Wanted.GONE
+                                ? send.state() != ActionState.DONE
+                                : switch (send.state()) {
+                                    case UNCERTAIN, DONE -> true;
+                                    case EXECUTING -> send.createdAt().isBefore(overdue);
+                                    case ADMITTED, FAILED, CANCELLED -> false;
+                                });
                 if (possible)
                     dms.computeIfAbsent(
                                     new Dm(

@@ -44,7 +44,13 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         var modules = TargetModules.read();
         var refused = Borders.refused(uses(classes.stream()), modules, annotations);
         var schema = TableUses.Schema.of(ModulithVerificationTest.applicationModules(), classes);
-        TableUses.refused(TableUses.inSource(TableUses.statements(classes), schema), modules, schema)
+        var tables = TableUses.inSource(TableUses.statements(classes), schema);
+        assertThat(TableUses.acrossPlatform(tables, modules, schema))
+                .as(
+                        "The platform uses no table of a module, and only the platform writes its own. If a use is gone, remove"
+                                + " it from TableUses.PLATFORM_USES")
+                .isEqualTo(TableUses.PLATFORM_USES);
+        TableUses.refused(tables, modules, schema)
                 .forEach((module, lines) ->
                         refused.computeIfAbsent(module, key -> new TreeMap<>()).putAll(lines));
         Borders.assertListed(modules, Set.of("", TableUses.READS, TableUses.WRITES), refused);

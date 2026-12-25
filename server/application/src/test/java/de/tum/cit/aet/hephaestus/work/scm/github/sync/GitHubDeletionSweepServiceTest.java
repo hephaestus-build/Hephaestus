@@ -436,10 +436,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
             stubLocalNumbers(List.of(1, 2), List.of());
 
-            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+            service.sweepRepository(SCOPE_ID, repository(), handle);
 
             verify(deletedIssues, never()).erase(any(), any(), any(), any());
-            assertThat(outcome.skipped()).isTrue();
         }
 
         @Test

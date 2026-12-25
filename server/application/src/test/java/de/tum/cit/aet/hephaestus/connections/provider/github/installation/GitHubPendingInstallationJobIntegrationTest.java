@@ -369,6 +369,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 providers,
                 new GitHubInstallationReader(github),
                 gate,
+                binding,
                 storedConnections,
                 workspaceSummaries,
                 memberships,

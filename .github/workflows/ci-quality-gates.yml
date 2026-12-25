@@ -691,15 +691,76 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: vp run gate:client-generators
 
-  webapp-stories:
-    name: "Webapp stories"
+  # The story tests run in two halves beside the Storybook build. A layer of a stack (light tier) and a
+  # draft (draft tier) leave them to the merge group or the ready run; `Webapp Storybook build` says so.
+  webapp-stories-1:
+    name: "Webapp stories (1 of 2)"
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      STORY_HALF: "1"
+    steps: &story-test-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-browsers
+      - name: Run the story tests of this half
+        id: tests
+        env:
+          HEPHAESTUS_NODE_TEST_SHARD: ${{ env.STORY_HALF }}/2
+        run: timeout --kill-after=30s 12m node scripts/ci-browser.ts vp run test:webapp:stories
+      - name: Upload Storybook test results
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        with:
+          name: "Test Results - Webapp stories (${{ env.STORY_HALF }} of 2)"
+          path: "webapp/test-results/junit-storybook.xml"
+          reporter: java-junit
+          list-suites: failed
+          list-tests: failed
+          # Source lookup is needed only for failure annotations, not successful summaries.
+          max-annotations: ${{ job.status == 'failure' && 50 || 0 }}
+          fail-on-error: false
+          fail-on-empty: ${{ job.status == 'success' }}
+      - name: Retain full Storybook test diagnostics
+        if: always()
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: storybook-${{ env.STORY_HALF }}-reports-${{ github.run_attempt }}
+          path: webapp/test-results
+          retention-days: 14
+          if-no-files-found: warn
+
+  webapp-stories-2:
+    name: "Webapp stories (2 of 2)"
+    if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true' && inputs.light_tier != 'true' && inputs.draft_tier != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      STORY_HALF: "2"
+    steps: *story-test-steps
+
+  # The story tests run from source, so only this build proves that `storybook build` still works. The
+  # asset check and the affected stories open this same build.
+  webapp-storybook-build:
+    name: "Webapp Storybook build"
     # A layer of a stack (light tier) and a draft (draft tier) still build their Storybook. The browser
     # checks wait for the merge group or the ready run. ci-visual-review.yml publishes the preview,
     # outside the gate.
     if: inputs.should_skip != 'true' && inputs.webapp_changed == 'true'
     # Browser rasterization depends on the OS; keep the canonical generated assets on one version.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -719,26 +780,24 @@ jobs:
           install: "frozen"
       - uses: ./.github/actions/setup-browsers
         if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
-      - name: Run story tests and generated-asset check
-        id: tests
-        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
-        continue-on-error: true
+      - name: Build Storybook with dependency stats
+        id: build
         run: |
-          timeout --kill-after=30s 15m node scripts/ci-browser.ts vp run test:webapp:stories
-          node scripts/ci-browser.ts vp run --filter webapp export:assets
+          vp run --filter webapp build-storybook
+          test -s webapp/storybook-static/preview-stats.json
+      - name: Check the generated assets
+        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
+        run: |
+          node scripts/ci-browser.ts vp run --filter webapp export:assets --storybook storybook-static
           BRAND_ASSETS=(webapp/brand webapp/public extension/public/icon docs/images/readme docs/public/img/brand docs/public/img/favicon.png docs/public/img/hephaestus-social-card.png)
           if [[ -n "$(git status --porcelain --untracked-files=all -- "${BRAND_ASSETS[@]}")" ]]; then
             echo "::error::Brand assets are stale. Run 'vp run --filter webapp export:assets' and commit the result."
             git status --short --untracked-files=all -- "${BRAND_ASSETS[@]}"
             exit 1
           fi
-      # The story tests run from source, so only this build proves that `storybook build` still works.
-      - name: Build Storybook with dependency stats
-        run: |
-          vp run --filter webapp build-storybook
-          test -s webapp/storybook-static/preview-stats.json
+      # A stale asset does not hide a broken story, so this also runs after a failed asset check.
       - name: Check affected story renders
-        if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' }}
         env:
           # A merge group diffs from where it leaves main: a group that passes also merges the entries ahead of it.
           # A pull request has no value here and diffs from HEAD^1, the base its merge commit merged into. Its
@@ -749,52 +808,27 @@ jobs:
           mkdir -p .context
           git diff --no-renames -z --name-only "${BASE_SHA:-HEAD^1}" HEAD > .context/story-paths
           node scripts/ci-browser.ts node scripts/visual-review.ts check webapp/storybook-static .context/story-paths --concurrency "$(nproc)"
-      - name: Upload Storybook test results
-        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
-        with:
-          name: "Test Results - Webapp stories"
-          path: "webapp/test-results/junit-storybook.xml"
-          reporter: java-junit
-          list-suites: failed
-          list-tests: failed
-          # Source lookup is needed only for failure annotations, not successful summaries.
-          max-annotations: ${{ (job.status == 'failure' || steps.tests.outcome == 'failure') && 50 || 0 }}
-          fail-on-error: false
-          fail-on-empty: ${{ job.status == 'success' }}
-      - name: Retain full Storybook test diagnostics
+      - name: Retain the generated images
         if: always()
         uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
-          name: storybook-reports-${{ github.run_attempt }}
-          path: |
-            webapp/test-results
-            docs/images/readme
+          name: storybook-images-${{ github.run_attempt }}
+          path: docs/images/readme
           retention-days: 14
           if-no-files-found: warn
-      - name: Evaluate stories checks
-        if: always()
+      - name: Name the checks that this run leaves out
+        if: inputs.light_tier == 'true' || inputs.draft_tier == 'true'
         env:
           LIGHT_TIER: ${{ inputs.light_tier }}
-          DRAFT_TIER: ${{ inputs.draft_tier }}
-          STORYBOOK_TESTS: ${{ steps.tests.outcome }}
         run: |
-          message=""
           if [ "$LIGHT_TIER" = true ]; then
             message="Storybook render and interaction tests did not run. This pull request is a layer of a stack (light tier). The merge group runs them."
-          elif [ "$DRAFT_TIER" = true ]; then
+          else
             message="Storybook render and interaction tests did not run. This pull request is a draft (draft tier). Marking it ready for review runs them."
           fi
-          if [ -n "$message" ]; then
-            echo "::notice::$message"
-            echo "$message" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [ "$STORYBOOK_TESTS" != success ]; then
-            echo "::error::Storybook tests or the generated asset check failed."
-            exit 1
-          fi
+          echo "::notice::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
 
   # The story tests run each play in Vitest, inside React's act. The Storybook interface and Chromatic
   # open it in a plain frame of the built Storybook, where it can fail although the tests pass (#5911).

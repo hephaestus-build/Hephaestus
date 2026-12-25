@@ -41,8 +41,12 @@ Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 A person's erasure deletes Hephaestus's own Slack replies with `SLACK_REPLY_DELETE`.
 Its payload names only the reply record that the erasure request owns, and the adapter writes each outcome there.
-The answer to a question that its author deleted uses `SLACK_ANSWER_DELETE`, if Slack posted it less than 24 hours before the delete.
-Its payload holds the locator of the answer and the time of the delete, and only the action records the outcome.
+If the author of a question deletes it, the action of its answer takes the answer back.
+It starts a new revision that wants the answer gone, if Slack posted the answer less than 24 hours before the delete.
+If the outbox no longer has the action, it adds one that wants the answer gone.
+If nobody knows whether the answer arrived, the end of its post counts as its time.
+The adapter then reads the direct message and deletes the answer that it finds.
+Only a complete history proves that the answer is not there.
 
 One executor carries out the actions on every server replica.
 [ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) records why there is one outbox.
@@ -78,7 +82,7 @@ Because a lane runs in id order, it can go before an action that waits in its la
 
 A live action, or one that ended in another way, stays as it is.
 `guard_agent_action` refuses a new revision of feedback on the work, whose copies have their own records, and of an email whose arrival is unknown.
-Two callers send again: the notice before the first answer in a Slack direct message, and a Slack notice whose message was edited.
+Three callers use it: the notice before the first answer in a Slack direct message, a Slack notice whose message was edited, and the removal of the answer to a deleted Slack question.
 
 Do not call a provider for an effect yourself.
 `OutboundEgressArchitectureTest` refuses a call to `ActionAdapter.execute` from any class except `ActionExecutor`.
@@ -120,7 +124,7 @@ Every ended action has a `stop_reason`.
 
 - With the fence set, the attempt reads back first, as its kind permits.
 - Without the fence and with `NOTHING`, the attempt writes.
-- Without the fence and with another value, an earlier revision may have reached the provider. `ActionAttempt.lookFirst()` is then true. The adapter looks for the earlier effect one time and writes in the same attempt unless it finds it. A look that fails, or that the provider limits, does not hold the write back.
+- Without the fence and with another value, the provider may already hold an effect. `ActionAttempt.lookFirst()` is then true. A removal does not use it. The adapter of a post looks for the earlier effect one time and writes in the same attempt unless it finds it. A look that fails, or that the provider limits, does not hold the write back.
 
 The adapter of a conversation's effects reads before every write, so it needs no `lookFirst()`.
 If that read is incomplete or finds more than one post, the effect ends unconfirmed.
@@ -189,7 +193,7 @@ The check locks the row that can withdraw the write, where the table names one, 
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
 | `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
-| `SLACK_ANSWER_DELETE` | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
+| `SLACK_POST` that wants the answer gone | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
 | `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE` | no check: nothing takes the erasure or the move to private back |
 
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
@@ -313,9 +317,10 @@ For a Slack digest or notice, a complete readback with no match ends the action 
 
 ## Retention and erasure
 
-The executor deletes an ended action 30 days after it ended, except `SLACK_POST`.
+The executor deletes an ended action 30 days after it ended, except a `SLACK_POST` that wants its answer present.
 Slack actions retain their outcome and idempotency key while their question or digest entry remains unredacted.
-The durable ledger change event removes the terminal action after source redaction commits.
+The durable ledger change event removes the terminal action, or takes its answer back, after source redaction commits.
+If only the answer is redacted and Slack never confirmed its post, the action stays with the question: a later delete of the question can find the answer by its delivery key.
 If an action is still live then, its settlement removes it after recording any feedback receipts.
 A turn notification never enqueues an action, so a late notification cannot repeat a removed post.
 

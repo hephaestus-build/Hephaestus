@@ -46,7 +46,6 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -66,7 +65,6 @@ import tools.jackson.databind.node.ObjectNode;
  * that the restore left live is checked or suppressed; the barrier lifts only when none is pending. The barrier is
  * instance-wide, so each test sets aside the live rows that earlier tests left, and lowers the barrier when it ends.
  */
-@Isolated("the instance has one restore barrier")
 class RestoreReconcileTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
     private static final long WORKSPACE = 997_961L;
@@ -181,7 +179,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 new Scripted(ActionKind.FILE_ISSUE),
                 new Scripted(ActionKind.EMAIL),
                 new Scripted(ActionKind.EDIT_FEEDBACK),
-                new Scripted(ActionKind.DELIVER_FEEDBACK));
+                new Scripted(ActionKind.DELIVER_FEEDBACK),
+                new Scripted(ActionKind.SLACK_NOTICE));
         return Stream.concat(
                         context.getBeansOfType(ActionAdapter.class).values().stream()
                                 .filter(adapter -> scripted.stream().noneMatch(s -> s.kind() == adapter.kind())),
@@ -430,8 +429,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "CLEANUP_ISSUE, NOT_NEEDED, true",
         "EMAIL, NOT_NEEDED, false",
         "REVIEW_COMMAND_REPLY, NOT_NEEDED, false",
-        "SLACK_REPLY_DELETE, NOT_NEEDED, false",
-        "SLACK_ANSWER_DELETE, NOT_NEEDED, false"
+        "SLACK_REPLY_DELETE, NOT_NEEDED, false"
     })
     void shouldApplyTheDeclaredScopeToAdmissions(ActionKind kind, RestoreScopeRule rule, boolean delayed) {
         Instant earlier = raiseAndLift().minusSeconds(1);
@@ -501,7 +499,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     /** A new revision of an ended action goes past no barrier: it waits for the check that a new action waits for. */
     @Test
     void shouldCheckANewRevisionThatStartsWhileTheBarrierIsUp() {
-        var request = request(ActionKind.FILE_ISSUE, "again:" + UUID.randomUUID(), "absent");
+        var request = scopedRequest(
+                ActionKind.SLACK_NOTICE, workspace(), new RestoreScope.SourceTime(Instant.EPOCH), "absent", null);
         UUID id = actions.enqueue(request);
         var claim = store.claim(id, LEASE, admission()).orElseThrow();
         store.settle(claim, new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {});
@@ -861,6 +860,37 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         runNow(id);
 
         assertThat(executed).contains(id);
+    }
+
+    /** A reply is checked, but its removal needs no proof: a second delete finds nothing. */
+    @Test
+    void shouldRepeatTheRemovalOfASlackReplyWithoutACheck() {
+        UUID id = actions.enqueue(removal());
+        assertThat(row(id)).containsEntry("restore_outcome", null);
+        raise(List.of(id));
+
+        assertThat(row(id)).containsEntry("restore_outcome", "REPEATS");
+        assertThat(row(actions.enqueue(removal())))
+                .as("a removal that is asked for while the barrier is up")
+                .containsEntry("restore_outcome", null);
+        assertThat(checks.lift()).isTrue();
+    }
+
+    private ActionRequest removal() {
+        String key = "restore:" + UUID.randomUUID();
+        return new ActionRequest(
+                ActionKind.SLACK_POST,
+                workspace(),
+                key,
+                key,
+                key,
+                payload("removal"),
+                null,
+                3,
+                null,
+                null,
+                RestoreScope.NotNeeded.INSTANCE,
+                Wanted.GONE);
     }
 
     @Test

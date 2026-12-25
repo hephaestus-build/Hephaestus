@@ -19,7 +19,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 /** The one meaning of "email is on": a non-blank {@code spring.mail.host}. */
-@Tag("unit")
+@Tag("integration")
 class EmailTransportConfigurationTest {
 
     private final ApplicationContextRunner runner =

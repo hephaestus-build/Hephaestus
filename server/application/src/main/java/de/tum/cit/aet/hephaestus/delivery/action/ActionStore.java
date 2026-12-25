@@ -58,6 +58,7 @@ class ActionStore {
             @Nullable Long workspaceId,
             ActionKind kind,
             String idempotencyKey,
+            Wanted wanted,
             ActionState state,
             @Nullable ActionStopReason reason,
             @Nullable String readbackRef) {
@@ -80,6 +81,7 @@ class ActionStore {
                             workspaceId,
                             kind,
                             idempotencyKey,
+                            wanted,
                             state,
                             stop,
                             readbackRef,
@@ -416,7 +418,10 @@ class ActionStore {
                 reason == null ? null : ActionStopReason.valueOf(reason),
                 row.getExpiresAt(),
                 row.getCreatedAt(),
-                row.getUpdatedAt());
+                row.getUpdatedAt(),
+                Wanted.valueOf(row.getWanted()),
+                row.getUnproven(),
+                row.getReceipt());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -461,16 +466,8 @@ class ActionStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Map<String, String> forgetEnded(long workspaceId, Collection<String> keys) {
-        if (keys.isEmpty()) return Map.of();
-        // Redaction may commit while a terminal action is still uncommitted. Read its state after that end commits.
-        actions.lockByKeys(workspaceId, keys);
-        var receipts = new HashMap<String, String>();
-        for (var row : actions.deleteEndedByKeys(workspaceId, keys)) {
-            String receipt = row.getReadbackRef();
-            if (receipt != null) receipts.put(row.getIdempotencyKey(), receipt);
-        }
-        return receipts;
+    public void forgetEnded(long workspaceId, Collection<String> keys) {
+        actions.deleteEndedByKeys(workspaceId, keys);
     }
 
     /** Deletes what ended more than {@code retention} ago. */
@@ -486,6 +483,7 @@ class ActionStore {
                 row.getWorkspaceId(),
                 ActionKind.valueOf(row.getKind()),
                 row.getIdempotencyKey(),
+                Wanted.valueOf(row.getWanted()),
                 ActionState.valueOf(row.getState()),
                 reason == null ? null : ActionStopReason.valueOf(reason),
                 row.getReadbackRef());

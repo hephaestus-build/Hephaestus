@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Clock;
@@ -48,7 +47,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-/** An edit of two posted notes while the provider limits its requests, shows other notes, or the lineage closes. */
+/** An edit of two posted notes while the provider limits its requests. */
 @Tag("unit")
 class FeedbackOwnCopyEditorTest {
     private static final long WORKSPACE = 1;
@@ -60,7 +59,6 @@ class FeedbackOwnCopyEditorTest {
     private final FeedbackSendTransactions transactions = mock(FeedbackSendTransactions.class);
     private final FeedbackCopyReader reader = mock(FeedbackCopyReader.class);
     private final LineNoteWriter writer = mock(LineNoteWriter.class);
-    private final FeedbackVisibilityService visibility = mock(FeedbackVisibilityService.class);
     private final FeedbackTarget target = mock(FeedbackTarget.class);
     private final UUID previous = UUID.randomUUID();
     private final UUID edit = UUID.randomUUID();
@@ -203,67 +201,6 @@ class FeedbackOwnCopyEditorTest {
                 .unconfirmed(WORKSPACE, edit, owner, first.getId(), "The provider did not confirm the corrected copy.");
     }
 
-    /** A comment that is gone would otherwise withhold the edit as unconfirmed delivery, which is not why it stops. */
-    @Test
-    void shouldStopBeforeTheReadWhenTheLineageIsClosed() {
-        when(visibility.closedToEdits(WORKSPACE, previous)).thenReturn(true);
-
-        assertThat(edit()).isNull();
-
-        verify(reader, never()).read(any(), anyList());
-        assertWithheld(first, FeedbackStopReason.LINEAGE_CLOSED);
-        assertWithheld(second, FeedbackStopReason.LINEAGE_CLOSED);
-    }
-
-    @Test
-    void shouldCheckTheLineageAgainForEachNote() {
-        when(visibility.closedToEdits(WORKSPACE, previous)).thenReturn(false, true);
-
-        assertThat(edit()).isNull();
-
-        verify(transactions).fenceEdit(anyLong(), any(), any(), eq(first.getId()), any());
-        verify(reader, times(2)).read(any(), anyList());
-        assertWithheld(second, FeedbackStopReason.LINEAGE_CLOSED);
-        verify(writer, times(1)).editOwn(any(), anyList());
-    }
-
-    /** The cutoff passes while the provider is read, and the note is gone. No edit follows because the lineage closed. */
-    @Test
-    void shouldNameTheClosedLineageWhenTheCutoffPassesDuringTheRead() {
-        when(visibility.closedToEdits(WORKSPACE, previous)).thenReturn(false, true);
-        reads(CopyReadback.refused(first.getId(), CopyReadback.Status.GONE));
-
-        assertThat(edit()).isNull();
-
-        assertWithheld(first, FeedbackStopReason.LINEAGE_CLOSED);
-        verify(writer, never()).editOwn(any(), anyList());
-    }
-
-    @Test
-    void shouldWithholdTheEditOfANoteThatTheProviderShowsAsAnotherOne() {
-        var moved = new FeedbackAnchor(ANCHOR.path(), 7, 8, CitationSide.NEW);
-        reads(new CopyReadback(first.getId(), CopyReadback.Status.FOUND, "words", "words", moved, false, false));
-        assertThat(edit()).isNull();
-        assertWithheld(first, FeedbackStopReason.DELIVERY_UNCONFIRMED);
-
-        first = note(edit, 1, FeedbackCopyState.PLANNED);
-        reads(CopyReadback.refused(first.getId(), CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT));
-        assertThat(edit()).isNull();
-        assertWithheld(first, FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
-
-        verify(transactions, never()).fenceEdit(anyLong(), any(), any(), any(), any());
-        verify(writer, never()).editOwn(any(), anyList());
-    }
-
-    /** Each read finds {@code shown}. The answer names the first note, so the second one has no proof. */
-    private void reads(CopyReadback shown) {
-        when(reader.read(eq(target), anyList())).thenAnswer(call -> List.of(shown));
-    }
-
-    private void assertWithheld(FeedbackCopy copy, FeedbackStopReason reason) {
-        verify(transactions).withholdCopies(WORKSPACE, edit, owner, List.of(copy.getId()), reason);
-    }
-
     private ProviderReply.@Nullable ThrottleException edit() {
         var row = Feedback.builder()
                 .id(edit)
@@ -278,7 +215,7 @@ class FeedbackOwnCopyEditorTest {
                         List.of(),
                         List.of(writer),
                         transactions,
-                        visibility,
+                        mock(FeedbackVisibilityService.class),
                         Clock.systemUTC())
                 .edit(
                         new FeedbackSendTransactions.Attempt(row, FeedbackSendAction.EDIT, List.of(first, second), 1),

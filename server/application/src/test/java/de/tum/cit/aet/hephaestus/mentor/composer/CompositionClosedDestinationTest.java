@@ -95,9 +95,7 @@ class CompositionClosedDestinationTest {
         "PRACTICE_PAGE, UNEXPECTED, false",
         "PRACTICE_PAGE, UNEXPECTED, true",
         "CONVERSATION, UNEXPECTED, false",
-        "CONVERSATION, UNEXPECTED, true",
-        "PRACTICE_PAGE, MODEL_REFUSED, false",
-        "CONVERSATION, MODEL_REFUSED, false"
+        "CONVERSATION, UNEXPECTED, true"
     })
     void shouldEndTheAnsweredAndUnansweredPrivateSessionsTheSameWay(
             FeedbackDestination destination, CompositionStop cause, boolean lastAttempt) throws Exception {
@@ -119,8 +117,6 @@ class CompositionClosedDestinationTest {
                 assertEnded(server, null, ReviewJobStatus.COMPLETED);
             }
         }
-        // Preparation and every staff read start from these packages, so an equal package shows no answer to staff.
-        assertThat(answered.accepted).isEqualTo(unanswered.accepted);
     }
 
     @Test

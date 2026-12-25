@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
-import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers.PersonalEcho;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers.WorkspaceContextSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -125,7 +124,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     /** The chain refuses before it looks at the path, so the answer tells nothing about the workspace that it names. */
     @Test
     void shouldAnswerTheSameOnEveryEditorHostRouteWithoutAnEditorSignInWhateverTheSlugNames() {
-        Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.slug("team-next-door")));
+        Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-next-door"));
         UUID teamId = projectTeamOf(team, adminId);
 
         for (var route : editorHostRoutes()) {
@@ -148,9 +147,9 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     /** The admin's own team makes the sign-in and the team id valid, so only the personal space's slug is refused. */
     @Test
     void shouldAnswerLikeAnUnknownWorkspaceToAnInstanceAdminsEditorOnEveryEditorHostRouteOfAPersonalSpace() {
-        Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.slug("team-next-door")));
+        Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-next-door"));
         UUID teamId = projectTeamOf(team, adminId);
-        // A class that runs alone empties the database, and an editor session is signed with a key of this instance.
+        // The database is cleaned before each test, and an editor session is signed with a key of this instance.
         signingKeys.ensureActiveKey();
         String token = hostSessions
                 .open(adminId, InstalledClientKind.FIGMA_PLUGIN, "Admin's Figma", null)
@@ -178,7 +177,7 @@ class PersonalSpaceElevationRefusalTest extends AbstractWorkspaceIntegrationTest
     /** The same admin is still elevated in a team workspace, so the refusal above is the personal space's. */
     @Test
     void shouldStillElevateTheInstanceAdminInATeamWorkspace() {
-        Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.slug("team-next-door")));
+        Workspace team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-next-door"));
 
         var snapshot = webTestClient
                 .get()

@@ -88,7 +88,7 @@ public class SlackMessageService implements CapabilityImplementation {
      */
     private static final int HISTORY_MATCH_LIMIT = 15;
 
-    private static final int RESTORE_HISTORY_MAX_PAGES = 20;
+    private static final int OWN_HISTORY_MAX_PAGES = 20;
 
     private final SlackAccess access;
     private final SlackCalls calls;
@@ -546,28 +546,38 @@ public class SlackMessageService implements CapabilityImplementation {
                 maxPages);
     }
 
-    /** Checks the original team's history without changing the connection's credential status. */
-    public Matches readRestoreMessages(
+    /**
+     * Where a message of the app's bot can be.
+     *
+     * @param threadTs the thread whose replies are read; {@code null} for the top level of the channel
+     * @param oldest the Slack timestamp that the history is read from
+     */
+    public record History(
             long workspaceId,
             String team,
             String channel,
             @Nullable String threadTs,
-            String oldest,
-            Predicate<Message> match) {
-        var bot = access.findBot(workspaceId, team, ConnectionPurpose.RESTORE_READBACK)
-                .orElseThrow(() -> new SlackSendException(workspaceId, channel, NO_CONNECTION));
+            String oldest) {}
+
+    /**
+     * The messages of the app's bot in this history that {@code match} accepts, read through the workspace's connection
+     * for the team.
+     */
+    public Matches readOwnMessages(History history, ConnectionPurpose purpose, Predicate<Message> match) {
+        var bot = access.findBot(history.workspaceId(), history.team(), purpose)
+                .orElseThrow(() -> new SlackSendException(history.workspaceId(), history.channel(), NO_CONNECTION));
         return readMessages(
                 bot.connection(),
-                channel,
-                threadTs,
-                oldest,
+                history.channel(),
+                history.threadTs(),
+                history.oldest(),
                 message -> {
                     if (!match.test(message)) return Candidate.IGNORE;
                     String author = message.getUser();
                     if (author == null) return Candidate.INCOMPLETE;
                     return bot.userId().equals(author) ? Candidate.MATCH : Candidate.IGNORE;
                 },
-                RESTORE_HISTORY_MAX_PAGES);
+                OWN_HISTORY_MAX_PAGES);
     }
 
     private enum Candidate {

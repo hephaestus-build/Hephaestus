@@ -2395,39 +2395,94 @@ void test("a pinned CI tool is saved only from the default branch", async () => 
 });
 
 void test(
-	"Stories final verdict follows the interaction tests",
+	"a layer of a stack and a draft say which story checks they left out",
 	{ skip: !bashRunsRunnerSteps() },
 	async () => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 		);
-		const command = runScript(workflow, ["jobs", "webapp-stories"], "Evaluate stories checks");
+		const command = runScript(
+			workflow,
+			["jobs", "webapp-storybook-build"],
+			"Name the checks that this run leaves out",
+		);
 		const summary = path.join(await mkdtemp(path.join(tmpdir(), "stories-summary-")), "summary");
-		for (const stories of ["success", "failure", "skipped", "cancelled", ""]) {
-			for (const [light, draft] of [
-				["false", "false"],
-				["true", "false"],
-				["false", "true"],
-			] as const) {
-				await writeFile(summary, "");
-				const result = await runStep(command, {
-					LIGHT_TIER: light,
-					DRAFT_TIER: draft,
-					STORYBOOK_TESTS: stories,
-					GITHUB_STEP_SUMMARY: summary,
-				});
-				// A layer of a stack or a draft never ran the tests, so it neither fails nor passes silently.
-				const deferred = light === "true" || draft === "true";
-				assert.equal(result.failed, !deferred && stories !== "success", result.diagnosis);
-				const written = await readFile(summary, "utf8");
-				assert.equal(written.includes("interaction tests did not run"), deferred);
-				assert.equal(written.includes("is a draft"), draft === "true");
-			}
+		for (const [light, reason] of [
+			["true", "is a layer of a stack"],
+			["false", "is a draft"],
+		] as const) {
+			await writeFile(summary, "");
+			const result = await runStep(command, { LIGHT_TIER: light, GITHUB_STEP_SUMMARY: summary });
+			assert.equal(result.failed, false, result.diagnosis);
+			const written = await readFile(summary, "utf8");
+			assert.match(written, /interaction tests did not run/u);
+			assert.ok(written.includes(reason), written);
 		}
 	},
 );
 
-/** Whether a Webapp stories step runs for these workflow inputs, after the steps before it. */
+/** The commands of `test:webapp:stories` in a process with this shard. `vite.config.ts` reads it once, at load. */
+function storyTestCommands(shard: string | undefined): readonly string[] {
+	const { HEPHAESTUS_NODE_TEST_SHARD: _own, ...env } = process.env;
+	const program = `const { commandsOf, loadTasks } = await import(${JSON.stringify(import.meta.resolve("./lib/task-graph.ts"))});
+console.log(JSON.stringify(commandsOf((await loadTasks())["test:webapp:stories"])));`;
+	const loaded = spawnSync(process.execPath, ["--input-type=module", "--eval", program], {
+		encoding: "utf8",
+		env: shard === undefined ? env : { ...env, HEPHAESTUS_NODE_TEST_SHARD: shard },
+	});
+	assert.equal(loaded.status, 0, loaded.stderr);
+	return asStringArray(JSON.parse(loaded.stdout), "commands");
+}
+
+void test("the two halves of the story tests run every story once, and each fails under its own name", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	const jobs = asRecord(asRecord(workflow.toJS(), "workflow").jobs, "jobs");
+	const halves = Object.entries(jobs)
+		.map(([key, value]) => [key, asRecord(value, key)] as const)
+		.filter(([, half]) => isRecord(half.env) && half.env.STORY_HALF !== undefined);
+	assert.deepEqual(
+		halves.map(([key, half]) => [key, half.name, asRecord(half.env, key).STORY_HALF]),
+		[
+			["webapp-stories-1", "Webapp stories (1 of 2)", "1"],
+			["webapp-stories-2", "Webapp stories (2 of 2)", "2"],
+		],
+	);
+	for (const [key, half] of halves) {
+		assert.equal(half["continue-on-error"], undefined, key);
+		// A half that waits for no other job reports only its own faults.
+		assert.equal(half.needs, undefined, key);
+		const steps = asArray(half.steps, key).map((item) => asRecord(item, "step"));
+		const tests = steps.find((item) => item.id === "tests");
+		assert.equal(tests?.["continue-on-error"], undefined, key);
+		assert.equal(
+			asRecord(tests?.env, "tests env").HEPHAESTUS_NODE_TEST_SHARD,
+			`\${{ env.STORY_HALF }}/2`,
+		);
+		assert.match(
+			asString(tests?.run, "tests command"),
+			/node scripts\/ci-browser\.ts vp run test:webapp:stories$/u,
+		);
+	}
+	// The shard must reach Vitest: without it each half would run every story.
+	for (const [shard, editorCheck] of [
+		["1/2", false],
+		["2/2", true],
+		[undefined, true],
+	] as const) {
+		const commands = storyTestCommands(shard);
+		assert.ok(
+			commands.includes(`vp run --filter webapp test:storybook --shard=${shard ?? "1/1"}`),
+			commands.join("\n"),
+		);
+		assert.equal(
+			commands.some((command) => command.includes("check-code-editor-runtime.ts")),
+			editorCheck,
+			String(shard),
+		);
+	}
+});
+
+/** Whether a step of Webapp Storybook build runs for these workflow inputs, after the steps before it. */
 function storiesStepRuns(item: unknown, inputs: Record<string, string>): boolean {
 	assert.ok(isMap(item));
 	const condition = item.get("if");
@@ -2446,11 +2501,8 @@ function storiesStepRuns(item: unknown, inputs: Record<string, string>): boolean
 			github: { event_name: "pull_request" },
 			env: {},
 			steps: {
-				// The light and draft tiers skip the test step, so steps after it see it as skipped.
-				tests: {
-					outcome:
-						inputs.light_tier === "true" || inputs.draft_tier === "true" ? "skipped" : "success",
-				},
+				checkout: { outcome: "success" },
+				build: { outcome: "success" },
 			},
 		}),
 		data.reviver,
@@ -2475,10 +2527,14 @@ function stepLabel(item: unknown): string {
 
 void test("the required stories job checks the built components without the preview service", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
-	const storiesPath = ["jobs", "webapp-stories"];
+	const storiesPath = ["jobs", "webapp-storybook-build"];
 	const renderStep = namedStep(workflow, storiesPath, "Check affected story renders");
 	assert.equal(renderStep.get("continue-on-error"), undefined);
-	assert.equal(renderStep.get("if"), "inputs.light_tier != 'true' && inputs.draft_tier != 'true'");
+	// A stale asset must not hide a broken story.
+	assert.equal(
+		renderStep.get("if"),
+		`\${{ !cancelled() && steps.build.outcome == 'success' && inputs.light_tier != 'true' && inputs.draft_tier != 'true' }}`,
+	);
 	assert.equal(workflow.getIn([...storiesPath, "continue-on-error"]), undefined);
 	const command = runScript(workflow, storiesPath, "Check affected story renders");
 	assert.match(command, /git diff --no-renames -z --name-only/u);
@@ -2490,14 +2546,13 @@ void test("the required stories job checks the built components without the prev
 
 void test("a layer of a stack and a draft build their Storybook and defer the browser checks", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
-	const jobPath = ["jobs", "webapp-stories"];
+	const jobPath = ["jobs", "webapp-storybook-build"];
 	const steps = workflow.getIn([...jobPath, "steps"]);
 	assert.ok(isSeq(steps));
 	const testOnly = new Set([
 		"./.github/actions/setup-browsers",
-		"Run story tests and generated-asset check",
+		"Check the generated assets",
 		"Check affected story renders",
-		"Upload Storybook test results",
 	]);
 	for (const [light, draft] of [
 		["false", "false"],
@@ -2510,12 +2565,21 @@ void test("a layer of a stack and a draft build their Storybook and defer the br
 			light_tier: light,
 			draft_tier: draft,
 		};
-		assert.equal(jobRuns(workflow, "webapp-stories", "pull_request", {}, false, inputs), true);
+		const full = light !== "true" && draft !== "true";
+		const runs = (name: string) => jobRuns(workflow, name, "pull_request", {}, false, inputs);
+		assert.equal(runs("webapp-storybook-build"), true);
+		assert.equal(runs("webapp-stories-1"), full);
+		assert.equal(runs("webapp-stories-2"), full);
 		for (const item of steps.items) {
 			const name = stepLabel(item);
+			// The second checkout is only for a first one that failed.
+			if (isMap(item) && String(item.get("if")).startsWith("steps.checkout.")) {
+				assert.equal(storiesStepRuns(item, inputs), false);
+				continue;
+			}
 			assert.equal(
 				storiesStepRuns(item, inputs),
-				(light !== "true" && draft !== "true") || !testOnly.has(name),
+				name === "Name the checks that this run leaves out" ? !full : full || !testOnly.has(name),
 				`light ${light}, draft ${draft}: ${name}`,
 			);
 		}

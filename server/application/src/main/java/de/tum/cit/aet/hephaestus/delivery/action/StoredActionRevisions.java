@@ -18,6 +18,8 @@ class StoredActionRevisions implements ActionRevisions {
     @Override
     @Transactional
     public Optional<UUID> enqueueAgain(ActionRequest request, Duration delay, Set<ActionState> ended) {
+        if (!request.kind().canBeWantedAgain())
+            throw new IllegalArgumentException(request.kind() + " actions are wanted once");
         return store.insertOrReopen(request, delay, ended);
     }
 

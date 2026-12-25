@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -873,6 +874,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                         7L,
                         ActionKind.MENTOR_EFFECT,
                         KEY,
+                        Wanted.PRESENT,
                         ActionState.CANCELLED,
                         ActionStopReason.EXPIRED,
                         null,
@@ -894,6 +896,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 7L,
                 ActionKind.MENTOR_EFFECT,
                 KEY,
+                Wanted.PRESENT,
                 ActionState.DONE,
                 ActionStopReason.COMPLETED,
                 "101.000001",

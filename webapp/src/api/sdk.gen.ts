@@ -446,6 +446,7 @@ export { setMemberHidden } from "./sdk/setMemberHidden.gen.js";
 export { setMentoringPlanAudience } from "./sdk/setMentoringPlanAudience.gen.js";
 export { setMentoringPlanContact } from "./sdk/setMentoringPlanContact.gen.js";
 export { setMentoringPlanStatus } from "./sdk/setMentoringPlanStatus.gen.js";
+export { setOwnMilestone } from "./sdk/setOwnMilestone.gen.js";
 export { setPracticeFeedbackMode } from "./sdk/setPracticeFeedbackMode.gen.js";
 export { setPracticeState } from "./sdk/setPracticeState.gen.js";
 export { setReviewScheduleEnabled } from "./sdk/setReviewScheduleEnabled.gen.js";

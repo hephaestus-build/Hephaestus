@@ -70,8 +70,9 @@ public record ActionRequest(
             throw new IllegalArgumentException("Lane and idempotency keys are 1 to 255 characters");
         if (deliveryKey.isBlank()) throw new IllegalArgumentException("An action needs a delivery key");
         if (maxAttempts < 1) throw new IllegalArgumentException("An action needs at least one attempt");
-        if (!kind.restoreScopeRule().accepts(restoreScope))
-            throw new IllegalArgumentException(kind + " actions require restore scope " + kind.restoreScopeRule());
+        var scopeRule = kind.restoreScopeRule(wanted);
+        if (!scopeRule.accepts(restoreScope))
+            throw new IllegalArgumentException(kind + " actions require restore scope " + scopeRule);
     }
 
     /** The same request for an effect that removes what Hephaestus wrote, of a kind that also writes. */
@@ -117,7 +118,7 @@ public record ActionRequest(
             case REVIEW_COMMAND_REPLY -> "reply";
             case EMAIL -> "email";
             case DELIVER_FEEDBACK, EDIT_FEEDBACK -> "work";
-            case SLACK_POST, SLACK_REPLY_DELETE, SLACK_ANSWER_DELETE -> "slack";
+            case SLACK_POST, SLACK_REPLY_DELETE -> "slack";
             case SLACK_NOTICE -> "notify";
             case MENTOR_EFFECT, FILE_ISSUE, TRANSFER_ISSUE, CLEANUP_ISSUE, PUBLISH_REPORT, RESOLVE_FEEDBACK_THREAD ->
                 "task";

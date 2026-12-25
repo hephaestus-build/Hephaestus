@@ -1,5 +1,5 @@
 import { Link, useMatchRoute } from "@tanstack/react-router";
-import { Activity, Compass } from "lucide-react";
+import { Activity, Compass, Milestone } from "lucide-react";
 
 import { ASK_HEPHAESTUS_LABEL, HephaestusMark } from "@/components/brand/HephaestusMark";
 import {
@@ -46,6 +46,16 @@ export function NavYou({
 					>
 						<Activity aria-hidden />
 						<span>Activity</span>
+					</SidebarMenuButton>
+				</SidebarMenuItem>
+				<SidebarMenuItem>
+					<SidebarMenuButton
+						tooltip="Your Mentoring Plans"
+						isActive={Boolean(matchRoute({ to: "/w/$workspaceSlug/mentoring-plans", fuzzy: true }))}
+						render={<Link to="/w/$workspaceSlug/mentoring-plans" params={{ workspaceSlug }} />}
+					>
+						<Milestone aria-hidden />
+						<span>Your Mentoring Plans</span>
 					</SidebarMenuButton>
 				</SidebarMenuItem>
 				{showConversation && (

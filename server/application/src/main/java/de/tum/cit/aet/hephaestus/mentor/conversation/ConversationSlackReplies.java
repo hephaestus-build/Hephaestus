@@ -1,15 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +19,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -44,36 +47,58 @@ public class ConversationSlackReplies {
     /** A deleted question takes its reply out of Slack when Slack posted the reply less than this long ago. */
     static final Duration DELETED_WITH_QUESTION = Duration.ofHours(24);
 
+    private static final Set<ActionState> ENDED =
+            Set.of(ActionState.DONE, ActionState.UNCERTAIN, ActionState.FAILED, ActionState.CANCELLED);
+
     /** About a day of attempts under the outbox's backoff. */
     private static final int MAX_DELETE_ATTEMPTS = 30;
 
     private static final String REPLY = "slack_reply:";
-    private static final String ANSWER_DELETE = "slack_answer_delete:";
     private static final String DIGEST = "slack_digest:";
 
     /**
-     * What an action posts.
+     * What an action posts, or takes back.
      *
-     * @param turnId the turn whose reply it is; {@code null} on a note of the retired weekly digest
-     * @param reply where the reply goes; {@code null} on a note of the retired weekly digest
+     * @param turnId the turn whose reply it is; {@code null} on a removal and on a note of the retired weekly digest
+     * @param reply where the reply goes; {@code null} on a removal and on a note of the retired weekly digest
+     * @param removal the reply that goes; {@code null} on a post
      */
     public record Payload(
-            UUID entryId, @Nullable UUID turnId, @Nullable ReplyRoute reply) {}
+            UUID entryId,
+            @Nullable UUID turnId,
+            @Nullable ReplyRoute reply,
+            @Nullable Removal removal) {}
 
     public record ReplyRoute(
             String team, String channel, @Nullable String threadTs, String sourceTs, SlackKind kind) {}
 
     /**
-     * The payload of a {@link ActionKind#SLACK_ANSWER_DELETE} action.
+     * The reply to a question that its author deleted.
      *
-     * @param locator the answer, in the form of {@link SlackReplyDeletion#MESSAGE}
+     * @param threadTs the Slack thread that holds it; {@code null} at the top level of the DM
+     * @param after the Slack timestamp that the reply follows
+     * @param ts the Slack timestamp of the reply; {@code null} when only the DM can tell whether it holds one
      * @param questionDeletedAt when the question was erased
      */
-    public record AnswerDeletion(String locator, Instant questionDeletedAt) {}
+    public record Removal(
+            String team,
+            String channel,
+            @Nullable String threadTs,
+            String after,
+            @Nullable String ts,
+            Instant questionDeletedAt) {
+
+        /** By the time of the delete: the removal can run much later. */
+        public boolean reaches(String posted) {
+            Instant at = SlackMessageTime.toInstant(posted);
+            return at != null && at.plus(DELETED_WITH_QUESTION).isAfter(questionDeletedAt);
+        }
+    }
 
     private final ConversationEntryRepository entries;
     private final ConversationSlackMessages messages;
     private final AgentActions actions;
+    private final ActionRevisions revisions;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
 
@@ -90,9 +115,9 @@ public class ConversationSlackReplies {
         return mapper.treeToValue(payload, Payload.class);
     }
 
-    /** How a post stands, as its action shows it; {@code null} without an action. */
+    /** How a post stands, as its action shows it; {@code null} without an action, and once it is taken back. */
     public static ConversationEntry.@Nullable SlackDelivery delivery(@Nullable LaneAction post) {
-        if (post == null) return null;
+        if (post == null || post.wanted() == Wanted.GONE) return null;
         return switch (post.state()) {
             case ADMITTED -> ConversationEntry.SlackDelivery.PENDING;
             case EXECUTING ->
@@ -148,7 +173,7 @@ public class ConversationSlackReplies {
                 accountId,
                 replyKey(questionId),
                 deliveryKey,
-                new Payload(questionId, turn.getId(), route),
+                new Payload(questionId, turn.getId(), route, null),
                 sourceTime));
     }
 
@@ -171,9 +196,10 @@ public class ConversationSlackReplies {
     /**
      * A reply is keyed by its question, so a redacted answer forgets the reply of its question once no answer of the
      * turn is left. An older redacted answer beside a live one keeps the reply. An erased question also takes the reply
-     * out of Slack: {@link AgentActions#forgetEnded} waits for a send that is ending, so either this finds the
-     * timestamp of the reply, or the send ends later and finds the question erased. A question that stays can still be
-     * deleted later, so the timestamp of its forgotten reply moves to its answer.
+     * out of Slack. The lock waits for a send that is ending, so either this finds how the send ended, or the send ends
+     * later and finds the question erased. A question that stays can still be deleted later, so the timestamp of its
+     * forgotten reply moves to its answer. A reply that Slack never confirmed has no timestamp, and only its row holds
+     * the delivery key that finds it, so that row stays with the question.
      */
     private void forget(long workspaceId, Collection<UUID> ids) {
         if (ids.isEmpty()) return;
@@ -187,44 +213,82 @@ public class ConversationSlackReplies {
                 .distinct()
                 .toList();
         if (keys.isEmpty()) return;
-        var receipts = actions.forgetEnded(workspaceId, keys);
-        // An event can name the answer without its question: one event holds at most 100 entries of a deletion.
-        var questions =
-                Stream.concat(ids.stream(), takenBack.stream()).distinct().toList();
-        receipts.forEach((key, receipt) -> {
-            String ts = timestamp(receipt);
-            if (!key.startsWith(REPLY) || ts.isEmpty()) return;
+        revisions.lockByKeys(workspaceId, keys);
+        var posts = actions.byKeys(workspaceId, keys);
+        posts.forEach((key, post) -> {
+            String ts = timestamp(post);
+            if (!key.startsWith(REPLY) || ts == null) return;
             messages.turnForQuestion(workspaceId, entryOf(key))
                     .ifPresent(turn -> messages.linkTakenBack(workspaceId, turn.getId(), ts));
         });
-        for (var question : entries.findDeletedSlackQuestions(workspaceId, questions)) {
-            String receipt = receipts.get(replyKey(question.id()));
-            String ts = question.answerTs();
-            // The note of a failed turn can have no answer that keeps its timestamp.
-            if (ts == null && receipt != null) ts = timestamp(receipt);
-            if (ts != null) deleteFromSlack(workspaceId, question, ts);
-        }
-    }
-
-    private String timestamp(String receipt) {
-        return mapper.readTree(receipt).path("ts").asString("");
-    }
-
-    private void deleteFromSlack(long workspaceId, ConversationEntryRepository.DeletedQuestion question, String ts) {
-        Instant posted = SlackMessageTime.toInstant(ts);
-        // By the time of the delete: this can run much later.
-        if (posted == null || !posted.plus(DELETED_WITH_QUESTION).isAfter(question.deletedAt())) return;
-        String key = ANSWER_DELETE + question.id();
-        String locator = SlackReplyDeletion.locator(
-                question.teamId(), question.channelId(), ts, question.id().toString());
-        actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.SLACK_ANSWER_DELETE,
+        // An event can name the answer without its question: one event holds at most 100 entries of a deletion.
+        var questions =
+                Stream.concat(ids.stream(), takenBack.stream()).distinct().toList();
+        for (var question : entries.findDeletedSlackQuestions(workspaceId, questions))
+            takeBack(workspaceId, question, posts.get(replyKey(question.id())));
+        var standing = Set.copyOf(entries.findUnredactedIds(workspaceId, takenBack));
+        actions.forgetEnded(
                 workspaceId,
-                key,
-                key,
-                mapper.valueToTree(new AnswerDeletion(locator, question.deletedAt())),
-                new ActionRequest.Options(
-                        question.accountId(), MAX_DELETE_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
+                keys.stream()
+                        .filter(key -> {
+                            var post = posts.get(key);
+                            return post == null || !post.unproven() || !standing.contains(entryOf(key));
+                        })
+                        .toList());
+    }
+
+    /** Where Slack confirmed the post. */
+    private @Nullable String timestamp(LaneAction post) {
+        if (post.wanted() == Wanted.GONE || post.receipt() == null) return null;
+        String ts = mapper.readTree(post.receipt()).path("ts").asString("");
+        return ts.isEmpty() ? null : ts;
+    }
+
+    /** Takes the reply out of Slack on the row of its post, so that each message has one row. */
+    private void takeBack(
+            long workspaceId, ConversationEntryRepository.DeletedQuestion question, @Nullable LaneAction post) {
+        // A live post ends first, and its end comes here again. A removal is asked for once.
+        if (post != null && (post.wanted() == Wanted.GONE || !ENDED.contains(post.state()))) return;
+        String ts = question.answerTs();
+        // The note of a failed turn can have no answer that keeps its timestamp.
+        if (ts == null && post != null) ts = timestamp(post);
+        String key = replyKey(question.id());
+        // A reply without a known timestamp is found by the delivery key of its post.
+        String deliveryKey = Optional.ofNullable(post)
+                .flatMap(row -> actions.deliveryKey(workspaceId, row.id()))
+                .orElse(key);
+        if (ts == null && !(post != null && post.unproven() && canBeFound(question, post, deliveryKey))) return;
+        String after = question.questionTs() != null ? question.questionTs() : ts;
+        if (after == null) return;
+        var removal = new Removal(
+                question.teamId(), question.channelId(), question.threadTs(), after, ts, question.deletedAt());
+        if (ts != null && !removal.reaches(ts)) return;
+        revisions.enqueueAgain(
+                new ActionRequest(
+                        ActionKind.SLACK_POST,
+                        workspaceId,
+                        key,
+                        key,
+                        deliveryKey,
+                        mapper.valueToTree(new Payload(question.id(), null, null, removal)),
+                        question.accountId(),
+                        MAX_DELETE_ATTEMPTS,
+                        null,
+                        null,
+                        RestoreScope.NotNeeded.INSTANCE,
+                        Wanted.GONE),
+                Duration.ZERO,
+                ENDED);
+    }
+
+    /** Whether a read of the DM can tell if it holds the reply, and the reply can be young enough to go. */
+    private static boolean canBeFound(
+            ConversationEntryRepository.DeletedQuestion question, LaneAction post, String deliveryKey) {
+        // Without the thread, the read would miss the reply and take it for gone.
+        return (question.parentEntryId() == null || question.threadTs() != null)
+                && DeliveryKeys.isSentWithMessage(deliveryKey)
+                // The reply is not younger than the end of its post.
+                && post.updatedAt().plus(DELETED_WITH_QUESTION).isAfter(question.deletedAt());
     }
 
     private ActionRequest request(

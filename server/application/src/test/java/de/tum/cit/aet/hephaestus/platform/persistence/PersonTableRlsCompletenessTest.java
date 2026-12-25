@@ -126,127 +126,114 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     @Test
     void shouldRequireTheWorkspaceForBothReadsAndWrites() {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        createFixtureSchema(owner);
-        owner.execute("CREATE TABLE policy_fixture.workspace_row (workspace_id bigint NOT NULL)");
+        owner.execute("CREATE TABLE public.workspace_policy_fixture (workspace_id bigint NOT NULL)");
         try {
             owner.execute("""
-                    ALTER TABLE policy_fixture.workspace_row ENABLE ROW LEVEL SECURITY;
-                    CREATE POLICY workspace_owner ON policy_fixture.workspace_row TO hephaestus_app
+                    ALTER TABLE public.workspace_policy_fixture ENABLE ROW LEVEL SECURITY;
+                    CREATE POLICY workspace_owner ON public.workspace_policy_fixture TO hephaestus_app
                         USING (workspace_id = public.current_owner_workspace()) WITH CHECK (true)
                     """);
-            assertThatThrownBy(() -> assertWorkspaceSecurity("policy_fixture.workspace_row", false))
+            assertThatThrownBy(() -> assertWorkspaceSecurity("workspace_policy_fixture", false))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("owner policy");
             owner.execute("""
-                    ALTER POLICY workspace_owner ON policy_fixture.workspace_row
+                    ALTER POLICY workspace_owner ON public.workspace_policy_fixture
                         WITH CHECK (workspace_id = public.current_owner_workspace())
                     """);
-            assertWorkspaceSecurity("policy_fixture.workspace_row", false);
+            assertWorkspaceSecurity("workspace_policy_fixture", false);
         } finally {
-            owner.execute("DROP SCHEMA policy_fixture CASCADE");
+            owner.execute("DROP TABLE public.workspace_policy_fixture");
         }
     }
 
     @Test
     void shouldRequireBothWorkspaceAndReaderForAnAudience() {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        createFixtureSchema(owner);
-        owner.execute("CREATE TABLE policy_fixture.audience_row (workspace_id bigint NOT NULL, team_id uuid NOT NULL)");
+        owner.execute(
+                "CREATE TABLE public.audience_policy_fixture (workspace_id bigint NOT NULL, team_id uuid NOT NULL)");
         try {
             owner.execute("""
-                    ALTER TABLE policy_fixture.audience_row ENABLE ROW LEVEL SECURITY;
-                    CREATE POLICY reader ON policy_fixture.audience_row TO hephaestus_app
+                    ALTER TABLE public.audience_policy_fixture ENABLE ROW LEVEL SECURITY;
+                    CREATE POLICY reader ON public.audience_policy_fixture TO hephaestus_app
                         USING (team_id = public.current_owner_team()) WITH CHECK (team_id = public.current_owner_team());
-                    CREATE POLICY workspace ON policy_fixture.audience_row TO hephaestus_app
+                    CREATE POLICY workspace ON public.audience_policy_fixture TO hephaestus_app
                         USING (workspace_id = public.current_owner_workspace())
                         WITH CHECK (workspace_id = public.current_owner_workspace())
                     """);
-            assertThatThrownBy(() -> assertWorkspaceSecurity("policy_fixture.audience_row", true))
+            assertThatThrownBy(() -> assertWorkspaceSecurity("audience_policy_fixture", true))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("owner policy");
             owner.execute("""
-                    DROP POLICY workspace ON policy_fixture.audience_row;
-                    CREATE POLICY workspace ON policy_fixture.audience_row AS RESTRICTIVE TO hephaestus_app
+                    DROP POLICY workspace ON public.audience_policy_fixture;
+                    CREATE POLICY workspace ON public.audience_policy_fixture AS RESTRICTIVE TO hephaestus_app
                         USING (workspace_id = public.current_owner_workspace())
                         WITH CHECK (workspace_id = public.current_owner_workspace())
                     """);
-            assertWorkspaceSecurity("policy_fixture.audience_row", true);
+            assertWorkspaceSecurity("audience_policy_fixture", true);
         } finally {
-            owner.execute("DROP SCHEMA policy_fixture CASCADE");
+            owner.execute("DROP TABLE public.audience_policy_fixture");
         }
     }
 
     @Test
     void shouldRefuseAMissingPolicyIndexOrInvokerSecurity() {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        createFixtureSchema(owner);
-        owner.execute("CREATE TABLE policy_fixture.person_row (account_id bigint NOT NULL)");
+        owner.execute("CREATE TABLE public.person_policy_fixture (account_id bigint NOT NULL)");
         try {
-            assertThatThrownBy(() -> assertSecurity("policy_fixture.person_row"))
+            assertThatThrownBy(() -> assertSecurity("person_policy_fixture"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("owner policy");
             owner.execute("""
-                ALTER TABLE policy_fixture.person_row ENABLE ROW LEVEL SECURITY;
-                CREATE POLICY fixture_owner ON policy_fixture.person_row TO hephaestus_app
+                ALTER TABLE public.person_policy_fixture ENABLE ROW LEVEL SECURITY;
+                CREATE POLICY fixture_owner ON public.person_policy_fixture TO hephaestus_app
                     USING (account_id = public.current_owner_account())
                     WITH CHECK (account_id = public.current_owner_account())
                 """);
             shouldRejectIncompletePolicy(owner);
             owner.execute("""
-                CREATE INDEX fixture_partial_idx ON policy_fixture.person_row(account_id) WHERE account_id > 10
+                CREATE INDEX fixture_partial_idx ON public.person_policy_fixture(account_id) WHERE account_id > 10
                 """);
             assertFixtureRefused("owner index");
             owner.execute("""
-                CREATE INDEX fixture_owner_idx ON policy_fixture.person_row(account_id);
-                CREATE VIEW policy_fixture.person_row_view AS SELECT * FROM policy_fixture.person_row
+                CREATE INDEX fixture_owner_idx ON public.person_policy_fixture(account_id);
+                CREATE VIEW public.person_policy_fixture_view AS SELECT * FROM public.person_policy_fixture
                 """);
             assertFixtureRefused("dependent views");
-            owner.execute("ALTER VIEW policy_fixture.person_row_view SET (security_invoker = on)");
-            assertSecurity("policy_fixture.person_row");
+            owner.execute("ALTER VIEW public.person_policy_fixture_view SET (security_invoker = on)");
+            assertSecurity("person_policy_fixture");
             owner.execute("""
-                CREATE VIEW policy_fixture.person_row_nested_view AS SELECT * FROM policy_fixture.person_row_view
+                CREATE VIEW public.person_policy_fixture_nested_view AS SELECT * FROM public.person_policy_fixture_view
                 """);
             assertFixtureRefused("dependent views");
-            owner.execute("ALTER VIEW policy_fixture.person_row_nested_view SET (security_invoker = true)");
-            assertSecurity("policy_fixture.person_row");
-            owner.execute("CREATE POLICY fixture_read_all ON policy_fixture.person_row USING (true)");
-            assertThatThrownBy(() -> assertSecurity("policy_fixture.person_row"))
+            owner.execute("ALTER VIEW public.person_policy_fixture_nested_view SET (security_invoker = true)");
+            assertSecurity("person_policy_fixture");
+            owner.execute("CREATE POLICY fixture_read_all ON public.person_policy_fixture USING (true)");
+            assertThatThrownBy(() -> assertSecurity("person_policy_fixture"))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("owner policy");
         } finally {
-            owner.execute("DROP SCHEMA policy_fixture CASCADE");
+            owner.execute("DROP TABLE public.person_policy_fixture CASCADE");
         }
     }
 
     private void shouldRejectIncompletePolicy(JdbcTemplate owner) {
-        owner.execute("ALTER TABLE policy_fixture.person_row FORCE ROW LEVEL SECURITY");
+        owner.execute("ALTER TABLE public.person_policy_fixture FORCE ROW LEVEL SECURITY");
         assertFixtureRefused("owner policy");
-        owner.execute("ALTER TABLE policy_fixture.person_row NO FORCE ROW LEVEL SECURITY");
-        owner.execute("ALTER POLICY fixture_owner ON policy_fixture.person_row TO PUBLIC");
+        owner.execute("ALTER TABLE public.person_policy_fixture NO FORCE ROW LEVEL SECURITY");
+        owner.execute("ALTER POLICY fixture_owner ON public.person_policy_fixture TO PUBLIC");
         assertFixtureRefused("owner policy");
-        owner.execute("ALTER POLICY fixture_owner ON policy_fixture.person_row TO hephaestus_app WITH CHECK (true)");
+        owner.execute("ALTER POLICY fixture_owner ON public.person_policy_fixture TO hephaestus_app WITH CHECK (true)");
         assertFixtureRefused("owner policy");
         owner.execute("""
-            ALTER POLICY fixture_owner ON policy_fixture.person_row
+            ALTER POLICY fixture_owner ON public.person_policy_fixture
                 WITH CHECK (account_id = public.current_owner_account())
             """);
     }
 
     private void assertFixtureRefused(String reason) {
-        assertThatThrownBy(() -> assertSecurity("policy_fixture.person_row"))
+        assertThatThrownBy(() -> assertSecurity("person_policy_fixture"))
                 .isInstanceOf(AssertionError.class)
                 .hasMessageContaining(reason);
-    }
-
-    /** A schema of its own, so the checks of the public schema beside this one never see a fixture. */
-    private static void createFixtureSchema(JdbcTemplate owner) {
-        owner.execute("CREATE SCHEMA policy_fixture");
-        owner.execute("GRANT USAGE ON SCHEMA policy_fixture TO hephaestus_app");
-    }
-
-    /** A table of the public schema, or a fixture with its schema. */
-    private static String relation(String table) {
-        return table.contains(".") ? table : "public." + table;
     }
 
     private void assertSecurity(String table) {
@@ -261,7 +248,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 WHERE i.indrelid = to_regclass(?) AND a.attname = 'account_id'
                     AND i.indisvalid AND i.indpred IS NULL
             )
-            """, Boolean.class, relation(table)))
+            """, Boolean.class, "public." + table))
                 .as("%s owner index", table)
                 .isTrue();
 
@@ -283,7 +270,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                                 Objects.requireNonNull(row.getString("command")),
                                 row.getString("qual"),
                                 row.getString("check_expression")),
-                        relation(table)))
+                        "public." + table))
                 .as("%s owner policy", table)
                 .containsExactlyInAnyOrderElementsOf(expected);
     }
@@ -304,7 +291,7 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 SELECT FROM pg_options_to_table(v.reloptions)
                 WHERE option_name = 'security_invoker' AND CAST(option_value AS boolean)
             ))
-            """, String.class, relation(table)))
+            """, String.class, "public." + table))
                 .as("%s dependent views can bypass the owner policy", table)
                 .isEmpty();
     }

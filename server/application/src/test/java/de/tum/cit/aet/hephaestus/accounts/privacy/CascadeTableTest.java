@@ -119,7 +119,7 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String OWN_ERASURE_PROOF =
             PERSON_ERASURE + "shouldDiscardTheRunningTurnOfADeveloperWhoseErasureRuns";
     private static final String WITHDRAW_PROOF =
-            SLACK + "shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionOrAnswerIsRemoved";
+            SLACK + "shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionIsRemoved";
     private static final String REVOCATION_PROOF =
             SANDBOX_RUNS + "shouldRevokeTheWorkspacesConversationSandboxInTheAccessChangeTransaction";
     private static final String NARROWING_PROOF =
@@ -241,7 +241,8 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.STOP,
                     List.of(
                             CONTROLLER + "shouldEraseTheMessageAndStopItsTurnWhenTheDeveloperDeletesTheirQuestion",
-                            TURNS + "shouldStoreNothingOfATurnWhoseQuestionWasErasedWhileHephaestusAnswered"),
+                            TURNS
+                                    + "shouldStoreNothingOfTheTurnWhenTheDeveloperDeletedTheQuestionWhileHephaestusAnswered"),
                     "A running reply that could read the removed message stops even when its own question is recent."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
@@ -347,8 +348,8 @@ class CascadeTableTest extends BaseUnitTest {
                             PERSON_ERASURE + "shouldEraseTheAnswerAfterAToolResultThatTheRetentionErased",
                             PERSON_ERASURE + "shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable",
-                            CLAIMED + "shouldRedactEveryAnswerOfTheTurnsThatClaimedTheFeedbackAndEachThatReadOne",
-                            "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnAlreadyErasedEntryOfAReadingAttempt"),
+                            CLAIMED + "shouldRedactALaterAnswerThatReadTheMessageWhichShowedTheFeedback",
+                            "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnErasedOutlineCopy"),
                     "The answers of turns that read the person's data are erased, with every answer whose basis read"
                             + " one of them or a feedback copy about the person. An"
                             + " answer written before attempts recorded their basis has unknown sources: it stays app"
@@ -362,10 +363,10 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             WITHDRAW_PROOF,
                             SLACK + "shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone",
-                            SLACK + "shouldRemoveAnUnknownOutcomeWhenRedactionCommitsDuringItsSettlement",
+                            SLACK + "shouldTakeAnAnswerBackOnceWhenItsQuestionIsDeletedDuringTheSettlement",
                             SLACK + "shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead"),
-                    "A post that ended with an unknown outcome goes in a transaction of its own, after the cause"
-                            + " commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
+                    "A post that ended with an unknown outcome is taken back in a transaction of its own, after"
+                            + " the cause commits. A delete of an earlier message redacts the waiting reply's answer that read it,"
                             + " in the tree that the send admission shares, so the admission refuses and the reply is"
                             + " withdrawn."),
             new Cell(
@@ -380,9 +381,9 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.SLACK_POST,
                     Action.KEEP,
                     List.of(
-                            SLACK + "shouldEraseThePendingPayloadAndTheRetainedOutcomeWithTheAccount",
-                            WITHDRAW_PROOF,
-                            SLACK + "shouldForgetTheDeliveredReplyOnlyWhenItsLastAnswerIsRedacted"),
+                            SLACK + "shouldEraseThePendingPayloadAndSendNothingAfterErasure",
+                            SLACK + "shouldWithdrawThePendingReplyAndPostNoFailureWhenItsAnswerIsRedacted",
+                            SLACK + "shouldForgetTheDeliveredReplyWhenItsAnswerIsRedacted"),
                     "The erased person's own pending posts are deleted. A pending reply in another person's Slack"
                             + " conversation whose answer the erasure redacts is withdrawn, not posted as a failure. Its"
                             + " ended reply is forgotten with the answer."),
@@ -450,7 +451,9 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.BACKUP,
                     Action.KEEP,
-                    List.of(RESTORE + "shouldRemoveAgainAMonitoredRepositoryAndTheKeptWorkOfAnExcludedOne"),
+                    List.of(
+                            RESTORE + "shouldTakeAMonitoredRepositoryOffTheListAgain",
+                            RESTORE + "shouldRemoveAgainTheKeptWorkOfAnExcludedRepository"),
                     "A backup keeps its copy until the backup expires. A restore reapplies the disconnects, collection"
                             + " removals, Slack channel erasures and repository removals that its recovery manifest"
                             + " names before it serves data. A disconnect erases the SCM mirror again."),
@@ -547,8 +550,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.TEAM_MENTOR_MESSAGE,
                     Action.ERASE,
                     List.of(
-                            TEAM
-                                    + "shouldEmptyWhatRestsOnAnErasedMembersMessageAndKeepWhatRestsOnAnErasedSubmittersVersion"),
+                            TEAM + "shouldEmptyWhatRestsOnAMembersMessageWhenTheMemberIsErased",
+                            TEAM + "shouldKeepResultAndReviewCitersWhenTheSubmitterIsErased"),
                     "The erased member's messages redact every mentor message that rests on them. The member's"
                             + " submitted versions stay with the team, so what rests on them and their results stays."
                             + " Another member's own message stays, as does a message that rests only on a decision"
@@ -578,7 +581,9 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.ERASURE,
                     CascadeDependent.TEAM_GUIDANCE,
                     Action.ERASE,
-                    List.of(GUIDANCE + "shouldListAndRedactOnlyTheGuidanceThatRestsOnAVersionOfThePerson"),
+                    List.of(
+                            GUIDANCE + "shouldListAndRedactTheGuidanceThatRestsOnThePersonsVersion",
+                            GUIDANCE + "shouldRedactGuidanceThatRestsOnThePersonsVersionAndAnotherMembers"),
                     "Each revision with text that rests on a version that the person submitted loses its text and"
                             + " keeps its row. Another member's guidance stays, as does guidance that rests only on team"
                             + " decisions."),
@@ -635,6 +640,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL GitHub App installations",
             "PostgreSQL MCP client grants",
             "PostgreSQL Mentoring Plans",
+            "PostgreSQL own changes to a Mentoring Plan",
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
             "PostgreSQL Slack mirror",
@@ -779,6 +785,7 @@ class CascadeTableTest extends BaseUnitTest {
             "mentor_request",
             "mentor_source",
             "mentoring_plan_person",
+            "mentoring_plan_person_milestone",
             "milestone",
             "notification_subscription",
             "oauth_state_nonce",

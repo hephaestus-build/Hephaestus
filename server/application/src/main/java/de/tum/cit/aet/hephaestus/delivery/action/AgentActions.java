@@ -60,13 +60,12 @@ public class AgentActions {
     }
 
     /**
-     * Removes terminal outcomes after their domain source has been erased. Live actions still settle.
-     *
-     * @return the provider's name for each removed effect that the provider confirmed, by key
+     * Removes terminal outcomes after their domain source has been erased. Live actions still settle, and a removal
+     * keeps its outcome. The caller locks the keys first ({@link ActionRevisions#lockByKeys}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Map<String, String> forgetEnded(long workspaceId, Collection<String> keys) {
-        return store.forgetEnded(workspaceId, keys);
+    public void forgetEnded(long workspaceId, Collection<String> keys) {
+        store.forgetEnded(workspaceId, keys);
     }
 
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */

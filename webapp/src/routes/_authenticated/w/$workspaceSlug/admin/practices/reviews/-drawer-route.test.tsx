@@ -635,6 +635,36 @@ describe("another review of the work from a review's sheet", () => {
 			vi.useRealTimers();
 		}
 	});
+
+	it("shows the end of a review in the list of its work, also when the trace knew it first", async () => {
+		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+		try {
+			const review = reviewAs(OWN_ID, "RUNNING");
+			let active = [review];
+			serveSheet(
+				() => review,
+				() => active,
+			);
+			// This trace lists no running review.
+			renderRouteAtWithRouter(`${REVIEWS}?detail=item:${base.item.id}`);
+			const list = await screen.findByRole(
+				"list",
+				{ name: "Reviews of this work" },
+				ROUTE_RENDER_WAIT,
+			);
+			const states = () =>
+				within(list)
+					.queryAllByText(/^(?:Running|Complete)$/u)
+					.map((state) => state.textContent);
+			expect(states()).toStrictEqual(["Running"]);
+
+			active = [reviewAs(OWN_ID, "COMPLETE")];
+			await vi.advanceTimersByTimeAsync(ACTIVE_REVIEW_POLL_MS);
+			await vi.waitFor(() => expect(states()).toStrictEqual(["Complete"]));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });
 
 function pageOf(content: readonly unknown[]) {

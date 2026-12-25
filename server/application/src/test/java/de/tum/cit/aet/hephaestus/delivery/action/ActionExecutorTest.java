@@ -147,6 +147,7 @@ class ActionExecutorTest extends BaseUnitTest {
                         42L,
                         ActionKind.EMAIL,
                         "key",
+                        Wanted.PRESENT,
                         ActionState.UNCERTAIN,
                         ActionStopReason.WRITE_UNCONFIRMED,
                         null)));
@@ -347,7 +348,7 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldEndTheOtherStaleActionsForgetOldEndsAndStillClaimWhenOneDomainRowFails() {
+    void shouldEndTheOtherStaleActionsAndStillClaimWhenOneDomainRowFails() {
         UUID failing = UUID.randomUUID();
         UUID ending = UUID.randomUUID();
         var executor = executor(attempt -> new ActionResult.Done(null));
@@ -359,7 +360,6 @@ class ActionExecutorTest extends BaseUnitTest {
         executor.runDue();
 
         verify(store).endStale(eq(ending), any(), any());
-        verify(store).deleteEnded(Duration.ofDays(30));
         verify(store).claim(anyInt(), any(), any());
     }
 

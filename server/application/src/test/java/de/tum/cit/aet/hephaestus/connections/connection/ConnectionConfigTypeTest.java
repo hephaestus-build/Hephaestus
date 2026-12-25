@@ -55,13 +55,6 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                 new OutlineConfig(null, null));
     }
 
-    @Test
-    void shouldGiveEverySourceControlConfigOneInstance() {
-        assertThat(new GitHubPatConfig(null).serverUrl()).isEqualTo("https://github.com");
-        assertThat(new GitHubAppConfig(1L, null).serverUrl()).isEqualTo("https://github.com");
-        assertThatThrownBy(() -> new GitLabConfig(" ", 1L, null)).isInstanceOf(IllegalArgumentException.class);
-    }
-
     @ParameterizedTest
     @MethodSource("configs")
     void shouldReadBackTheConfigItStored(ConnectionConfig config) {

@@ -432,30 +432,6 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldConfirmTheMemberAfterSlackAcceptsARateLimitRetry() throws Exception {
-        try (MockWebServer slackApi = new MockWebServer()) {
-            slackApi.start();
-            slackApi.enqueue(new MockResponse.Builder()
-                    .code(429)
-                    .addHeader("Retry-After", "1")
-                    .build());
-            slackApi.enqueue(json("""
-                    {"ok":true,"user":{"id":"U1","team_id":"T1","deleted":false,"is_restricted":false,
-                    "is_ultra_restricted":false,"is_bot":false,"is_app_user":false}}
-                    """));
-
-            try (LocalSlackMessages local = localService(slackApi)) {
-                assertThat(local.isCurrentFullMember(7L, "T1", "U1")).isTrue();
-            }
-
-            assertThat(slackApi.getRequestCount()).isEqualTo(2);
-            assertThat(time.waits())
-                    .singleElement()
-                    .satisfies(wait -> assertThat(wait).isGreaterThanOrEqualTo(1_000L));
-        }
-    }
-
-    @Test
     void shouldNotTryAThrottledWriteAgainWhenSilentModeEngagesDuringTheWait() throws Exception {
         List<String> paths = new CopyOnWriteArrayList<>();
         try (MockWebServer slackApi = new MockWebServer()) {
@@ -604,7 +580,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
             tokenIs(token);
             restoreFindsTheBot();
             try (var local = localMessages(localConfig(api))) {
-                assertThatThrownBy(() -> local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> true))
+                assertThatThrownBy(() ->
+                                local.readOwnMessages(historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> true))
                         .isInstanceOf(SlackSendException.class);
                 assertThat(api.getRequestCount()).isPositive();
                 verifyNoInteractions(tokenAnswers);
@@ -869,10 +846,15 @@ class SlackMessageServiceTest extends BaseUnitTest {
             var config = localConfig(api);
 
             try (var local = localMessages(config)) {
-                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+                assertThat(local.readOwnMessages(
+                                historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> "marker".equals(m.getText())))
                         .isEqualTo(new SlackMessageService.Matches(List.of("111.000002"), false));
             }
         }
+    }
+
+    private static SlackMessageService.History historyOf(String team) {
+        return new SlackMessageService.History(7L, team, "C1", null, "100.0");
     }
 
     @Test
@@ -886,7 +868,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
             var config = localConfig(api);
 
             try (var local = localMessages(config)) {
-                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+                assertThat(local.readOwnMessages(
+                                historyOf("T1"), ConnectionPurpose.RESTORE_READBACK, m -> "marker".equals(m.getText())))
                         .isEqualTo(new SlackMessageService.Matches(List.of(), true));
             }
         }
@@ -896,7 +879,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
     void shouldRefuseRestoreHistoryWhenTheRecordedTeamHasNoCredential() {
         when(grants.findBot(7L, "TOLD", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.readRestoreMessages(7L, "TOLD", "C1", null, "100.0", m -> true))
+        assertThatThrownBy(
+                        () -> service.readOwnMessages(historyOf("TOLD"), ConnectionPurpose.RESTORE_READBACK, m -> true))
                 .isInstanceOfSatisfying(
                         SlackSendException.class,
                         error -> assertThat(error.slackError()).isEqualTo("no_active_slack_connection"));

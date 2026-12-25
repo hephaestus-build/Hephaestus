@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
@@ -44,7 +45,8 @@ public record ExportBundle(
         @Nullable String personalGoalWorkspace,
         List<AccountPersonalContextExport.Grant> slackPersonalContext,
         List<AccountCapturedWorkExport.Version> capturedWork,
-        List<AccountPrivateReviewExport.Observation> privateReviewObservations) {
+        List<AccountPrivateReviewExport.Observation> privateReviewObservations,
+        List<AccountMentoringPlanExport.Milestone> mentoringPlanMilestones) {
     /** Current export schema version: the major part changes on a breaking shape change, the minor on a new field. */
     public static final String SCHEMA_VERSION = "2.7";
 
@@ -57,7 +59,8 @@ public record ExportBundle(
             AccountPersonalGoalExport.@Nullable Goal personalGoal,
             List<AccountPersonalContextExport.Grant> slackPersonalContext,
             List<AccountCapturedWorkExport.Version> capturedWork,
-            List<AccountPrivateReviewExport.Observation> privateReviewObservations) {}
+            List<AccountPrivateReviewExport.Observation> privateReviewObservations,
+            List<AccountMentoringPlanExport.Milestone> mentoringPlanMilestones) {}
 
     ExportBundle withErasableSources(ErasableSources read) {
         return new ExportBundle(
@@ -80,7 +83,8 @@ public record ExportBundle(
                 read.personalGoal() == null ? null : read.personalGoal().workspaceSlug(),
                 read.slackPersonalContext(),
                 read.capturedWork(),
-                read.privateReviewObservations());
+                read.privateReviewObservations(),
+                read.mentoringPlanMilestones());
     }
 
     public record Passkey(
