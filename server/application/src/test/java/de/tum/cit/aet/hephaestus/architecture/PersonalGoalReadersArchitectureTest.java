@@ -68,12 +68,11 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
         // The service makes the exported goal, and the bundle carries it into the owner's file.
         noClasses()
                 .that()
-                .doNotBelongToAnyOf(
-                        AccountPersonalGoalExport.class,
-                        ExportGenerationWorker.class,
-                        ErasableExportSources.class,
-                        ExportBundle.class,
-                        PersonalGoals.class)
+                .doNotBelongToAnyOf(AccountPersonalGoalExport.class, ErasableExportSources.class, PersonalGoals.class)
+                .and()
+                .doNotHaveFullyQualifiedName(ExportBundle.class.getName())
+                .and()
+                .doNotHaveFullyQualifiedName(ExportBundle.class.getName() + "$ErasableSources")
                 .and()
                 .doNotHaveFullyQualifiedName(MEMORY + "PersonalGoalExportAdapter")
                 .should()
