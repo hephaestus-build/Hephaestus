@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.PersonalSpaceAuditErasure;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.WorkspacePurgeAdmission;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -16,10 +15,8 @@ import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,17 +40,13 @@ public class WorkspaceLifecycleService {
     private final PersonalSpaceAuditErasure auditErasure;
     private final WorkspaceRepository workspaceRepository;
 
-    /** Absent under webhook profile (server.enabled=false). */
-
-    // Repositories for workspace-scoped data cleanup
-    private final MembershipRepository workspaceMembershipRepository;
+    private final WorkspaceDataPurge dataPurge;
 
     private final WorkspaceStoppedRepositories stoppedRepositories;
 
     private final WorkspaceSlugService slugs;
 
     private final List<WorkspacePurgeGuard> purgeGuards;
-    private final List<WorkspacePurgeContributor> purgeContributors;
     private final WorkspaceResumption resumption;
 
     /** Empty in a role without provider resource cleanup. */
@@ -63,32 +56,27 @@ public class WorkspaceLifecycleService {
     private final WorkspacePurgeTransaction purgeTransaction;
 
     private final PrivacyJournal journal;
-    private final WorkspacePurgeAdmission sweepAdmission;
 
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
-            MembershipRepository workspaceMembershipRepository,
+            WorkspaceDataPurge dataPurge,
             WorkspaceStoppedRepositories stoppedRepositories,
             WorkspaceSlugService slugs,
             List<WorkspacePurgeGuard> purgeGuards,
-            List<WorkspacePurgeContributor> purgeContributors,
             WorkspaceResumption resumption,
             List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
             PlatformTransactionManager transactionManager,
             AuditLog configAudit,
             PersonalSpaceAuditErasure auditErasure,
-            PrivacyJournal journal,
-            WorkspacePurgeAdmission sweepAdmission) {
-        this.sweepAdmission = sweepAdmission;
+            PrivacyJournal journal) {
         this.journal = journal;
         this.configAudit = configAudit;
         this.auditErasure = auditErasure;
         this.workspaceRepository = workspaceRepository;
-        this.workspaceMembershipRepository = workspaceMembershipRepository;
+        this.dataPurge = dataPurge;
         this.stoppedRepositories = stoppedRepositories;
         this.slugs = slugs;
         this.purgeGuards = purgeGuards;
-        this.purgeContributors = purgeContributors;
         this.resumption = resumption;
         this.providerResourceCleanups = providerResourceCleanups;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -196,7 +184,7 @@ public class WorkspaceLifecycleService {
         // Read first: the deletion below can end a connection, and the pause of its provider ends with it.
         WorkspaceStatus previousStatus = workspace.getStatus();
         Long workspaceId = workspace.getId();
-        deleteWorkspaceData(workspaceId);
+        dataPurge.delete(workspaceId);
 
         // Bulk deletion would leave these managed children queued for a second orphan-removal
         // delete.
@@ -248,7 +236,7 @@ public class WorkspaceLifecycleService {
         if (space == null) return;
         // Suspended here too, for a path that skipped suspendPersonalSpaceForErasure, such as a restore's recovery.
         workspaceRepository.suspendPersonalSpace(space.getId());
-        deleteWorkspaceData(space.getId());
+        dataPurge.delete(space.getId());
         // Its trail would hold the space's row: config_audit_event's workspace key has no delete action.
         auditErasure.erasePersonalSpaceTrail(space.getId());
         workspaceRepository.deletePersonalSpace(space.getId());
@@ -265,23 +253,6 @@ public class WorkspaceLifecycleService {
     @Transactional
     public void suspendPersonalSpaceForErasure(long workspaceId) {
         workspaceRepository.suspendPersonalSpace(workspaceId);
-    }
-
-    /** Runs every cleanup owner in its order, then removes the memberships, which the owners' rows may reference. */
-    private void deleteWorkspaceData(long workspaceId) {
-        sweepAdmission.admitWorkspacePurge(workspaceId);
-        purgeOrder(purgeContributors).forEach(contributor -> contributor.deleteWorkspaceData(workspaceId));
-        workspaceMembershipRepository.deleteAllByWorkspaceId(workspaceId);
-    }
-
-    /**
-     * The cleanup owners in the order that a purge runs them: by {@link WorkspacePurgeContributor#getOrder()}, and equal
-     * values in their injected order.
-     */
-    static List<WorkspacePurgeContributor> purgeOrder(List<WorkspacePurgeContributor> contributors) {
-        return contributors.stream()
-                .sorted(Comparator.comparingInt(WorkspacePurgeContributor::getOrder))
-                .toList();
     }
 
     /**

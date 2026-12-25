@@ -216,6 +216,18 @@ class AdminActionTest extends BaseUnitTest {
                         7L,
                         "{'before':null,'after':[{'firstDay':null,'lastDay':'2026-01-02'}]}"),
                 new Entry(
+                        new AdminAction.ReservedDaysChanged(
+                                42,
+                                7,
+                                new AdminAction.Days(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 5)),
+                                List.of(new AdminAction.Days(LocalDate.of(2026, 1, 3), LocalDate.of(2026, 1, 5)))),
+                        "RESEARCH_RESERVED_DAYS_CHANGED",
+                        Write.STAGED,
+                        null,
+                        7L,
+                        "{'before':{'firstDay':'2026-01-01','lastDay':'2026-01-05'},"
+                                + "'after':[{'firstDay':'2026-01-03','lastDay':'2026-01-05'}]}"),
+                new Entry(
                         new AdminAction.SilentModeChanged(true, null),
                         "SILENT_MODE_CHANGED",
                         Write.INDEPENDENT,
@@ -287,7 +299,10 @@ class AdminActionTest extends BaseUnitTest {
 
     @Test
     void shouldCoverEveryKindOfAdminAction() {
-        assertThat(entries().map(entry -> entry.action().getClass().getName()).toList())
+        assertThat(entries()
+                        .map(entry -> entry.action().getClass().getName())
+                        .distinct()
+                        .toList())
                 .containsExactlyInAnyOrderElementsOf(Stream.of(AdminAction.class.getPermittedSubclasses())
                         .map(Class::getName)
                         .toList());

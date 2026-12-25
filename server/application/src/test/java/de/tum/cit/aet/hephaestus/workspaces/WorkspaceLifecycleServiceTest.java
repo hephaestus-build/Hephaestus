@@ -346,17 +346,15 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
             List<WorkspaceProviderResourceCleanup> removals) {
         return new WorkspaceLifecycleService(
                 workspaces,
-                memberships,
+                new WorkspaceDataPurge(admission, contributors, memberships),
                 mock(WorkspaceStoppedRepositories.class),
                 mock(WorkspaceSlugService.class),
                 purgeGuards,
-                contributors,
                 new WorkspaceResumption(List.of(), events),
                 removals,
                 mock(PlatformTransactionManager.class),
                 mock(AuditLog.class),
                 mock(PersonalSpaceAuditErasure.class),
-                journal,
-                admission);
+                journal);
     }
 }

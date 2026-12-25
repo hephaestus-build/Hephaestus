@@ -118,8 +118,8 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
      * {@code @AuditExempt} one that records anyway invites the next reader to delete a working audit
      * call. Neither is visible in review: the annotation and the call site sit in different files.
      *
-     * <p>Only {@code config_audit} values are checked — the other ledgers point outside
-     * {@link AuditLog} and cannot be resolved from the call graph.
+     * <p>This check follows settings to {@link AuditLog#record}. An admin action can also
+     * originate in Sign-In, for example when it refuses a request before the handler runs.
      */
     @Test
     void auditDeclarationsMatchTheCallGraph() {
