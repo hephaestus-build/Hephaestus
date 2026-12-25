@@ -355,7 +355,7 @@ This update states the rules, and changes decision 6 for the goal.
 - **One workspace.** The person chooses the workspace whose private answers use the goal, or no workspace. The goal row names it. The account still owns the goal, so the row has no reference that a purge follows.
   - A turn of another workspace reads no goal. The goal is the person's words, and each workspace has its own model and its own provider.
   - A goal from before this update names no workspace. No turn reads it until the person saves it again, because the person wrote it when the page said that no answer uses it.
-  - After the workspace is purged, or the person leaves it, no turn reads the goal. The page then shows that no answer uses it. A person who joins the workspace again finds their choice there again.
+  - After the workspace is purged, or the person leaves it, no turn reads the goal. The page then shows that no answer uses it. A person who joins the workspace again finds their choice there again, unless they saved the goal since then.
   - The choice counts only for the words that the person saved with it. The goal row keeps the revision of that save. So the words that a previous release saves during an upgrade or after a rollback reach no model.
 - **The situation gives the words.** The situation is the message that the server renders for each turn and never stores. The goal never goes into the context folder, its archive or the ledger.
 - **The basis holds the goal ID** as source kind `GOAL`. **What Hephaestus used** then lists the goal under each answer whose turn read it.

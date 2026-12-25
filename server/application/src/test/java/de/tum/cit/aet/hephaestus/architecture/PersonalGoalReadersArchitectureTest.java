@@ -141,6 +141,14 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .because(
                         "TurnGoal does not check the surface of the turn: ConversationTurnContexts asks for a goal only in the app")
                 .check(classes);
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getAccessesFromSelf().stream())
+                        .filter(access -> access.getTargetOwner().getName().equals(HOST + "TurnSituation")
+                                && access.getName().equals("goal"))
+                        .map(access -> access.getOriginOwner().getName())
+                        .filter(origin -> !origin.equals(HOST + "TurnSituation"))
+                        .distinct())
+                .containsExactly(HOST + "ConversationTurnContexts");
     }
 
     /** Spring calls the route for the signed-in owner. A bean that called {@code read()} would skip that binding. */

@@ -151,7 +151,10 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             @Param("item") long item,
             @Param("version") String version);
 
-    /** Binds the person's goal, which the situation gave to the attempt. An attempt that reads again names the later goal. */
+    /**
+     * Binds the person's goal, which the situation gave to the attempt. An attempt that reads a later goal names that
+     * one. An attempt that reads no goal any more keeps the earlier one, which its first context held.
+     */
     @Modifying
     @Query(value = """
             INSERT INTO basis_source_edge

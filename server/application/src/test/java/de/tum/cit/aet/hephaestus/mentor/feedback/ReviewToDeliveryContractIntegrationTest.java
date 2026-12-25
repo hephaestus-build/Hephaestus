@@ -3134,7 +3134,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         owner.update("""
                 INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id, workspace_revision) VALUES (?, ?, ?, 1, ?, 1)
                 ON CONFLICT (account_id) DO UPDATE SET goal_id = EXCLUDED.goal_id, words = EXCLUDED.words,
-                    workspace_id = EXCLUDED.workspace_id
+                    workspace_id = EXCLUDED.workspace_id, workspace_revision = personal_goal.revision
                 """, account, UUID.randomUUID(), canary + "-goal", workspace);
         UUID conversation = UUID.randomUUID();
         owner.update("""
