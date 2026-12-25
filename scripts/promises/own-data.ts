@@ -12,7 +12,8 @@ export async function exportOf(person: Person): Promise<string> {
 		const now = asRecord(await person.json("GET", `/user/exports/${String(id)}`), "export");
 		return now.status === "READY" ? true : undefined;
 	});
-	const { text } = await person.request("GET", `/user/exports/${String(id)}/download`);
+	const { status, text } = await person.request("GET", `/user/exports/${String(id)}/download`);
+	assert.equal(status, 200);
 	return text;
 }
 

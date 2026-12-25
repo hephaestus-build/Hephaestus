@@ -216,6 +216,10 @@ The owner saves a model key and a GitLab token before, and no answer to anybody 
 
 `Strangers are refused` sends events in the name of GitHub: only the event with the correct signature has an effect.
 
+`Off means silent` stops the feedback of one workspace and pauses another one, both during the send of a comment.
+GitLab gets no comment from them, but it gets the comment of a third workspace.
+The test does not cover Silent Mode, which is one setting for the instance and would stop the other tests.
+
 `The export has everything` and `Deleted means gone` put a marker into a question, a goal, a report, a review result and its feedback.
 The first test finds each marker in the export of the developer or in the records that an instance admin sends them.
 After the deletion of the account, the second test finds none of them, and no name, in the answers and in the database.
@@ -253,6 +257,16 @@ For a new personal table, the test fails until the run makes a row of it or the 
 Prefer a row: add the request to `traces.ts`. If the run makes a row of a table on `WITHOUT_A_ROW`, the test fails until you take the table off the list.
 After the restore, GitLab sends the work and the membership of the removed person again, and they do not come back.
 The test does not cover the files of a server, or what a model writes, because no agent runs in this job.
+
+`"No AI" means that no agent runs` asks a question as a person who chose "No AI" and as one who did not choose yet.
+It also requests a review of the work of the person who chose "No AI", as that person and as the owner.
+The server plans no run for the questions, and no review waits for an agent.
+After the choice allows it, their own question plans a run, and their own review waits.
+This server runs no agent, so the test does not show what happens to an answer that is already being written.
+
+`A deleted question is gone` finds the question in the database before its deletion, and nowhere after it.
+`Private stays private` shows that the answers to the person hold such a question.
+That no later model request holds the question needs a model. The `turn-removal` drill in `scripts/kubernetes-cluster.ts` shows it.
 
 To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
 Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
