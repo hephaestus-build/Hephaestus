@@ -1,5 +1,5 @@
 import { CatchBoundary } from "@tanstack/react-router";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,7 +15,7 @@ const responseChoice = lazyComponent<ResponseChoiceProps>(async () => {
 });
 
 /** The choice's words while the checkbox loads, so the band keeps its height and Send does not move. */
-export function ResponseChoiceLoading({
+function ResponseChoiceLoading({
 	label,
 	description,
 }: Pick<ResponseChoiceProps, "label" | "description">) {
@@ -31,7 +31,7 @@ export function ResponseChoiceLoading({
 }
 
 /** What shows in the choice's place when its code could not load. The band works without it. */
-export function ResponseChoiceLoadError({ label }: Pick<ResponseChoiceProps, "label">) {
+function ResponseChoiceLoadError({ label }: Pick<ResponseChoiceProps, "label">) {
 	return (
 		<Alert variant="destructive">
 			<AlertDescription>
@@ -41,20 +41,31 @@ export function ResponseChoiceLoadError({ label }: Pick<ResponseChoiceProps, "la
 	);
 }
 
-/** {@link ResponseChoice}, from code that loads on first use. */
-export function LazyResponseChoice(props: ResponseChoiceProps) {
-	const Choice = useLazyComponent(responseChoice);
+/** Where the choice mounts: its words while the code loads, and a message when the code cannot load. */
+export function ResponseChoiceBoundary({
+	label,
+	description,
+	children,
+}: Pick<ResponseChoiceProps, "label" | "description"> & { children: ReactNode }) {
 	// React keeps a failed lazy load, so a retry cannot help: the page needs a load.
 	return (
 		<CatchBoundary
 			getResetKey={() => "choice"}
-			errorComponent={() => <ResponseChoiceLoadError label={props.label} />}
+			errorComponent={() => <ResponseChoiceLoadError label={label} />}
 		>
-			<Suspense
-				fallback={<ResponseChoiceLoading label={props.label} description={props.description} />}
-			>
-				<Choice {...props} />
+			<Suspense fallback={<ResponseChoiceLoading label={label} description={description} />}>
+				{children}
 			</Suspense>
 		</CatchBoundary>
+	);
+}
+
+/** {@link ResponseChoice}, from code that loads on first use. */
+export function LazyResponseChoice(props: ResponseChoiceProps) {
+	const Choice = useLazyComponent(responseChoice);
+	return (
+		<ResponseChoiceBoundary label={props.label} description={props.description}>
+			<Choice {...props} />
+		</ResponseChoiceBoundary>
 	);
 }
