@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798224734123-1" author="hephaestus">
+        <comment>A version of a team item records how much of the page its submitter sent. An existing version has no value, because that is not known. The guard keeps the value fixed. NOT VALID adds the check without a scan; the next change set validates it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE team_item_version ADD COLUMN extent varchar(16), ADD CONSTRAINT ck_team_item_version_extent CHECK (extent IN ('WHOLE_PAGE', 'PART_OF_PAGE')) NOT VALID</sql>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_team_item_version() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.item_id, NEW.sequence_number, NEW.submitted_at, NEW.request_key,
+            NEW.created_in_transaction, NEW.extent)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.item_id, OLD.sequence_number, OLD.submitted_at,
+            OLD.request_key, OLD.created_in_transaction, OLD.extent)
+        OR (NEW.submitted_by IS NOT NULL AND NEW.submitted_by IS DISTINCT FROM OLD.submitted_by)
+        OR (NEW.title IS NOT NULL AND NEW.title IS DISTINCT FROM OLD.title)
+        OR NEW.expires_at > OLD.expires_at
+        OR (NEW.state IS DISTINCT FROM OLD.state AND OLD.state != 'AVAILABLE' AND NEW.state != 'ERASED')
+        OR (NEW.state = 'AVAILABLE' AND OLD.state != 'AVAILABLE') THEN
+        RAISE EXCEPTION 'a team item version is immutable and ends once' USING ERRCODE = '23514';
+    END IF;
+    -- An erasure finds the note through the submitter. A note never arrives later than its version.
+    IF OLD.submitted_by IS NOT NULL AND NEW.submitted_by IS NULL AND EXISTS (SELECT 1 FROM public.team_context c
+            WHERE c.version_id = NEW.id AND c.workspace_id = NEW.workspace_id) THEN
+        RAISE EXCEPTION 'a team item version loses its submitter only after its note' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+        ]]></sql>
+        <!-- The earlier guard comes back before the column goes. The extents are lost: the release before this one has none. -->
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_team_item_version() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF ROW(NEW.id, NEW.workspace_id, NEW.item_id, NEW.sequence_number, NEW.submitted_at, NEW.request_key,
+            NEW.created_in_transaction)
+        IS DISTINCT FROM ROW(OLD.id, OLD.workspace_id, OLD.item_id, OLD.sequence_number, OLD.submitted_at,
+            OLD.request_key, OLD.created_in_transaction)
+        OR (NEW.submitted_by IS NOT NULL AND NEW.submitted_by IS DISTINCT FROM OLD.submitted_by)
+        OR (NEW.title IS NOT NULL AND NEW.title IS DISTINCT FROM OLD.title)
+        OR NEW.expires_at > OLD.expires_at
+        OR (NEW.state IS DISTINCT FROM OLD.state AND OLD.state != 'AVAILABLE' AND NEW.state != 'ERASED')
+        OR (NEW.state = 'AVAILABLE' AND OLD.state != 'AVAILABLE') THEN
+        RAISE EXCEPTION 'a team item version is immutable and ends once' USING ERRCODE = '23514';
+    END IF;
+    -- An erasure finds the note through the submitter. A note never arrives later than its version.
+    IF OLD.submitted_by IS NOT NULL AND NEW.submitted_by IS NULL AND EXISTS (SELECT 1 FROM public.team_context c
+            WHERE c.version_id = NEW.id AND c.workspace_id = NEW.workspace_id) THEN
+        RAISE EXCEPTION 'a team item version loses its submitter only after its note' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+            ]]></sql>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE team_item_version DROP CONSTRAINT ck_team_item_version_extent, DROP COLUMN extent</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798224734123-2" author="hephaestus">
+        <comment>Validates the check apart from its change, so the table is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE team_item_version VALIDATE CONSTRAINT ck_team_item_version_extent</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

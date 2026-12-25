@@ -71,7 +71,7 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    After the plugin stores new work, the panel chooses that work, so the next submission is its next version.
    When the **Review with Hephaestus** button opens feedback, the panel also chooses the work of that feedback.
    The plugin chooses no other work for you.
-4. Choose **Get feedback**. The plugin sends exactly the previewed selection, then asks Hephaestus to review it.
+4. Choose **Get feedback**. The plugin sends exactly the previewed selection and whether it is the whole page or a part of it, then asks Hephaestus to review it.
    The button is off while the preview is missing or too large. After a change of the selection or of a choice, it stays off until the new preview shows.
    After an edit to the selected work, choose **Refresh selection** to include the edit.
    If the preview changes before the plugin has sent it, the plugin sends nothing and says so.
@@ -102,7 +102,7 @@ It removes the button and the source key that finds the feedback.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
 After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version. The key also stays when you have to reconnect in between.
-A new key starts after a success, and after any change of selection, team or item.
+A new key starts after a success, and after any change of selection, team or item. It also starts when the same selection becomes the whole page or a part of it.
 
 Drag the lower right corner or focus it and use the arrow keys to resize the panel.
 Figma remembers the size on this device. Click the corner or press Enter there to reset the size.
@@ -121,6 +121,9 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   The panel shows how many items it leaves out for each reason. The stored copy also counts them by Figma node type. These counts include no names, text or IDs.
   For a hidden section, the plugin counts the types of its direct children and reads nothing below them.
   The capture reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
+- With each submission the plugin sends `WHOLE_PAGE` or `PART_OF_PAGE`. Hephaestus uses it to tell a review how much of the page it reads.
+  For this, the preview reads the ID and the visibility of the items that lie directly on the page. It sends neither.
+  `WHOLE_PAGE` needs each visible item on the page selected, no content left out by the member, and no failed read (`pageExtent` in `src/previewer.ts`).
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
   Figma's ESLint plugin (`eslint.config.ts`) refuses those APIs. Oxlint refuses a Figma method taken off its node: Figma throws when the method runs without its node.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.

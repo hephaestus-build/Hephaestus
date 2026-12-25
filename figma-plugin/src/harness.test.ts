@@ -93,6 +93,22 @@ for (const [name, selection] of SELECTIONS) {
 	});
 }
 
+await test("the preview says whether the selection holds the whole page", async () => {
+	const host = started();
+	const page = boards();
+	const extent = async (selected: readonly string[]) => {
+		await preview(
+			host,
+			selected.map((id) => node(host, id)),
+		);
+		const { result } = last(host, "preview");
+		return isRecord(result) ? result.extent : undefined;
+	};
+	assert.equal(await extent([journeyMap().id]), "PART_OF_PAGE");
+	assert.equal(await extent(page.map(({ id }) => id)), "WHOLE_PAGE");
+	noneMissing(host);
+});
+
 await test("a selected table cell: Figma gives it with its table as parent, and the preview does not fail", async () => {
 	const host = started();
 	const table = node(host, looseTable().id);
