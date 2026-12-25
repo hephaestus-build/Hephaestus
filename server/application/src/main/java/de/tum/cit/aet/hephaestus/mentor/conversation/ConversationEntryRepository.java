@@ -704,15 +704,22 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
         Instant getCreatedAt();
     }
 
-    /** The tool results of a workspace not erased yet that can copy anyone's data. */
+    /**
+     * The tool results of a workspace that can copy anyone's data: those not erased yet, and those written since
+     * {@code erasedSince} that an earlier redaction erased, such as the Slack retention, which keeps the answers after
+     * them. Without {@code erasedSince}, none of the erased ones.
+     */
     @Query(value = """
             SELECT e.id AS "id", e.created_at AS "createdAt" FROM conversation_entry e
-            WHERE e.workspace_id = :workspaceId AND e.redacted_at IS NULL
+            WHERE e.workspace_id = :workspaceId
+              AND (e.redacted_at IS NULL OR e.created_at >= CAST(:erasedSince AS timestamptz))
               AND (CAST(:cutoff AS timestamptz) IS NULL OR e.created_at <= :cutoff)
               AND
             """ + COPIES_PERSON_DATA, nativeQuery = true)
-    List<CopyingToolResult> findUnredactedCopyingToolResults(
-            @Param("workspaceId") long workspaceId, @Param("cutoff") @Nullable Instant cutoff);
+    List<CopyingToolResult> findCopyingToolResults(
+            @Param("workspaceId") long workspaceId,
+            @Param("cutoff") @Nullable Instant cutoff,
+            @Param("erasedSince") @Nullable Instant erasedSince);
 
     /**
      * The posted messages of Hephaestus among the rows {@code t}: each has a Slack timestamp. {@code q} is the question
@@ -973,8 +980,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 SELECT id, conversation_id, seq, kind, turn_id, payload, created_at FROM conversation_entry
                 WHERE id = ANY(CAST(:targets AS uuid[]))
             ), copying AS MATERIALIZED (
-                SELECT e.conversation_id, e.seq, e.turn_id, e.created_at FROM target e
-                WHERE :withCopiedAnswers AND
+                SELECT e.conversation_id, e.seq, e.turn_id, e.created_at FROM conversation_entry e
+                WHERE e.id = ANY(CAST(:ids AS uuid[])) AND :withCopiedAnswers AND
             """ + COPIES_PERSON_DATA + """
             ), derived AS (
                 SELECT a.id, a.conversation_id, a.seq, a.kind
@@ -1044,10 +1051,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * Redacts these entries and their copies as {@link ConversationRedaction} describes; without {@code withTargets}, only
-     * the copies. With {@code withCopiedAnswers}, it also redacts the answers after a target tool result that can copy
-     * anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation and of its
-     * threads, and its own turn's. With {@code withDerivedAnswers}, it also redacts every entry derived from one it
-     * redacts: the entries whose basis read one ({@link ConversationBasis}), then the entries derived from those, as far
+     * the copies. With {@code withCopiedAnswers}, it also redacts the answers after a tool result among {@code ids} that
+     * can copy anyone's data ({@link #COPIES_PERSON_DATA}), which no basis records: the later ones of its conversation
+     * and of its threads, and its own turn's. A tool result that an earlier redaction erased still leads to them, because
+     * it keeps its row, its tool and its place. With {@code withDerivedAnswers}, it also redacts every entry derived from
+     * one it redacts: the entries whose basis read one ({@link ConversationBasis}), then the entries derived from those, as far
      * as they reach. The walk passes through entries that an earlier redaction erased, also when one of {@code ids} is
      * one, because what derived from them before that redaction still holds their words. Only entries that still hold
      * words change.

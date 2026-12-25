@@ -118,7 +118,13 @@ In an answer in the app, Hephaestus uses a thread only for people who wrote in i
 
 In the actions menu of a channel, **Pause** stops reading and **Resume** starts again.
 Messages from the pause stay unread.
+
 **Remove and erase…** removes the channel and erases the messages that Hephaestus stored from it.
+It also erases the answers from Hephaestus that could have used those messages.
+Hephaestus does not record which channel an answer used.
+So everyone in the workspace can lose answers from after you activated the channel, up to 400 days back unless your operator sets another period.
+Everyone keeps their own questions.
+
 Replies that Hephaestus already sent in Slack direct messages stay in Slack.
 If you see a channel message in an older reply, ask your instance admin to delete the reply.
 If you add and activate the channel again, Hephaestus reads its earlier messages again.
@@ -216,7 +222,10 @@ Until then, you cannot connect the integration again, and its page says that Hep
 | Outline | Mirrored documents and the list of collections | The webhook subscription | Revoke the API key in Outline. |
 
 Hephaestus also erases the practice results and the feedback that came from this data.
-It erases its answers that used the erased Slack messages, Outline documents or feedback.
+It erases its answers that used the erased Outline documents or feedback.
+After a Slack disconnect, it erases every answer that could have used a Slack message.
+A person can lose answers that used their own direct messages with Hephaestus in Slack.
+Everyone in the workspace can lose answers from after the first channel was activated, up to 400 days back unless your operator sets another period.
 
 This stays:
 

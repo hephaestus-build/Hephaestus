@@ -108,7 +108,11 @@ const ERASED: Words<ErasedCategory> = {
 	COLLECTIONS: () => "The list of mirrored collections",
 	PRACTICE_RESULTS: ({ results }) => `Practice results about ${results}`,
 	FEEDBACK: () => "Feedback from those results",
-	ANSWERS: ({ answerSource }) => `Answers from Hephaestus that used ${answerSource}`,
+	// No record says which channel an answer used, so a Slack disconnect erases every answer that could have.
+	ANSWERS: ({ answerSource }, tool) =>
+		tool === "SLACK"
+			? `Everyone’s answers from Hephaestus that could have used ${answerSource}. With the default retention, those go back up to 400 days.`
+			: `Answers from Hephaestus that used ${answerSource}`,
 };
 
 /** Written to stand in one sentence. */

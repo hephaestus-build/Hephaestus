@@ -46,6 +46,7 @@ export const EnterToConfirm = meta.story({
 		await waitFor(async () =>
 			expect(dialog.getByText(/the data of this person in every store/u)).toBeVisible(),
 		);
+		await expect(dialog.getByText(/other people also lose the answers/iu)).toBeVisible();
 		const phrase = dialog.getByLabelText("Enter ERASE to confirm");
 		const submit = dialog.getByRole("button", { name: "Erase data" });
 
