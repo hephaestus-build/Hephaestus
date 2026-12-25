@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
-**Amended by:** [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md): the repository part ends. Decisions 2 to 5 no longer apply, and decision 1 and decisions 6 to 13 hold ([update of 2026-12-24](#update--2026-12-24-no-repository-edits-practices)). The [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first. The [amendment of 2026-12-22 on stopping](#amendment-of-2026-12-22-an-admin-stops-a-practice-and-resumes-it) adds a stopped state. It changes decision 7.
+**Amended by:** [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md): the repository part ends. Decisions 2 to 5 no longer apply, and decision 1 and decisions 6 to 13 hold ([update of 2026-12-24](#update--2026-12-24-no-repository-edits-practices)). The [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first. The [amendment of 2026-12-22 on stopping](#amendment-of-2026-12-22-an-admin-stops-a-practice-and-resumes-it) adds a stopped state. It changes decision 7. The [amendment of 2026-12-24](#amendment-of-2026-12-24-tried-is-about-the-question) says when a practice counts as tried. It changes the amendments of 2026-12-09 and 2026-12-15.
 
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
@@ -341,7 +341,7 @@ A mandatory trial invites empty runs.
 - The tool takes an optional `expectedVersionId`, as the web app sends it. If the draft changed since, it stays a draft.
 - Each kind of work states in `ReviewCapabilities.triable` if an admin can try a practice on it. This replaces the rule for the item in the amendment of 2026-12-09. The kinds are the same.
 
-`McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialFinished` fails when the two doors differ.
+`McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialGaveAnAnswer` fails when the two doors differ.
 
 ## Amendment of 2026-12-22: an admin stops a practice and resumes it
 
@@ -386,6 +386,33 @@ A practice is edited in Hephaestus only.
 | The amendment of 2026-12-15 | Holds, except the sentence about a repository review and a sync. |
 
 The first revisit trigger, more than one repository, no longer applies.
+
+## Amendment of 2026-12-24: "tried" is about the question
+
+**Status of this amendment:** Accepted (2026-12-24).
+
+"Tried" had two meanings.
+The app and the MCP client asked for a complete trial of exactly the current version.
+A sync, which [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) ended, asked for a trial of the same review digest.
+It also counted a trial whose answer admission refused.
+Thus, in the app and the client, a corrected word in the guidance made a tried practice "never tried".
+
+- **A trial counts for each version of its practice that asks the same question.** The question is what the review digest covers.
+  Two accepted pins of the same sources ask the same question.
+  This replaces "on the exact current version" and "A matching digest alone does not qualify" in the amendment of 2026-12-15. That rule was for a mandatory trial, and no trial is mandatory.
+- **There are four answers:** `NOT_TRIED`, `RUNNING`, `NO_ANSWER` and `ANSWERED`.
+  `ANSWERED` needs a complete trial whose answer admission accepted. Clearing the report does not undo it.
+  A trial that was refused, stopped or failed gives `NO_ANSWER`.
+  If trials of one question ended differently, the last of these answers in this order counts.
+- **Each answer except `ANSWERED` is a warning.** It stops nobody.
+  This replaces `tried` in the tools and in the web API with `trialState`.
+- **Each workspace admin sees the answer.** Only the admin who started a trial gets its ID and reads what it found.
+  This changes "Only the admin who started a trial learns that it exists" in the amendment of 2026-12-09.
+  Another admin can now conclude that a trial exists, but the answer names no ID, no item and no admin who started it.
+  An admin who left a team also sees the answer. They can conclude that their own trial gave no accepted answer, but they learn nothing about the work.
+
+`TriedQuestionsTest` checks the rule.
+`PracticeTrialControllerIntegrationTest` changes each field of the question, one at a time, and fails when a trial still counts.
 
 ## Revisit trigger
 

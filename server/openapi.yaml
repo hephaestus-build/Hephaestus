@@ -34489,7 +34489,7 @@ components:
         current:
           type: boolean
           description: whether the version is the practice's current one. A version
-            tried beside a practice in use is not
+            proposed for a practice in use is not
         groupSlug:
           type: string
         kind:
@@ -35119,8 +35119,7 @@ components:
       - window
     PracticeProposal:
       type: object
-      description: "A draft or a definition saved beside a practice in use, and the\
-        \ caller's latest finished trial, if any."
+      description: A draft or a definition saved beside a practice in use.
       properties:
         definition:
           $ref: "#/components/schemas/PracticeDefinition"
@@ -35133,12 +35132,17 @@ components:
         ownTrialId:
           type: string
           format: uuid
+          description: the caller's newest trial in that state; absent when only other
+            admins started one
         slug:
           type: string
         state:
           $ref: "#/components/schemas/PracticeState"
-        tried:
-          type: boolean
+        trialState:
+          $ref: "#/components/schemas/PracticeTrialState"
+          description: |-
+            whether the question of this definition was tried in this practice, whoever tried it, and whether
+                 a trial gave an answer. A change that leaves the question the same keeps it
         versionId:
           type: string
         versionNumber:
@@ -35150,7 +35154,7 @@ components:
       - kind
       - slug
       - state
-      - tried
+      - trialState
       - versionId
       - versionNumber
     PracticeQuestion:
@@ -35601,6 +35605,13 @@ components:
       - review
       - reviewOn
       - withheldReasons
+    PracticeTrialState:
+      type: string
+      enum:
+      - NOT_TRIED
+      - RUNNING
+      - NO_ANSWER
+      - ANSWERED
     PracticeVersion:
       type: object
       properties:
@@ -43718,8 +43729,8 @@ components:
           format: date-time
         currentVersion:
           type: boolean
-          description: whether the tried version is the practice's current one; a
-            tried version beside it is not
+          description: whether the version is the practice's current one; a proposed
+            version is not
         id:
           type: string
           format: uuid

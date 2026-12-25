@@ -227,9 +227,9 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace, "trial", document.kind(), customized, null, 0, null, PracticeState.ACTIVE, "trial"));
 
-        var tried = versions.tryOut(practice, customized, null);
+        var proposed = versions.propose(practice, customized, null);
 
-        assertThat(tried.getId()).isEqualTo(practice.getCurrentVersion().getId());
+        assertThat(proposed.getId()).isEqualTo(practice.getCurrentVersion().getId());
     }
 
     private CatalogPracticeDocument first() {
