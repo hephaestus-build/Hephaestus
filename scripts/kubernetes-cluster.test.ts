@@ -39,8 +39,11 @@ import {
 	turnOutcome,
 	turnState,
 	anchorChecks,
+	type Copies,
 	fencedChecks,
 	choiceChecks,
+	deletionChecks,
+	leaveChecks,
 	removedTurn,
 	seenResult,
 	useKubectl,
@@ -1373,6 +1376,75 @@ await test('"No AI" passes only when it stopped the answer and the other person 
 		"it is FAILED after 1 more requests",
 	]);
 	assert.deepEqual(failures({}, { later: kept.atChange }), ["it is DONE after 0 more requests"]);
+});
+
+await test("a leave passes only when it ended the leaver's answer and no other", () => {
+	const left = {
+		turn: { status: "FAILED", entries: 1, answers: 0 },
+		atChange: { requests: 4, containing: 1 },
+		later: { requests: 9, containing: 1 },
+	};
+	const before = {
+		status: "RUNNING",
+		attempt: 1,
+		runId: "3f0c2d5e-8a41-4b8e-9c55-0d1b6a7e2f10",
+		epoch: 1,
+		sandboxId: "7b1e4c92-5d3a-4f6b-8e07-c2a9d4f1b635",
+		claim: "sandbox-a",
+	};
+	const failures = (
+		ended: Partial<typeof left>,
+		after: Partial<typeof before> = {},
+		requests = 1,
+	) =>
+		leaveChecks(
+			{ ...left, ...ended },
+			{ before, after: { ...before, ...after }, requests },
+		).flatMap((check) => (check.failure === undefined ? [] : [check.failure]));
+	assert.deepEqual(failures({}), []);
+	assert.deepEqual(failures({ turn: { status: "DONE", entries: 2, answers: 1 } }), [
+		"it is DONE with 1 answers",
+	]);
+	assert.deepEqual(failures({ later: { requests: 9, containing: 2 } }), [
+		"1 requests held it before the leave, 2 after it",
+	]);
+	// A turn that started again, one in another sandbox, one that ended, and one that asked the model nothing more.
+	assert.equal(failures({}, { attempt: 2 }).length, 1);
+	assert.equal(failures({}, { claim: "sandbox-b" }).length, 1);
+	assert.equal(failures({}, { status: "FAILED" }).length, 1);
+	assert.equal(failures({}, {}, 0).length, 1);
+});
+
+await test("a deleted account passes only when each place held its texts and none does now", () => {
+	const before = {
+		tables: ["public.conversation_entry"],
+		sandbox: "sandbox-a",
+		seen: { requests: 4, containing: 1 },
+	};
+	const later = { tables: [], sandbox: null, seen: { requests: 5, containing: 1 } };
+	const failures = (first: Partial<typeof before>, last: Partial<Copies> = {}) =>
+		deletionChecks({ ...before, ...first }, { ...later, ...last }).flatMap((check) =>
+			check.failure === undefined ? [] : [check.failure],
+		);
+	assert.deepEqual(failures({}), []);
+	assert.deepEqual(failures({}, { tables: ["public.agent_run"] }), [
+		"these tables hold it: public.agent_run",
+	]);
+	assert.deepEqual(failures({}, { sandbox: "sandbox-a" }), [
+		"the sandbox sandbox-a is still there",
+	]);
+	assert.deepEqual(failures({}, { seen: { requests: 5, containing: 2 } }), [
+		"1 of 4 requests held them before the deletion, 2 of 5 after it",
+	]);
+	// A place that never held a text, and a model that got no request after the deletion, prove nothing.
+	assert.deepEqual(failures({ tables: [] }), ["no table held it before the deletion"]);
+	assert.equal(
+		deletionChecks({ ...before, sandbox: null }, later).filter(
+			(check) => check.failure !== undefined,
+		).length,
+		1,
+	);
+	assert.equal(failures({}, { seen: before.seen }).length, 1);
 });
 
 await test("a removed question passes only when each thread reply sent its text and no later request did", () => {

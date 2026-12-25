@@ -2010,6 +2010,8 @@ A commit from before an image was renamed or added published nothing under that 
   It deletes a question while its turn runs and checks that the turn stopped and stored nothing more.
   It also checks that no later model request holds the deleted question's text, which an answer had quoted.
   It also checks that a person who chooses "No AI" while they wait for an answer gets none.
+  A member who leaves the workspace gets none either, and the turn of another person goes on.
+  After a person deletes their account, no table, sandbox or later model request holds their texts.
   It adds no job. A pull request does not run the drills job. `ci:full` or a dispatch does.
   arm64 runs only the lowest minor, the minor of the arm64 host.
   A push to `main` that a merge group tested runs no leg, because its commit is the group's commit.

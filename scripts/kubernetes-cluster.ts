@@ -3638,27 +3638,106 @@ export interface HeldTurn {
 }
 
 /**
- * The checks that "No AI" stopped the answer that was being written. `kept` is a turn that ran at the same time, of
- * a person who changed nothing. The choice interrupts it too, because it ends the workspace's conversation sandboxes.
- * It must still be answered, or the silence of the other proves nothing.
+ * A member leaves the workspace while two people wait for an answer. The leaver's turn must end without one, and the
+ * other person's turn must go on in its sandbox: a turn that starts again has another attempt or another claim.
  */
-export function choiceChecks(chosen: HeldTurn, kept: HeldTurn): RollCheck[] {
-	const { turn, atChange, later } = chosen;
+export function leaveChecks(
+	left: HeldTurn,
+	stayed: { before: TurnState; after: TurnState; requests: number },
+): RollCheck[] {
+	const { before, after, requests } = stayed;
+	return [
+		...endedChecks("who left the workspace", "the leave", left),
+		{
+			claim: "the turn of a person who stayed goes on in its sandbox",
+			failure:
+				after.status === "RUNNING" &&
+				after.attempt === before.attempt &&
+				after.claim === before.claim &&
+				requests > 0
+					? undefined
+					: `it is ${after.status} on attempt ${after.attempt} in ${after.claim ?? "no sandbox"} after ${requests} more requests; it was on attempt ${before.attempt} in ${before.claim ?? "no sandbox"}`,
+		},
+	];
+}
+
+/** What had the texts of a person before they deleted their account, and what has them after it. */
+export interface Copies {
+	/** The tables with a row that holds a text. */
+	tables: string[];
+	/** The conversation sandbox with a file that holds a text, or null when that Pod is gone. */
+	sandbox: string | null;
+	seen: Seen;
+}
+
+/**
+ * A search that finds nothing before the deletion proves nothing, so each place must hold a text first. `later` is read
+ * after another person got an answer, so the model had a request that could hold the text.
+ */
+export function deletionChecks(before: Copies, later: Copies): RollCheck[] {
+	let tables: string | undefined;
+	if (before.tables.length === 0) {
+		tables = "no table held it before the deletion";
+	} else if (later.tables.length > 0) {
+		tables = `these tables hold it: ${later.tables.join(", ")}`;
+	}
+	let sandbox: string | undefined;
+	if (before.sandbox === null) {
+		sandbox = "no file held a text before the deletion";
+	} else if (later.sandbox !== null) {
+		sandbox = `the sandbox ${later.sandbox} is still there`;
+	}
 	return [
 		{
-			claim: 'the running turn of a person who chose "No AI" ended without an answer',
+			claim:
+				"no table holds what a person who deleted their account wrote, or the model's answer to it",
+			failure: tables,
+		},
+		{ claim: "the sandbox with the files of their conversation is gone", failure: sandbox },
+		{
+			claim: "no model request after the deletion holds their texts",
+			failure:
+				before.seen.containing > 0 &&
+				later.seen.containing === before.seen.containing &&
+				later.seen.requests > before.seen.requests
+					? undefined
+					: `${before.seen.containing} of ${before.seen.requests} requests held them before the deletion, ${later.seen.containing} of ${later.seen.requests} after it`,
+		},
+	];
+}
+
+/** The turn ended without an answer, and the model got its question before the change and never after it. */
+function endedChecks(
+	person: string,
+	change: string,
+	{ turn, atChange, later }: HeldTurn,
+): RollCheck[] {
+	return [
+		{
+			claim: `the running turn of a person ${person} ended without an answer`,
 			failure:
 				turn.answers === 0 && ["FAILED", "STOPPED"].includes(turn.status)
 					? undefined
 					: `it is ${turn.status} with ${turn.answers} answers`,
 		},
 		{
-			claim: 'no model request after the choice of "No AI" holds the question',
+			claim: `no model request after ${change} holds the question`,
 			failure:
 				atChange.containing > 0 && later.containing === atChange.containing
 					? undefined
-					: `${atChange.containing} requests held it before the choice, ${later.containing} after it`,
+					: `${atChange.containing} requests held it before ${change}, ${later.containing} after it`,
 		},
+	];
+}
+
+/**
+ * The checks that "No AI" stopped the answer that was being written. `kept` is a turn that ran at the same time, of
+ * a person who changed nothing. The choice interrupts it too, because it ends the workspace's conversation sandboxes.
+ * It must still be answered, or the silence of the other proves nothing.
+ */
+export function choiceChecks(chosen: HeldTurn, kept: HeldTurn): RollCheck[] {
+	return [
+		...endedChecks('who chose "No AI"', "the choice", chosen),
 		{
 			claim: "the turn of a person who changed nothing is answered",
 			failure:
@@ -3815,6 +3894,71 @@ async function quotingAnswer(turnId: string, marker: string): Promise<string> {
 	return id;
 }
 
+/** The tables with a row that holds one of the texts, in any column. A text in `bytea` is found by its bytes. */
+async function tablesWith(texts: readonly string[]): Promise<string[]> {
+	const pattern = texts.flatMap((text) => [text, Buffer.from(text).toString("hex")]).join("|");
+	const found = await psql(
+		`SELECT coalesce(json_agg(name ORDER BY name), '[]') FROM (SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')) AS t WHERE (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %s AS r WHERE to_jsonb(r)::text ~* %L', name, '${pattern}'), false, true, '')))[1]::text::bigint > 0`,
+	);
+	return asArray(parseJson(found), "tables").map((name) => asString(name, "table"));
+}
+
+/** Whether a file on the sandbox's volumes holds the text. */
+async function sandboxHolds(claim: string, text: string): Promise<boolean> {
+	const found = await kubectl([
+		"-n",
+		SANDBOXES,
+		"exec",
+		`pod/${claim}`,
+		"--",
+		"node",
+		"-e",
+		String.raw`const fs=require('node:fs');const found=['/workspace','/tmp'].some((d)=>fs.readdirSync(d,{recursive:true,withFileTypes:true}).some((f)=>{try{return f.isFile()&&fs.readFileSync(f.parentPath+'/'+f.name).includes(process.argv[1]);}catch{return false;}}));process.stdout.write(found?'found':'none');`,
+		text,
+	]);
+	return found.trim() === "found";
+}
+
+/** The name of the sandbox's Pod, or null when it is gone. */
+async function sandboxPod(claim: string): Promise<string | null> {
+	const pod = await kubectl([
+		"-n",
+		SANDBOXES,
+		"get",
+		`pod/${claim}`,
+		"--ignore-not-found",
+		"-o",
+		"name",
+	]);
+	return pod.trim() === "" ? null : claim;
+}
+
+async function accountOf(person: string): Promise<string> {
+	const id = await psql(`SELECT id FROM account WHERE display_name = '${person}'`);
+	return id.trim();
+}
+
+/** The person deletes their account. An answer of 409 asks for another try. */
+async function deleteAccount(base: string, person: string, account: string): Promise<void> {
+	const status = await until(
+		"the account was not deleted",
+		1,
+		async () => {
+			const response = await fetch(`${base}/user`, {
+				method: "DELETE",
+				headers: { authorization: `Bearer ${person}`, "x-confirm-delete": account },
+			});
+			await response.arrayBuffer();
+			return response.status;
+		},
+		(observed) => observed !== 409,
+		"turn removal",
+	);
+	if (status >= 300) {
+		throw new Error(`turn removal: the deletion of the account answered ${status}`);
+	}
+}
+
 async function redacted(entryId: string): Promise<boolean> {
 	const value = await psql(
 		`SELECT (redacted_at IS NOT NULL)::text FROM conversation_entry WHERE id = '${entryId}'`,
@@ -3874,11 +4018,12 @@ export async function turnRemoval(
 			"turn removal",
 		);
 
-		// The fake keeps each turn in its 30 s command until the release. Two people wait for an answer, and one of them
-		// chooses "No AI".
-		const [chooser, keeper] = await Promise.all([
+		// The fake keeps each turn in its 30 s command until the release. Three people wait for an answer. One of them
+		// leaves the workspace, and then another one chooses "No AI".
+		const [chooser, keeper, leaver] = await Promise.all([
 			syntheticSession(base, "capacity-bench-001", false),
 			syntheticSession(base, "capacity-bench-002", false),
+			syntheticSession(base, "capacity-bench-003", false),
 		]);
 		// The seed again: it makes members of the accounts that signed in since.
 		await psql(
@@ -3890,7 +4035,37 @@ export async function turnRemoval(
 			await holdsItsCommand(id);
 			return { id, marker };
 		};
-		const [chosen, kept] = await Promise.all([hold(chooser), hold(keeper)]);
+		const [chosen, kept, left] = await Promise.all([hold(chooser), hold(keeper), hold(leaver)]);
+		// First the leave: the choice below ends the sandboxes of the workspace, so after it no turn can go on in one.
+		const beforeLeave = await drillTurnState(kept.id);
+		await syntheticApi(base, token)(
+			"DELETE",
+			`/workspaces/${ROLL_WORKSPACE}/members/${await accountOf("capacity-bench-003")}`,
+		);
+		const [leftAtChange, keptAtLeave] = await Promise.all([
+			seenByFake(left.marker),
+			seenByFake(kept.marker),
+		]);
+		const leftEnded = await endedTurn(left.id);
+		const keptAfterLeave = await until(
+			"the other person's turn made no model request after the leave",
+			2,
+			async () => seenByFake(kept.marker),
+			(observed) => observed.containing > keptAtLeave.containing,
+			"turn removal",
+		);
+		report(
+			leaveChecks(
+				{ turn: leftEnded, atChange: leftAtChange, later: await seenByFake(left.marker) },
+				{
+					before: beforeLeave,
+					after: await drillTurnState(kept.id),
+					requests: keptAfterLeave.containing - keptAtLeave.containing,
+				},
+			),
+			"turn removal",
+		);
+
 		await syntheticApi(base, chooser)("PUT", "/user/ai-choice", { choice: "NO_AI" });
 		const [chosenAtChange, keptAtChange] = await Promise.all([
 			seenByFake(chosen.marker),
@@ -3964,6 +4139,51 @@ export async function turnRemoval(
 				},
 				{ turn: keptEnded, atChange: keptAtChange, later: await seenByFake(kept.marker) },
 			),
+			"turn removal",
+		);
+
+		// The other person deletes their account. The fake answers with the text of the question, so the answer holds the
+		// marker too, and the files of the conversation's sandbox hold it.
+		const told = `account-drill-${randomUUID().slice(0, 8)}`;
+		const last = await ask(conversation, keeper, `${ROLL_ECHO}Pin the image by ${told}.`);
+		await answered(last.id);
+		await quotingAnswer(last.id, told);
+		const { claim: copy } = await drillTurnState(last.id);
+		if (copy === null) {
+			throw new Error("turn removal: the answered turn has no conversation sandbox");
+		}
+		const before = {
+			tables: await tablesWith([kept.marker, told]),
+			sandbox: (await sandboxHolds(copy, told)) ? copy : null,
+			seen: await seenByFake(told),
+		};
+		await deleteAccount(base, keeper, await accountOf("capacity-bench-002"));
+		const tables = await until(
+			"a table still holds a text of the deleted account",
+			3,
+			async () => tablesWith([kept.marker, told]),
+			(observed) => observed.length === 0,
+			"turn removal",
+		);
+		// The developer keeps their answer from before the deletion, and gets a new one.
+		const { answers } = await removedTurnState(next.id);
+		report(
+			[
+				{
+					claim: "the answer of another person is still there",
+					failure: answers === 1 ? undefined : `the turn has ${answers} answers`,
+				},
+			],
+			"turn removal",
+		);
+		const after = await ask(conversation, token, "What threads are open?");
+		await answered(after.id);
+		report(
+			deletionChecks(before, {
+				tables,
+				sandbox: await sandboxPod(copy),
+				seen: await seenByFake(told),
+			}),
 			"turn removal",
 		);
 	});
