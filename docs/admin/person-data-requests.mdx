@@ -327,8 +327,9 @@ These limits apply:
 - The marks are part of the stored commit and go with it.
   If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
   Such a commit can hold the person's email, the message and the file list again.
-- While an erasure waits, the provider can link a commit to another person.
-  The erasure then keeps the commit of that person.
+- While an erasure waits or is stopped, the provider can link a commit to another person.
+  The erasure then keeps the commit of that person, and its event in Activity.
+  It removes the login of the signer, because the erased person can have signed the commit.
   It still removes the message and the file list if an author or co-author of the commit has no link.
   That can be the erased person.
   In two cases, the erasure still removes the part of the other person.
@@ -360,8 +361,15 @@ These limits apply:
   It then also removes a message body that an earlier release wrote back.
   It does not mark a commit only because the message is missing.
   Thus, it cannot recognize such a commit without a local Git capture or without a changed file.
-- A write that started just before the erasure can store a link to the person after it.
-  The sweep does not repair commits.
+- If the person gives up their GitHub login, another person can take it.
+  While the erasure is running or stopped, a push or a merged pull request can name this login.
+  Hephaestus can then take the commit of the new person for work of the erased person.
+  It removes the message, the author and the file list of that commit, and they do not come back.
+  This ends when the erasure is complete, or when Hephaestus stores the profile of the new person.
+  Thus, resume a stopped erasure as soon as you can.
+- The erasure waits for the writes that were open at its start, and also finds the commits that they link.
+  As described above, this wait does not cover every write, and the sweep does not repair commits.
+  Thus, a commit can still get a link to the person.
   The commit itself can name the person as author or committer.
   The next sync, push or capture of that commit then removes their part.
   If the provider names no account for the email first, the link goes and the rest stays.
