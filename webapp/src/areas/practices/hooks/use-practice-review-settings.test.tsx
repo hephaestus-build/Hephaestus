@@ -15,7 +15,7 @@ import { usePracticeReviewSettingsMutation } from "./use-practice-review-setting
 
 const workspaceSlug = "acme";
 const queryKey = getPracticeReviewSettingsQueryKey({ path: { workspaceSlug } });
-const settings = reviewSettings({ etag: '"v1"', deliveryStatus: "ACTIVE" });
+const settings = reviewSettings({ etag: '"v1"', cooldownMinutes: 30 });
 
 function createClient() {
 	return new QueryClient({
@@ -41,17 +41,17 @@ function renderMutation(client: QueryClient) {
 	);
 }
 
-function pause(result: ReturnType<typeof renderMutation>["result"]) {
+function waitLonger(result: ReturnType<typeof renderMutation>["result"]) {
 	act(() => {
 		result.current.mutate({
 			path: { workspaceSlug },
-			body: { deliveryStatus: "PAUSED" },
+			body: { cooldownMinutes: 60 },
 		});
 	});
 }
 
 describe("usePracticeReviewSettingsMutation", () => {
-	it("sends the cached ETag and keeps the saved delivery status until success", async () => {
+	it("sends the cached ETag and shows the chosen time before the answer", async () => {
 		const client = createClient();
 		client.setQueryData(queryKey, settings);
 		const response = deferred();
@@ -60,24 +60,24 @@ describe("usePracticeReviewSettingsMutation", () => {
 			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", async ({ request }) => {
 				ifMatch = request.headers.get("If-Match");
 				await response.promise;
-				return HttpResponse.json({ ...settings, etag: '"v2"', deliveryStatus: "PAUSED" });
+				return HttpResponse.json({ ...settings, etag: '"v2"', cooldownMinutes: 60 });
 			}),
 		);
 		const { result } = renderMutation(client);
 
-		pause(result);
+		waitLonger(result);
 
 		try {
 			await waitFor(() => expect(ifMatch).toBe('"v1"'));
-			expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("ACTIVE");
+			expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.cooldownMinutes).toBe(60);
 		} finally {
 			response.resolve();
 		}
 		await waitFor(() => expect(result.current.isSuccess).toBe(true));
-		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("PAUSED");
+		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.cooldownMinutes).toBe(60);
 	});
 
-	it("keeps the saved delivery status when the update fails", async () => {
+	it("puts the saved time back when the update fails", async () => {
 		const client = createClient();
 		client.setQueryData(queryKey, settings);
 		server.use(
@@ -87,10 +87,10 @@ describe("usePracticeReviewSettingsMutation", () => {
 		);
 		const { result } = renderMutation(client);
 
-		pause(result);
+		waitLonger(result);
 		await waitFor(() => expect(result.current.isError).toBe(true));
 
-		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("ACTIVE");
+		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.cooldownMinutes).toBe(30);
 	});
 
 	it("reloads the current settings after a stale ETag", async () => {
@@ -104,10 +104,10 @@ describe("usePracticeReviewSettingsMutation", () => {
 		);
 		const { result } = renderMutation(client);
 
-		pause(result);
+		waitLonger(result);
 		await waitFor(() => expect(result.current.isError).toBe(true));
 
-		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("ACTIVE");
+		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.cooldownMinutes).toBe(30);
 		expect(invalidate).toHaveBeenCalledWith({ queryKey });
 	});
 
@@ -153,22 +153,22 @@ describe("usePracticeReviewSettingsMutation", () => {
 				async () => {
 					requests += 1;
 					await first.promise;
-					return HttpResponse.json({ ...settings, etag: '"v2"', deliveryStatus: "PAUSED" });
+					return HttpResponse.json({ ...settings, etag: '"v2"', cooldownMinutes: 60 });
 				},
 				{ once: true },
 			),
 			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () => {
 				requests += 1;
-				return HttpResponse.json({ ...settings, etag: '"v3"', deliveryStatus: "ACTIVE" });
+				return HttpResponse.json({ ...settings, etag: '"v3"', cooldownMinutes: 15 });
 			}),
 		);
 		const { result } = renderMutation(client);
 
-		pause(result);
+		waitLonger(result);
 		act(() => {
 			result.current.mutate({
 				path: { workspaceSlug },
-				body: { deliveryStatus: "ACTIVE" },
+				body: { cooldownMinutes: 15 },
 			});
 		});
 		await waitFor(() => expect(requests).toBe(1));

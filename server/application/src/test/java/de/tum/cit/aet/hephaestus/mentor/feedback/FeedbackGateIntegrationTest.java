@@ -526,7 +526,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldWithholdFeedbackOnMergedOrClosedWorkAndKeepPrivateDestinationsWhenTheWorkspaceDoesNotPostAfterMerge() {
+    void shouldWithholdFeedbackOnMergedOrClosedWorkAndKeepPrivateDestinations() {
         var result = result();
         supportOnWorkFeedback(result);
         var onWork = Objects.requireNonNull(supportedFeedback);

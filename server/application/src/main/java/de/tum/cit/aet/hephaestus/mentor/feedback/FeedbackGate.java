@@ -434,8 +434,8 @@ public class FeedbackGate {
     /**
      * Why the work, as it is now, takes no feedback on it, or null when it does. Only feedback on the work is held:
      * the practice page and the conversation reach the developer alone, so they stay open on merged and draft work.
-     * Merged or closed work takes none, because a note there can no longer change it. A draft takes none: review bots wait for the work to be marked ready, and the ready event starts a
-     * review of every practice again.
+     * Merged or closed work takes none, because a note there can no longer change it. A draft takes none: review bots
+     * wait for the work to be marked ready, and the ready event starts a review of every practice again.
      */
     private static @Nullable FeedbackStopReason workStateRefusal(
             Feedback feedback, List<Result> support, GateReads reads) {
