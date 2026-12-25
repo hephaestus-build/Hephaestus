@@ -412,7 +412,6 @@ async function reviewOnSdk(t: test.TestContext, session: SessionScript, next?: S
 	const home = path.join(sandbox, "tmp/home");
 	const temporary = path.join(home, ".local/tmp");
 	t.after(() => {
-		chmodSync(sessions, 0o755);
 		rmSync(sandbox, { recursive: true, force: true });
 	});
 	mkdirSync(cwd);
@@ -422,6 +421,8 @@ async function reviewOnSdk(t: test.TestContext, session: SessionScript, next?: S
 		...(next === undefined ? [] : [{ slug: NEXT, itemKind: TEAM, session: next }]),
 	]);
 	const exit = await runOnSdk(cwd, { HOME: home, TMPDIR: temporary, PI_SESSION_LIMIT: "1" });
+	// A session's shell can lock the folder.
+	chmodSync(sessions, 0o755);
 	return {
 		cwd,
 		exit,
@@ -543,3 +544,14 @@ for (const [number, earlier, end] of [
 		]);
 	});
 }
+
+void test("no pass starts after one that locked the folder of its transcript", async (t) => {
+	const { cwd, exit } = await reviewOnSdk(t, {
+		calls: [[submit(MET), bash("chmod 000 .sessions")], submit(NOT_MET)],
+	});
+	const run = ended(cwd, exit.stderr);
+
+	assertNoResult(run, "error");
+	assert.equal(run.debug.turns.length, 1);
+	assert.deepEqual(run.debug.reviewPasses[0]?.passes, [{ outcome: "MET" }, { noResult: "error" }]);
+});

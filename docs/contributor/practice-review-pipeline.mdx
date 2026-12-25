@@ -1354,8 +1354,11 @@ The runner gives no pass the text or the result of an earlier one.
 A later pass has a shell in the same workspace.
 When a session of a team review closes, the runner thus takes its transcript off the disk and keeps it in memory.
 It writes the transcript back when the run ends, also when the run fails.
+If it cannot write a transcript back, for example because a shell locked the folder, that transcript is lost, and the runner logs `output.failed`.
 If the runner is killed first, the transcripts of the closed sessions are lost, and only that of the open session remains.
-If the runner cannot take a transcript away, no later pass starts, and the practice ends without a result, with an error.
+
+If the runner cannot take a transcript away, no later pass starts.
+If a further pass was due, the practice ends without a result, with an error.
 Until the practice ends, `runner-debug.json` leaves out the refusal texts, tool errors and correction codes of its passes.
 
 A later pass can still read the files that an earlier pass's shell wrote in the workspace, the home folder and the temporary folder.

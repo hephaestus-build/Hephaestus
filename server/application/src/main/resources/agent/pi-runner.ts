@@ -1375,13 +1375,14 @@ async function runReview(): Promise<void> {
 			return;
 		}
 		try {
-			// The SDK creates the file with the first message, so a session that never got one has none.
-			if (existsSync(file)) {
-				const transcript = readFileSync(file);
-				rmSync(file);
-				heldTranscripts.set(file, transcript);
-			}
+			const transcript = readFileSync(file);
+			rmSync(file);
+			heldTranscripts.set(file, transcript);
 		} catch (error) {
+			// The SDK creates the file with the first message, so a session that never got one has none.
+			if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+				return;
+			}
 			exposedTranscripts.set(slug, error instanceof Error ? error : new Error(String(error)));
 		}
 	}

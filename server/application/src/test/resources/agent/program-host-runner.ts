@@ -195,6 +195,9 @@ export type SessionBehaviour =
 	/** One model call through the real provider client to the gateway at `LLM_PROXY_URL`, with short reconnect pauses. */
 	| "gateway";
 
+const scriptedToolSchema = z.strictObject({ tool: z.string(), args: z.unknown() });
+type ScriptedTool = z.infer<typeof scriptedToolSchema>;
+
 /**
  * What one practice's session does, and what admission answers it, in place of the run-wide PI_HOST_* value. Practices
  * with their own script can then share one runner, because the runner judges each of them alone.
@@ -213,11 +216,11 @@ const sessionScriptSchema = z.strictObject({
 	/** On the real SDK: the answer_question arguments of its model calls, one per call, in place of a result. */
 	answers: z.array(z.unknown()).optional(),
 	/**
-	 * On the real SDK: the tool that each model call calls, in turn, over all sessions of the practice. A "hang" call gets
-	 * no answer, and the clock runs to the end of the run.
+	 * On the real SDK: the tool that each model call calls, or its several tools, in turn, over all sessions of the
+	 * practice. A "hang" call gets no answer, and the clock runs to the end of the run.
 	 */
 	calls: z
-		.array(z.union([z.literal("hang"), z.strictObject({ tool: z.string(), args: z.unknown() })]))
+		.array(z.union([z.literal("hang"), scriptedToolSchema, z.array(scriptedToolSchema)]))
 		.optional(),
 	/** What admission would refuse of a checked result. */
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
@@ -619,22 +622,20 @@ function modelAnswer(request: unknown, answers: unknown[]): string {
 	}
 	const next = answers.shift();
 	return next === undefined
-		? toolCallStream("call-1", "submit_result", SESSION_CANDIDATE)
-		: toolCallStream("call-1", "answer_question", next);
+		? toolCallStream("call-1", { tool: "submit_result", args: SESSION_CANDIDATE })
+		: toolCallStream("call-1", { tool: "answer_question", args: next });
 }
 
-/** A model's answer that calls one tool. */
-function toolCallStream(id: string, name: string, args: unknown): string {
+/** A model's answer that calls one tool, or several. */
+function toolCallStream(id: string, tools: ScriptedTool | readonly ScriptedTool[]): string {
 	return answerStream(
 		{
-			tool_calls: [
-				{
-					index: 0,
-					id,
-					type: "function",
-					function: { name, arguments: JSON.stringify(args) },
-				},
-			],
+			tool_calls: [tools].flat().map(({ tool, args }, index) => ({
+				index,
+				id: `${id}-${index}`,
+				type: "function",
+				function: { name: tool, arguments: JSON.stringify(args) },
+			})),
 		},
 		"tool_calls",
 	);
@@ -732,7 +733,7 @@ async function runOnRealSdk(cwd: string): Promise<void> {
 		const answer =
 			call === undefined
 				? modelAnswer(request, answersOf.get(asked.slug) ?? [])
-				: toolCallStream(`call-${called}`, call.tool, call.args);
+				: toolCallStream(`call-${called}`, call);
 		armFailingRead();
 		return new Response(answer, { headers: { "content-type": "text/event-stream" } });
 	});
