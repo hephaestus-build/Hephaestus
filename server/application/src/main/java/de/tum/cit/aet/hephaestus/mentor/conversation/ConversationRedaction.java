@@ -217,11 +217,11 @@ public class ConversationRedaction {
         Instant attemptStart = Objects.requireNonNull(attempt.getStartedAt(), "A held turn has started");
         UUID attemptBasis = attempt.getBasisId();
         boolean basisLost = !sourcesAvailable
-                || attemptBasis != null
+                || (attemptBasis != null
                         && basis.lostSource(
                                 attempt.getWorkspaceId(),
                                 attemptBasis,
-                                !attempt.getAnchors().isEmpty());
+                                !attempt.getAnchors().isEmpty()));
         List<UUID> stale = new ArrayList<>();
         for (ConversationEntry entry : appended) {
             if (isStaleSummary(entry, attemptStart) || quotesChanged(entry, attemptStart)) {
