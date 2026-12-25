@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.workspaces.event.StoppedRepositoriesChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 @OwnerScope.StoredOwnerOperation
-class WorkspaceStoppedRepositories implements StoppedRepositories {
+class WorkspaceStoppedRepositories implements StoppedRepositories, WorkspaceBoundPurge {
     private final StoppedRepositoryRepository repositories;
     private final IdentityProviderLookup providers;
     private final OwnerScope owners;
@@ -57,8 +58,9 @@ class WorkspaceStoppedRepositories implements StoppedRepositories {
         events.publishEvent(new StoppedRepositoriesChangedEvent(workspaceId));
     }
 
-    /** For the purge, which keeps the row of the workspace. */
-    public void erase(long workspaceId) {
+    /** The purge keeps the row of the workspace, so no foreign key removes its stops. */
+    @Override
+    public void deleteBoundRows(long workspaceId) {
         owners.ofWorkspaceJob(workspaceId);
         repositories.deleteAllByWorkspaceId(workspaceId);
     }

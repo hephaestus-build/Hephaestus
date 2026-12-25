@@ -23,7 +23,6 @@ Work RepositoryToMonitor x9
 Work RepositoryToMonitorRepository x6
 Work ResourceReaderRepository x1
 Work SyncSchedulerProperties x2
-Work WorkspaceStoppedRepositories x1
 Work organization key x1
 Work team_context database-writes x1
 Work team_item database-reads x3
