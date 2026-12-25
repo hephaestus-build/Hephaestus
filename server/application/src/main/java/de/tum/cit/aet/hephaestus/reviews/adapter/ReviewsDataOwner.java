@@ -10,6 +10,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 final class ReviewsDataOwner extends OwnedStores implements DataOwner {
+    private final ObjectMapper mapper;
     private final PrivateReviewExportAdapter reviews;
 
     ReviewsDataOwner(
@@ -17,7 +18,8 @@ final class ReviewsDataOwner extends OwnedStores implements DataOwner {
             EvidenceFolderPersonDataCatalog evidenceFolder,
             GrowthPointPersonDataCatalog growthPoint,
             PrivateReviewExportAdapter reviews) {
-        super(mapper, evidenceFolder, growthPoint);
+        super(evidenceFolder, growthPoint);
+        this.mapper = mapper;
         this.reviews = reviews;
     }
 
@@ -29,6 +31,7 @@ final class ReviewsDataOwner extends OwnedStores implements DataOwner {
     @Override
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return records((Frozen) request);
-        return List.of(section("privateReviewObservations", reviews.observations(current.accountId())));
+        return List.of(new Section(
+                "privateReviewObservations", mapper.valueToTree(reviews.observations(current.accountId()))));
     }
 }

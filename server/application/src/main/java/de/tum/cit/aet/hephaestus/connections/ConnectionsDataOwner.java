@@ -8,18 +8,16 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
 final class ConnectionsDataOwner extends OwnedStores implements DataOwner {
 
     ConnectionsDataOwner(
-            ObjectMapper mapper,
             IntegrationCoreConnectionPersonDataCatalog integrationCoreConnection,
             ProviderEventPersonDataCatalog providerEvent,
             GitHubInstallationPersonDataCatalog gitHubInstallation) {
-        super(mapper, integrationCoreConnection, providerEvent, gitHubInstallation);
+        super(integrationCoreConnection, providerEvent, gitHubInstallation);
     }
 
     @Override

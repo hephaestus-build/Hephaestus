@@ -7,17 +7,14 @@ import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureP
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
 final class InstanceDataOwner extends OwnedStores implements DataOwner {
 
     InstanceDataOwner(
-            ObjectMapper mapper,
-            ProductfeedbackPersonDataCatalog productfeedback,
-            ResearchDisclosurePersonDataCatalog researchDisclosure) {
-        super(mapper, productfeedback, researchDisclosure);
+            ProductfeedbackPersonDataCatalog productfeedback, ResearchDisclosurePersonDataCatalog researchDisclosure) {
+        super(productfeedback, researchDisclosure);
     }
 
     @Override

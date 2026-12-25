@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 final class AccountsDataOwner extends OwnedStores implements DataOwner {
+    private final ObjectMapper mapper;
     private final ExportBundleAssembler accounts;
 
     AccountsDataOwner(
@@ -19,7 +20,8 @@ final class AccountsDataOwner extends OwnedStores implements DataOwner {
             CoreAccountPersonDataCatalog coreAccount,
             CorePrivacyPersonDataCatalog corePrivacy,
             ExportBundleAssembler accounts) {
-        super(mapper, coreAccount, corePrivacy);
+        super(coreAccount, corePrivacy);
+        this.mapper = mapper;
         this.accounts = accounts;
     }
 
@@ -33,12 +35,12 @@ final class AccountsDataOwner extends OwnedStores implements DataOwner {
         if (!(request instanceof Current current)) return records((Frozen) request);
         var data = accounts.assemble(current.accountId());
         return List.of(
-                section("account", data.account()),
-                section("identities", data.identities()),
-                section("featureFlags", data.featureFlags()),
-                section("preferences", data.preferences()),
-                section("authEvents", data.authEvents()),
-                section("aiChoice", data.aiChoice()),
-                section("passkeys", data.passkeys()));
+                new Section("account", mapper.valueToTree(data.account())),
+                new Section("identities", mapper.valueToTree(data.identities())),
+                new Section("featureFlags", mapper.valueToTree(data.featureFlags())),
+                new Section("preferences", mapper.valueToTree(data.preferences())),
+                new Section("authEvents", mapper.valueToTree(data.authEvents())),
+                new Section("aiChoice", mapper.valueToTree(data.aiChoice())),
+                new Section("passkeys", mapper.valueToTree(data.passkeys())));
     }
 }

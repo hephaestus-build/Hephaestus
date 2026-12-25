@@ -95,6 +95,7 @@ class ExportRunnerTest extends BaseUnitTest {
         owners.set(0, new Source(owners.getFirst().owner()) {
             @Override
             public List<Section> export(ExportRequest request) {
+                if (request instanceof Current) return List.of();
                 var section = super.export(request).getFirst();
                 return List.of(section, section);
             }

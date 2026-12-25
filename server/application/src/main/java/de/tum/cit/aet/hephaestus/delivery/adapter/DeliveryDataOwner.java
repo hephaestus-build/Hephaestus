@@ -12,6 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 final class DeliveryDataOwner extends OwnedStores implements DataOwner {
+    private final ObjectMapper mapper;
     private final NotificationPreferencesExportAdapter preferences;
 
     DeliveryDataOwner(
@@ -19,7 +20,8 @@ final class DeliveryDataOwner extends OwnedStores implements DataOwner {
             ActionPersonDataCatalog action,
             NotificationPreferencesPersonDataCatalog notificationPreferences,
             NotificationPreferencesExportAdapter preferences) {
-        super(mapper, action, notificationPreferences);
+        super(action, notificationPreferences);
+        this.mapper = mapper;
         this.preferences = preferences;
     }
 
@@ -31,6 +33,7 @@ final class DeliveryDataOwner extends OwnedStores implements DataOwner {
     @Override
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return records((Frozen) request);
-        return List.of(section("notificationPreferences", preferences.preferences(current.accountId())));
+        return List.of(new Section(
+                "notificationPreferences", mapper.valueToTree(preferences.preferences(current.accountId()))));
     }
 }

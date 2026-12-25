@@ -2794,7 +2794,22 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .toList())
                 .as("personal stores without a subject fixture")
                 .isEmpty();
-        assertThat(export.path("stores").propertyNames()).containsExactlyInAnyOrderElementsOf(counts.keySet());
+        assertThat(export.path("stores").propertyNames())
+                .containsExactlyElementsOf(registry.stores().stream()
+                        .map(PersonDataContributor::store)
+                        .toList());
+        // Before the runner the download serialized each store's projection directly, including empty arrays.
+        // Compare every field and the order of the rows against that projection on the populated inventory.
+        transactions.executeWithoutResult(status -> {
+            var request = personData.previewRecords(requestId);
+            for (var store : registry.stores()) {
+                var keys = Objects.requireNonNull(request.selections().get(store.store()));
+                var expected = PersonDataBundles.records(store, keys, request.scope());
+                assertThat(export.path("stores").path(store.store()).toString())
+                        .as(store.store())
+                        .isEqualTo(mapper.writeValueAsString(expected));
+            }
+        });
         assertThat(counts.get("oauth_state_nonce")).isEqualTo(1L);
         assertThat(counts.get("client_session")).isEqualTo(1L);
         // The person's own coverage row; another person's row stays out of the selection.

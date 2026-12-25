@@ -7,16 +7,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /** The local stores of one owner. Only their names and projected values leave the module. */
 public abstract class OwnedStores {
-    private final ObjectMapper mapper;
     private final Map<String, PersonDataCatalog.Store> stores;
 
-    protected OwnedStores(ObjectMapper mapper, PersonDataCatalog... catalogs) {
-        this.mapper = mapper;
+    protected OwnedStores(PersonDataCatalog... catalogs) {
         stores = Arrays.stream(catalogs)
                 .flatMap(catalog -> catalog.contributors().stream())
                 .map(PersonDataCatalog.Store.class::cast)
@@ -29,13 +26,12 @@ public abstract class OwnedStores {
 
     protected final List<DataOwner.Section> records(DataOwner.Frozen frozen) {
         return stores.values().stream()
-                .map(store -> section(
-                        store.store(),
-                        store.export(Objects.requireNonNull(frozen.selections().get(store.store())), frozen.scope())))
+                .map(store -> {
+                    var keys = Objects.requireNonNull(frozen.selections().get(store.store()));
+                    var rows = JsonNodeFactory.instance.arrayNode();
+                    rows.addAll(store.export(keys, frozen.scope()));
+                    return new DataOwner.Section(store.store(), rows);
+                })
                 .toList();
-    }
-
-    protected final DataOwner.Section section(String name, @Nullable Object value) {
-        return new DataOwner.Section(name, mapper.valueToTree(value));
     }
 }

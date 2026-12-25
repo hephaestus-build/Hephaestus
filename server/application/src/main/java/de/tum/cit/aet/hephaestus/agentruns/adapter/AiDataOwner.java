@@ -5,14 +5,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
 final class AiDataOwner extends OwnedStores implements DataOwner {
 
-    AiDataOwner(ObjectMapper mapper, AgentPersonDataCatalog catalog) {
-        super(mapper, catalog);
+    AiDataOwner(AgentPersonDataCatalog catalog) {
+        super(catalog);
     }
 
     @Override

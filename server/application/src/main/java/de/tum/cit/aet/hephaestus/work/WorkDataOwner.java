@@ -18,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 final class WorkDataOwner extends OwnedStores implements DataOwner {
+    private final ObjectMapper mapper;
     private final CapturedWorkExportAdapter work;
 
     WorkDataOwner(
@@ -30,7 +31,8 @@ final class WorkDataOwner extends OwnedStores implements DataOwner {
             TeamSubmissionPersonDataCatalog teamSubmission,
             SyncJobPersonDataCatalog syncJob,
             CapturedWorkExportAdapter work) {
-        super(mapper, activity, itemEvent, integrationOutline, scm, capturedWork, teamSubmission, syncJob);
+        super(activity, itemEvent, integrationOutline, scm, capturedWork, teamSubmission, syncJob);
+        this.mapper = mapper;
         this.work = work;
     }
 
@@ -42,6 +44,6 @@ final class WorkDataOwner extends OwnedStores implements DataOwner {
     @Override
     public List<Section> export(ExportRequest request) {
         if (!(request instanceof Current current)) return records((Frozen) request);
-        return List.of(section("capturedWork", work.versions(current.accountId())));
+        return List.of(new Section("capturedWork", mapper.valueToTree(work.versions(current.accountId()))));
     }
 }

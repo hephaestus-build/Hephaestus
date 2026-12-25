@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -25,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -119,27 +121,6 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
         var file = export(account);
         var bundle = mapper.treeToValue(file, Contents.class);
-        assertThat(file.path("schemaVersion").asString()).isEqualTo("2.7");
-        assertThat(file.propertyNames())
-                .containsSubsequence(
-                        "schemaVersion",
-                        "generatedAt",
-                        "account",
-                        "identities",
-                        "workspaceMemberships",
-                        "featureFlags",
-                        "preferences",
-                        "authEvents",
-                        "notificationPreferences",
-                        "passkeys",
-                        "conversationMessages",
-                        "teamMessages",
-                        "feedbackReceived",
-                        "feedbackResponses",
-                        "slackPersonalContext",
-                        "capturedWork",
-                        "privateReviewObservations",
-                        "mentoringPlanMilestones");
         assertThat(file.path("conversationMessages").path(0).propertyNames())
                 .containsExactly("workspace", "conversationId", "surface", "author", "text", "writtenAt");
         assertThat(file.path("feedbackReceived").path(0).propertyNames())
@@ -154,6 +135,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         "erasurePending");
         assertThat(file.path("feedbackResponses").path(0).propertyNames())
                 .containsSubsequence("workspace", "feedbackId", "resolution", "comment", "createdAt");
+        assertThat(file.path("workspaceMemberships"))
+                .extracting(row -> row.path("slug").asString())
+                .contains(scenario.workspace().getWorkspaceSlug());
         assertThat(bundle.conversationMessages())
                 .extracting(ConversationExportAdapter.Message::author, ConversationExportAdapter.Message::text)
                 .containsExactly(
@@ -242,6 +226,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain("Another member's board", "An ended board", "A deleted board");
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     private record Contents(
             List<ConversationExportAdapter.Message> conversationMessages,
             List<FeedbackExportAdapter.Received> feedbackReceived,
@@ -250,10 +235,55 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             List<PrivateReviewExportAdapter.Observation> privateReviewObservations) {}
 
     private JsonNode export(long account) {
-        return Objects.requireNonNull(transactions.execute(status -> {
+        var file = Objects.requireNonNull(transactions.execute(status -> {
             owners.ofJob(account);
             return runner.render(new Current(account), null);
         }));
+        assertThat(file.path("schemaVersion").asString()).isEqualTo("2.7");
+        fields(
+                file,
+                "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
+                        + " aiChoice? notificationPreferences passkeys conversationMessages teamMessages feedbackReceived feedbackResponses"
+                        + " personalGoal? personalGoalWorkspace? slackPersonalContext capturedWork privateReviewObservations mentoringPlanMilestones");
+        fields(
+                file.path("account"),
+                "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");
+        fields(file.path("identities"), "provider subject login? displayName? identifier? linkedAt lastLoginAt?");
+        fields(file.path("workspaceMemberships"), "slug name role");
+        fields(file.path("preferences"), "participateInResearch practiceFeedbackDeliveryEnabled publicActivityVisible");
+        fields(file.path("authEvents"), "occurredAt? eventType? result? ip? userAgent?");
+        if (file.has("aiChoice")) fields(file.path("aiChoice"), "aiChoice updatedAt wordingVersion?");
+        fields(file.path("notificationPreferences"), "productFeedback workspaceAlerts productFeedbackUpdates");
+        fields(file.path("passkeys"), "label createdAt? lastUsedAt?");
+        fields(file.path("conversationMessages"), "workspace conversationId surface author text writtenAt editedAt?");
+        fields(file.path("teamMessages"), "workspace reviewId text writtenAt");
+        fields(
+                file.path("feedbackReceived"),
+                "workspace feedbackId destination body? pieces createdAt deliveredAt withdrawnAt? erasurePending");
+        for (var feedback : file.path("feedbackReceived")) {
+            fields(feedback.path("pieces"), "kind path? startLine? endLine? body? postedAt");
+        }
+        fields(file.path("feedbackResponses"), "workspace feedbackId resolution? usefulness? comment? createdAt");
+        fields(file.path("slackPersonalContext"), "workspace? slackTeamId termsVersion grantedAt revokedAt?");
+        fields(file.path("capturedWork"), "workspace versionId kind title? extent capturedAt expiresAt content");
+        fields(
+                file.path("privateReviewObservations"),
+                "workspace reviewId versionId? practice outcome summary? explanation? problems recordedAt");
+        fields(file.path("mentoringPlanMilestones"), "workspace planId milestone daysLater leftOut doneAt?");
+        return file;
+    }
+
+    /** The file omits null fields (marked with a question mark) and keeps the remaining fields in order. */
+    private static void fields(JsonNode node, String layout) {
+        if (node.isArray()) {
+            for (var row : node) fields(row, layout);
+            return;
+        }
+        var expected = Arrays.stream(layout.split(" "))
+                .filter(name -> !name.endsWith("?") || node.has(name.substring(0, name.length() - 1)))
+                .map(name -> name.replace("?", ""))
+                .toList();
+        assertThat(node.propertyNames()).containsExactlyElementsOf(expected);
     }
 
     private UUID conversation(long workspace, long account) {

@@ -13,6 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 final class WorkspacesDataOwner extends OwnedStores implements DataOwner {
+    private final ObjectMapper mapper;
     private final AccountMembershipQuery memberships;
 
     WorkspacesDataOwner(
@@ -21,7 +22,8 @@ final class WorkspacesDataOwner extends OwnedStores implements DataOwner {
             HostPairingPersonDataCatalog hostPairing,
             ProjectTeamPersonDataCatalog projectTeam,
             AccountMembershipQuery memberships) {
-        super(mapper, workspace, hostPairing, projectTeam);
+        super(workspace, hostPairing, projectTeam);
+        this.mapper = mapper;
         this.memberships = memberships;
     }
 
@@ -37,7 +39,7 @@ final class WorkspacesDataOwner extends OwnedStores implements DataOwner {
                 .map(m -> new Membership(
                         m.workspaceSlug(), m.workspaceName(), m.role().name()))
                 .toList();
-        return List.of(section("workspaceMemberships", rows));
+        return List.of(new Section("workspaceMemberships", mapper.valueToTree(rows)));
     }
 
     private record Membership(String slug, String name, String role) {}

@@ -433,9 +433,9 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         var read = new CompletableFuture<Integer>();
         var publish = new CompletableFuture<Void>();
         var pausing = mock(ExportRunner.class);
-        var request = new Current(teammate);
-        when(pausing.render(request, null)).thenAnswer(call -> {
-            var file = runner.render(request, null);
+        var current = new Current(teammate);
+        when(pausing.render(current, null)).thenAnswer(call -> {
+            var file = runner.render(current, null);
             read.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             publish.join();
             return file;

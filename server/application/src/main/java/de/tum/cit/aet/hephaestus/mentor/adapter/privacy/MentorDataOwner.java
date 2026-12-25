@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.adapter.IntegrationSlackPersonData
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
@@ -21,7 +20,6 @@ final class MentorDataOwner extends OwnedStores implements DataOwner {
     private final MentorExport mentor;
 
     MentorDataOwner(
-            ObjectMapper mapper,
             MentorCheckInPersonDataCatalog mentorCheckIn,
             MentorContactSettingsPersonDataCatalog mentorContactSettings,
             MentorPersonDataCatalog mentorCatalog,
@@ -34,7 +32,6 @@ final class MentorDataOwner extends OwnedStores implements DataOwner {
             IntegrationSlackPersonDataCatalog integrationSlack,
             MentorExport mentor) {
         super(
-                mapper,
                 mentorCheckIn,
                 mentorContactSettings,
                 mentorCatalog,

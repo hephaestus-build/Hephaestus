@@ -136,7 +136,7 @@ public class ExportGenerationWorker {
             // Account erasure is irreversible. A missing account also cannot own a retained export.
             return writer.finish(exportId, accountId, null, "account_unavailable");
         }
-        // The writer runs this under the owner's export fence, after the account lock and before the export row.
+        // The writer runs this under the owner's export fence, after the account and export row locks.
         return writer.finish(
                 exportId,
                 accountId,
