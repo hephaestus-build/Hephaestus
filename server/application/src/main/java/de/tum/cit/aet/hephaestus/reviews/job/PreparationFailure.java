@@ -91,6 +91,23 @@ record PreparationFailure(
         return mapper.writeValueAsString(diagnosis);
     }
 
+    /**
+     * The failure as a log line or a span names it. A consent that is not in place is private (ADR 0125 decision 1), so
+     * it reads as work that this server may not read. The place and the types of the exception would tell the two apart,
+     * so neither names them.
+     */
+    PreparationFailure shownToStaff() {
+        if ((captureCode == null || captureCode.shownToStaff() != ItemCaptureCode.ITEM_NOT_VISIBLE)
+                && reason != JobPreparationException.Reason.CONSENT_WITHHELD) return this;
+        return new PreparationFailure(
+                stage,
+                Kind.SOURCE_CAPTURE,
+                JobPreparationException.Reason.SOURCE_AUTHORITY_UNAVAILABLE,
+                List.of(ItemCaptureException.class.getName()),
+                ItemCaptureCode.ITEM_NOT_VISIBLE,
+                null);
+    }
+
     static PreparationFailure of(Stage stage, Throwable failure) {
         Kind kind = failure instanceof JobPreparationException ? Kind.INPUT_PREPARATION : Kind.UNKNOWN;
         var reason = JobPreparationException.Reason.UNCLASSIFIED;

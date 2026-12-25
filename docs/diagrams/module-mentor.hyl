@@ -1,0 +1,303 @@
+// The target for the Mentor: its five parts.
+// Left border: the web app, and what starts and feeds each part. Right border: the sources of a text.
+// The page docs/contributor/modules/mentor.mdx says what main has today.
+umlDiagram(showComponentKeyword = false) {
+    // @shared-style
+    // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
+    styles {
+        vars {
+            providedInterfaceSize = 21
+            requiredInterfaceSize = 41
+            strokeWidth = 1.5
+            componentIconSize = 13
+        }
+        type("span") {
+            fontSize = 17
+        }
+        cls("label-element") {
+            vAlign = "center"
+            hAlign = "center"
+        }
+        cls("provided-interface") {
+            width = 21
+            height = 21
+        }
+        cls("required-interface") {
+            width = 41
+            height = 41
+        }
+        cls("port-element") {
+            width = 12
+            height = 12
+        }
+        cls("component-icon") {
+            vAlign = "top"
+            height = 13
+        }
+        cls("frame") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 7
+                }
+            }
+        }
+        // The top margin puts the name in the middle of its box.
+        cls("b0Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 219
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b1Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 364
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b2Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 17
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b3Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 56
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b4Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 737
+                    marginBottom = 0
+                }
+            }
+        }
+    }
+
+    module = component("Mentor") styles {
+        class += "frame"
+    } layout {
+        pos = apos(535, 799)
+        width = 790
+        height = 1598
+    }
+    apos(140, 36) -- apos(930, 36)
+    b0 = component("Feedback") styles {
+        class += "b0Box"
+    } layout {
+        pos = apos(390, 294)
+        width = 420
+        height = 464
+    }
+    b1 = component("Conversation") styles {
+        class += "b1Box"
+    } layout {
+        pos = apos(390, 975)
+        width = 420
+        height = 754
+    }
+    b2 = component("Memory") styles {
+        class += "b2Box"
+    } layout {
+        pos = apos(240, 1454)
+        width = 120
+        height = 60
+    }
+    b3 = component("Mentoring Plan") styles {
+        class += "b3Box"
+    } layout {
+        pos = apos(520, 1493)
+        width = 160
+        height = 138
+    }
+    b4 = component("Basis") styles {
+        class += "b4Box"
+    } layout {
+        pos = apos(825, 812)
+        width = 130
+        height = 1500
+    }
+    p0 = module.port(0.610763)
+    module.provides("Feedback\nAPI", 0.610763, dist = 32, namePos = [-57, 0])
+    p0 -- b0 with {
+        over = start(0).line(end(0.609375))
+    }
+    p1 = module.port(0.60169)
+    module.provides("Mentor\nFigures", 0.60169, dist = 32, namePos = [-48, 0])
+    p1 -- b0 with {
+        over = start(0).line(end(0.578125))
+    }
+    p2 = module.port(0.592616)
+    module.provides("Review\nEnded", 0.592616, dist = 32, namePos = [-47, 0])
+    p2 -- b0 with {
+        over = start(0).line(end(0.546875))
+    }
+    p3 = module.port(0.583542)
+    module.provides("Feedback\nOf Results", 0.583542, dist = 32, namePos = [-59, 0])
+    p3 -- b0 with {
+        over = start(0).line(end(0.515625))
+    }
+    p4 = module.port(0.574468)
+    module.requires("Work Item\nChanged", 0.574468, dist = 32, namePos = [-61, 0])
+    p4 -- b0 with {
+        over = start(0).line(end(0.484375))
+    }
+    p5 = module.port(0.565394)
+    module.requires("Practice\nVersions", 0.565394, dist = 32, namePos = [-55, 0])
+    p5 -- b0 with {
+        over = start(0).line(end(0.453125))
+    }
+    p6 = module.port(0.55632)
+    module.requires("Runs", 0.55632, dist = 32, namePos = [-40, 0])
+    p6 -- b0 with {
+        over = start(0).line(end(0.421875))
+    }
+    p7 = module.port(0.547247)
+    module.requires("Messages", 0.547247, dist = 32, namePos = [-59, 0])
+    p7 -- b0 with {
+        over = start(0).line(end(0.390625))
+    }
+    i8 = b0.provides("Personal\nFeedback", 0.25, dist = 36, namePos = [65, 0])
+    i8Use = b1.requires(0.75, i8) with {
+        over = start(0).line(end(0))
+    }
+    p9 = module.port(0.526909)
+    module.provides("Conversation\nAPI", 0.526909, dist = 32, namePos = [-69, 0])
+    p9 -- b1 with {
+        over = start(0).line(end(0.615385))
+    }
+    p10 = module.port(0.517835)
+    module.provides("Event\nHandling", 0.517835, dist = 32, namePos = [-52, 0])
+    p10 -- b1 with {
+        over = start(0).line(end(0.596154))
+    }
+    p11 = module.port(0.508761)
+    module.provides("Data\nErasure", 0.508761, dist = 32, namePos = [-49, 0])
+    p11 -- b1 with {
+        over = start(0).line(end(0.576923))
+    }
+    p12 = module.port(0.499687)
+    module.requires("Active\nConnections", 0.499687, dist = 32, namePos = [-68, 0])
+    p12 -- b1 with {
+        over = start(0).line(end(0.557692))
+    }
+    p13 = module.port(0.490613)
+    module.requires("Provider\nCalls", 0.490613, dist = 32, namePos = [-53, 0])
+    p13 -- b1 with {
+        over = start(0).line(end(0.538462))
+    }
+    p14 = module.port(0.481539)
+    module.requires("Work\nItems", 0.481539, dist = 32, namePos = [-46, 0])
+    p14 -- b1 with {
+        over = start(0).line(end(0.519231))
+    }
+    p15 = module.port(0.472466)
+    module.requires("Results", 0.472466, dist = 32, namePos = [-50, 0])
+    p15 -- b1 with {
+        over = start(0).line(end(0.5))
+    }
+    p16 = module.port(0.463392)
+    module.requires("Evidence", 0.463392, dist = 32, namePos = [-56, 0])
+    p16 -- b1 with {
+        over = start(0).line(end(0.480769))
+    }
+    p17 = module.port(0.454318)
+    module.requires("Standings", 0.454318, dist = 32, namePos = [-59, 0])
+    p17 -- b1 with {
+        over = start(0).line(end(0.461538))
+    }
+    p18 = module.port(0.445244)
+    module.requires("Reviews", 0.445244, dist = 32, namePos = [-54, 0])
+    p18 -- b1 with {
+        over = start(0).line(end(0.442308))
+    }
+    p19 = module.port(0.43617)
+    module.requires("Practice\nVersions", 0.43617, dist = 32, namePos = [-55, 0])
+    p19 -- b1 with {
+        over = start(0).line(end(0.423077))
+    }
+    p20 = module.port(0.427096)
+    module.requires("Runs", 0.427096, dist = 32, namePos = [-40, 0])
+    p20 -- b1 with {
+        over = start(0).line(end(0.403846))
+    }
+    p21 = module.port(0.418023)
+    module.requires("Messages", 0.418023, dist = 32, namePos = [-59, 0])
+    p21 -- b1 with {
+        over = start(0).line(end(0.384615))
+    }
+    p22 = module.port(0.397528)
+    module.provides("Memory\nAPI", 0.397528, dist = 32, namePos = [-48, 0])
+    p22 -- b2 with {
+        over = start(0).line(end(0.5))
+    }
+    p23 = module.port(0.386264)
+    module.provides("Plan\nAPI", 0.386264, dist = 32, namePos = [-36, 0])
+    p23 -- b3 with {
+        over = start(0).line(end(0.440217))
+    }
+    i24 = b2.provides("Personal\nContext", 0.697917, dist = 36, namePos = [61, 0])
+    i24Use = b1.requires(0.354167, i24) with {
+        over = start(0).line(end(0))
+    }
+    i25 = b3.provides("Personal\nContext", 0.646875, dist = 36, namePos = [61, 0])
+    i25Use = b1.requires(0.211905, i25) with {
+        over = start(0).line(end(0))
+    }
+    i26 = b1.provides("Turns", 0.13631, dist = 36, namePos = [49, 0])
+    i26Use = b3.requires(0.845313, i26) with {
+        over = start(0).line(end(0))
+    }
+    i27 = b3.provides("Goal\nForgotten", 0.570652, dist = 70, namePos = [0, -43])
+    i27Use = b2.requires(0.0, i27) with {
+        over = start(0).line(end(0))
+    }
+    i28 = b4.provides("Text Basis", 0.586333, dist = 80, namePos = [0, -31])
+    i28Use = b0.requires(0.0, i28) with {
+        over = start(0).line(end(0))
+    }
+    i29 = b4.provides("Text Basis", 0.477667, dist = 80, namePos = [0, -31])
+    i29Use = b1.requires(0.990385, i29) with {
+        over = start(0).line(end(0))
+    }
+    p30 = module.port(0.90363)
+    module.provides("Results\nChanged", 0.90363, dist = 32, namePos = [52, 0])
+    p30 -- b4 with {
+        over = start(0.5).line(end(0.895167))
+    }
+    p31 = module.port(0.941176)
+    module.requires("Results", 0.941176, dist = 32, namePos = [50, 0])
+    p31 -- b4 with {
+        over = start(0.5).line(end(0.935167))
+    }
+    p32 = module.port(0.978723)
+    module.requires("Work\nItems", 0.978723, dist = 32, namePos = [46, 0])
+    p32 -- b4 with {
+        over = start(0.5).line(end(0.975167))
+    }
+    p33 = module.port(0.01627)
+    module.requires("Evidence", 0.01627, dist = 32, namePos = [56, 0])
+    p33 -- b4 with {
+        over = start(0.5).line(end(0.015167))
+    }
+    p34 = module.port(0.053817)
+    module.provides("Item\nErasure", 0.053817, dist = 32, namePos = [49, 0])
+    p34 -- b4 with {
+        over = start(0.5).line(end(0.055167))
+    }
+    p35 = module.port(0.091364)
+    module.provides("Data\nErasure", 0.091364, dist = 32, namePos = [49, 0])
+    p35 -- b4 with {
+        over = start(0.5).line(end(0.095167))
+    }
+}

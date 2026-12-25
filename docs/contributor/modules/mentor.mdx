@@ -1,0 +1,126 @@
+---
+title: Mentor
+description: The target for the Mentor module. Its five parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has the module `mentor`, with the packages `feedback`, `conversation`, `plan` and `memory`. Their content is not complete yet, and `basis` is not on main. The work is in [#7489](https://github.com/hephaestus-build/Hephaestus/issues/7489).
+[Conversation core](../conversation-core.mdx) describes the conversation on main.
+
+- The Mentor owns every text that Hephaestus says to a person about their work. This is feedback after a review, or an answer to a question.
+- It knows on what each text rests, who may read it now, and when it must go.
+- Reviews decides if work follows a practice. Delivery decides how a text reaches GitHub or Slack. AI decides which model writes it.
+
+## The five parts
+
+The interfaces of Basis are at the right border. All other interfaces are at the left border.
+
+<SystemDiagram name="module-mentor" title="Component view: Mentor, the target" alt="Component diagram of the target for the Mentor: Feedback, Conversation, Basis, Mentoring Plan and Memory, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Feedback API | Feedback | The web app |
+| Conversation API | Conversation | The web app |
+| Plan API | Mentoring Plan | The web app |
+| Memory API | Memory | The web app |
+| Provider Calls | Connections | Conversation |
+| Mentor Figures | Feedback | Instance |
+| Event Handling | Conversation | Connections |
+| Data Erasure | Conversation, Basis | Connections |
+| Active Connections | Connections | Conversation |
+| Runs | AI | Feedback, Conversation |
+| Messages | Delivery | Feedback, Conversation |
+| Review Ended | Feedback | Reviews |
+| Results Changed | Basis | Reviews |
+| Results | Reviews | Basis, Conversation |
+| Standings | Reviews | Conversation |
+| Reviews | Reviews | Conversation |
+| Practice Versions | Practices | Feedback, Conversation |
+| Work Items | Work | Basis, Conversation |
+| Evidence | Work | Basis, Conversation |
+| Work Item Changed | Work | Feedback |
+| Item Erasure | Basis | Work |
+| Feedback Of Results | Feedback | Reviews |
+| Text Basis | Basis | Feedback, Conversation |
+| Personal Context | Memory, Mentoring Plan | Conversation |
+| Personal Feedback | Feedback | Conversation |
+| Goal Forgotten | Mentoring Plan | Memory |
+| Turns | Conversation | Mentoring Plan |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Feedback** | `mentor.feedback` | If Hephaestus speaks after a review, to whom, where and with which words. If it stays silent, it stores why. |
+| **Conversation** | `mentor.conversation` | What Hephaestus answers to a question from the app or Slack. There is one answer at a time. |
+| **Basis** | `mentor.basis` | On which sources a text rests, if the text still stands, and who may read it now. It stores no words and sends none. |
+| **Mentoring Plan** | `mentor.plan` | When Hephaestus may write first. It does this only after the person said yes. |
+| **Memory** | `mentor.memory` | What a person wants Hephaestus to know, in their own words, with their goal. |
+
+**Why this is one module.** Feedback and Conversation share no code for writing. They share one rule: a text stands only as long as its sources do.
+Two modules would need this rule twice.
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| Feedback API | Somebody opens the practice page and reads the feedback about their last pull request. | **Yes** |
+| Conversation API | Somebody asks a question in the app and sees the answer grow. | **Yes** |
+| Plan API | An admin publishes a plan. Somebody says yes to it, or "only when I ask". | **Yes** for the admin, and for the dates that a person keeps. The yes of the person: **not built yet** ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)) |
+| Memory API | Somebody saves a goal. Somebody reads what Hephaestus remembers, and forgets one sentence. | **Yes** for the goal. The other sentences: **not built yet** ([#7609](https://github.com/hephaestus-build/Hephaestus/issues/7609)) |
+| Event Handling | Somebody writes to Hephaestus in Slack and edits the message before the answer comes. | **Yes** |
+| Provider Calls | Conversation asks Slack about the account of the person who writes. | **Yes** |
+| Data Erasure | An admin disconnects Slack, and Conversation erases the words of the questions from there. | **Yes** for Slack. The part of Basis: **not built yet** ([#7517](https://github.com/hephaestus-build/Hephaestus/issues/7517)) |
+| Review Ended | A review ends, and Feedback decides what to say. | **Yes.** A request that started no review: **not built yet** ([#7531](https://github.com/hephaestus-build/Hephaestus/issues/7531)) |
+| Results Changed | An admin marks a result as wrong. Basis takes down each text that rests on it. | **Changes** ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540), [#7541](https://github.com/hephaestus-build/Hephaestus/issues/7541)) |
+| Active Connections | Somebody allows Hephaestus to use their own work in Slack. This counts only for the Slack that is connected now. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
+| Runs | A question is stored and its answer is written. Before each paid call, AI asks if it may go on. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
+| Messages | An answer goes to Slack. Just before it is written, Delivery asks if it may still go. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
+| Results | Somebody asks: "What were my last results?" Reviews holds these results until the answer is stored. | **Changes** ([#7534](https://github.com/hephaestus-build/Hephaestus/issues/7534), [#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
+| Standings | Somebody asks: "How am I doing with tests?" Conversation gets a standing for each practice, never a score. | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
+| Reviews | Somebody asks: "Are you still looking at my pull request?" | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
+| Practice Versions | Feedback asks where feedback about a practice may go. Somebody asks what a practice means. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522), [#7529](https://github.com/hephaestus-build/Hephaestus/issues/7529)) |
+| Work Items | Somebody asks: "Which pull requests do I have open?" | **Changes** ([#7521](https://github.com/hephaestus-build/Hephaestus/issues/7521), [#7515](https://github.com/hephaestus-build/Hephaestus/issues/7515)) |
+| Evidence | Conversation reads a document for an answer and names the version. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
+| Work Item Changed | Somebody resolves the thread under our comment, and Feedback hears it. | **Yes** |
+| Item Erasure | An admin removes a document collection. What rests on its documents goes too. | **Yes** for documents. Slack channels: **changes** ([#7516](https://github.com/hephaestus-build/Hephaestus/issues/7516)) |
+| Feedback Of Results | An admin opens a review and sees which comment came from which result. | **Yes** |
+| Mentor Figures | A study exports the feedback of a workspace, only from people who agreed. | **Changes** ([#7566](https://github.com/hephaestus-build/Hephaestus/issues/7566)) |
+| Text Basis | An answer repeats the words of earlier feedback, and Basis records this. When the result behind it is wrong, Basis tells Feedback and Conversation. | **Changes** ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540), [#7542](https://github.com/hephaestus-build/Hephaestus/issues/7542)) |
+| Personal Feedback | Somebody asks: "Why did you tell me that?" Feedback gives the words. | **Changes** ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540), [#7542](https://github.com/hephaestus-build/Hephaestus/issues/7542)) |
+| Personal Context | Somebody wants to write smaller pull requests. Hephaestus uses this goal in the answer and says so. | **Yes** for the goal, in private answers in the app. The plan: **not built yet** ([#7606](https://github.com/hephaestus-build/Hephaestus/issues/7606)) |
+| Goal Forgotten | Somebody forgets their goal. The plan about this goal goes in the same transaction. | **Changes.** The check-in about the goal goes today |
+| Turns | It is Monday, and the person said yes to the plan. The plan starts a message without a question. | **Not built yet** ([#7606](https://github.com/hephaestus-build/Hephaestus/issues/7606)) |
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**A result turns out to be wrong after its feedback was read.**
+
+1. On Tuesday Ada reads feedback and asks Hephaestus about it. The answer repeats a sentence of the feedback.
+2. On Wednesday an admin marks the result as wrong. Reviews tells Basis in the same transaction (*Results Changed*).
+3. Basis finds the feedback by its source, and the answer by the feedback. Feedback and Conversation take their words away (*Text Basis*).
+4. If there is a comment on the pull request, Feedback asks Delivery to remove it (*Messages*). This comes a moment later, because GitHub must answer.
+
+**Somebody asks in Slack: "Why did you tell me that?"**
+
+1. The message arrives (*Event Handling*). Conversation stores the question and starts a run (*Runs*).
+2. It asks Feedback what this person was told last (*Personal Feedback*). If "that" can mean two texts, Hephaestus asks which one.
+3. Basis checks each source (*Results*, *Evidence*) and records what the new answer rests on (*Text Basis*).
+4. The answer names the review, the place in the code and the practice.
+5. Before Delivery writes the answer in Slack, it asks once more if the answer still stands (*Messages*).
+
+## What still changes
+
+- Basis gets a package and a table of its own ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540)). One rule says who may read a text ([#7542](https://github.com/hephaestus-build/Hephaestus/issues/7542)).
+- The Slack channels that a team watches go to Work ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)). Writing in Slack goes to Delivery ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)).
+- The interfaces for the export and the removal of a person become *Data Owner* of [Accounts](./accounts.mdx) ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)).
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

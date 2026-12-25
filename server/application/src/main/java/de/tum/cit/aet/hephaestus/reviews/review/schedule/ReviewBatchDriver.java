@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
 import java.util.List;
@@ -128,7 +130,16 @@ public class ReviewBatchDriver {
                     }
                 }
             } catch (RuntimeException failure) {
-                log.warn("Could not request review for item {} in batch {}", itemId, batch.getId(), failure);
+                // The place that threw such a code can tell why this server may not read the work, which can be
+                // private.
+                if (failure instanceof ItemCaptureException unread
+                        && unread.code().shownToStaff() == ItemCaptureCode.ITEM_NOT_VISIBLE)
+                    log.warn(
+                            "Could not request review for item {} in batch {}: {}",
+                            itemId,
+                            batch.getId(),
+                            ItemCaptureCode.ITEM_NOT_VISIBLE);
+                else log.warn("Could not request review for item {} in batch {}", itemId, batch.getId(), failure);
                 batch.setFailedCount(batch.getFailedCount() + 1);
             }
             batch.setCursorItemId(itemId);

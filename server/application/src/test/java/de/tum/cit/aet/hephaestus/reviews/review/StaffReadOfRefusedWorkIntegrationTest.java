@@ -1,0 +1,421 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * What an admin reads of the same work for each AI choice of the person who wrote it: the facts, the trace with its
+ * event, and the answer to a request for a review. Each comparison is of the whole answer, the status and the body.
+ * {@code DocumentItemSourceIntegrationTest} compares the answers of a document's source, because this application has
+ * no Outline.
+ */
+class StaffReadOfRefusedWorkIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    ReviewIntegrationData data;
+
+    @Autowired
+    WebTestClient http;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    ConnectionRepository connections;
+
+    @Autowired
+    AccountRepository accounts;
+
+    @Autowired
+    IdentityRepository identities;
+
+    @Autowired
+    IdentityProviderRepository providers;
+
+    @Autowired
+    MembershipService memberships;
+
+    @Autowired
+    ItemIndexService items;
+
+    @Autowired
+    SlackThreadRepository threads;
+
+    @Autowired
+    SlackMessageRepository messages;
+
+    @Autowired
+    SlackMonitoredChannelRepository channels;
+
+    @Autowired
+    LlmConnectionRepository llmConnections;
+
+    @Autowired
+    LlmModelRepository llmModels;
+
+    @Autowired
+    LlmModelResolver llmModelResolver;
+
+    @Autowired
+    WorkspaceModelAssignmentRepository modelAssignments;
+
+    @Autowired
+    ObjectMapper mapper;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    RepositoryRepository repositories;
+
+    @Autowired
+    PullRequestRepository pulls;
+
+    @Autowired
+    RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    ItemEventReviewListener listener;
+
+    @Autowired
+    ProductItemQuery productItems;
+
+    private record Written(Scenario scenario, long itemId, long writer) {}
+
+    private enum Given {
+        NOTHING_CHOSEN,
+        IN_HOUSE_ONLY,
+        CLOUD,
+        NO_AI,
+        BLOCKED,
+        NOT_LINKED,
+        DISCONNECTED
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldAnswerTheSameFactsOfAThreadWhateverTheWriterChose(boolean words) {
+        var expected = facts(thread(Given.NOTHING_CHOSEN, words));
+
+        assertThat(expected).startsWith("200 OK");
+        for (var given : List.of(Given.IN_HOUSE_ONLY, Given.CLOUD, Given.NO_AI, Given.BLOCKED))
+            assertThat(facts(thread(given, words))).as("%s", given).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldAnswerTheSameFactsOfAPullRequestWhateverTheAuthorChose() {
+        var expected = facts(pullRequest(Given.NOTHING_CHOSEN));
+
+        assertThat(expected).startsWith("200 OK");
+        for (var given : List.of(Given.IN_HOUSE_ONLY, Given.CLOUD, Given.NO_AI, Given.BLOCKED))
+            assertThat(facts(pullRequest(given))).as("%s", given).isEqualTo(expected);
+    }
+
+    /** Facts that nobody may read here stay unknown, also when the writer allows AI. */
+    @ParameterizedTest
+    @CsvSource({"CLOUD", "NO_AI"})
+    void shouldFindNoFactsOfAThreadThatIsGoneOrNoLongerConnected(Given choice) {
+        var removed = thread(choice, true);
+        jdbc.update("UPDATE slack_message SET deleted_at=now() WHERE workspace_id=?", workspace(removed));
+        assertThat(facts(removed)).as("removed").startsWith("404");
+
+        var disconnected = thread(choice, true);
+        arrange(Given.DISCONNECTED, disconnected);
+        assertThat(facts(disconnected)).as("disconnected").startsWith("404");
+
+        var paused = thread(choice, true);
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=?", workspace(paused));
+        assertThat(facts(paused)).as("a paused channel").startsWith("404");
+    }
+
+    /** An event of work whose writer refuses reads as the event of work whose connection is gone, in every field. */
+    @Test
+    void shouldShowTheEventOfRefusedWorkLikeOneOfDisconnectedWork() {
+        var expected = traceAfterAnEvent(Given.DISCONNECTED);
+
+        assertThat(expected).contains("NO_ACTIVE_PRACTICE", "WITHHELD");
+        assertThat(traceAfterAnEvent(Given.NO_AI)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldRefuseARequestForRefusedWorkLikeOneForDisconnectedWork() {
+        var expected = request(thread(Given.DISCONNECTED, true));
+
+        assertThat(expected).startsWith("422");
+        assertThat(request(thread(Given.NO_AI, true))).isEqualTo(expected);
+    }
+
+    /** Words that a restore left out come back with the next history read, whatever their writer chose. */
+    @Test
+    void shouldAnswerARequestForAThreadWithoutItsWordsAlikeWhateverTheWriterChose() {
+        var expected = request(thread(Given.CLOUD, false));
+
+        assertThat(expected).startsWith("503");
+        assertThat(request(thread(Given.NO_AI, false))).isEqualTo(expected);
+    }
+
+    /** A pull request stays readable, so a refusing author reads as one whose account nobody linked. */
+    @Test
+    void shouldShowAPullRequestWhoseAuthorRefusesLikeOneWhoseAuthorIsNotLinked() {
+        var refused = pullRequest(Given.NO_AI);
+        var unlinked = pullRequest(Given.NOT_LINKED);
+
+        assertThat(request(refused)).isEqualTo(request(unlinked));
+        assertThat(get(refused, "trace")).isEqualTo(get(unlinked, "trace"));
+    }
+
+    private String facts(Written written) {
+        return get(written, "facts");
+    }
+
+    private String traceAfterAnEvent(Given given) {
+        var written = thread(Given.NOTHING_CHOSEN, true);
+        long workspace = workspace(written);
+        String version = productItems
+                .pin(productItems.require(workspace, written.itemId()), null)
+                .version()
+                .value();
+        arrange(given, written);
+        var event = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at,
+                  found_by, state, reason, decided_at, retry_at)
+                VALUES (?,?,?,'chat.thread.settled',?,now()-interval '2 hours','WEBHOOK','WAITING','MODEL_UNAVAILABLE',
+                  now()-interval '1 hour',now()-interval '1 minute')
+                """, event, workspace, written.itemId(), version);
+        listener.on(new ItemEventRecorded(workspace, event, written.itemId()));
+        return get(written, "trace");
+    }
+
+    private static long workspace(Written written) {
+        return Objects.requireNonNull(written.scenario().workspace().getId());
+    }
+
+    private String request(Written written) {
+        return answer(
+                written,
+                http.post()
+                        .uri(root(written) + "/practices/review-requests")
+                        .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(written.scenario())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(Map.of("itemId", Long.toString(written.itemId())))
+                        .exchange());
+    }
+
+    private String get(Written written, String path) {
+        return answer(
+                written,
+                http.get()
+                        .uri(root(written) + "/practices/items/" + written.itemId() + "/" + path)
+                        .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(written.scenario())))
+                        .exchange());
+    }
+
+    private static String root(Written written) {
+        return "/workspaces/" + written.scenario().workspace().getWorkspaceSlug();
+    }
+
+    /** The whole answer, without what is new for each row: its IDs, its version, its practice and its times. */
+    private static String answer(Written written, WebTestClient.ResponseSpec response) {
+        var result = response.expectBody(String.class).returnResult();
+        return (result.getStatus() + " " + result.getResponseBody())
+                .replace("\"" + written.itemId() + "\"", "\"ITEM\"")
+                .replace(written.scenario().practice().getSlug(), "PRACTICE")
+                .replaceAll("\"parentId\":\"[0-9]+\"", "\"parentId\":\"PARENT\"")
+                .replaceAll("[0-9a-f]{8}-[0-9a-f-]{27}", "UUID")
+                .replaceAll("\"requestId\":\"[0-9a-f]+\"", "\"requestId\":\"ID\"")
+                .replaceAll("\"itemVersion\":\"[0-9a-f]+\"", "\"itemVersion\":\"VERSION\"")
+                .replaceAll("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z", "TIME");
+    }
+
+    /** Every row belongs to the workspace or the person of this case: other tests share the database. */
+    private void arrange(Given given, Written written) {
+        switch (given) {
+            case NOTHING_CHOSEN -> {}
+            case IN_HOUSE_ONLY, CLOUD, NO_AI ->
+                jdbc.update(
+                        "UPDATE account SET ai_choice=?,ai_choice_at=now() WHERE id=?", given.name(), written.writer());
+            case BLOCKED -> jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", written.writer());
+            case NOT_LINKED -> jdbc.update("DELETE FROM identity WHERE account_id=?", written.writer());
+            case DISCONNECTED ->
+                jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE workspace_id=?", workspace(written));
+        }
+    }
+
+    private Written pullRequest(Given given) {
+        long number = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE / 2);
+        var scenario = scenario(ScmItemEvents.PULL_REQUEST);
+        long workspace = scenario.workspace().getId();
+        var connection = new Connection(workspace, IntegrationKind.GITHUB, new GitHubAppConfig(number, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connections.saveAndFlush(connection);
+        long provider = provider(IdentityProviderType.GITHUB, "https://github.com");
+        long writer = human(scenario, provider, "", Long.toString(number));
+        var author = new User();
+        author.setProviderId(provider);
+        author.setNativeId(number);
+        author.setLogin("writer-" + number);
+        author.setType(User.Type.USER);
+        author.setHtmlUrl("");
+        author.setAvatarUrl("");
+        author = users.saveAndFlush(author);
+        var repository = new Repository();
+        repository.setProviderId(provider);
+        repository.setNativeId(number);
+        repository.setName("work");
+        repository.setNameWithOwner(scenario.workspace().getWorkspaceSlug() + "/work");
+        repository.setVisibility(Repository.Visibility.PUBLIC);
+        repository.setCreatedAt(Instant.now());
+        repository.setUpdatedAt(Instant.now());
+        repository = repositories.saveAndFlush(repository);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                scenario.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
+        var pull = new PullRequest();
+        pull.setProviderId(provider);
+        pull.setNativeId(number);
+        pull.setRepository(repository);
+        pull.setAuthor(author);
+        pull.setNumber(7);
+        pull.setTitle("Work");
+        pull.setState(Issue.State.OPEN);
+        pull.setCreatedAt(Instant.now());
+        pull.setUpdatedAt(Instant.now());
+        pull.setBaseRefName("main");
+        pull.setBaseRefOid("b".repeat(40));
+        pull.setHeadRefName("topic");
+        pull.setHeadRefOid("a".repeat(40));
+        pull = pulls.saveAndFlush(pull);
+        var parent =
+                items.upsert(new ItemRegistration(workspace, ScmItemEvents.REPOSITORY, repository.getId(), null, null));
+        var item = items.upsert(
+                new ItemRegistration(workspace, ScmItemEvents.PULL_REQUEST, pull.getId(), parent.itemId(), null));
+        var written = new Written(scenario, item.itemId(), writer);
+        arrange(given, written);
+        return written;
+    }
+
+    private Written thread(Given given, boolean words) {
+        var scenario = scenario(ThreadEvents.THREAD);
+        long workspace = scenario.workspace().getId();
+        String team = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        var connection = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connections.saveAndFlush(connection);
+        var channel = new SlackMonitoredChannel();
+        channel.setWorkspaceId(workspace);
+        channel.setSlackTeamId(team);
+        channel.setSlackChannelId("C1");
+        channel.setConsentState(SlackMonitoredChannel.ConsentState.ACTIVE);
+        channels.saveAndFlush(channel);
+        long writer = human(scenario, provider(IdentityProviderType.SLACK, "https://slack.com"), team, "U1");
+        var thread = new SlackThread();
+        thread.setWorkspaceId(workspace);
+        thread.setSlackChannelId("C1");
+        thread.setSlackThreadTs("1700000000.000000");
+        thread.setLastTs("1700000000.000000");
+        thread.setMessageCount(1);
+        thread.setParticipantAccountIds(new long[] {writer});
+        threads.saveAndFlush(thread);
+        var message = new SlackMessage();
+        message.setWorkspaceId(workspace);
+        message.setSlackTeamId(team);
+        message.setSlackChannelId("C1");
+        message.setSlackTs("1700000000.000000");
+        message.setSlackThreadTs("1700000000.000000");
+        message.setAuthorSlackUserId("U1");
+        message.setAuthorAccountId(writer);
+        message.setText(words ? "First turn" : null);
+        messages.saveAndFlush(message);
+        var item = items.upsert(new ItemRegistration(workspace, ThreadEvents.THREAD, thread.getId(), null, null));
+        var written = new Written(scenario, item.itemId(), writer);
+        arrange(given, written);
+        return written;
+    }
+
+    private Scenario scenario(ItemKind kind) {
+        var scenario = data.scenario(kind, DefinitionTestFixtures.definition(kind, "Name", "Criteria", null));
+        AdmittedReviewJobFixtures.snapshot(
+                scenario.workspace(), llmConnections, llmModels, modelAssignments, llmModelResolver, mapper);
+        return scenario;
+    }
+
+    private long provider(IdentityProviderType type, String url) {
+        return Objects.requireNonNull(providers
+                .findByTypeAndServerUrl(type, url)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, url)))
+                .getId());
+    }
+
+    private long human(Scenario scenario, long provider, String team, String subject) {
+        var account = accounts.saveAndFlush(new Account("Human " + subject));
+        var identity = new Identity();
+        identity.setAccount(account);
+        identity.setProviderId(provider);
+        identity.setProviderUserKey(subject);
+        identity.setProviderTeamId(team);
+        identity.setLinkedVia(Identity.LinkedVia.ROSTER);
+        identities.saveAndFlush(identity);
+        long id = Objects.requireNonNull(account.getId());
+        memberships.createMembership(scenario.workspace(), id, WorkspaceRole.MEMBER);
+        return id;
+    }
+}

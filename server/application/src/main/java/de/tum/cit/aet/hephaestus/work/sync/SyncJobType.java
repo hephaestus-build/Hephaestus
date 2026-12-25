@@ -23,7 +23,7 @@ public enum SyncJobType {
      * <p><strong>The work is per-integration; a recorded job of this type does NOT by itself imply
      * anything was or could have been removed.</strong> Whether a sweep runs at all, and how it
      * fail-closes, lives with each integration's deletion path ({@code GitHubDeletionSweepService},
-     * {@code GitLabDeletionSweepService}, {@code OutlineDocumentSyncService#tombstoneVanished}); Slack
+     * {@code GitLabDeletionSweepService}, {@code OutlineDeletionSweep#tombstoneVanished}); Slack
      * does not sweep by design.
      */
     RECONCILIATION,
