@@ -14,8 +14,15 @@ import {
 } from "./fixtures";
 import { PracticeFeedbackModePage } from "./PracticeFeedbackModePage";
 
-const from = ({ settings, rollup, groups, practices }: FeedbackModeFixture) => ({
-	settings,
+const from = ({
+	practiceSettings,
+	reviewSettings,
+	rollup,
+	groups,
+	practices,
+}: FeedbackModeFixture) => ({
+	practiceSettings,
+	reviewSettings,
 	tree: { status: "ready" as const, rollup, groups, practices },
 });
 
@@ -164,7 +171,8 @@ const noPractices = buildFeedbackModeFixture({ groups: [] });
 const atScale = scaleFixture();
 
 const idle = {
-	workspace: false,
+	workspaceDefault: false,
+	sending: false,
 	groupSlugs: new Set<string>(),
 	practiceSlugs: new Set<string>(),
 	bulk: null,
@@ -548,6 +556,72 @@ export const BulkReviewedByPeopleAsksForAReason = meta.story({
 			by: "PEOPLE",
 			reason: "Mentors review these in class.",
 		});
+	},
+});
+
+/** The workspace default and sending are two saves, so one that is in flight leaves the other open. */
+export const WorkspaceDefaultInFlight = meta.story({
+	args: { pending: { ...idle, workspaceDefault: true } },
+	play: async ({ args, canvas, userEvent }) => {
+		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
+		await expect(within(ladder).getByRole("radio", { name: "Off" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await userEvent.click(canvas.getByRole("switch", { name: "Send feedback" }));
+		await expect(args.onSetSending).toHaveBeenCalledWith({ deliveryStatus: "PAUSED" });
+	},
+});
+
+const loadTheOtherAdminsDefault = fn();
+
+/** Another admin's workspace default replaces the refused one, and a reason in progress stays. */
+export const WorkspaceDefaultChangedElsewhere = meta.story({
+	render: (args) => (
+		<Stateful initial={args.practiceSettings}>
+			{(practiceSettings, setPracticeSettings) => (
+				<PracticeFeedbackModePage
+					{...args}
+					practiceSettings={practiceSettings}
+					onSetWorkspaceDefault={(feedbackMode) => {
+						args.onSetWorkspaceDefault(feedbackMode);
+						loadTheOtherAdminsDefault.mockImplementation(() =>
+							setPracticeSettings({
+								...practiceSettings,
+								etag: '"1"',
+								defaultFeedbackMode: "ON_REQUEST",
+								defaultFeedbackModeOverride: "ON_REQUEST",
+							}),
+						);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
+	play: async ({ args, canvas, userEvent }) => {
+		const ladder = canvas.getByRole("radiogroup", { name: "Workspace feedback mode" });
+		await userEvent.click(within(ladder).getByRole("radio", { name: "Off" }));
+		await expect(args.onSetWorkspaceDefault).toHaveBeenCalledWith("OFF");
+		await selectHygiene({ canvas, userEvent });
+		await changeSelected({ canvas, userEvent }, "People");
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await userEvent.click(dialog.getByLabelText(/Why do people review them\?/u));
+		await userEvent.paste("Mentors review these in class.");
+
+		loadTheOtherAdminsDefault();
+
+		await waitFor(async () =>
+			expect(within(ladder).getByRole("radio", { name: "On request", hidden: true })).toBeChecked(),
+		);
+		await expect(dialog.getByLabelText(/Why do people review them\?/u)).toHaveValue(
+			"Mentors review these in class.",
+		);
+		await userEvent.click(dialog.getByRole("button", { name: "Let people review them" }));
+		await expect(args.onBulkSetReviewer).toHaveBeenCalledWith(SELECTED_HYGIENE, {
+			by: "PEOPLE",
+			reason: "Mentors review these in class.",
+		});
+		await expect(canvas.getByText("2 practices selected")).toBeVisible();
 	},
 });
 

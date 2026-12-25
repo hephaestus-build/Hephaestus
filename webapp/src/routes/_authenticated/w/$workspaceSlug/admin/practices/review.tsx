@@ -14,6 +14,7 @@ import {
 	deleteReviewScheduleMutation,
 	getFeedbackModeRollupOptions,
 	getPracticeReviewSettingsOptions,
+	getPracticeSettingsOptions,
 	getWorkspaceOptions,
 	listModelAssignmentsOptions,
 	listMembershipsInfiniteOptions,
@@ -63,6 +64,7 @@ import {
 import { useBulkReviewerChange } from "@/areas/practices/hooks/use-bulk-reviewer-change";
 import { usePracticeFeedbackModeMutations } from "@/areas/practices/hooks/use-practice-feedback-mode-mutations";
 import { usePracticeReviewSettingsMutation } from "@/areas/practices/hooks/use-practice-review-settings";
+import { usePracticeSettingsMutation } from "@/areas/practices/hooks/use-practice-settings";
 import { reviewModelOf, useReviewReadiness } from "@/areas/practices/hooks/use-review-readiness";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -99,7 +101,9 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 				? context.queryClient
 						.query({ ...getWorkspaceOptions({ path: { workspaceSlug } }), ...read })
 						.catch(noop)
-				: undefined,
+				: context.queryClient
+						.query({ ...getPracticeSettingsOptions({ path: { workspaceSlug } }), ...read })
+						.catch(noop),
 		]);
 	},
 	component: ReviewRoute,
@@ -166,28 +170,30 @@ function FeedbackModeSection({
 	overridesOnly,
 	onOverridesOnlyChange,
 }: FeedbackModeSectionProps) {
-	const settingsQuery = useQuery(getPracticeReviewSettingsOptions({ path: { workspaceSlug } }));
+	const practiceSettingsQuery = useQuery(getPracticeSettingsOptions({ path: { workspaceSlug } }));
+	const reviewSettingsQuery = useQuery(
+		getPracticeReviewSettingsOptions({ path: { workspaceSlug } }),
+	);
 	const rollupQuery = useQuery(getFeedbackModeRollupOptions({ path: { workspaceSlug } }));
 	const groupsQuery = useQuery(listPracticeGroupsOptions({ path: { workspaceSlug } }));
 	const practicesQuery = useQuery(listPracticesOptions({ path: { workspaceSlug } }));
 
 	const feedbackModes = usePracticeFeedbackModeMutations(workspaceSlug);
 	const reviewers = useBulkReviewerChange(workspaceSlug);
-	const updateSettings = usePracticeReviewSettingsMutation(workspaceSlug, {
+	const updatePracticeSettings = usePracticeSettingsMutation(workspaceSlug);
+	const updateReviewSettings = usePracticeReviewSettingsMutation(workspaceSlug, {
 		success: "Review settings updated",
-		error: "We could not update review settings",
+		error: "We could not update the settings for sending feedback",
+		changedElsewhere: "The settings for sending feedback changed elsewhere",
 	});
 
 	// Data first: a failed background refetch keeps the controls the reader already has.
-	if (settingsQuery.data === undefined) {
-		return settingsQuery.isError ? (
-			<QueryErrorAlert
-				error={settingsQuery.error}
-				title="We could not load the review settings"
-				{...readRetry(settingsQuery)}
-			/>
-		) : (
+	if (practiceSettingsQuery.data === undefined || reviewSettingsQuery.data === undefined) {
+		const failure = combineReadFailures([practiceSettingsQuery, reviewSettingsQuery]);
+		return failure === undefined ? (
 			<FeedbackModeSkeleton />
+		) : (
+			<QueryErrorAlert title="We could not load the review settings" {...failure} />
 		);
 	}
 
@@ -209,10 +215,12 @@ function FeedbackModeSection({
 	return (
 		<PracticeFeedbackModePage
 			workspaceSlug={workspaceSlug}
-			settings={settingsQuery.data}
+			practiceSettings={practiceSettingsQuery.data}
+			reviewSettings={reviewSettingsQuery.data}
 			tree={tree}
 			pending={{
-				workspace: updateSettings.isPending,
+				workspaceDefault: updatePracticeSettings.isPending,
+				sending: updateReviewSettings.isPending,
 				groupSlugs: feedbackModes.pendingGroupSlugs,
 				practiceSlugs: feedbackModes.pendingPracticeSlugs,
 				bulk: feedbackModes.bulk ?? reviewers.bulk,
@@ -220,20 +228,22 @@ function FeedbackModeSection({
 			overridesOnly={overridesOnly}
 			onOverridesOnlyChange={onOverridesOnlyChange}
 			onSetWorkspaceDefault={(defaultFeedbackMode) =>
-				updateSettings.mutate({ path: { workspaceSlug }, body: { defaultFeedbackMode } })
+				updatePracticeSettings.mutate({ path: { workspaceSlug }, body: { defaultFeedbackMode } })
 			}
 			onClearWorkspaceDefault={() =>
-				updateSettings.mutate({
+				updatePracticeSettings.mutate({
 					path: { workspaceSlug },
 					body: { reset: ["DEFAULT_FEEDBACK_MODE"] },
 				})
 			}
 			onSetWorkspaceWorkCopy={(workCopyEnabled) =>
-				updateSettings.mutate({ path: { workspaceSlug }, body: { workCopyEnabled } })
+				updatePracticeSettings.mutate({ path: { workspaceSlug }, body: { workCopyEnabled } })
 			}
-			onSetSending={(update) => updateSettings.mutate({ path: { workspaceSlug }, body: update })}
+			onSetSending={(update) =>
+				updateReviewSettings.mutate({ path: { workspaceSlug }, body: update })
+			}
 			onClearDeliverToMerged={() =>
-				updateSettings.mutate({
+				updateReviewSettings.mutate({
 					path: { workspaceSlug },
 					body: { reset: ["DELIVER_TO_MERGED"] },
 				})
@@ -353,6 +363,7 @@ function AutomatedReviewSection({ workspaceSlug }: { workspaceSlug: string }) {
 	const updatePracticeReviewSettings = usePracticeReviewSettingsMutation(workspaceSlug, {
 		success: "Review settings updated",
 		error: "We could not update review settings",
+		changedElsewhere: "Review settings changed elsewhere",
 	});
 	const updateFeatures = useUpdateWorkspaceFeatures(workspaceSlug, {
 		success: "Practice review settings updated",

@@ -1,10 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-	getFeedbackModeRollupQueryKey,
 	getMemberOnboardingQueryKey,
 	getPracticeReviewSettingsQueryKey,
-	listPracticeGroupsQueryKey,
-	listPracticesQueryKey,
 	updatePracticeReviewSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { PracticeReviewSettings } from "@/api/types.gen";
@@ -14,7 +11,7 @@ import { toast } from "@/lib/toast";
 
 export function usePracticeReviewSettingsMutation(
 	workspaceSlug: string,
-	messages: { success: string; error: string },
+	messages: { success: string; error: string; changedElsewhere: string },
 ) {
 	const queryClient = useQueryClient();
 	const settingsQueryKey = getPracticeReviewSettingsQueryKey({ path: { workspaceSlug } });
@@ -65,7 +62,7 @@ export function usePracticeReviewSettingsMutation(
 				queryClient.setQueryData(settingsQueryKey, context.previous);
 			}
 			if (problemStatusOf(error) === 412) {
-				toast.error("Review settings changed elsewhere", {
+				toast.error(messages.changedElsewhere, {
 					description: "The latest settings were reloaded. Review your change and try again.",
 				});
 				void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
@@ -78,15 +75,6 @@ export function usePracticeReviewSettingsMutation(
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
-			void queryClient.invalidateQueries({
-				queryKey: getFeedbackModeRollupQueryKey({ path: { workspaceSlug } }),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
-			});
 			// Review scope decides whether Get started still asks an admin to set up the workspace.
 			void queryClient.invalidateQueries({
 				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug } }),
