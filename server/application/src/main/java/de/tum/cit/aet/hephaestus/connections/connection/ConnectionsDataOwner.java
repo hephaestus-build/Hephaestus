@@ -1,7 +1,8 @@
-package de.tum.cit.aet.hephaestus.connections;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 final class ConnectionsDataOwner extends OwnedStores implements DataOwner {
 
-    ConnectionsDataOwner(ConnectionPersonDataCatalog[] catalogs) {
+    ConnectionsDataOwner(PersonDataCatalog.ConnectionStores[] catalogs) {
         super(catalogs);
     }
 

@@ -7,6 +7,9 @@ import tools.jackson.databind.JsonNode;
 public interface PersonDataCatalog {
     List<PersonDataContributor> contributors();
 
+    /** Connection, inbox and provider adapters register independently. The shared owner names no provider. */
+    interface ConnectionStores extends PersonDataCatalog {}
+
     /** A local store projects only the selected keys, using the original scope for redaction.
      * The removal registry only needs the contributor. */
     interface Store extends PersonDataContributor {
