@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonD
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -479,6 +480,9 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     void shouldKeepTheThreadAndItsFeedbackWhenTheAnswerCannotBeErased() {
         var claimed = claimedInAChannel();
         long ws = workspace.getId();
+        var slack = new SlackThreadTestSupport(jdbc);
+        slack.seedChannel(ws, "T1", claimed.channel(), "ACTIVE");
+        slack.seedMessage(ws, "T1", claimed.channel(), "1700000000.000001", null, "Message");
         var removal = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         removal.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transactions.executeWithoutResult(holder -> {
@@ -499,6 +503,18 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private void assertClaimedRows(ClaimedInAChannel claimed, boolean kept) {
+        assertThat(jdbc.queryForObject(
+                        "SELECT consent_state FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=?",
+                        String.class,
+                        workspace.getId(),
+                        claimed.channel()))
+                .isEqualTo(kept ? "ACTIVE" : "REVOKED");
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM slack_message WHERE workspace_id=? AND slack_channel_id=?",
+                        Long.class,
+                        workspace.getId(),
+                        claimed.channel()))
+                .hasSize(kept ? 1 : 0);
         assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE id=?", Long.class, claimed.thread()))
                 .hasSize(kept ? 1 : 0);
         assertThat(jdbc.queryForList("SELECT id FROM result WHERE id=?", UUID.class, claimed.result()))
