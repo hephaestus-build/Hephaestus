@@ -48,7 +48,7 @@ public enum ActionKind {
     /**
      * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its entry in its metadata, so an
      * attempt whose post may have reached Slack reads the history first. The same action takes the reply back when the
-     * author of the question deletes it ({@link Wanted#GONE}).
+     * author of the question deletes it, or when a person's erasure does ({@link Wanted#GONE}).
      */
     SLACK_POST(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
@@ -80,13 +80,7 @@ public enum ActionKind {
      * Moves a reporter's public product-feedback issue to the private repository, for the instance. The moved issue
      * keeps its marker, so an attempt whose write may have started looks for it there first.
      */
-    TRANSFER_ISSUE(false, true, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
-    /**
-     * Deletes one of Hephaestus's own Slack replies for a person's erasure (#5447). A delete is idempotent: Slack answers
-     * {@code message_not_found} for a reply that an earlier attempt deleted, so an attempt deletes again rather than
-     * reading back. The reply and its outcome live on the erasure's request, not in the payload.
-     */
-    SLACK_REPLY_DELETE(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED);
+    TRANSFER_ISSUE(false, true, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED);
 
     private static final List<String> NAMES =
             Arrays.stream(values()).map(ActionKind::name).toList();
@@ -143,7 +137,7 @@ public enum ActionKind {
 
     /** What an action of this kind wants, unless its request says otherwise ({@link ActionRequest#removing()}). */
     Wanted wanted() {
-        return this == SLACK_REPLY_DELETE || this == CLEANUP_ISSUE ? Wanted.GONE : Wanted.PRESENT;
+        return this == CLEANUP_ISSUE ? Wanted.GONE : Wanted.PRESENT;
     }
 
     /** What the restore barrier does with a live action of this kind ({@link RestoreTreatment}). */

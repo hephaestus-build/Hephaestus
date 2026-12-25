@@ -55,8 +55,9 @@ public class ResultHistoryContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        files.put(
-                OUTPUT_KEY, objectMapper.writeValueAsBytes(buildPayload(request.workspaceId(), request.developerId())));
+        ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
+        payload.path("results").forEach(row -> name(row, request.sources(), OUTPUT_KEY));
+        files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
     }
 
     /** One listed result's detail, read now for the developer; {@code NOT_FOUND} when it is not theirs to read. */
@@ -64,7 +65,16 @@ public class ResultHistoryContentSource implements ContentSource {
     @Transactional(readOnly = true)
     public Optional<JsonNode> read(
             long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
-        return resultIdOf(path).map(id -> inspect(workspaceId, accountId, id));
+        return resultIdOf(path).map(id -> {
+            ObjectNode document = inspect(workspaceId, accountId, id);
+            if (document.has("result")) name(document.path("result"), sources, path);
+            return document;
+        });
+    }
+
+    /** The title of the reviewed work needs no name of its own: the review read it, so the result holds it too. */
+    private static void name(JsonNode row, ConversationContextRequest.Sources sources, String file) {
+        sources.result(UUID.fromString(row.path("resultId").asString()), file);
     }
 
     public static String resourceOf(UUID resultId) {

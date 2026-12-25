@@ -83,5 +83,4 @@ export const RESTORE_SEND_KIND_LABELS = {
 	PUBLISH_REPORT: "Public product feedback issue",
 	CLEANUP_ISSUE: "Product feedback issue cleanup",
 	TRANSFER_ISSUE: "Product feedback issue move",
-	SLACK_REPLY_DELETE: "Slack reply deletion",
 } satisfies Record<string, string>;

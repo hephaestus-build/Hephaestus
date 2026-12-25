@@ -76,9 +76,10 @@ public class ActivityContentSource implements ContentSource {
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         try {
-            files.put(
-                    OUTPUT_KEY,
-                    objectMapper.writeValueAsBytes(buildPayload(request.workspaceId(), request.developerId())));
+            ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
+            // The commits are the developer's own.
+            ScmContextJson.nameItems(request.sources(), payload, "sourceId", OUTPUT_KEY);
+            files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {
             throw new IllegalStateException("Failed to serialize activity context", e);
         }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.time.Duration;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -25,7 +26,7 @@ public interface SlackReplyDeletion {
      * {@link #DM_UNRECORDED} where it applies.
      */
     Pattern MESSAGE = Pattern.compile(
-            "slack:(?<team>[A-Z0-9]+)/(?<channel>[A-Z0-9]+)/(?<ts>[0-9]+\\.[0-9]+)\\?question=[0-9a-f-]{36}"
+            "slack:(?<team>[A-Z0-9]+)/(?<channel>[A-Z0-9]+)/(?<ts>[0-9]+\\.[0-9]+)\\?question=(?<question>[0-9a-f-]{36})"
                     + "(?<unrecorded>" + DM_UNRECORDED + ")?");
 
     /**
@@ -42,6 +43,13 @@ public interface SlackReplyDeletion {
     /** Whether {@code locator} names one message that a delete can reach. */
     static boolean namesMessage(String locator) {
         return MESSAGE.matcher(locator).matches();
+    }
+
+    /** The entry of the question whose reply {@code locator} names. The locator must name a message. */
+    static UUID questionOf(String locator) {
+        var message = MESSAGE.matcher(locator);
+        if (!message.matches()) throw new IllegalArgumentException("A locator that names no Slack message");
+        return UUID.fromString(message.group("question"));
     }
 
     /** Whether {@code locator} stands for the unconfirmed answers of one DM. No delete can reach them. */
