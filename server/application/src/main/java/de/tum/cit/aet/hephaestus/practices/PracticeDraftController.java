@@ -40,12 +40,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PracticeDraftController {
     private final PracticeDraftService drafts;
 
-    @GetMapping
-    @Operation(operationId = "listPracticeDrafts", summary = "List the draft practices")
-    public List<PracticeDraftDTO> list(WorkspaceContext ctx) {
-        return drafts.list(ctx);
-    }
-
     @GetMapping("/proposals")
     @Operation(operationId = "listPracticeProposals", summary = "Review draft practices and proposed definitions")
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {

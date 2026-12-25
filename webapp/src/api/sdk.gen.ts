@@ -328,7 +328,6 @@ export { listOwnMentoringPlans } from "./sdk/listOwnMentoringPlans.gen.js";
 export { listOwnResults } from "./sdk/listOwnResults.gen.js";
 export { listOwnReviews } from "./sdk/listOwnReviews.gen.js";
 export { listPersonDataDeliveries } from "./sdk/listPersonDataDeliveries.gen.js";
-export { listPracticeDrafts } from "./sdk/listPracticeDrafts.gen.js";
 export { listPracticeGroups } from "./sdk/listPracticeGroups.gen.js";
 export { listPracticeProposals } from "./sdk/listPracticeProposals.gen.js";
 export { listPracticeReleases } from "./sdk/listPracticeReleases.gen.js";

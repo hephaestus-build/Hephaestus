@@ -2859,7 +2859,7 @@ If the provider did not confirm the removal, the same request again queues it ag
 ### Draft practices
 
 A draft practice has `practice.state` `DRAFT`. The Hibernate filter `Practice.IN_USE` is on in every session, so no entity query sees a draft: no selection, schedule, scan, member view or MCP read tool.
-`PracticeDrafts` turns the filter off only for the admin paths that save, try, list, activate and delete drafts.
+`PracticeDrafts` turns the filter off only for the admin paths that save, try, activate and delete drafts.
 
 Native SQL bypasses the filter. `DraftPracticeFilterArchTest` fails on a native read of `practice` that does not say `state <> 'DRAFT'`.
 It exempts only the classes that it names.

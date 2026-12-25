@@ -9,6 +9,7 @@ import { WorkspacePracticeProposals } from "./WorkspacePracticeProposals";
 
 const proposal: PracticeProposal = {
 	slug: "explain-the-change",
+	kind: "scm.pull_request",
 	state: "ACTIVE",
 	definition: definitionOf({ criteria: "Explain the risk." }),
 	versionId: "505",
