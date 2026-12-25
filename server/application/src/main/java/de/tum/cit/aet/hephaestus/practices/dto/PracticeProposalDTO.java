@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 public record PracticeProposalDTO(
         @NonNull String slug,
         @NonNull String kind,
+        @Nullable String groupSlug,
         @NonNull PracticeState state,
         @NonNull PracticeDefinition definition,
         @NonNull String versionId,

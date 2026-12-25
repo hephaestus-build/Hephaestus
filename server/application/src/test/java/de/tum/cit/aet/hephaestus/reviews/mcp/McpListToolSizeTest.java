@@ -233,7 +233,9 @@ class McpListToolSizeTest {
         var rows = IntStream.range(0, ListPracticeProposalsTool.PAGE_SIZE + 3)
                 .mapToObj(index -> new ListPracticeProposalsTool.Proposal(
                         SLUG + index,
+                        "A practice name that is as long as the longest catalog name gets",
                         "scm.pull_request_review",
+                        "a-group-slug-of-some-length",
                         "ACTIVE",
                         Integer.MAX_VALUE,
                         Long.toString(Long.MAX_VALUE),

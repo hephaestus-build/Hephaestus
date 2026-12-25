@@ -133,6 +133,7 @@ public class PracticeDraftService {
         return Optional.of(new PracticeProposalDTO(
                 row.getSlug(),
                 row.getKind(),
+                row.getGroupSlug(),
                 state,
                 definition,
                 Long.toString(row.getVersionId()),

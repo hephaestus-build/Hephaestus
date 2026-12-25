@@ -725,7 +725,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldListThisWorkspacesDraftsOnlyAndPutOneInUseWithFeedbackOff() {
-        Map<String, String> folder = draftFolder();
+        groups.createGroup(context(), "mcp-drafts", new GroupAttributes("MCP drafts", null, null, null, null), true);
+        Map<String, String> folder = new LinkedHashMap<>(files.write(new CatalogPracticeDocument(
+                new ItemKind("scm.pull_request"), "mcp-drafts", DefinitionTestFixtures.definition())));
         structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-listed", "files", folder)));
         Workspace other = otherWorkspace();
         drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", folder);
@@ -735,7 +737,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(listed.path("hasMore").asBoolean()).isFalse();
         JsonNode first = listed.path("proposals").get(0);
         assertThat(first.path("state").asString()).isEqualTo("DRAFT");
+        assertThat(first.path("name").asString())
+                .isEqualTo(DefinitionTestFixtures.definition().name());
         assertThat(first.path("kind").asString()).isEqualTo("scm.pull_request");
+        assertThat(first.path("groupSlug").asString()).isEqualTo("mcp-drafts");
         assertThat(first.path("versionNumber").asInt()).isEqualTo(1);
         assertThat(first.path("versionId").asString()).isNotBlank();
 
@@ -806,7 +811,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(row.propertyNames())
                 .containsExactlyInAnyOrder(
                         "slug",
+                        "name",
                         "kind",
+                        "groupSlug",
                         "state",
                         "versionNumber",
                         "versionId",
@@ -815,6 +822,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "ownTrialId");
         assertThat(row.path("slug").asString()).isEqualTo("mcp-proposed");
         assertThat(row.path("kind").asString()).isEqualTo("scm.pull_request");
+        assertThat(row.path("groupSlug").isNull()).isTrue();
         assertThat(row.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(row.path("expectedVersionId").asString())
                 .isEqualTo(live.path("expectedVersionId").asString());

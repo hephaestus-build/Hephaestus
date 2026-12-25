@@ -117,6 +117,9 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
         String getKind();
 
+        @Nullable
+        String getGroupSlug();
+
         String getState();
 
         String getDefinition();
@@ -135,10 +138,11 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
      * drops the ones that differ only in a pin that publishing keeps ({@link SourceContractPins#forEdit}).
      */
     @Query(value = """
-            SELECT p.slug, p.kind, p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
+            SELECT p.slug, p.kind, g.slug AS "groupSlug", p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
                 CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
+            LEFT JOIN practice_group g ON g.workspace_id = p.workspace_id AND g.id = p.group_id
             WHERE p.workspace_id = :workspaceId
               AND ((p.state = 'DRAFT' AND v.id = p.current_version_id)
                 OR (p.state <> 'DRAFT' AND v.tried AND v.dismissed_at IS NULL
