@@ -570,8 +570,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("removedAt") @Nullable Instant removedAt);
 
     /**
-     * A search hit: the message with its text, or an excerpt of a long text around the query's words. {@code ts_headline}
-     * drops short words at both ends, so a short message that starts with "No" would lose it.
+     * A search hit: the message with its text. Of a text over 300 characters it holds an excerpt around the query's words,
+     * or the start when the search has no query. {@code ts_headline} drops short words at both ends, so a short
+     * message that starts with "No" would lose it.
      */
     interface SearchHit {
         UUID getId();
