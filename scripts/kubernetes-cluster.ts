@@ -2183,7 +2183,7 @@ async function until<T>(
 		if (Date.now() > deadline) {
 			throw new Error(`${drill}: ${what} in ${minutes} minutes; last ${JSON.stringify(value)}`);
 		}
-		await sleep(5000);
+		await sleep(2000);
 	}
 }
 
@@ -4020,10 +4020,12 @@ export async function turnRemoval(
 
 		// The fake keeps each turn in its 30 s command until the release. Three people wait for an answer. One of them
 		// leaves the workspace, and then another one chooses "No AI".
-		const [chooser, keeper, leaver] = await Promise.all([
+		// A fourth person deletes their account later.
+		const [chooser, keeper, leaver, deleter] = await Promise.all([
 			syntheticSession(base, "capacity-bench-001", false),
 			syntheticSession(base, "capacity-bench-002", false),
 			syntheticSession(base, "capacity-bench-003", false),
+			syntheticSession(base, "capacity-bench-004", false),
 		]);
 		// The seed again: it makes members of the accounts that signed in since.
 		await psql(
@@ -4089,46 +4091,55 @@ export async function turnRemoval(
 			"turn removal",
 		);
 
-		// A removed question's text, quoted by an answer that anchors its own thread (#5279). A reply in each thread
-		// reads the text while its source exists; after the source's removal no model request may hold it.
-		const marker = `removal-drill-${randomUUID().slice(0, 8)}`;
-		const anchor = await ask(conversation, token, `${ROLL_ECHO}Pin the image by ${marker}.`);
-		await answered(anchor.id);
-		const quoting = await quotingAnswer(anchor.id, marker);
-		const beforeReply = await seenByFake(marker);
-		const onQuestion = await ask(
-			conversation,
-			token,
-			"What should I check next?",
-			anchor.questionId,
-		);
-		await answered(onQuestion.id);
-		const afterQuestionReply = await seenByFake(marker);
-		const onAnswer = await ask(conversation, token, "Which tag was it?", quoting);
-		await answered(onAnswer.id);
-		const afterAnswerReply = await seenByFake(marker);
-		await deleteEntry(conversation, token, anchor.questionId);
-		const beforeNext = await seenByFake(marker);
-		// Erasing the quoting answer with its source also leaves its thread without a parent to reply to.
-		if (await redacted(quoting)) {
-			process.stdout.write(
-				"turn removal: the quoting answer was erased with its question, so its thread takes no reply\n",
+		// These two parts need nothing of each other, so they run at the same time.
+		const quoted = async () => {
+			// A removed question's text, quoted by an answer that anchors its own thread (#5279). A reply in each thread
+			// reads the text while its source exists; after the source's removal no model request may hold it.
+			const marker = `removal-drill-${randomUUID().slice(0, 8)}`;
+			const anchor = await ask(conversation, token, `${ROLL_ECHO}Pin the image by ${marker}.`);
+			await answered(anchor.id);
+			const quoting = await quotingAnswer(anchor.id, marker);
+			const beforeReply = await seenByFake(marker);
+			const onQuestion = await ask(
+				conversation,
+				token,
+				"What should I check next?",
+				anchor.questionId,
 			);
-		} else {
-			process.stdout.write(
-				"turn removal: the quoting answer stays; a reply in its thread must not carry the quote\n",
-			);
-			const inThread = await ask(conversation, token, "What should I check next?", quoting);
-			await answered(inThread.id);
-		}
-		const next = await ask(conversation, token, "What threads are open?");
-		await answered(next.id);
-		const afterNext = await seenByFake(marker);
-		report(
-			anchorChecks({ beforeReply, afterQuestionReply, afterAnswerReply, beforeNext, afterNext }),
-			"turn removal",
-		);
-		report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
+			await answered(onQuestion.id);
+			const afterQuestionReply = await seenByFake(marker);
+			const onAnswer = await ask(conversation, token, "Which tag was it?", quoting);
+			await answered(onAnswer.id);
+			const afterAnswerReply = await seenByFake(marker);
+			await deleteEntry(conversation, token, anchor.questionId);
+			const beforeNext = await seenByFake(marker);
+			// Erasing the quoting answer with its source also leaves its thread without a parent to reply to.
+			if (await redacted(quoting)) {
+				process.stdout.write(
+					"turn removal: the quoting answer was erased with its question, so its thread takes no reply\n",
+				);
+			} else {
+				process.stdout.write(
+					"turn removal: the quoting answer stays; a reply in its thread must not carry the quote\n",
+				);
+				const inThread = await ask(conversation, token, "What should I check next?", quoting);
+				await answered(inThread.id);
+			}
+			return { marker, beforeReply, afterQuestionReply, afterAnswerReply, beforeNext };
+		};
+		// A person who will delete their account waits for an answer again. The fake answered their first question with its
+		// text, so an answer holds the marker too. A sandbox that received context ends with its turn, so only a running
+		// turn has one.
+		const waits = async () => {
+			const marker = `account-drill-${randomUUID().slice(0, 8)}`;
+			const first = await ask(conversation, deleter, `${ROLL_ECHO}Pin the image by ${marker}.`);
+			await answered(first.id);
+			await quotingAnswer(first.id, marker);
+			const running = await ask(conversation, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
+			return { marker, claim: await holdsItsCommand(running.id) };
+		};
+		const [{ marker, ...anchorSeen }, deleted] = await Promise.all([quoted(), waits()]);
+
 		const [chosenEnded, keptEnded] = await Promise.all([endedTurn(chosen.id), endedTurn(kept.id)]);
 		report(
 			choiceChecks(
@@ -4142,29 +4153,21 @@ export async function turnRemoval(
 			"turn removal",
 		);
 
-		// The other person deletes their account while a turn runs. The fake answered their question with its text, so an
-		// answer holds the marker too. A sandbox that received context ends with its turn, so only a running turn has one.
-		const told = `account-drill-${randomUUID().slice(0, 8)}`;
-		const last = await ask(conversation, keeper, `${ROLL_ECHO}Pin the image by ${told}.`);
-		await answered(last.id);
-		await quotingAnswer(last.id, told);
-		const running = await ask(conversation, keeper, `${ROLL_HOLD}Is ${told} the right tag?`);
-		const copy = await holdsItsCommand(running.id);
+		// Only now, because the deletion ends the sandboxes of the workspace, and a turn has two attempts.
 		const before = {
-			tables: await tablesWith([kept.marker, told]),
-			sandbox: (await sandboxHolds(copy, told)) ? copy : null,
-			seen: await seenByFake(told),
+			tables: await tablesWith([deleted.marker]),
+			sandbox: (await sandboxHolds(deleted.claim, deleted.marker)) ? deleted.claim : null,
 		};
-		await deleteAccount(base, keeper, await accountOf("capacity-bench-002"));
+		await deleteAccount(base, deleter, await accountOf("capacity-bench-004"));
+		const seen = await seenByFake(deleted.marker);
 		const tables = await until(
 			"a table still holds a text of the deleted account",
 			3,
-			async () => tablesWith([kept.marker, told]),
+			async () => tablesWith([deleted.marker]),
 			(observed) => observed.length === 0,
 			"turn removal",
 		);
-		// The developer keeps their answer from before the deletion, and gets a new one.
-		const { answers } = await removedTurnState(next.id);
+		const { answers } = await removedTurnState(kept.id);
 		report(
 			[
 				{
@@ -4174,14 +4177,21 @@ export async function turnRemoval(
 			],
 			"turn removal",
 		);
-		const after = await ask(conversation, token, "What threads are open?");
-		await answered(after.id);
+
+		// The question after both removals: its requests could hold the removed texts.
+		const next = await ask(conversation, token, "What threads are open?");
+		await answered(next.id);
+		report(anchorChecks({ ...anchorSeen, afterNext: await seenByFake(marker) }), "turn removal");
+		report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
 		report(
-			deletionChecks(before, {
-				tables,
-				sandbox: await sandboxPod(copy),
-				seen: await seenByFake(told),
-			}),
+			deletionChecks(
+				{ ...before, seen },
+				{
+					tables,
+					sandbox: await sandboxPod(deleted.claim),
+					seen: await seenByFake(deleted.marker),
+				},
+			),
 			"turn removal",
 		);
 	});
