@@ -273,7 +273,7 @@ Nobody can delete a pull request in the interface or the API of GitHub, so a mis
 
 ### Reconciliation-only: an `INITIAL` job never infers a deletion
 
-`INITIAL` jobs never sweep.
+`INITIAL` jobs never sweep for absent items.
 A mirror still under population has nothing stale in it.
 A set difference would treat every row not yet fetched as an upstream deletion. For the same reason, the API rejects a manual `INITIAL`. Only `RECONCILIATION` and `BACKFILL` are client-triggerable.
 
@@ -284,15 +284,19 @@ deletion sweep, and `OutlineDocumentSyncService#syncOneCollection` before `tombs
 needs no `type` gate, and its runner does not use `type`. It compares only rows that it already stores
 with a complete read of their range. A mirror that is still filling cannot read as a deletion.
 
-The two guards are independent and both must hold before anything is tombstoned: the enumeration must
-be provably **complete**, *and* the job must be a **`RECONCILIATION`**. A budget-exhausted or
-truncated Outline pass therefore deletes nothing even on a reconcile.
+The two guards are independent, and both must hold before the absence of a document sets a tombstone.
+The enumeration must be provably **complete**, *and* the job must be a **`RECONCILIATION`**. A budget-exhausted or
+truncated Outline pass therefore infers no deletion even on a reconcile.
 
 Outline has a third guard, because one pass reads its live list and its archived list one after the other.
 A document that somebody restores from the archive between the two reads is in neither list.
 So `OutlineDeletionSweep#tombstoneVanished` asks `documents.info` for each absent document before it clears it.
+It also clears a document that Outline refuses to the key.
+Outline gives the same answer for a document in the trash that the user of the key cannot restore.
+
 A collection that is absent from `collections.list` can also be hidden from the key.
 Hephaestus clears its documents only if `collections.info` answers that the collection does not exist.
+This answer is a proof and not an inference, so `OutlineDeletionSweep#clearDeletedCollections` needs neither guard. It also runs in an `INITIAL` job.
 
 ### Tombstone ≠ erasure
 

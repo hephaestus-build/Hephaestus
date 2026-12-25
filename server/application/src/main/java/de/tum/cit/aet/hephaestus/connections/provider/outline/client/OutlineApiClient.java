@@ -239,8 +239,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     }
 
     /**
-     * Fetches one document's metadata ({@code documents.info}); empty on HTTP 404 (the webhook refresh treats
-     * that as a tombstone), rethrows every other failure.
+     * Fetches one document's metadata ({@code documents.info}); empty when Outline does not have it (the
+     * webhook refresh treats that as a tombstone), and every other failure is thrown.
      */
     public Optional<OutlineDocumentModel> getDocumentInfo(String serverUrl, String token, String documentId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
@@ -253,7 +253,11 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             }
             throw e;
         }
-        return Optional.ofNullable(body == null ? null : body.data());
+        OutlineDocumentModel document = body == null ? null : body.data();
+        if (document == null) {
+            throw new OutlineApiException("Outline documents.info returned no data for document " + documentId);
+        }
+        return Optional.of(document);
     }
 
     /** {@link #getDocumentInfo}, but also empty on a 403 that is about this document and not about the key. */
@@ -267,8 +271,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
     }
 
     /**
-     * Asks {@code collections.info} whether a collection is deleted. Only Outline's own {@code not_found} answer says so:
-     * a proxy can also answer 404, and that must not clear documents.
+     * Asks {@code collections.info} whether a collection is deleted.
      */
     public boolean isCollectionDeleted(String serverUrl, String token, String collectionId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
@@ -277,9 +280,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             return false;
         } catch (OutlineApiException e) {
             if (hides(e)) return false;
-            if (isNotFound(e)
-                    && e.getCause() instanceof WebClientResponseException wire
-                    && wire.getResponseBodyAsString().contains("\"not_found\"")) return true;
+            if (isNotFound(e)) return true;
             throw e;
         }
     }
@@ -415,10 +416,11 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         throw new OutlineApiException("Outline subscription listing exceeded its page limit");
     }
 
-    /** A permanent failure whose wire cause was an HTTP 404 — the addressed resource is gone upstream. */
+    /** Only Outline's own answer counts: a proxy can also answer 404, and an absence clears documents. */
     private static boolean isNotFound(OutlineApiException e) {
-        return (e.getCause() instanceof WebClientResponseException wire
-                && wire.getStatusCode().value() == 404);
+        return e.getCause() instanceof WebClientResponseException wire
+                && wire.getStatusCode().value() == 404
+                && wire.getResponseBodyAsString().contains("\"not_found\"");
     }
 
     /**
@@ -439,9 +441,14 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 && wire.getStatusCode().value() == 403);
     }
 
-    /** A 403 about the one document or collection, and not about the key. */
+    /**
+     * Outline's own 403 about the one document or collection, and not about the key or from a proxy. Older versions of
+     * Outline name it {@code permission_required}.
+     */
     private static boolean hides(OutlineApiException e) {
-        return isForbidden(e) && e.getCause() instanceof WebClientResponseException wire && !refusesKey(wire);
+        if (!isForbidden(e) || !(e.getCause() instanceof WebClientResponseException wire)) return false;
+        String body = wire.getResponseBodyAsString();
+        return body.contains("\"authorization_error\"") || body.contains("\"permission_required\"");
     }
 
     /** Exports a document's body as Markdown ({@code documents.export}); {@code null} when Outline responds without a body. */

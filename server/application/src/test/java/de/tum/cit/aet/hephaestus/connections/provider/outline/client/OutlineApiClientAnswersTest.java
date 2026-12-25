@@ -83,8 +83,14 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldFailWhenTheAnswerHasNoDocument() {
+        assertThatThrownBy(() -> answering(200, "{}").findReadableDocument(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
     void shouldReportAMissingDocumentOnlyWhenOutlineDoesNotHaveIt() {
-        assertThat(answering(404, "{}").getDocumentInfo(SERVER_URL, KEY, "doc-1"))
+        assertThat(answering(404, "{\"error\":\"not_found\"}").getDocumentInfo(SERVER_URL, KEY, "doc-1"))
                 .isEmpty();
     }
 
@@ -98,10 +104,9 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {403, 404})
-    void shouldFindNoReadableDocumentWhenOutlineHidesItOrDoesNotHaveIt(int status) {
-        assertThat(answering(status, "{\"error\":\"authorization_error\"}")
-                        .findReadableDocument(SERVER_URL, KEY, "doc-1"))
+    @CsvSource({"403, authorization_error", "403, permission_required", "404, not_found"})
+    void shouldFindNoReadableDocumentWhenOutlineHidesItOrDoesNotHaveIt(int status, String error) {
+        assertThat(answering(status, "{\"error\":\"" + error + "\"}").findReadableDocument(SERVER_URL, KEY, "doc-1"))
                 .isEmpty();
     }
 
@@ -133,10 +138,15 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
                 .isEqualTo(deleted);
     }
 
-    @Test
-    void shouldFailWhenAProxyAnswersThatItHasNoCollection() {
-        var client = answering(404, "<html>404 Not Found</html>");
+    @ParameterizedTest
+    @CsvSource({"403, <html>Forbidden</html>", "404, <html>Not Found</html>"})
+    void shouldFailWhenAProxyAnswersInPlaceOfOutline(int status, String body) {
+        var client = answering(status, body);
 
+        assertThatThrownBy(() -> client.getDocumentInfo(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> client.findReadableDocument(SERVER_URL, KEY, "doc-1"))
+                .isInstanceOf(OutlineApiException.class);
         assertThatThrownBy(() -> client.isCollectionDeleted(SERVER_URL, KEY, "col-1"))
                 .isInstanceOf(OutlineApiException.class);
     }

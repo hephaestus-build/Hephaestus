@@ -188,26 +188,29 @@ export function OutlineCollectionRow({
 
 function MirrorStateBadge({ state }: { state: OutlineCollection["state"] }) {
 	switch (state) {
-		case "ENABLED":
+		case "ENABLED": {
 			return (
 				<Badge variant="success">
 					<CheckIcon className="size-3" aria-hidden />
 					Mirroring
 				</Badge>
 			);
-		case "PAUSED":
+		}
+		case "PAUSED": {
 			return (
 				<Badge variant="outline">
 					<PauseIcon className="size-3 text-muted-foreground" aria-hidden />
 					Paused
 				</Badge>
 			);
-		case "DELETED":
+		}
+		case "DELETED": {
 			return (
 				<Badge variant="outline">
 					<Trash2Icon className="size-3 text-muted-foreground" aria-hidden />
 					Deleted in Outline
 				</Badge>
 			);
+		}
 	}
 }

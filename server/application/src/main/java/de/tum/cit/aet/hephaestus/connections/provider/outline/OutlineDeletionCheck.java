@@ -11,7 +11,7 @@ public interface OutlineDeletionCheck {
 
     /**
      * Whether Outline says that the collection does not exist any more. {@code false} when it exists, or when Outline
-     * does not let the key see it. Outline before 0.86 gives the second answer for a deleted collection too.
+     * does not let the key see it. Outline before 0.85 gives the second answer for a deleted collection too.
      */
     boolean isCollectionDeleted(Grant grant, String collectionId);
 }
