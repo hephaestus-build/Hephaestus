@@ -344,12 +344,24 @@ function stepRuns(workflow: Document, job: string, name: string, inputs: Record<
 	if (condition === undefined) {
 		return true;
 	}
+	const source = asString(condition, `${name} condition`).replaceAll(/^\$\{\{\s*|\s*\}\}$/gu, "");
+	const cancelled = {
+		name: "cancelled",
+		minArgs: 0,
+		maxArgs: 0,
+		call: () => new data.BooleanData(false),
+	};
 	const parsed = new Parser(
-		new Lexer(asString(condition, `${name} condition`)).lex().tokens,
-		["inputs"],
-		[],
+		new Lexer(source).lex().tokens,
+		["inputs", "steps"],
+		[cancelled],
 	).parse();
-	return new Evaluator(parsed, dictionary({ inputs })).evaluate().coerceString() === "true";
+	const context = dictionary({ inputs, steps: { build: { outcome: "success" } } });
+	return (
+		new Evaluator(parsed, context, new Map([[cancelled.name, cancelled]]))
+			.evaluate()
+			.coerceString() === "true"
+	);
 }
 
 /** The steps of Webapp Storybook build that need a browser. The job itself still runs, to build Storybook. */
