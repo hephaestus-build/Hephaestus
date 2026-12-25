@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.review.TeamReviewSetupPracticeRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository.Offered;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
@@ -35,7 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional
-public class TeamReviewSetupService {
+public class TeamReviewSetupService implements TeamReviewSetupPracticeRemoval {
 
     private final ReviewSetupRepository setups;
     private final ProjectTeamMembership teams;
@@ -134,6 +135,7 @@ public class TeamReviewSetupService {
     }
 
     /** A practice delete also changes standing offers while team mentoring is off. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void beforePracticeDeletion(long workspaceId, long practiceId) {
         // As in offer, lock the workspace first (held by the caller), then the team or setup, then the practice

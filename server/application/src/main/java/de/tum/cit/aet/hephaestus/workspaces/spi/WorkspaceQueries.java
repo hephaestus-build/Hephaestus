@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -44,11 +43,7 @@ public interface WorkspaceQueries {
             @Nullable LlmBudgetOrigin ownProviderUnlimitedOrigin) {}
 
     record ReviewWorkspace(
-            WorkspaceContext context,
-            boolean active,
-            ReviewFeatures features,
-            PracticeReviewPolicy reviewSettings,
-            @Nullable Instant practiceCatalogInstalledAt) {
+            WorkspaceContext context, boolean active, ReviewFeatures features, PracticeReviewPolicy reviewSettings) {
         public long id() {
             return context.id();
         }
@@ -57,8 +52,19 @@ public interface WorkspaceQueries {
             return context.slug();
         }
 
+        /** The default mode that the workspace stored, or null when nobody chose one. */
+        public @Nullable FeedbackMode defaultFeedbackMode() {
+            String stored = reviewSettings.defaultFeedbackMode();
+            return stored == null ? null : FeedbackMode.valueOf(stored);
+        }
+
+        /** The stored switch for the copy on the work. It counts only under a stored default mode. */
+        public boolean workCopyEnabled() {
+            return reviewSettings.workCopyEnabled();
+        }
+
         public ReviewWorkspace withReviewSettings(PracticeReviewPolicy settings) {
-            return new ReviewWorkspace(context, active, features, settings, practiceCatalogInstalledAt);
+            return new ReviewWorkspace(context, active, features, settings);
         }
     }
 

@@ -291,6 +291,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         seedHistory(kept, accountId);
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
+        // The owner can also see tables that the application can only read through a function or with a bound owner.
+        var owner = PostgreSQLTestContainer.ownerJdbc();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
         Connection slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T-PURGED", null, null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
@@ -320,6 +322,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO team_work_retention(workspace_id, default_project_ends_on, updated_at)
                 VALUES (?, current_date, now())
                 """, ws);
+        owner.update("INSERT INTO practice_settings(workspace_id, version) VALUES (?, 0)", ws);
         seedProductFeedback(ws, accountId);
         insertMessage(ws, "520.1", "520.1", Instant.now());
         seedAggregates(removed, "C1", "520.1");
@@ -366,9 +369,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
         // Both the MCP request guard and a session refresh require this lookup to succeed.
         assertThat(grants.findActiveBySession(session)).isEmpty();
-        // The owner can also see tables that the application can only read through a function.
         // The personal-data map gives the retention reason for each exception.
-        var owner = PostgreSQLTestContainer.ownerJdbc();
         var remaining = DatabaseTestUtils.workspaceTables(owner).stream()
                 .filter(table -> Boolean.TRUE.equals(owner.queryForObject(
                         "SELECT EXISTS (SELECT 1 FROM " + table + " WHERE workspace_id = ?)", Boolean.class, ws)))
@@ -384,6 +385,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
                         "person_data_external_removal", // The same applies to a mentor post.
+                        "practice_settings", // The row of the workspace stays, and so do its settings. They name no
+                                             // person.
                         "restore_target_read", // A restore records which provider targets it checked.
                         "support_share"); // The recipient record stays until the share expires.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
