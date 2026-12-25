@@ -133,6 +133,14 @@ public enum ActionKind {
         return this == SLACK_POST || this == MENTOR_EFFECT || this == SLACK_JOIN;
     }
 
+    /**
+     * Whether an ended action of this kind can take a new revision. An adapter of another kind does not look for the
+     * earlier write first ({@link ActionAttempt#lookFirst()}), so a second revision of it could write twice.
+     */
+    boolean canBeWantedAgain() {
+        return this == SLACK_POST || this == SLACK_NOTICE || this == MENTOR_EFFECT;
+    }
+
     /** What an action of this kind wants, unless its request says otherwise ({@link ActionRequest#removing()}). */
     Wanted wanted() {
         return this == SLACK_REPLY_DELETE || this == CLEANUP_ISSUE ? Wanted.GONE : Wanted.PRESENT;

@@ -13,7 +13,7 @@ public interface ActionRevisions {
      * {@code delay}. The new revision keeps what was seen at the provider, so it looks for an earlier write before it
      * writes. A live action, and one that ended in another state than {@code ended}, stays as it is.
      *
-     * <p>Only a kind of {@link StoredActionRevisions#AGAIN} takes a new revision.
+     * <p>Only a kind that {@link ActionKind#canBeWantedAgain()} takes a new revision.
      *
      * @param ended the ends after which the effect is wanted again
      * @return the action, or empty when the key keeps the action that it has
