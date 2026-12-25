@@ -151,9 +151,9 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .as("a recovery after a restore does not ask about the deleted post again")
                 .isOne();
         assertThat(count(
-                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_REPLY_DELETE'",
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'SLACK_POST'",
                         Objects.requireNonNull(workspace.getId())))
-                .as("the mentor's retract deletes the post; no legacy reply delete runs for it")
+                .as("the mentor's retract deletes the post; no removal of a reply runs for it")
                 .isZero();
     }
 

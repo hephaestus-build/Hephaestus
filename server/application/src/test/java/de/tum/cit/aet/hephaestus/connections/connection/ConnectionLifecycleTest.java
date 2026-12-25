@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -19,38 +20,33 @@ class ConnectionLifecycleTest extends BaseUnitTest {
     private static final Instant FIRST = Instant.ofEpochSecond(1_800_000_000);
     private static final Instant LATER = FIRST.plusSeconds(1);
 
-    /** An automatic bind may create a connection. It may not bring back one that ended. */
     @ParameterizedTest
     @EnumSource(IntegrationKind.class)
-    void shouldConnectANewConnectionButNotAnEndedOneWithoutACheckAtTheProvider(IntegrationKind kind) {
+    void shouldRaiseTheGenerationWithEachStartAndEnd(IntegrationKind kind) {
         var connection = connection(kind);
 
-        connection.connect(ConnectAuthority.NONE, FIRST);
+        connection.connect(FIRST);
         assertState(connection, ConnectionState.ACTIVE, 1);
         assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
 
         connection.end();
         assertState(connection, ConnectionState.DISCONNECTED, 2);
 
-        assertThatThrownBy(() -> connection.connect(ConnectAuthority.NONE, LATER))
-                .isInstanceOf(IllegalStateException.class);
-        assertState(connection, ConnectionState.DISCONNECTED, 2);
         assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
 
-        connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, LATER);
+        connection.connect(LATER);
         assertState(connection, ConnectionState.ACTIVE, 3);
         assertThat(connection.getActivatedAt()).isEqualTo(LATER);
     }
 
-    @ParameterizedTest
-    @EnumSource(ConnectAuthority.class)
-    void shouldRefuseTheStateThatTheConnectionAlreadyHas(ConnectAuthority authority) {
+    @Test
+    void shouldRefuseTheStateThatTheConnectionAlreadyHas() {
         var connection = connection(IntegrationKind.GITHUB);
         assertThatThrownBy(() -> connection.end()).isInstanceOf(IllegalStateException.class);
         assertState(connection, ConnectionState.DISCONNECTED, 0);
 
-        connection.connect(authority, FIRST);
-        assertThatThrownBy(() -> connection.connect(authority, LATER)).isInstanceOf(IllegalStateException.class);
+        connection.connect(FIRST);
+        assertThatThrownBy(() -> connection.connect(LATER)).isInstanceOf(IllegalStateException.class);
         assertState(connection, ConnectionState.ACTIVE, 1);
         assertThat(connection.getActivatedAt()).isEqualTo(FIRST);
     }

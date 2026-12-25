@@ -257,7 +257,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     }
 
     private ActionCheck reply(ConversationSlackReplies.@Nullable ReplyRoute route) {
-        var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route, null);
+        var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route, null, null);
         var check = check(ActionKind.SLACK_POST, ConversationSlackReplies.replyKey(QUESTION), REPLY_KEY, payload, null);
         when(replies.payload(check.payload())).thenReturn(payload);
         return check;

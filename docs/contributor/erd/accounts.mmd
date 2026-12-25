@@ -260,7 +260,6 @@ erDiagram
     PersonDataReplyDeletion {
         UUID id PK
         TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ first_attempt_at
         VARCHAR(48) last_code
         VARCHAR(512) locator UK "NOT NULL"
         VARCHAR(32) outcome

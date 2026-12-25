@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -21,16 +20,17 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
@@ -436,11 +436,11 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 .isFalse();
     }
 
-    /** The server's person-data service, with the conversation stores on the given physical copy owner. */
+    /** The server's person-data service, with the store of copied tool results on the given physical copy owner. */
     private PersonDataService productionService(ConversationSandboxCopies copies) {
         var catalogs = new ArrayList<PersonDataCatalog>(
                 beans.getBeansOfType(PersonDataCatalog.class).values());
-        catalogs.removeIf(ConversationPersonDataCatalog.class::isInstance);
+        catalogs.removeIf(ConversationToolResultCopyPersonDataCatalog.class::isInstance);
         catalogs.add(conversationCatalog(copies));
         return new PersonDataService(
                 beans.getBean(PersonDataScopeResolver.class),
@@ -457,14 +457,11 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 replyDeletions);
     }
 
-    private ConversationPersonDataCatalog conversationCatalog(ConversationSandboxCopies copies) {
-        return new ConversationPersonDataCatalog(
+    private ConversationToolResultCopyPersonDataCatalog conversationCatalog(ConversationSandboxCopies copies) {
+        return new ConversationToolResultCopyPersonDataCatalog(
                 beans.getBean(NamedParameterJdbcTemplate.class),
                 mapper,
                 beans.getBean(ConversationRedaction.class),
-                beans.getBeanProvider(PersonConversationCopySource.class)
-                        .orderedStream()
-                        .toList(),
                 beans.getBean(ConversationContextChanges.class),
                 beans.getBean(ConversationContextFence.class),
                 copies,
@@ -472,7 +469,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 mock(PersonChannelWorkspaces.class),
                 Optional.empty(),
                 beans.getBean(ConversationBasis.class),
-                beans.getBean(AgentActions.class));
+                beans.getBean(RecordedScmWork.class),
+                beans.getBean(StoredResults.class));
     }
 
     private PersonDataService service(ConversationSandboxCopies copies) {

@@ -53,6 +53,9 @@ public class ConversationSlackReplies {
     /** About a day of attempts under the outbox's backoff. */
     private static final int MAX_DELETE_ATTEMPTS = 30;
 
+    /** Enough attempts at the longest backoff to last until the removal for a person's erasure expires. */
+    private static final int MAX_ERASURE_ATTEMPTS = 1_000;
+
     private static final String REPLY = "slack_reply:";
     private static final String DIGEST = "slack_digest:";
 
@@ -61,13 +64,20 @@ public class ConversationSlackReplies {
      *
      * @param turnId the turn whose reply it is; {@code null} on a removal and on a note of the retired weekly digest
      * @param reply where the reply goes; {@code null} on a removal and on a note of the retired weekly digest
-     * @param removal the reply that goes; {@code null} on a post
+     * @param removal the reply that goes with its question; {@code null} on a post and for a person's erasure
+     * @param erased the locator of the reply that goes for a person's erasure; {@code null} on every other action
      */
     public record Payload(
             UUID entryId,
             @Nullable UUID turnId,
             @Nullable ReplyRoute reply,
-            @Nullable Removal removal) {}
+            @Nullable Removal removal,
+            @Nullable String erased) {
+        /** Whether the action takes a reply back. */
+        public boolean takesBack() {
+            return removal != null || erased != null;
+        }
+    }
 
     public record ReplyRoute(
             String team, String channel, @Nullable String threadTs, String sourceTs, SlackKind kind) {}
@@ -173,7 +183,7 @@ public class ConversationSlackReplies {
                 accountId,
                 replyKey(questionId),
                 deliveryKey,
-                new Payload(questionId, turn.getId(), route, null),
+                new Payload(questionId, turn.getId(), route, null, null),
                 sourceTime));
     }
 
@@ -254,15 +264,58 @@ public class ConversationSlackReplies {
         if (ts == null && post != null) ts = timestamp(post);
         String key = replyKey(question.id());
         // A reply without a known timestamp is found by the delivery key of its post.
-        String deliveryKey = Optional.ofNullable(post)
-                .flatMap(row -> actions.deliveryKey(workspaceId, row.id()))
-                .orElse(key);
+        String deliveryKey = deliveryKey(workspaceId, key, post);
         if (ts == null && !(post != null && post.unproven() && canBeFound(question, post, deliveryKey))) return;
         String after = question.questionTs() != null ? question.questionTs() : ts;
         if (after == null) return;
         var removal = new Removal(
                 question.teamId(), question.channelId(), question.threadTs(), after, ts, question.deletedAt());
         if (ts != null && !removal.reaches(ts)) return;
+        remove(
+                workspaceId,
+                key,
+                deliveryKey,
+                new Payload(question.id(), null, null, removal, null),
+                question.accountId(),
+                MAX_DELETE_ATTEMPTS,
+                null);
+    }
+
+    /**
+     * Takes a reply out of Slack for a person's erasure, until {@code expiresAt}. The action names no account, so it
+     * stays when the account goes.
+     *
+     * @param post the ended action of the reply, if the outbox still has it
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void eraseReply(
+            long workspaceId, UUID questionId, String locator, @Nullable LaneAction post, Instant expiresAt) {
+        String key = replyKey(questionId);
+        remove(
+                workspaceId,
+                key,
+                deliveryKey(workspaceId, key, post),
+                new Payload(questionId, null, null, null, locator),
+                null,
+                MAX_ERASURE_ATTEMPTS,
+                expiresAt);
+    }
+
+    /** The key that the message carries. Without the action of its post, nobody knows it. */
+    private String deliveryKey(long workspaceId, String key, @Nullable LaneAction post) {
+        return Optional.ofNullable(post)
+                .flatMap(row -> actions.deliveryKey(workspaceId, row.id()))
+                .orElse(key);
+    }
+
+    private void remove(
+            long workspaceId,
+            String key,
+            String deliveryKey,
+            Payload payload,
+            @Nullable Long accountId,
+            int maxAttempts,
+            @Nullable Instant expiresAt) {
         revisions.enqueueAgain(
                 new ActionRequest(
                         ActionKind.SLACK_POST,
@@ -270,10 +323,10 @@ public class ConversationSlackReplies {
                         key,
                         key,
                         deliveryKey,
-                        mapper.valueToTree(new Payload(question.id(), null, null, removal)),
-                        question.accountId(),
-                        MAX_DELETE_ATTEMPTS,
-                        null,
+                        mapper.valueToTree(payload),
+                        accountId,
+                        maxAttempts,
+                        expiresAt,
                         null,
                         RestoreScope.NotNeeded.INSTANCE,
                         Wanted.GONE),

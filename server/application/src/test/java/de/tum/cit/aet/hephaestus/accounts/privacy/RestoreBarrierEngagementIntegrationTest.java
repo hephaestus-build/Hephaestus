@@ -386,13 +386,13 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                     max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
-                VALUES (?, ?, 'SLACK_REPLY_DELETE', ?, ?, ?, 'ADMITTED', jsonb_build_object('reply', CAST(? AS uuid)),
+                VALUES (?, ?, 'SLACK_POST', ?, ?, ?, 'ADMITTED', jsonb_build_object('entryId', CAST(? AS uuid), 'erased', ''),
                     3, now(), now(), now(), 'GONE', 'NOTHING')
                 """,
                 second,
                 workspace.getId(),
                 "lane:" + second,
-                "erasure-reply:" + second,
+                "slack_reply:" + second,
                 "delivery:" + second,
                 second);
         var tried = new AtomicBoolean();

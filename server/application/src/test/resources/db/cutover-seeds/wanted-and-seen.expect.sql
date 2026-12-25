@@ -1,6 +1,7 @@
 -- Each seeded action is still there once, in its state. A confirmed one was seen as it is wanted, and one whose write
 -- may have reached the provider is unknown, so a server reads or looks before it writes. Only a removal wants its
--- effect gone, and every action is at its first revision.
+-- effect gone, and every action is at its first revision. SLACK_REPLY_DELETE is gone: each erasure that waits asks for
+-- the removal of its replies again, on the action of the reply.
 DO $$
 BEGIN
     IF EXISTS (
@@ -11,7 +12,7 @@ BEGIN
                    ('wanted-and-seen:EDIT_FEEDBACK', 'PRESENT'), ('wanted-and-seen:RETRACT_FEEDBACK', 'PRESENT'),
                    ('wanted-and-seen:RESOLVE_FEEDBACK_THREAD', 'PRESENT'), ('wanted-and-seen:SLACK_POST', 'PRESENT'),
                    ('wanted-and-seen:SLACK_NOTICE', 'PRESENT'), ('wanted-and-seen:SLACK_JOIN', 'PRESENT'),
-                   ('wanted-and-seen:SLACK_CONSENT', 'PRESENT'), ('wanted-and-seen:SLACK_REPLY_DELETE', 'GONE'),
+                   ('wanted-and-seen:SLACK_CONSENT', 'PRESENT'),
                    ('wanted-and-seen:MENTOR_EFFECT', 'PRESENT'), ('retract:wanted-and-seen:MENTOR_EFFECT', 'GONE')),
         disposition (state, started, seen) AS (
             VALUES ('ADMITTED', false, 'NOTHING'), ('EXECUTING', false, 'NOTHING'), ('EXECUTING', true, 'UNKNOWN'),

@@ -68,6 +68,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             "provider",
             "cleanup",
             "provider.calls",
+            "rules",
             "webhook");
 
     private static final Pattern PROVIDER_NAME = Pattern.compile(
