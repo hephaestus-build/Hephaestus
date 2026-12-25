@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Gran
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletionCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -91,6 +92,7 @@ public class OutlineDocumentSyncService {
 
     private final OutlineAccess access;
     private final OutlineContentClient outlineApiClient;
+    private final OutlineDeletionCheck deletionCheck;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineProperties properties;
@@ -105,6 +107,7 @@ public class OutlineDocumentSyncService {
     public OutlineDocumentSyncService(
             OutlineAccess access,
             OutlineContentClient outlineApiClient,
+            OutlineDeletionCheck deletionCheck,
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
             OutlineProperties properties,
@@ -113,6 +116,7 @@ public class OutlineDocumentSyncService {
             OutlineDocumentEventRecorder eventRecorder) {
         this.access = access;
         this.outlineApiClient = outlineApiClient;
+        this.deletionCheck = deletionCheck;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
         this.properties = properties;
@@ -211,8 +215,7 @@ public class OutlineDocumentSyncService {
             if (live.contains(collectionId)) continue;
             try {
                 if (row.getState() == MirrorState.DELETED
-                        || ctx.limitWaits()
-                                .read(() -> outlineApiClient.isCollectionDeleted(ctx.grant(), collectionId))) {
+                        || ctx.limitWaits().read(() -> deletionCheck.isCollectionDeleted(ctx.grant(), collectionId))) {
                     retention.clearDeletedCollection(ctx.grant().ref(), collectionId, attempt);
                 }
             } catch (OutlineApiException | ObjectOptimisticLockingFailureException e) {
@@ -796,7 +799,7 @@ public class OutlineDocumentSyncService {
             if (!collectionId.equals(doc.collectionId()) || listed.contains(documentId) || doc.isDeleted()) continue;
             if (cancelled.getAsBoolean()) return false;
             boolean stays = ctx.limitWaits()
-                    .read(() -> outlineApiClient.findReadableDocument(ctx.grant(), documentId))
+                    .read(() -> deletionCheck.findReadableDocument(ctx.grant(), documentId))
                     .filter(current -> isMirrorable(ctx, current))
                     .isPresent();
             if (!stays && retention.tombstone(ctx.grant(), documentId, now, existing, null, attempt)) tombstoned++;

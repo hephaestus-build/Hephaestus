@@ -156,6 +156,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         return new OutlineDocumentSyncService(
                 access,
                 OutlineClientFixture.content(access, outlineApiClient),
+                OutlineClientFixture.deletionCheck(access, outlineApiClient),
                 documentRepository,
                 collectionRepository,
                 properties,

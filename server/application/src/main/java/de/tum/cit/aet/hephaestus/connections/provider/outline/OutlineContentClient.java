@@ -22,15 +22,6 @@ public interface OutlineContentClient {
 
     Optional<OutlineDocumentModel> getDocumentInfo(Grant grant, String documentId);
 
-    /** Like {@link #getDocumentInfo}, but also empty when Outline refuses this document to the key. */
-    Optional<OutlineDocumentModel> findReadableDocument(Grant grant, String documentId);
-
-    /**
-     * Whether Outline says that the collection does not exist any more. {@code false} when it exists, or when Outline
-     * does not let the key see it. Outline before 0.86 gives the second answer for a deleted collection too.
-     */
-    boolean isCollectionDeleted(Grant grant, String collectionId);
-
     List<OutlineDocumentModel> listArchivedDocuments(Grant grant, String collectionId, PageReader pages);
 
     @Nullable

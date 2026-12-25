@@ -1,0 +1,17 @@
+package de.tum.cit.aet.hephaestus.connections.provider.outline;
+
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
+import java.util.Optional;
+
+/** Asks Outline about one item that its lists did not contain, because absence from a list alone proves no deletion. */
+public interface OutlineDeletionCheck {
+    /** The document, also when it is archived or in the trash. Empty when Outline does not know it or refuses it to the key. */
+    Optional<OutlineDocumentModel> findReadableDocument(Grant grant, String documentId);
+
+    /**
+     * Whether Outline says that the collection does not exist any more. {@code false} when it exists, or when Outline
+     * does not let the key see it. Outline before 0.86 gives the second answer for a deleted collection too.
+     */
+    boolean isCollectionDeleted(Grant grant, String collectionId);
+}
