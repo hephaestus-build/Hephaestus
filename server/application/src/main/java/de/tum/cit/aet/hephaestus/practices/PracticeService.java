@@ -176,7 +176,7 @@ public class PracticeService {
         var definition = versions.asEdit(practice, request.definition().toDefinition());
         var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
         if (fromClient && definition.changesCriteriaOf(versions.definitionOf(practice.getCurrentVersion()))) {
-            var proposal = versions.tryOut(practice, definition, actor);
+            var proposal = versions.propose(practice, definition, actor);
             recordUnchanged(ctx, practice);
             return new ClientEdit(practice, String.valueOf(proposal.getId()));
         }
@@ -378,7 +378,7 @@ public class PracticeService {
     }
 
     /**
-     * Records that a request on this practice changed no configuration in effect: a version tried beside the current
+     * Records that a request on this practice changed no configuration in effect: a version saved beside the current
      * one is never current, so the audit recorder writes no row for it.
      */
     public void recordUnchanged(WorkspaceContext ctx, Practice practice) {

@@ -52,7 +52,7 @@ public class CatalogOriginPresenter {
 
     public List<PracticeVersionDTO> history(Practice practice) {
         long workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
-        var rows = versionRepository.findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(
+        var rows = versionRepository.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(
                 workspaceId, practice.getId());
         var creators = creators(workspaceId, rows);
         List<PracticeVersionDTO> history = new ArrayList<>();

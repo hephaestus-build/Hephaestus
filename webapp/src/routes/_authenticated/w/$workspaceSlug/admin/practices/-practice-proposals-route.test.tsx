@@ -20,7 +20,7 @@ const proposal: PracticeProposal = {
 	versionNumber: 5,
 	expectedVersionId: "501",
 	definition: definitionOf({ criteria: "Explain the risk." }),
-	tried: false,
+	trialState: "NOT_TRIED",
 };
 
 async function review(saved: PracticeProposal, versionNumber = 1) {
@@ -74,7 +74,7 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 
 it("puts the reviewed draft in use without requiring a trial", async () => {
 	const writes = await review({ ...proposal, state: "DRAFT", expectedVersionId: "505" });
-	screen.getByText("No finished trial for this version.");
+	screen.getByText("Nobody has tried this on real work yet.");
 	expect(writes).toStrictEqual([]);
 	fireEvent.click(screen.getByRole("button", { name: "Put in use" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
@@ -106,13 +106,29 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 			}),
 		),
 	);
-	const writes = await review({ ...proposal, tried: true, ownTrialId: "own" });
+	const writes = await review({ ...proposal, trialState: "ANSWERED", ownTrialId: "own" });
 	await screen.findByText("Your latest trial · Met", {}, ROUTE_RENDER_WAIT);
 	screen.getByText(definitionOf().criteria);
 	expect(writes).toStrictEqual([]);
 	fireEvent.click(screen.getByRole("button", { name: "Put in use" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ definition: proposal.definition, expectedVersionId: "501" }]);
+});
+
+it("does not open a trial that gave no answer", async () => {
+	let opened = 0;
+	server.use(
+		http.get("*/workspaces/acme/practice-trials/own", () => {
+			opened += 1;
+			return HttpResponse.json({}, { status: 500 });
+		}),
+	);
+	await review({ ...proposal, trialState: "NO_ANSWER", ownTrialId: "own" });
+	screen.getByText("This was tried on real work, but no trial gave an answer.");
+	// A read of the trial would start before this write and its new list.
+	fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
+	expect(opened).toBe(0);
 });
 
 it("keeps a previously applied definition out of new proposals after a later edit", async () => {

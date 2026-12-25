@@ -6229,7 +6229,7 @@ export type PracticeDeliveryStatus = "ACTIVE" | "PAUSED";
  */
 export type PracticeDraft = {
 	/**
-	 * whether the version is the practice's current one. A version tried beside a practice in use is not
+	 * whether the version is the practice's current one. A version proposed for a practice in use is not
 	 */
 	current: boolean;
 	groupSlug?: string;
@@ -6497,17 +6497,24 @@ export type PracticeProfileOverview = {
 };
 
 /**
- * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ * A draft or a definition saved beside a practice in use.
  */
 export type PracticeProposal = {
 	definition: PracticeDefinition;
 	expectedVersionId: string;
 	groupSlug?: string;
 	kind: string;
+	/**
+	 * the caller's newest trial in that state; absent when only other admins started one
+	 */
 	ownTrialId?: string;
 	slug: string;
 	state: PracticeState;
-	tried: boolean;
+	/**
+	 * whether the question of this definition was tried in this practice, whoever tried it, and whether
+	 * a trial gave an answer. A change that leaves the question the same keeps it
+	 */
+	trialState: PracticeTrialState;
 	versionId: string;
 	versionNumber: number;
 };
@@ -6726,6 +6733,8 @@ export type PracticeTraceEntry = {
 	reviewOn: ReviewOn;
 	withheldReasons: Array<ReasonCount>;
 };
+
+export type PracticeTrialState = "NOT_TRIED" | "RUNNING" | "NO_ANSWER" | "ANSWERED";
 
 export type PracticeVersion = {
 	changed: Array<PracticeDefinitionField>;
@@ -10700,7 +10709,7 @@ export type Trial = {
 	completedAt?: string;
 	createdAt: string;
 	/**
-	 * whether the tried version is the practice's current one; a tried version beside it is not
+	 * whether the version is the practice's current one; a proposed version is not
 	 */
 	currentVersion: boolean;
 	id: string;

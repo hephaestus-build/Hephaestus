@@ -3800,6 +3800,8 @@ export const zPracticeDraft = z.object({
 	warnings: z.array(zPracticeFileProblem),
 });
 
+export const zPracticeTrialState = z.enum(["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"]);
+
 /**
  * Developer guidance: one picture of the practice and what it shows. Never changes how the practice is reviewed
  */
@@ -6327,7 +6329,7 @@ export const zCreatePracticeRequest = z.object({
 });
 
 /**
- * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ * A draft or a definition saved beside a practice in use.
  */
 export const zPracticeProposal = z.object({
 	definition: zPracticeDefinition,
@@ -6337,7 +6339,7 @@ export const zPracticeProposal = z.object({
 	ownTrialId: z.uuid().optional(),
 	slug: z.string(),
 	state: zPracticeState,
-	tried: z.boolean(),
+	trialState: zPracticeTrialState,
 	versionId: z.string(),
 	versionNumber: z
 		.int()

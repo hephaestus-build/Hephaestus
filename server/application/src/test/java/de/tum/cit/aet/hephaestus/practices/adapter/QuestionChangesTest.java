@@ -25,9 +25,9 @@ class QuestionChangesTest {
     }
 
     @Test
-    void shouldNotCountATriedVersionAsAChangeButAnswerForOne() {
+    void shouldNotCountAProposedVersionAsAChangeButAnswerForOne() {
         var history = List.of(
-                saved(11, 1, 1, "a", 1), tried(12, 1, 2, "b", 2), saved(13, 1, 3, "a", 3), saved(14, 1, 4, "b", 4));
+                saved(11, 1, 1, "a", 1), proposed(12, 1, 2, "b", 2), saved(13, 1, 3, "a", 3), saved(14, 1, 4, "b", 4));
 
         assertThat(QuestionChanges.first(Set.of(11L, 12L), history))
                 .containsOnly(Map.entry(11L, at(4)), Map.entry(12L, at(3)));
@@ -45,7 +45,7 @@ class QuestionChangesTest {
         return new VersionQuestion(id, practiceId, number, digest, at(second), false);
     }
 
-    private static VersionQuestion tried(long id, long practiceId, int number, String digest, int second) {
+    private static VersionQuestion proposed(long id, long practiceId, int number, String digest, int second) {
         return new VersionQuestion(id, practiceId, number, digest, at(second), true);
     }
 

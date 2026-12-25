@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.calibration.adapter;
 
-import static java.util.stream.Collectors.toUnmodifiableMap;
+import static java.util.stream.Collectors.toUnmodifiableSet;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import java.util.Map;
 import java.util.Set;
@@ -15,13 +16,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class PracticeTrialsAdapter implements PracticeTrials {
+    private final PracticeVersions versions;
     private final TrialReviews trials;
 
     @Override
-    public Map<Long, FinishedTrial> finished(long workspaceId, Set<Long> versionIds, long readerId) {
-        return trials.finished(workspaceId, versionIds, readerId).stream()
-                .collect(toUnmodifiableMap(
-                        TrialReviews.TriedVersion::versionId, tried -> new FinishedTrial(tried.requesterTrialId())));
+    public Map<Long, Tried> tried(long workspaceId, Set<Long> versionIds, long readerId) {
+        var sameQuestion = versions.sameQuestion(workspaceId, versionIds);
+        var asked = sameQuestion.values().stream().flatMap(Set::stream).collect(toUnmodifiableSet());
+        return TriedQuestions.of(sameQuestion, trials.runs(workspaceId, asked), readerId);
     }
 
     @Override

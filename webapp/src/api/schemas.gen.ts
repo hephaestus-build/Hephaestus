@@ -11901,7 +11901,7 @@ export const PracticeDraftSchema = {
 		current: {
 			type: "boolean",
 			description:
-				"whether the version is the practice's current one. A version tried beside a practice in use is not",
+				"whether the version is the practice's current one. A version proposed for a practice in use is not",
 		},
 		groupSlug: {
 			type: "string",
@@ -12697,8 +12697,7 @@ export const PracticeProfileOverviewSchema = {
 
 export const PracticeProposalSchema = {
 	type: "object",
-	description:
-		"A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.",
+	description: "A draft or a definition saved beside a practice in use.",
 	properties: {
 		definition: {
 			$ref: "#/components/schemas/PracticeDefinition",
@@ -12715,6 +12714,8 @@ export const PracticeProposalSchema = {
 		ownTrialId: {
 			type: "string",
 			format: "uuid",
+			description:
+				"the caller's newest trial in that state; absent when only other admins started one",
 		},
 		slug: {
 			type: "string",
@@ -12722,8 +12723,10 @@ export const PracticeProposalSchema = {
 		state: {
 			$ref: "#/components/schemas/PracticeState",
 		},
-		tried: {
-			type: "boolean",
+		trialState: {
+			$ref: "#/components/schemas/PracticeTrialState",
+			description:
+				"whether the question of this definition was tried in this practice, whoever tried it, and whether\n     a trial gave an answer. A change that leaves the question the same keeps it",
 		},
 		versionId: {
 			type: "string",
@@ -12739,7 +12742,7 @@ export const PracticeProposalSchema = {
 		"kind",
 		"slug",
 		"state",
-		"tried",
+		"trialState",
 		"versionId",
 		"versionNumber",
 	],
@@ -13310,6 +13313,11 @@ export const PracticeTraceEntrySchema = {
 		"reviewOn",
 		"withheldReasons",
 	],
+} as const;
+
+export const PracticeTrialStateSchema = {
+	type: "string",
+	enum: ["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"],
 } as const;
 
 export const PracticeVersionSchema = {
@@ -23099,8 +23107,7 @@ export const TrialSchema = {
 		},
 		currentVersion: {
 			type: "boolean",
-			description:
-				"whether the tried version is the practice's current one; a tried version beside it is not",
+			description: "whether the version is the practice's current one; a proposed version is not",
 		},
 		id: {
 			type: "string",

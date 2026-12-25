@@ -426,11 +426,11 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         var asked = practice.getCurrentVersion();
         var definition = practiceVersions.definitionOf(asked);
         practiceVersions.append(practice, definition, null);
-        var tried = practiceVersions.tryOut(
-                practice, DefinitionTestFixtures.withCriteria(definition, "A tried criterion."), null);
+        var proposed = practiceVersions.propose(
+                practice, DefinitionTestFixtures.withCriteria(definition, "A proposed criterion."), null);
         var card = UUID.randomUUID();
         assertThat(pageBasis.practiceChangedAt(Map.of(card, List.of(checkedWith(asked)))))
-                .as("neither the same question nor a tried version is a change")
+                .as("neither the same question nor a proposed version is a change")
                 .isEmpty();
 
         var first = practiceVersions.append(
@@ -438,7 +438,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         var second = practiceVersions.append(
                 practice, DefinitionTestFixtures.withCriteria(definition, "A second other criterion."), null);
         var twoResults = UUID.randomUUID();
-        var onTheTried = UUID.randomUUID();
+        var onTheProposed = UUID.randomUUID();
         var onTheFirst = UUID.randomUUID();
         var onTheSecond = UUID.randomUUID();
         var withoutVersion = UUID.randomUUID();
@@ -447,7 +447,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(pageBasis.practiceChangedAt(Map.of(
                         card, List.of(checkedWith(asked)),
                         twoResults, List.of(checkedWith(first), checkedWith(asked)),
-                        onTheTried, List.of(checkedWith(tried)),
+                        onTheProposed, List.of(checkedWith(proposed)),
                         onTheFirst, List.of(checkedWith(first)),
                         onTheSecond, List.of(checkedWith(second)),
                         withoutVersion, List.of(checkedWith(null)),
@@ -455,7 +455,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .containsOnly(
                         Map.entry(card, savedAt(first)),
                         Map.entry(twoResults, savedAt(first)),
-                        Map.entry(onTheTried, savedAt(first)),
+                        Map.entry(onTheProposed, savedAt(first)),
                         Map.entry(onTheFirst, savedAt(second)),
                         Map.entry(partlyWithoutVersion, savedAt(first)));
     }
