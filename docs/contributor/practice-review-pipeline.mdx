@@ -1358,6 +1358,9 @@ If the runner is killed first, the transcripts of the closed sessions are lost, 
 If the runner cannot take a transcript away, no later pass starts, and the practice ends without a result, with an error.
 Until the practice ends, `runner-debug.json` leaves out the refusal texts, tool errors and correction codes of its passes.
 
+A later pass can still read the files that an earlier pass's shell wrote in the workspace, the home folder and the temporary folder.
+These files include Pi's `pi-bash-*` files, which hold long command output.
+
 - If the two outcomes are the same, the first pass is the result.
 - If they differ, a third pass runs. The result is the first pass whose outcome another pass shares.
 - If all three outcomes differ, or the third pass ends without a result, the practice gets a cautious result.
