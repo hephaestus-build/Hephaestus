@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateRefusedException;
