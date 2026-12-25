@@ -65,6 +65,8 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     private static final long PULL_REQUEST_OF_A_COLLEAGUES_COMMIT = 997105L;
     private static final long PERSONS_REPOSITORY = 997201L;
     private static final long COLLEAGUES_REPOSITORY = 997202L;
+    /** No row names it, also no item of the person. */
+    private static final long REPOSITORY_THAT_IS_GONE = 997203L;
     private static final long PERSONS_THREAD = 997301L;
     private static final long COLLEAGUES_THREAD = 997302L;
     private static final long THREAD_THAT_LOST_A_MESSAGE = 997303L;
@@ -279,7 +281,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
         fetched("a thread that is gone", source(SourceKind.CHAT_THREAD, NOT_STORED));
         loaded("a repository with the person's commit", PERSONS_REPOSITORY);
         loaded("a colleague's repository", COLLEAGUES_REPOSITORY);
-        loaded("a repository that is gone", NOT_STORED);
+        loaded("a repository that is gone", REPOSITORY_THAT_IS_GONE);
         // The document names its items too, and none is the person's.
         fetched("a colleague's issue in the person's repository", source(SourceKind.REPOSITORY, PERSONS_REPOSITORY));
         answer(
