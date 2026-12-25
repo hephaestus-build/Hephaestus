@@ -395,6 +395,7 @@ await test("a docs page that a server test reads selects the server checks local
 		"docs/admin/upgrade.mdx",
 		"docs/admin/webhook-ingestion-operations.mdx",
 		"docs/contributor/api-error-handling.mdx",
+		"docs/contributor/contracts.json",
 		"docs/contributor/system-design.mdx",
 		"docs/user/integrations.mdx",
 	]) {

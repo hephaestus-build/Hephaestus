@@ -1,0 +1,100 @@
+---
+title: Accounts
+description: The target for the Accounts module. Its five parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has the module `accounts`, but not yet the five packages. The work is in [#7480](https://github.com/hephaestus-build/Hephaestus/issues/7480).
+
+- Accounts knows who a person is, and lets only this person in.
+- It can give back or remove everything that Hephaestus has about a person.
+- It decides which identities are one person, what this person agreed to, and when a removal is complete.
+- It is the lowest module. It knows no workspace, no work and no feedback. It asks the other modules only through *Workspace Grants* and *Data Owner*.
+
+## The five parts
+
+Export and removal are at the right border. Sign-in and the questions about a person are at the left border.
+
+<SystemDiagram name="module-accounts" title="Component view: Accounts, the target" alt="Component diagram of the target for Accounts: Sign-In, People, Consent, Audit Log and Data Requests, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Accounts API | Sign-In, People, Consent, Audit Log, Data Requests | The web app |
+| App Access | Sign-In | Apps and AI clients |
+| Account Events | Sign-In, Data Requests | Delivery |
+| Workspace Grants | Workspaces | Sign-In |
+| Provider Sign-In | The sign-in provider | Sign-In |
+| People | People | Workspaces, Connections, Delivery, AI, Work, Practices, Reviews, Mentor, Instance, Audit Log |
+| Removals | Data Requests | Workspaces, Connections, Delivery, AI, Work, Practices, Reviews, Mentor, Instance, Sign-In, People, Consent |
+| Audit Log | Audit Log | Workspaces, Connections, AI, Work, Practices, Reviews, Mentor, Instance |
+| Data Owner | Workspaces, Connections, Delivery, AI, Work, Practices, Reviews, Mentor, Instance | Data Requests |
+| Journal Storage | Storage outside the database | Data Requests |
+| Account Lookup | People | Sign-In |
+| Current Answers | Consent | People |
+| Account Join | Data Requests | Sign-In |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Sign-In** | `accounts.signin` | If this is really the person, for how long, and which app may act for them. |
+| **People** | `accounts.people` | Which identities are one person, and the state of the account. An author of a pull request has an account here before they sign in. |
+| **Consent** | `accounts.consent` | What a person agreed to, since when, and which wording they read. |
+| **Audit Log** | `accounts.auditlog` | Which admin changed which setting, from which value to which, and how long this is kept. It is here and not in the platform, because it names people. |
+| **Data Requests** | `accounts.requests` | When an export or a removal is complete, and what is repeated after a restore. |
+
+None of these packages is on main yet.
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| Accounts API | Ada signs in with a passkey, says no to AI, and asks for her data. An instance admin reads who changed what. | **Yes.** The AI choice comes from Workspaces ([#7482](https://github.com/hephaestus-build/Hephaestus/issues/7482)). The page that shows how far a removal is: **not built yet** ([#7576](https://github.com/hephaestus-build/Hephaestus/issues/7576)) |
+| App Access | Ada connects an AI client. It gets a grant for one workspace, renews it, and loses it when Ada takes it back. | **Yes** |
+| Account Events | Ada adds a new sign-in method and gets an email. A removal is over. | **Yes** for the sign-in method. The end of a removal: **not built yet** ([#7576](https://github.com/hephaestus-build/Hephaestus/issues/7576)) |
+| Workspace Grants | Ada connects an AI client to a workspace. Sign-In asks if they may, and if the workspace asks for a passkey. | **Changes** ([#7575](https://github.com/hephaestus-build/Hephaestus/issues/7575)) |
+| Provider Sign-In | GitHub confirms that this is the owner of an identity. | **Yes** |
+| People | A pull request arrives from a login. Work asks who this is. | **Changes** ([#7481](https://github.com/hephaestus-build/Hephaestus/issues/7481), [#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)) |
+| Audit Log | An admin stops a practice. Practices records who did it, in the same transaction. | **Changes** ([#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)) |
+| Removals | Ada asks for removal. In the next sync, Work asks if this person was removed, and stores nothing about them. | **Yes** for this question. To start and to record a removal: **changes** ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)) |
+| Data Owner | Data Requests asks each module what it has about Ada, from the highest to the lowest. Then it asks each one to erase it. | **Changes** ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)) |
+| Journal Storage | An admin restores the database from last week. Data Requests reads from outside what was removed since then. | **Yes** |
+| Account Lookup | The author of a pull request signs in for the first time. They get the account that is already there. | **Changes.** Sign-In reads the tables today |
+| Current Answers | A module asks People about Ada and gets the AI choice with the answer. | **Changes** ([#7482](https://github.com/hephaestus-build/Hephaestus/issues/7482)) |
+| Account Join | Ada proves a second identity, and nobody has used its account. Both become one account, in one transaction. | **Changes** ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)) |
+
+Data Requests also uses *Removals* inside the module: Sign-In lets nobody into an account that is being removed.
+
+The view leaves out the annotations that other modules write at an address, such as "signed in". They carry no answer.
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**An author signs in.**
+
+1. Ada wrote a pull request months ago. Work asked *People* who this login is, and People made an account.
+2. Ada signs in with GitHub (*Provider Sign-In*). Sign-In asks People for the account of this identity (*Account Lookup*). It is that account, and not a second one.
+3. *Current Answers* says that Ada has not answered yet. Each request leads to the page for the terms until they do.
+4. Later Ada proves their identity at GitLab. It has an account that nobody has used. *Account Join* moves its data to Ada's account, module by module, in one transaction.
+
+**Ada wants everything to be removed.**
+
+1. Ada deletes the account (*Accounts API*). Data Requests stores the request and closes the account in one transaction. It erases nothing before the fact is also outside the database (*Journal Storage*).
+2. Each module that wants to store something about Ada asks *Removals*, and the answer is no.
+3. Data Requests asks each module what it has, and then to erase it (*Data Owner*). Delivery says that one comment waits for GitHub. The others go on.
+4. The server stops here. After the start, Data Requests reads which modules are done, and goes on with Delivery.
+5. It asks all modules once more. Nothing is left, so the removal is complete. *Account Events* tells Delivery, which sends the last email.
+
+## What still changes
+
+- Many interfaces let other modules take part in a removal, an export, a join or a restore. *Data Owner* replaces them ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)).
+- Main keeps changed settings and the actions of admins in more than one record. New rows go to Audit Log ([#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)).
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

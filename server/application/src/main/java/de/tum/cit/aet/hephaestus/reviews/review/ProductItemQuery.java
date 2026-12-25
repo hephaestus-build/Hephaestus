@@ -92,6 +92,14 @@ public class ProductItemQuery {
         return source(item).pin(item, version);
     }
 
+    /** The state of the work as it is now: {@link ItemWriterSource#currentState}, or what the pin of the item states. */
+    public Map<String, String> currentState(ItemRef item) {
+        var source = source(item);
+        return source instanceof ItemWriterSource written
+                ? written.currentState(item)
+                : source.pin(item, null).state();
+    }
+
     /** Whether the pin of the item can fail for the AI choice of a person who wrote it. */
     boolean pinReadsAiChoices(ItemRef item) {
         return source(item) instanceof ItemWriterSource;
@@ -210,7 +218,7 @@ public class ProductItemQuery {
             } catch (ItemCaptureException unavailable) {
                 // Work that its source no longer shows, as current() named it; any other code is the read's failure.
                 if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED
-                        || unavailable.code() == ItemCaptureCode.ITEM_NOT_VISIBLE)
+                        || unavailable.code().shownToStaff() == ItemCaptureCode.ITEM_NOT_VISIBLE)
                     return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
                 throw unavailable;
             }
@@ -225,8 +233,9 @@ public class ProductItemQuery {
             log.info(
                     "Current source fingerprints unreadable: itemId={}, captureCode={}",
                     item.itemId(),
-                    unavailable.code());
-            return new FingerprintRead(Map.of(), unavailable.code().name());
+                    unavailable.code().shownToStaff());
+            return new FingerprintRead(
+                    Map.of(), unavailable.code().shownToStaff().name());
         }
     }
 

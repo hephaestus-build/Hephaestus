@@ -133,7 +133,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
      * Only Outline's tombstone says a document is gone. A document that is not stored at all left with its collection
      * or connection, and one this server may not read for its people or connection is not visible.
      */
-    private ItemSnapshot currentSnapshot(ItemRef item) {
+    private long requireStored(ItemRef item) {
         Long sourceId = item.sourceId();
         if (!supports(item) || sourceId == null) throw notAvailable();
         if (!documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(item.workspaceId(), sourceId)) {
@@ -141,10 +141,32 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Document was removed");
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is no longer stored");
         }
+        return sourceId;
+    }
+
+    /** The permission comes before the content: a refused document answers the same with and without its content. */
+    private ItemSnapshot currentSnapshot(ItemRef item) {
+        long sourceId = requireStored(item);
         if (!permission.permits(item.workspaceId(), sourceId)) throw notAvailable();
         return readable(item.workspaceId(), sourceId)
                 .map(doc -> snapshot(item, doc))
                 .orElseThrow(DocumentItemSource::notAvailable);
+    }
+
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = ItemCaptureException.class)
+    public Map<String, String> currentState(ItemRef item) {
+        long sourceId = requireStored(item);
+        if (documents
+                .findAccess(item.workspaceId(), sourceId)
+                .flatMap(access -> connections.find(item.workspaceId(), access.connectionId()))
+                .filter(OutlineSource::active)
+                .isEmpty()) throw notAvailable();
+        return state(documents.existsByWorkspaceIdAndIdAndArchivedAtIsNotNull(item.workspaceId(), sourceId));
+    }
+
+    private static Map<String, String> state(boolean archived) {
+        return Map.of("state", archived ? "ARCHIVED" : "ACTIVE");
     }
 
     /** A document has one writer: the person who created it. It is not available, as when that person chose No AI. */
@@ -185,7 +207,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
                 DocumentEvents.version(title, hash, doc.getArchivedAt() != null, doc.getCreatedBySubject()),
                 new WorkspaceConnectionRef(
                         IntegrationKind.OUTLINE, item.workspaceId(), connection.teamId(), doc.getConnectionId()),
-                Map.of("state", doc.getArchivedAt() == null ? "ACTIVE" : "ARCHIVED"),
+                state(doc.getArchivedAt() != null),
                 roles,
                 new ItemLabel(
                         item.itemId(),

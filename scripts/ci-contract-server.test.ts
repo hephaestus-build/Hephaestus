@@ -15,6 +15,7 @@ import {
 	jobRuns,
 	matrixValues,
 	namedStep,
+	needsOf,
 	parseDocument,
 	pathFilter,
 	pullRequestPaths,
@@ -434,6 +435,10 @@ void describe("ci-contract: server", () => {
 				};
 				assert.ok(jobRuns(caller, "server-package", event, results), `server package: ${label}`);
 				results["server-package"] = { result: "success" };
+				// The drills read only the JAR, so they run also when no suite needs the test classes.
+				results["server-test-classes"] = {
+					result: jobRuns(caller, "server-test-classes", event, results) ? "success" : "skipped",
+				};
 				assert.ok(jobRuns(caller, "Build", event, results), `Build: ${label}`);
 			}
 			// A draft waits for its ready run, which runs the drills and the database tests.
@@ -558,6 +563,9 @@ void describe("ci-contract: server", () => {
 			const packaged = jobRuns(caller, "server-package", "pull_request", results);
 			results["server-package"] = { result: packaged ? "success" : "skipped" };
 			assert.ok(packaged, JSON.stringify(run));
+			const compiled = jobRuns(caller, "server-test-classes", "pull_request", results);
+			results["server-test-classes"] = { result: compiled ? "success" : "skipped" };
+			assert.equal(compiled, outputs["migration-only"] !== "true" || !draft, JSON.stringify(run));
 			assert.ok(jobRuns(caller, "Test", "pull_request", results), JSON.stringify(run));
 			// A layer of a stack packages the server for Unit alone: ci-cd.mdx § Light tier for stacked layers.
 			const built = jobRuns(caller, "Build", "pull_request", results);
@@ -891,6 +899,20 @@ void describe("ci-contract: server", () => {
 					) {
 						continue;
 					}
+					// The production classes need no Node: only `processResources` reads the compiled agent runtime.
+					if (
+						JSON.stringify(command.match(/^.*\.\/gradlew\b.*$/gmu)) ===
+						JSON.stringify(["  ./gradlew :application:compileJava -PcompileAnalysis=false 9>&-"])
+					) {
+						continue;
+					}
+					// The test classes need no Node, because this compile leaves out the main resources.
+					if (
+						command ===
+						"./gradlew :application:compileTestJava -PcompileAnalysis=false -x :application:processResources"
+					) {
+						continue;
+					}
 					assert.ok(
 						installed || (typeof condition === "string" && conditionalInstalls.has(condition)),
 						`${file}:${String(key)} must install frozen dependencies before Gradle under the same condition`,
@@ -898,6 +920,36 @@ void describe("ci-contract: server", () => {
 				}
 			}
 		}
+	});
+
+	void test("the package job uploads once and fails when its server compile failed or recorded no result", async () => {
+		const orchestrator = await readFile(".github/workflows/cicd.yml", "utf8");
+		const packageJob = job(orchestrator, "server-package");
+		// The production classes compile beside the install and the web app. Both Gradle calls share the
+		// property, or the second one compiles them again.
+		assert.match(
+			packageJob,
+			/^ +\.\/gradlew :application:compileJava -PcompileAnalysis=false 9>&-$/mu,
+		);
+		// The wait also runs after a failed install or web app build. A compile without a recorded result fails.
+		const packagePath = ["jobs", "server-package"];
+		const finish = namedStep(parseDocument(orchestrator), packagePath, "Finish the server compile");
+		assert.match(
+			asString(finish.get("if"), "the condition of the wait"),
+			/^\$\{\{ !cancelled\(\) && steps\.compile\.outcome == 'success' \}\}$/u,
+		);
+		const wait = asString(finish.get("run"), "the wait for the server compile");
+		assert.match(wait, /^flock "\$dir\/lock" true$/mu);
+		assert.match(
+			wait,
+			/^\[ -s "\$dir\/status" \] \|\| \{ .*exit 1; \}\nexit "\$\(cat "\$dir\/status"\)"$/mu,
+		);
+		// One upload, through the retries.
+		assert.equal((packageJob.match(/actions\/upload-artifact@/gu) ?? []).length, 0);
+		assert.equal(
+			(packageJob.match(/uses: \.\/\.github\/actions\/upload-artifact-retry$/gmu) ?? []).length,
+			1,
+		);
 	});
 
 	void test("packages the server once and runs every artifact gate against it", async () => {
@@ -910,29 +962,17 @@ void describe("ci-contract: server", () => {
 		const packaging = /^\s+run: (?<command>\.\/gradlew .*)$/mu.exec(packageJob)?.groups?.command;
 		assert.ok(isSet(packaging));
 		assert.match(packaging, /:application:bootJar/u);
-		assert.match(packaging, /:application:testClasses/u);
-		// The suites wait for these classes, and the analysis does not change them, so it runs in
+		// The suites read the test resources from this artifact. The image must not wait for the test classes.
+		assert.match(packaging, /:application:processTestResources/u);
+		assert.doesNotMatch(packageJob, /testClasses|compileTestJava|classes\/java\/test/u);
+		// The image waits for this JAR, and the analysis does not change its classes, so it runs in
 		// the server quality leg, after that leg's other Gradle gate: one build per checkout.
 		assert.match(packaging, / -PcompileAnalysis=false(?:\s|$)/u);
-		// The production classes compile beside the web app. Both Gradle calls share the property, or the
-		// second one compiles them again, and the step fails if either half failed.
-		assert.match(
-			packageJob,
-			/^ +\(cd server && exec \.\/gradlew :application:compileJava -PcompileAnalysis=false\) &$/mu,
-		);
-		assert.match(packageJob, /^ +vp run build:webapp \|\| web=\$\?$/mu);
-		assert.match(packageJob, /^ +wait "\$compile"\n +\[ "\$web" = 0 \]$/mu);
 		const config = await readFile("vite.config.ts", "utf8");
 		assert.match(config, /"ci:server": group\(\[[^\]]*"gate:server-test-analysis"/u);
 		assert.match(
 			config,
 			/"gate:server-test-analysis": run\(`\$\{gradlew\} :application:compileTestJava --quiet`, \{\s*dependsOn: \["gate:server"\],/u,
-		);
-		// One upload, through the retries.
-		assert.equal((packageJob.match(/actions\/upload-artifact@/gu) ?? []).length, 0);
-		assert.equal(
-			(packageJob.match(/uses: \.\/\.github\/actions\/upload-artifact-retry$/gmu) ?? []).length,
-			1,
 		);
 		for (const name of ["server-api", "server-database", "postgres-drill"]) {
 			const consumer = job(build, name);
@@ -1113,9 +1153,19 @@ void describe("ci-contract: server", () => {
 			assert.match(suite, /uses: \.\/\.github\/actions\/restore-server-build/u);
 			assert.doesNotMatch(suite, /^ {4}needs:/mu);
 		}
-		assert.match(job(orchestrator, "Build"), /needs: \[detect-changes, server-package\]/u);
-		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package\]/u);
-		// A package skipped while the suites are selected must fail them, never skip them.
+		for (const suites of ["Build", "Test"]) {
+			assert.match(
+				job(orchestrator, suites),
+				/needs: \[detect-changes, server-package, server-test-classes\]/u,
+			);
+			// Classes skipped while the suites are selected must fail them, never skip them.
+			assert.match(job(orchestrator, suites), /needs\.server-test-classes\.result != 'failure'/u);
+			assert.doesNotMatch(
+				job(orchestrator, suites),
+				/needs\.server-test-classes\.result == 'success'/u,
+			);
+		}
+		// The same holds for a skipped package.
 		assert.match(job(orchestrator, "Test"), /needs\.server-package\.result != 'failure'/u);
 		assert.doesNotMatch(job(orchestrator, "Test"), /needs\.server-package\.result == 'success'/u);
 		// One output decides the suites, and packaging reads the same one, so they cannot disagree.
@@ -1134,7 +1184,13 @@ void describe("ci-contract: server", () => {
 		].map((match) => match[0]);
 		assert.ok(packBuilds.length > 0, "the buildpacks path must call pack build");
 		for (const packBuild of packBuilds) {
-			for (const flag of ["--path", "--descriptor", "--run-image", "dependencies[@]"]) {
+			for (const flag of [
+				"--path",
+				"--descriptor",
+				"--run-image",
+				"--pull-policy if-not-present",
+				"dependencies[@]",
+			]) {
 				assert.ok(packBuild.includes(flag), `pack build must pass ${flag}`);
 			}
 		}
@@ -1143,6 +1199,83 @@ void describe("ci-contract: server", () => {
 		for (const [file, source] of await workflowSources()) {
 			assert.doesNotMatch(source, /bootBuildImage/u, `${file} must build the image from the JAR`);
 		}
+	});
+
+	void test("the test classes compile beside the package and carry no main class, secret or write permission", async () => {
+		const workflow = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		const jobPath = ["jobs", "server-test-classes"];
+		assert.deepEqual(needsOf(workflow, "server-test-classes"), ["detect-changes"]);
+		const definition = asRecord(workflow.toJS(), "cicd.yml").jobs;
+		const compiled = asRecord(asRecord(definition, "jobs")["server-test-classes"], "job");
+		assert.deepEqual(compiled.permissions, { contents: "read" });
+		assert.doesNotMatch(JSON.stringify(compiled), /secrets\.|github\.token|cache-write/u);
+		assert.equal(
+			runScript(workflow, jobPath, "Compile the test classes"),
+			"./gradlew :application:compileTestJava -PcompileAnalysis=false -x :application:processResources",
+		);
+		// Every suite must run the main classes that ship, so this job uploads its test classes alone.
+		const uploads = asArray(compiled.steps, "steps")
+			.map((item) => asRecord(item, "step"))
+			.filter(({ uses }) => String(uses).includes("upload-artifact"));
+		assert.deepEqual(
+			uploads.map((item) => item.with),
+			[
+				{
+					name: `server-test-classes-\${{ github.run_id }}`,
+					path: "server/application/build/classes/java/test",
+					"if-no-files-found": "error",
+					"retention-days": 1,
+					"compression-level": 0,
+				},
+			],
+		);
+	});
+
+	void test("only the jobs that run Gradle suites restore the test classes", async () => {
+		const suites: string[] = [];
+		const restores: string[] = [];
+		for (const [file, source] of await workflowSources()) {
+			const document = parseDocument(source);
+			const jobs = document.get("jobs");
+			assert.ok(isMap(jobs), file);
+			for (const { key } of jobs.items) {
+				const steps = document.getIn(["jobs", String(key), "steps"]);
+				if (!isSeq(steps)) {
+					continue;
+				}
+				const declared = steps.items.filter(isMap);
+				const restored = declared.filter(
+					(item) => item.get("uses") === "./.github/actions/restore-server-build",
+				);
+				const runsSuite = declared.some((item) =>
+					/test:server:(?:unit|integration)|:application:databaseTest/u.test(
+						String(item.get("run")),
+					),
+				);
+				// A job without the restore, such as a measurement in ci-profile.yml, compiles its own classes.
+				if (runsSuite && restored.length > 0) {
+					suites.push(`${file}: ${String(key)}`);
+				}
+				const given = restored.map((item) => item.getIn(["with", "test-classes"]));
+				if (given.every((name) => name === undefined)) {
+					continue;
+				}
+				// The wait ends the download that the start began, so both get the same name.
+				assert.deepEqual(
+					given,
+					Array.from({ length: 2 }, () => `\${{ env.SERVER_TEST_CLASSES_ARTIFACT }}`),
+					`${file}: ${String(key)}`,
+				);
+				assert.equal(
+					document.getIn(["env", "SERVER_TEST_CLASSES_ARTIFACT"]),
+					`server-test-classes-\${{ github.run_id }}`,
+				);
+				restores.push(`${file}: ${String(key)}`);
+			}
+		}
+		assert.ok(suites.includes(".github/workflows/ci-build.yml: server-database"));
+		assert.ok(suites.includes(".github/workflows/ci-tests.yml: server-verification"));
+		assert.deepEqual(restores, suites);
 	});
 
 	void test("routes tooling-only changes away from server infrastructure", async () => {
