@@ -69,9 +69,8 @@ public class PostedCopyCorrector {
                 if (admission.get() == CorrectionAdmission.SKIPPED) continue;
                 return;
             }
-            // The copies before this one took calls to the provider.
-            var current = targets.current(target);
-            if (delete && copy.getExternalRef() != null && delete(copy, current, owner)) continue;
+            // The place is asked for at each write: the writes before it took calls to the provider.
+            if (delete && copy.getExternalRef() != null && delete(copy, targets.current(target), owner)) continue;
             if (copy.getExternalRef() == null
                     || (copy.getKind() == FeedbackCopyKind.SUMMARY && copy.getWriteKey() == null)) {
                 transactions.correctionError(
@@ -82,8 +81,8 @@ public class PostedCopyCorrector {
                         null,
                         "The historical receipt cannot identify a safe provider update.");
             } else if (copy.getKind() == FeedbackCopyKind.SUMMARY)
-                correctSummary(feedback, copy, current, remove, owner);
-            else correctNote(copy, current, remove, owner);
+                correctSummary(feedback, copy, targets.current(target), remove, owner);
+            else correctNote(copy, targets.current(target), remove, owner);
             if (remove && !delete) transactions.oweRemovalAskedMeanwhile(workspaceId, feedbackId, owner, copy.getId());
         }
     }
