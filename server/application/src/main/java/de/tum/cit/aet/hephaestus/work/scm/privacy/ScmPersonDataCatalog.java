@@ -44,7 +44,8 @@ import tools.jackson.databind.ObjectMapper;
     "commit_file_change",
     "git_commit_authored_content",
     "git_commit_committer",
-    "issue_merger"
+    "issue_merger",
+    "resource_reader"
 })
 public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
@@ -63,6 +64,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new GitRepositoryHistoryPersonDataStore(jdbc, mapper),
+                new RepositoryReadersPersonDataStore(jdbc, mapper),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,

@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
@@ -82,7 +82,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private TransactionTemplate transactions;
 
     @Autowired
-    private WorkspacePersonDataCatalog catalog;
+    private ScmPersonDataCatalog catalog;
 
     @Autowired
     private PersonRemovals removals;

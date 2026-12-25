@@ -25,9 +25,6 @@ Work ResourceReaderRepository x1
 Work SyncSchedulerProperties x2
 Work WorkspaceStoppedRepositories x1
 Work organization key x1
-Work resource_reader database-reads x1
-Work resource_reader database-writes x1
-Work resource_reader writes x1
 Work team_context database-writes x1
 Work team_item database-reads x3
 Work team_item database-writes x1
