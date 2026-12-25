@@ -19,7 +19,11 @@ import org.springframework.data.repository.query.Param;
  */
 @WorkspaceAgnostic(RecordedScmWorkRepository.SHARED)
 interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, Long> {
-    String SHARED = "SCM mirror rows are shared across workspaces; callers pass the ids that one workspace recorded";
+    String SHARED =
+            "SCM mirror rows are shared across workspaces; callers pass the ids that one workspace read or recorded";
+
+    String PERSON = "The erasure of a person finds their repositories in every workspace; each workspace then matches"
+            + " only its own records";
 
     /**
      * A commit with an author or a co-author whom no link names. The erasure of a co-author deletes their row and leaves
@@ -53,7 +57,7 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
     }
 
     @Override
-    @WorkspaceAgnostic(SHARED)
+    @WorkspaceAgnostic(PERSON)
     default Set<Long> repositoriesOf(PersonScope person) {
         return findRepositories(
                 person.userIds().toArray(Long[]::new), person.scmArtifactIds().toArray(Long[]::new));
@@ -90,7 +94,7 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
             """ + UNLINKED + ")", nativeQuery = true)
     Set<Long> findUnlinkedRepositories(@Param("ids") Long[] ids);
 
-    @WorkspaceAgnostic(SHARED)
+    @WorkspaceAgnostic(PERSON)
     @Query(value = """
             SELECT repository_id FROM git_commit
                 WHERE author_id = ANY(CAST(:users AS bigint[])) OR committer_id = ANY(CAST(:users AS bigint[]))
