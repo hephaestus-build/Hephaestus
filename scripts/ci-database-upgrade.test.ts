@@ -7,7 +7,7 @@ import { parse, parseDocument } from "yaml";
 
 import { pathFilters } from "./check-affected.ts";
 import { evaluateTierOutput, expandExpressions, jobRuns } from "./ci-contract-support.ts";
-import { isRecord } from "./lib/json.ts";
+import { asArray, isRecord } from "./lib/json.ts";
 
 const java = "server/application/src/main/java/de/tum/cit/aet/hephaestus";
 const workflow = (name: string): Record<string, unknown> => {
@@ -133,6 +133,27 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 	);
 	for (const [name, input] of Object.entries(record(call.inputs, "inputs"))) {
 		assert.equal(record(input, name).required, false, `${name} is optional for the merge group`);
+	}
+});
+
+void test("both upgrade jobs resolve the images before they run the drill", () => {
+	const jobs = record(workflow("release-upgrade.yml").jobs, "jobs");
+	for (const [name, script] of [
+		["upgrade", "release-upgrade-test.ts"],
+		["postgres-major", "postgres-major-upgrade-test.ts"],
+	] as const) {
+		const job = record(jobs[name], name);
+		assert.equal(job.if, undefined);
+		assert.equal(job["continue-on-error"], undefined);
+		const steps = asArray(job.steps, name).map((step) => record(step, name));
+		const setup = steps.find((step) => step.uses === "./.github/actions/setup-toolchain");
+		assert.ok(setup);
+		assert.deepEqual(setup.with, name === "upgrade" ? { install: "frozen" } : undefined);
+		const resolve = steps.findIndex((step) => step.id === "images");
+		const run = steps.findIndex((step) => String(step.run).startsWith(`node scripts/${script} `));
+		assert.ok(steps.indexOf(setup) < resolve && resolve < run, name);
+		assert.equal(steps[run]?.if, undefined);
+		assert.equal(steps[run]?.["continue-on-error"], undefined);
 	}
 });
 

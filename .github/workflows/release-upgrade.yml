@@ -75,8 +75,7 @@ jobs:
         if: steps.checkout.outcome != 'success'
         with: *full-history
 
-      - &toolchain
-        uses: ./.github/actions/setup-toolchain
+      - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
 
@@ -141,7 +140,8 @@ jobs:
     steps:
       - *checkout
       - *checkout-again
-      - *toolchain
+      # This job uses only built-in Node modules. The seeded upgrade also parses Markdown.
+      - uses: ./.github/actions/setup-toolchain
       - *registry
       - *images
       - *disk
