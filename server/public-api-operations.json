@@ -940,6 +940,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-settings",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/{trialId}",
 		"access": "internal"
 	},
@@ -1398,6 +1402,10 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}/feedback-mode",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/practice-settings",
 		"access": "internal"
 	},
 	{

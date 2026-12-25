@@ -217,7 +217,8 @@ public final class WorkspaceTestFixtures {
         }
     }
 
-    private static void inWorkspace(JdbcTemplate jdbc, Object workspaceId, Consumer<JdbcTemplate> write) {
+    /** Runs {@code write} on one connection that carries the account rules of the workspace. */
+    public static void inWorkspace(JdbcTemplate jdbc, Object workspaceId, Consumer<JdbcTemplate> write) {
         jdbc.execute((ConnectionCallback<Boolean>) connection -> {
             var bound = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             String before = bound.queryForObject(

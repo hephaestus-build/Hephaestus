@@ -100,7 +100,9 @@ async function prepared(
 	const [board] = asArray(asRecord(asArray(teams, "teams")[0], "team").items, "items");
 	const more = async (name: string, given: Readonly<Record<string, unknown>>) => {
 		if ("etag" in given) {
-			const { etag } = await client.read("get_review_settings");
+			const { etag } = await client.read(
+				name === "set_default_feedback_mode" ? "get_practice_settings" : "get_review_settings",
+			);
 			return { etag };
 		}
 		if (name === "try_practice") {

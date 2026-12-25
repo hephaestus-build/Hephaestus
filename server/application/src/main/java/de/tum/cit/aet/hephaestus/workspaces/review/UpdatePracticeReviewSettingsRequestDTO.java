@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces.review;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewField;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -37,13 +36,6 @@ public record UpdatePracticeReviewSettingsRequestDTO(
         @Nullable
         PracticeDeliveryStatus deliveryStatus,
 
-        @Schema(
-                description =
-                        "The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset restores"
-                                + " inheritance.")
-        @Nullable
-        FeedbackMode defaultFeedbackMode,
-
         @Schema(description = "Fields to reset back to inherit") @Nullable
         Set<PracticeReviewField> reset,
 
@@ -52,12 +44,4 @@ public record UpdatePracticeReviewSettingsRequestDTO(
                         "Patch generated-path patterns per monitored repository. An empty list clears that repository."
                                 + " Null leaves all unchanged.")
         @Nullable
-        Map<String, List<String>> generatedPaths,
-
-        @Schema(
-                requiredMode = Schema.RequiredMode.NOT_REQUIRED,
-                description = "Whether the workspace default lets a copy appear on the work. Null leaves it unchanged."
-                        + " Turning it on with no stored default mode stores Automatic, the mode a default"
-                        + " without a choice already has.")
-        @Nullable
-        Boolean workCopyEnabled) {}
+        Map<String, List<String>> generatedPaths) {}

@@ -12841,7 +12841,7 @@ export const PracticeReleaseProposalSchema = {
 
 export const PracticeReviewFieldSchema = {
 	type: "string",
-	enum: ["DELIVER_TO_MERGED", "COOLDOWN_MINUTES", "REVIEW_SCOPE", "DEFAULT_FEEDBACK_MODE"],
+	enum: ["DELIVER_TO_MERGED", "COOLDOWN_MINUTES", "REVIEW_SCOPE"],
 } as const;
 
 export const PracticeReviewScopePreviewSchema = {
@@ -12921,22 +12921,6 @@ export const PracticeReviewSettingsSchema = {
 			format: "int32",
 			description: "Raw override; null = inheriting the fleet default",
 		},
-		defaultFeedbackMode: {
-			$ref: "#/components/schemas/FeedbackMode",
-			description: "The default feedback mode when neither the practice nor its group selects one.",
-		},
-		defaultFeedbackModeOverride: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/FeedbackMode",
-					description: "Raw override; null inherits AUTOMATIC with no copy on the work",
-				},
-				{
-					type: "null",
-				},
-			],
-			description: "Raw override; null inherits AUTOMATIC with no copy on the work",
-		},
 		deliverToMerged: {
 			type: "boolean",
 			description: "Effective: deliver feedback to merged PRs/MRs",
@@ -12972,17 +12956,10 @@ export const PracticeReviewSettingsSchema = {
 		scopeSummary: {
 			$ref: "#/components/schemas/PracticeReviewScopeSummary",
 		},
-		workCopyEnabled: {
-			type: "boolean",
-			description:
-				"Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.",
-		},
 	},
 	required: [
 		"cooldownMinutes",
 		"cooldownMinutesOverride",
-		"defaultFeedbackMode",
-		"defaultFeedbackModeOverride",
 		"deliverToMerged",
 		"deliverToMergedOverride",
 		"deliveryStatus",
@@ -12990,7 +12967,6 @@ export const PracticeReviewSettingsSchema = {
 		"generatedPaths",
 		"reviewScope",
 		"scopeSummary",
-		"workCopyEnabled",
 	],
 } as const;
 
@@ -13082,6 +13058,45 @@ export const PracticeScriptRunSchema = {
 		"status",
 		"stopReason",
 	],
+} as const;
+
+export const PracticeSettingsSchema = {
+	type: "object",
+	description:
+		"What a workspace sets for all its practices: the default in force and the stored choice",
+	properties: {
+		defaultFeedbackMode: {
+			$ref: "#/components/schemas/FeedbackMode",
+			description: "The default feedback mode when neither the practice nor its group selects one.",
+		},
+		defaultFeedbackModeOverride: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackMode",
+					description: "Raw override; null inherits AUTOMATIC with no copy on the work",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Raw override; null inherits AUTOMATIC with no copy on the work",
+		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match when updating these settings",
+		},
+		workCopyEnabled: {
+			type: "boolean",
+			description:
+				"Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.",
+		},
+	},
+	required: ["defaultFeedbackMode", "defaultFeedbackModeOverride", "etag", "workCopyEnabled"],
+} as const;
+
+export const PracticeSettingsFieldSchema = {
+	type: "string",
+	enum: ["DEFAULT_FEEDBACK_MODE"],
 } as const;
 
 export const PracticeStandingSchema = {
@@ -23723,11 +23738,6 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 			maximum: 1440,
 			minimum: 0,
 		},
-		defaultFeedbackMode: {
-			$ref: "#/components/schemas/FeedbackMode",
-			description:
-				"The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset restores inheritance.",
-		},
 		deliverToMerged: {
 			type: "boolean",
 			description: "Deliver feedback to already-merged PRs/MRs",
@@ -23759,6 +23769,27 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 		reviewScope: {
 			$ref: "#/components/schemas/WorkspaceReviewScope",
 			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
+		},
+	},
+} as const;
+
+export const UpdatePracticeSettingsRequestSchema = {
+	type: "object",
+	description:
+		"Update what a workspace sets for all its practices. Null fields unchanged; 'reset' removes a stored choice.",
+	properties: {
+		defaultFeedbackMode: {
+			$ref: "#/components/schemas/FeedbackMode",
+			description:
+				"The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE in reset removes the stored mode, and Automatic applies with no copy on the work.",
+		},
+		reset: {
+			type: "array",
+			description: "Fields whose stored choice is removed",
+			items: {
+				$ref: "#/components/schemas/PracticeSettingsField",
+			},
+			uniqueItems: true,
 		},
 		workCopyEnabled: {
 			type: "boolean",
