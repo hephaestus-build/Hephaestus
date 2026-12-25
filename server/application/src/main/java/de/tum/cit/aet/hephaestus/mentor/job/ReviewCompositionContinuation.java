@@ -254,12 +254,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
     @Transactional
     @Override
     public void forget(ReviewJob job) {
-        var output = job.getOutput();
-        if (job.compositionUnrecorded()
-                || (output != null
-                        && RefusalOutcome.PROVIDER_UNAVAILABLE
-                                .name()
-                                .equals(output.path("outcome").asString()))) {
+        if (job.compositionUnrecorded() || job.getOutcome() == RefusalOutcome.PROVIDER_UNAVAILABLE) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
             return;
         }

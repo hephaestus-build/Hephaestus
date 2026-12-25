@@ -109,13 +109,9 @@ public class ReviewJobCompletionService {
         // Settlement reads no item, so a review whose item was removed ends too.
         var kind = assignments.kindAndOrigin(job).kind();
         boolean admitted = ResultAdmissionService.isAdmitted(job);
-        var output = job.getOutput();
-        var outcome = output == null ? "" : output.path("outcome").asString();
-        // The composition claim clears the attempt clock. The measuring run's recorded outcome still proves it ran.
-        boolean executionStarted = job.getExecutionStartedAt() != null
-                || (admitted
-                        && output != null
-                        && output.path(ReviewJobTerminal.MEASURED).isObject());
+        var outcome = job.getOutcome();
+        // The composition claim clears the attempt clock. The measuring run's recorded end still proves it ran.
+        boolean executionStarted = job.getExecutionStartedAt() != null || (admitted && job.getMeasuredStatus() != null);
         boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
         // A review that the team AI rule stopped ends with the rule's reason, taken only from what a stage recorded:
         // the cancel of its claim, its scan step or the proxy, a recheck's refusal, or a withhold that a seal or
@@ -123,7 +119,7 @@ public class ReviewJobCompletionService {
         // Settlement never reads the rule, which can change after the feedback was delivered (#5527).
         boolean teamRefused = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED
-                : RefusalOutcome.TEAM_AI_NOT_PERMITTED.name().equals(outcome) || teamRecorded(job);
+                : outcome == RefusalOutcome.TEAM_AI_NOT_PERMITTED || teamRecorded(job);
         var ended = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.NO_SANDBOX_ROOM
                         ? ReviewStopReason.NO_SANDBOX_ROOM
@@ -132,13 +128,11 @@ public class ReviewJobCompletionService {
                                 : ReviewStopReason.CANCELLED
                 : job.getStatus() == ReviewJobStatus.TIMED_OUT
                         ? ReviewStopReason.TIMED_OUT
-                        : RefusalOutcome.PROVIDER_UNAVAILABLE.name().equals(outcome)
+                        : outcome == RefusalOutcome.PROVIDER_UNAVAILABLE
                                 ? ReviewStopReason.PROVIDER_UNAVAILABLE
-                                : RefusalOutcome.AUTHORITY_CHANGED.name().equals(outcome)
+                                : outcome == RefusalOutcome.AUTHORITY_CHANGED
                                         ? ReviewStopReason.AUTHORITY_CHANGED
-                                        : RefusalOutcome.PRACTICES_DISABLED
-                                                        .name()
-                                                        .equals(outcome)
+                                        : outcome == RefusalOutcome.PRACTICES_DISABLED
                                                 ? ReviewStopReason.PRACTICES_DISABLED
                                                 : !executionStarted
                                                                 || Objects.equals(
@@ -149,9 +143,9 @@ public class ReviewJobCompletionService {
         var reason = teamRefused ? ReviewStopReason.TEAM_AI_NOT_PERMITTED : ended;
         // A refusal before measuring has its own reason: too little evidence, or more than a sandbox holds. The review
         // and each practice that the job leaves open take it, so the next edge selects that practice again.
-        var refusal = RefusalOutcome.INSUFFICIENT_EVIDENCE.name().equals(outcome)
+        var refusal = outcome == RefusalOutcome.INSUFFICIENT_EVIDENCE
                 ? ReviewStopReason.READINESS_REFUSED
-                : RefusalOutcome.WORKSPACE_REFUSED.name().equals(outcome) ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
+                : outcome == RefusalOutcome.WORKSPACE_REFUSED ? ReviewStopReason.EVIDENCE_TOO_LARGE : null;
         // A preparation that no attempt could pass gives its open practices the reason that its capture code names, as
         // when an earlier attempt's staged work is sealed (ReviewAttemptResults.keptStaged). A carried one leaves them
         // owed.
@@ -219,7 +213,7 @@ public class ReviewJobCompletionService {
                                         : admitted || job.getExecutionStartedAt() != null
                                                 ? ReviewStatus.PARTIAL
                                                 : ReviewStatus.FAILED;
-        boolean unconfirmed = RefusalOutcome.COMPOSITION_UNCONFIRMED.name().equals(outcome);
+        boolean unconfirmed = outcome == RefusalOutcome.COMPOSITION_UNCONFIRMED;
         var stop = teamRefused
                 ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
                 : refusal != null

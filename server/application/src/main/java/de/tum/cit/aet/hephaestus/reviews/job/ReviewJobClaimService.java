@@ -311,8 +311,7 @@ public class ReviewJobClaimService {
             job.fail(Instant.now());
             if (ResultAdmissionService.isAdmitted(job)) {
                 // Its results stay. Settlement closes the review as partial: nothing confirms each destination.
-                job.setOutput(
-                        objectMapper.createObjectNode().put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name()));
+                job.dropReport(RefusalOutcome.COMPOSITION_UNCONFIRMED);
                 TransactionCallbacks.afterCommit(() -> jobTelemetry.compositionUnconfirmed(job, fence));
             } else job.setErrorMessage(RunnerEnd.retriesExhausted(job));
             jobRepository.save(job);

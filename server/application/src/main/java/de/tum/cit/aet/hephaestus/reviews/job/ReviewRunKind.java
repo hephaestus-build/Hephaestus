@@ -45,7 +45,6 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Review jobs on runs: one run per job, keyed to its review. A job moves with its run in one transaction: queued with
@@ -83,7 +82,6 @@ public class ReviewRunKind implements WorkspaceRunHandler {
     private final PracticeReviewProperties properties;
     private final ReviewJobAssignments assignments;
     private final AttemptCopyReceipts receipts;
-    private final ObjectMapper mapper;
     private final ReviewStart reviewStart;
     private final ReviewFeedbackRepairs repairs;
     private final MeterRegistry meters;
@@ -97,7 +95,6 @@ public class ReviewRunKind implements WorkspaceRunHandler {
             PracticeReviewProperties properties,
             ReviewJobAssignments assignments,
             AttemptCopyReceipts receipts,
-            ObjectMapper mapper,
             ReviewStart reviewStart,
             ReviewFeedbackRepairs repairs,
             MeterRegistry meters,
@@ -109,7 +106,6 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         this.properties = properties;
         this.assignments = assignments;
         this.receipts = receipts;
-        this.mapper = mapper;
         this.reviewStart = reviewStart;
         this.repairs = repairs;
         this.meters = meters;
@@ -260,7 +256,7 @@ public class ReviewRunKind implements WorkspaceRunHandler {
                     case TEAM_AI_NOT_PERMITTED -> TEAM_AI_NOT_PERMITTED;
                     default -> AUTHORITY_CHANGED;
                 },
-                mapper.createObjectNode().put("outcome", outcome.name()));
+                outcome);
         // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
         // repair was for stops waiting for it.
         if (job.getProcessingStatus() == ProcessingStatus.DONE)
@@ -302,11 +298,7 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         if (ResultAdmissionService.isAdmitted(job)) {
             // Its results stay. Settlement closes the review as partial: nothing confirms each destination's decision.
             jobs.failCompositionUnconfirmed(
-                    job.getId(),
-                    run.id(),
-                    job.getAttempt(),
-                    now,
-                    mapper.createObjectNode().put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name()));
+                    job.getId(), run.id(), job.getAttempt(), now, RefusalOutcome.COMPOSITION_UNCONFIRMED);
             // Counted and logged once the reaper's take-back commits; a run that another replica took back rolls this
             // back.
             var counter = compositionUnconfirmed(reason);
@@ -413,9 +405,9 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         jobs.lockParentOfJob(jobId);
         var job = jobs.lockById(jobId).orElse(null);
         if (job == null || !holds(job, fence) || !ResultAdmissionService.isAdmitted(job)) return false;
-        var output = mapper.createObjectNode().put("outcome", RefusalOutcome.PROVIDER_UNAVAILABLE.name());
-        if (jobs.failCompositionUnconfirmed(jobId, fence.runId(), job.getAttempt(), Instant.now(), output) == 0)
-            return false;
+        if (jobs.failCompositionUnconfirmed(
+                        jobId, fence.runId(), job.getAttempt(), Instant.now(), RefusalOutcome.PROVIDER_UNAVAILABLE)
+                == 0) return false;
         repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.PROVIDER.name());
         ReviewJobTerminal.endRun(runs, fence, ReviewJobStatus.FAILED);
         events.publishEvent(new CompositionAttemptEnded(job.getWorkspaceId(), jobId));

@@ -285,7 +285,7 @@ Read the metrics first, then the log, then the rows of one review.
      FROM feedback f WHERE f.workspace_id = <ws> AND f.review_id = '<review>';
    ```
 
-   Do not select `body`, `provenance`, `summary`, `explanation`, `evidence`, `input`, `output` or `error_message`.
+   Do not select `body`, `provenance`, `summary`, `explanation`, `evidence`, `input`, `output`, `measured_error` or `error_message`.
    An empty `feedback_producer` means that no seal chose a producer for the job: it did not seal, or it is a trial.
    `LEGACY` with an empty `feedback_producer_reason` is a job from before this signal: it never sealed, or it sealed on a server that did not know the pin. It composes as `LEGACY` does.
 6. Decide.
