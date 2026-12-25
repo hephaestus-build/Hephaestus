@@ -50,9 +50,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>{@link #check} runs after the transport holds the outbox action, and takes the request, the effect and the
  * person's notice {@code FOR SHARE}, then the authority guards and the basis, in that order. It answers
  * {@code DEADLINE_PASSED} before any refusal that waits ({@code HELD}, {@code NOTICE_UNCONFIRMED},
- * {@code OBSERVATION_STALE}): the outbox clears an action's expiry once its write began, so only this answer ends a
- * waiting effect at its deadline. The readers are the transport's own proof: the adapter observes the asker in the DM
- * before it asks, and this proof requires the asker among the proven readers.
+ * {@code OBSERVATION_STALE}): the outbox clears the expiry of a post once its write began, so only this answer ends a
+ * waiting post at its deadline. A retract keeps its expiry. The readers are the transport's own proof: the adapter
+ * observes the asker in the DM before it asks, and this proof requires the asker among the proven readers.
  *
  * <p>{@link #settleAction} records the first outcome of an action and keeps it. A retention notice that ends undelivered
  * is re-armed in the same transaction while an answer waits for it.

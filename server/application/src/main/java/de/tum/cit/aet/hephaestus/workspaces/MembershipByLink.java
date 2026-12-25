@@ -47,8 +47,26 @@ public class MembershipByLink {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean join(long workspaceId, long accountId) {
-        boolean joined = memberships.insertJoinedByLink(workspaceId, accountId) == 1
-                || memberships.rejoinByLink(workspaceId, accountId) == 1;
+        var place = memberships
+                .findPlaceFacts(workspaceId, accountId)
+                .map(MembershipRepository.PlaceFacts::place)
+                .orElse(null);
+        // The caller holds the workspace share-locked, so another join of the account can commit after this read. Each
+        // write names in SQL what it expects, and the join that comes second writes nothing.
+        boolean joined = new MembershipRequest(accountId, place, new MembershipRequest.JoinByLink()).answer()
+                        instanceof MembershipRequest.Change(var after, var _)
+                && (memberships.insertJoinedByLink(
+                                        workspaceId,
+                                        accountId,
+                                        after.role().name(),
+                                        after.source().name())
+                                == 1
+                        || memberships.rejoinByLink(
+                                        workspaceId,
+                                        accountId,
+                                        after.role().name(),
+                                        after.source().name())
+                                == 1);
         if (memberships.lockStandingMembership(workspaceId, accountId).isEmpty()) {
             throw new IllegalStateException("A membership made under the workspace lock is not current");
         }

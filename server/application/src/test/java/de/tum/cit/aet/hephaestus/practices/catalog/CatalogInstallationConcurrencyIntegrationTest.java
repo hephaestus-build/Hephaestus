@@ -11,9 +11,12 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeUpdateDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -24,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -50,7 +54,7 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
     PracticeRepository practices;
 
     @Autowired
-    WorkspaceRepository workspaces;
+    ApplicationEventPublisher events;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -60,25 +64,60 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
         var owner = persistUser("install-owner");
         var workspace = createWorkspace("catalog-install", "Install", "install-org", AccountType.ORG, owner);
         installer.install(workspace.getId());
-        var first = workspaces.findById(workspace.getId()).orElseThrow().getPracticeCatalogInstalledAt();
-        assertThat(first).isNotNull();
+        var first = PracticeSettingsFixtures.catalogInstallations(workspace.getId());
+        assertThat(first).singleElement().isNotNull();
         List<Long> ids = practices.findByWorkspaceId(workspace.getId()).stream()
                 .map(Practice::getId)
                 .toList();
         assertThat(ids).isNotEmpty();
         installer.install(workspace.getId());
-        assertThat(workspaces.findById(workspace.getId()).orElseThrow().getPracticeCatalogInstalledAt())
+        assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
                 .isEqualTo(first);
         assertThat(practices.findByWorkspaceId(workspace.getId()))
                 .extracting(Practice::getId)
                 .containsExactlyInAnyOrderElementsOf(ids);
     }
 
+    /** The upgrade gave this workspace its row, and no copy of the catalog. */
+    @Test
+    void shouldInstallIntoTheStoredRowWhenTheWorkspaceNeverGotACopy() {
+        var owner = persistUser("no-copy-owner");
+        var workspace = createWorkspace("no-copy", "No copy", "no-copy-org", AccountType.ORG, owner);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("INSERT INTO practice_settings (workspace_id, version) VALUES (?, 0)", workspace.getId());
+        assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
+                .containsOnlyNulls();
+
+        installer.install(workspace.getId());
+
+        assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
+                .singleElement()
+                .isNotNull();
+        assertThat(practices.findByWorkspaceId(workspace.getId())).isNotEmpty();
+    }
+
+    /** Hephaestus creates no personal space yet. Its creator gets the row in the same way: with the event. */
+    @Test
+    void shouldGiveAPersonalSpaceItsRowBeforeTheCommitOfItsCreation() {
+        long ownerId = Objects.requireNonNull(persistAccount("Personal owner").getId());
+
+        long space = Objects.requireNonNull(transactions.execute(status -> {
+            long created = PersonalSpaceFixtures.insert(jdbc, ownerId);
+            events.publishEvent(new WorkspaceCreatedEvent(created));
+            return created;
+        }));
+
+        assertThat(PracticeSettingsFixtures.catalogInstallations(space))
+                .singleElement()
+                .isNotNull();
+    }
+
     @Test
     void shouldInstallTheCommittedDefinitionWhenACatalogWriteIsInProgress() throws Exception {
         var owner = persistUser("install-race-owner");
         var workspace = createWorkspace("catalog-race", "Install race", "install-race-org", AccountType.ORG, owner);
-        assertThat(workspace.getPracticeCatalogInstalledAt()).isNull();
+        assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
+                .isEmpty();
         var current = catalog.effectiveCatalog().practices().stream()
                 .filter(entry -> entry.shipped() != null)
                 .findFirst()
@@ -142,7 +181,8 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
                 .orElseThrow();
         assertThat(versions.definitionOf(installed.getCurrentVersion()).criteria())
                 .isEqualTo("Committed catalog criteria");
-        assertThat(workspaces.findById(workspace.getId()).orElseThrow().getPracticeCatalogInstalledAt())
+        assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
+                .singleElement()
                 .isNotNull();
         assertThat(presenter.history(installed)).hasSize(1);
     }

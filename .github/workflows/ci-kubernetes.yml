@@ -166,12 +166,10 @@ jobs:
           # The release serves through the Gateway of k3s's Traefik, as in `vp run dev:kubernetes`.
           node scripts/kubernetes-cluster.ts prepare --work "$work" --images release-images.tsv --commit "$COMMIT" --gateway
           node scripts/kubernetes-cluster.ts gateway --work "$work"
-      # turn-roll installs its own release with the fake provider. Installing it first here would
+      # The turn drills install their own release with the fake provider. Installing it first here would
       # wait for the same application twice and extend the queue's critical path.
-      - name: Install, upgrade and verify
+      - name: Install and verify
         if: env.DRILLS == 'false'
-        env:
-          COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/kubernetes-cluster"
@@ -179,13 +177,36 @@ jobs:
           # shellcheck disable=SC2086 # PROFILES is a list of flags.
           node scripts/kubernetes-cluster.ts install --work "$work" $PROFILES
           node scripts/kubernetes-cluster.ts verify
+      # A node that joins gets the agent image from the DaemonSet, and its first sandbox pulls nothing.
+      # It runs beside the upgrade. The node is cordoned, so of the release only the DaemonSet of the agent image runs there.
+      - name: Start a sandbox on a new node without an image pull
+        background: true
+        if: ${{ env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
+        run: |
+          set -euo pipefail
+          if [ "$GVISOR" = true ]; then set -- --gvisor "$RUNNER_TEMP/gvisor"; fi
+          node scripts/sandbox-prepull-drill.ts "$@"
+      - name: Upgrade
+        if: env.DRILLS == 'false'
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/kubernetes-cluster"
+          if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
           # A second prepare keeps the Secrets that the database started with, as a second dev run does.
           node scripts/kubernetes-cluster.ts prepare --work "$work" --images release-images.tsv --commit "$COMMIT" --gateway
           # A changed release identity rolls every role but PostgreSQL, whose Pods must stay.
           # shellcheck disable=SC2086
           node scripts/kubernetes-cluster.ts upgrade --work "$work" $PROFILES --set "release.version=v0.0.1-cluster"
+      # The new node is gone before the next step waits for every workload and opens the sandbox boundary.
+      - wait-all: true
+      - name: Verify the upgrade
+        if: env.DRILLS == 'false'
+        run: |
+          set -euo pipefail
           node scripts/kubernetes-cluster.ts verify
-          node scripts/kubernetes-cluster.ts request --work "$work"
+          node scripts/kubernetes-cluster.ts request --work "$RUNNER_TEMP/kubernetes-cluster"
       # A TURN run keeps its bash command, run fence and physical conversation sandbox through a server roll.
       # The fake model provider runs in the Pod network, which k3s gives 10.42.0.0/16.
       - name: Keep a TURN run in its sandbox through a server roll
@@ -194,12 +215,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
+          # The second drill runs on the install of the first. A deleted question fences its running reply, and a
+          # removed thread anchor reaches no later model request.
           # shellcheck disable=SC2086 # PROFILES is a list of flags.
-          node scripts/kubernetes-cluster.ts turn-roll --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES \
-            --set "release.version=v0.0.1-cluster" --pod-cidr 10.42.0.0/16
-          # A deleted question fences its running reply, and a removed thread anchor reaches no later model request.
-          # shellcheck disable=SC2086
-          node scripts/kubernetes-cluster.ts turn-removal --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES \
+          node scripts/kubernetes-cluster.ts turn-roll turn-removal --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES \
             --set "release.version=v0.0.1-cluster" --pod-cidr 10.42.0.0/16
       # k3s gives Pods 10.42.0.0/16, where the drill's S3 server runs. The drill installs its own source release.
       - name: Back up, then restore to a point in time
@@ -209,13 +228,6 @@ jobs:
           if [ "$GVISOR" = true ]; then PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"; fi
           # shellcheck disable=SC2086 # PROFILES is a list of flags.
           node scripts/kubernetes-cluster.ts backup-drill --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES --pod-cidr 10.42.0.0/16
-      # A node that joins gets the agent image from the DaemonSet, and its first sandbox pulls nothing.
-      - name: Start a sandbox on a new node without an image pull
-        if: ${{ env.KUBERNETES_MINOR == '1.37' && env.KUBERNETES_ARCH == 'amd64' && env.DRILLS == 'false' }}
-        run: |
-          set -euo pipefail
-          if [ "$GVISOR" = true ]; then set -- --gvisor "$RUNNER_TEMP/gvisor"; fi
-          node scripts/sandbox-prepull-drill.ts "$@"
       # Eviction fixtures use their own namespace and tainted node, so they can run alongside
       # the turn on the release's untainted nodes. Both results join before this job can pass.
       - name: Verify kubelet memory eviction order on a disposable node

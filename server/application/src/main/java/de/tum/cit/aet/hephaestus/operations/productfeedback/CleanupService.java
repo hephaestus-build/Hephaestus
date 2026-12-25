@@ -120,8 +120,8 @@ class CleanupService {
     ActionResult clean(ActionAttempt attempt, UUID recordId) {
         Job job = job(recordId);
         if (job == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        // An attempt after a failed write keeps rereading, and expiry does not end an action whose write may have
-        // started: the deadline holds here too, so the record goes to a maintainer in time.
+        // The action expires at this time too, and the outbox starts no attempt after it. This check covers an attempt
+        // that it claimed just before.
         if (!job.createdAt().plus(MANUAL_AFTER).isAfter(clock.instant()))
             return new ActionResult.Cancelled(ActionStopReason.EXPIRED);
         boolean fenced = false;

@@ -1221,6 +1221,7 @@ Eviction fixtures use their own namespace and a tainted disposable node.
 
 The qualification cluster owns chart lint, upgrade checks, adapter probes and new-node image prepull checks.
 The drill cluster and the recovery cluster do not repeat them.
+The new-node check runs beside the upgrade, on a cordoned node. The job removes that node before it verifies the upgrade.
 
 If this split increases the measured merge-group verdict median or p90, revert the split or move the roll to nightly.
 A failed roll fails the Kubernetes stage and blocks the merge group through `CI Status Gate`.
@@ -2023,8 +2024,9 @@ A commit from before an image was renamed or added published nothing under that 
   The kind leg removes kind's bind mounts over `/sys/devices/virtual/dmi/id` on each
   node, because with them no sandbox Pod with `hostUsers: false` can start. It tests the commit that `main` receives, so a pull request does not repeat
   them. A dispatch that starts this stage runs the drill job and both clusters.
-  On the latest minor on amd64, the separate queue/nightly drill job runs `kubernetes-cluster.ts turn-roll`.
-  In this drill, a conversation turn runs `bash` in its conversation sandbox while the servers roll.
+  On the latest minor on amd64, the separate queue/nightly drill job runs `kubernetes-cluster.ts turn-roll turn-removal`.
+  Both drills run one after the other on one install, with one fake model provider and one sign-in server.
+  In the first drill, a conversation turn runs `bash` in its conversation sandbox while the servers roll.
   The sandbox driver keeps the run lease and uses the gateway of the replacement server.
   The turn must end DONE on its first attempt in the same sandbox.
   The fake model provider of the [capacity benchmark](./capacity-benchmark.mdx) scripts the turn.
@@ -2035,8 +2037,7 @@ A commit from before an image was renamed or added published nothing under that 
   A signed Events API message from the member's linked Slack identity must start a turn in a new sandbox.
   The turn must end DONE, and the fake must receive the answer as `chat.postMessage` in the member's DM.
   This drill is the CI proof of a conversation answer in the app and in Slack. [End-to-end testing](./e2e-testing.mdx#conversation-turns) lists the stand-ins.
-  After it, the same job runs `kubernetes-cluster.ts turn-removal` on the same release.
-  It deletes a question while its turn runs and checks that the turn stopped and stored nothing more.
+  The second drill deletes a question while its turn runs and checks that the turn stopped and stored nothing more.
   It also checks that no later model request holds the deleted question's text, which an answer had quoted.
   It also checks that a person who chooses "No AI" while they wait for an answer gets none.
   A member who leaves the workspace gets none either, and the turn of another person goes on.

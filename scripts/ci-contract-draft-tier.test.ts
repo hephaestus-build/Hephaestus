@@ -688,27 +688,31 @@ void describe("ci-contract: draft tier", () => {
 		const gated = needsOf(cicd, "all-ci-passed");
 		const changes = trackedChanges();
 		assert.ok(changes.size > 10);
-		let refusals = 0;
+		// Between selections only the script and `NEEDS` differ, so the step runs once for each distinct pair.
+		// The expected status is part of the key: one pair with two expectations must fail.
+		const steps = new Map<
+			string,
+			{ file: string; script: string; needs: string; status: string }
+		>();
 		for (const file of changes.values()) {
 			const group = simulate({ draft: false, full: "false" }, filterOutputs([file]), "merge_group");
-			const results = Object.fromEntries(gated.map((name) => [name, group.results[name] ?? ""]));
-			const run = await runStep(render(verdict, results, group.outputs, { event: "merge_group" }), {
-				NEEDS: JSON.stringify(jobsOf(results)),
-				MERGE_GROUP: "true",
-			});
-			assert.deepEqual(run.outputs, { status: "success" }, `${file}: ${run.diagnosis}`);
+			const passed = Object.fromEntries(gated.map((name) => [name, group.results[name] ?? ""]));
+			const add = (results: typeof passed, status: string) => {
+				const script = render(verdict, results, group.outputs, { event: "merge_group" });
+				const needs = JSON.stringify(jobsOf(results));
+				steps.set(JSON.stringify([script, needs, status]), { file, script, needs, status });
+			};
+			add(passed, "success");
 			// The suites cannot run without the test classes, so a group that selects them needs that job too.
-			if (results["server-test-classes"] === "success") {
-				const without = { ...results, "server-test-classes": "skipped" };
-				const refused = await runStep(
-					render(verdict, without, group.outputs, { event: "merge_group" }),
-					{ NEEDS: JSON.stringify(jobsOf(without)), MERGE_GROUP: "true" },
-				);
-				assert.deepEqual(refused.outputs, { status: "failure" }, file);
-				refusals += 1;
+			if (passed["server-test-classes"] === "success") {
+				add({ ...passed, "server-test-classes": "skipped" }, "failure");
 			}
 		}
-		assert.ok(refusals > 0);
+		for (const { file, script, needs, status } of steps.values()) {
+			const run = await runStep(script, { NEEDS: needs, MERGE_GROUP: "true" });
+			assert.deepEqual(run.outputs, { status }, `${file}: ${run.diagnosis}`);
+		}
+		assert.ok([...steps.values()].some(({ status }) => status === "failure"));
 	});
 
 	void test("a failed pull-request read leaves the draft tier for the fuller tier", () => {

@@ -2699,6 +2699,27 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 	);
 });
 
+/** The command of a named step in a job of the cluster workflow. */
+function stepCommand(
+	kubernetes: ReturnType<typeof parseDocument>,
+	key: string,
+	name: string,
+): string {
+	return asString(namedStep(kubernetes, ["jobs", key], name).get("run"), `${key}: ${name}`);
+}
+
+/** A step that installs or upgrades must add the same gVisor flags as the install of `k3d`. */
+function assertSandboxesUseGvisor(
+	kubernetes: ReturnType<typeof parseDocument>,
+	command: string,
+): void {
+	const flags =
+		/^if \[ "\$GVISOR" = true \]; then PROFILES="\$PROFILES .*runtimeClassName=gvisor.*$/mu;
+	const added = flags.exec(command)?.[0];
+	assert.ok(added !== undefined, "the step gives its sandboxes gVisor");
+	assert.equal(added, flags.exec(stepCommand(kubernetes, "k3d", "Install and verify"))?.[0]);
+}
+
 void test("the queue runs roll, while nightly and dispatch add eviction", async () => {
 	const kubernetes = parseDocument(await readFile(".github/workflows/ci-kubernetes.yml", "utf8"));
 	const jobs = kubernetes.get("jobs");
@@ -2754,7 +2775,9 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 					drills && event !== "pull_request" && event !== "merge_group",
 				);
 				const restore = key === "k3d-restore";
-				assert.equal(selected("Install, upgrade and verify"), !drills && !restore);
+				for (const name of ["Install and verify", "Upgrade", "Verify the upgrade"]) {
+					assert.equal(selected(name), !drills && !restore);
+				}
 				assert.equal(
 					selected("Start a sandbox on a new node without an image pull"),
 					key === "k3d",
@@ -2775,17 +2798,47 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	assert.deepEqual(permissions.toJSON(), { contents: "read", packages: "read" });
 	const steps = drillJob.get("steps");
 	assert.ok(isSeq(steps));
-	const join = steps.items.findIndex((item) => isMap(item) && item.get("wait-all") === true);
+	const position = (name: string) =>
+		steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+	const joins = steps.items.flatMap((item, index) =>
+		isMap(item) && item.get("wait-all") === true ? [index] : [],
+	);
+	const nodeCheck = "Start a sandbox on a new node without an image pull";
+	assert.equal(namedStep(kubernetes, ["jobs", "k3d"], nodeCheck).get("background"), true);
+	assert.ok(position("Install and verify") < position(nodeCheck));
+	assert.ok(position(nodeCheck) < position("Upgrade"));
+	assert.ok(
+		joins.some((join) => position("Upgrade") < join && join < position("Verify the upgrade")),
+		"the new node must be gone before the check that opens the sandbox boundary",
+	);
+	const upgrade = stepCommand(kubernetes, "k3d", "Upgrade");
+	assert.match(
+		upgrade,
+		/^node scripts\/kubernetes-cluster\.ts upgrade --work "[^"]+" \$PROFILES /mu,
+	);
+	assertSandboxesUseGvisor(kubernetes, upgrade);
+	const join = joins.at(-1) ?? -1;
 	for (const name of [
 		"Keep a TURN run in its sandbox through a server roll",
 		"Verify kubelet memory eviction order on a disposable node",
 	]) {
-		const index = steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+		const index = position(name);
 		const worker = namedStep(kubernetes, ["jobs", "k3d-drills"], name);
 		assert.equal(worker.get("background"), true);
 		assert.equal(worker.has("continue-on-error"), false);
 		assert.ok(index < join, "both native results must join before the job passes");
 	}
+	// One command runs both drills on one install, so a dropped name would drop a drill without a failure.
+	const drills = stepCommand(
+		kubernetes,
+		"k3d-drills",
+		"Keep a TURN run in its sandbox through a server roll",
+	);
+	assert.match(
+		drills,
+		/^node scripts\/kubernetes-cluster\.ts turn-roll turn-removal --work "[^"]+" \$PROFILES /mu,
+	);
+	assertSandboxesUseGvisor(kubernetes, drills);
 	const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const filter = step(cicd, ["jobs", "detect-changes"], "dorny/paths-filter");
 	const filters = asRecord(parseDocument(String(filter.get("filters"))).toJSON(), "CI filters");
@@ -2886,19 +2939,17 @@ void test("replacement-storage recovery runs nightly and in each cluster run of 
 		assert.ok(value !== undefined, key.join("."));
 		assert.equal(value, kubernetes.getIn(["jobs", "k3d", ...key]), key.join("."));
 	}
-	const command = (key: string, name: string) =>
-		String(namedStep(kubernetes, ["jobs", key], name).get("run"));
-	const restore = command("k3d-restore", "Back up, then restore to a point in time");
+	const restore = stepCommand(
+		kubernetes,
+		"k3d-restore",
+		"Back up, then restore to a point in time",
+	);
 	assert.match(
 		restore,
 		/kubernetes-cluster\.ts backup-drill --work "[^"]+" \$PROFILES /u,
 		"the recovery installs the profiles of its job",
 	);
-	const gvisor =
-		/^if \[ "\$GVISOR" = true \]; then PROFILES="\$PROFILES .*runtimeClassName=gvisor.*$/mu;
-	const sandboxed = gvisor.exec(restore)?.[0];
-	assert.ok(sandboxed !== undefined, "the recovery installs its sandboxes with gVisor");
-	assert.equal(sandboxed, gvisor.exec(command("k3d", "Install, upgrade and verify"))?.[0]);
+	assertSandboxesUseGvisor(kubernetes, restore);
 	assert.equal(
 		kubernetes.getIn(["on", "workflow_call", "inputs", "backup-drill", "default"]),
 		false,
