@@ -123,7 +123,7 @@ The panels send tokens only to your Hephaestus instance, so this race does not e
   The capture reads no colour, authors, comments or plugin data. It uses a note’s position only to identify the table cell under its centre.
 - With each submission the plugin sends `WHOLE_PAGE` or `PART_OF_PAGE`. Hephaestus uses it to tell a review how much of the page it reads.
   For this, the preview reads the ID and the visibility of the items that lie directly on the page. It sends neither.
-  `WHOLE_PAGE` needs each visible item on the page selected, no content left out by the member, and no failed read (`pageExtent` in `src/previewer.ts`).
+  `WHOLE_PAGE` needs each visible item on the page selected, no content left out by the member, no selected item of a kind that the plugin does not know, and no failed read (`pageExtent` in `src/previewer.ts`).
 - The manifest asks for `dynamic-page` document access, under which Figma refuses its synchronous document APIs.
   Figma's ESLint plugin (`eslint.config.ts`) refuses those APIs. Oxlint refuses a Figma method taken off its node: Figma throws when the method runs without its node.
 - Every relaunch and plugin-data call checks that the node has the method. Some FigJam table nodes lack them, and an unguarded call throws.

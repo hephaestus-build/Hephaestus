@@ -317,10 +317,10 @@ class TeamSubmissionService implements TeamSubmissions {
                 && Objects.equals(stored, note);
     }
 
-    /** A draft that does not say its extent says nothing against the version's. One that does names what must be stored. */
+    /** Whether the version holds what the draft says. A draft without an extent matches only a version without one. */
     private static boolean extentMatches(StoredVersion version, Draft draft) {
         @Nullable CapturedExtent extent = draft.extent();
-        return extent == null || extent.name().equals(version.extent());
+        return Objects.equals(extent == null ? null : extent.name(), version.extent());
     }
 
     private static Submitted existing(StoredVersion version) {

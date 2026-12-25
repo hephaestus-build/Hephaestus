@@ -51,8 +51,8 @@ public interface TeamSubmissions {
 
     /**
      * Stores the work as a new immutable version. It returns an existing version where the request key already made one
-     * from the same draft, or where the item's newest version still holds the same document. A draft with
-     * an extent finds only a version with that extent; a draft without one finds a version of any extent.
+     * from the same draft, or where the item's newest version still holds the same document with
+     * the same extent. A draft that does not say its extent finds only a version whose extent is not known.
      *
      * @param requestKey one key for each submission that the sender means, so that a retry stores nothing twice
      */

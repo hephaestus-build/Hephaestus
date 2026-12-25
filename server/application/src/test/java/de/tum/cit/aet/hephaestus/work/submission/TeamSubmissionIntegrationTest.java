@@ -510,7 +510,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"document", "title", "note", "shared", "link", "extent", "item", "member", "ended"})
+    @ValueSource(
+            strings = {"document", "title", "note", "shared", "link", "extent", "no extent", "item", "member", "ended"})
     void shouldRefuseARequestKeyThatAlreadyStandsForOtherWork(String change) {
         var key = UUID.randomUUID();
         var note = new Note("Why", false);
@@ -545,7 +546,9 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 change.equals("note") ? null : change.equals("shared") ? new Note("Why", true) : note,
                 change.equals("link") ? null : link,
                 null,
-                change.equals("extent") ? CapturedExtent.PART_OF_PAGE : CapturedExtent.WHOLE_PAGE);
+                change.equals("no extent")
+                        ? null
+                        : change.equals("extent") ? CapturedExtent.PART_OF_PAGE : CapturedExtent.WHOLE_PAGE);
         var sender = sender(change.equals("member") ? classmate : student);
         long stored = count("SELECT count(*) FROM team_item_version");
 
@@ -659,25 +662,31 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("-", "WHOLE_PAGE", "PART_OF_PAGE");
     }
 
+    /** A sender that does not say the extent cannot vouch for the whole page that an earlier version holds. */
     @Test
-    void shouldReturnTheNewestVersionWhenTheSameDocumentComesWithItsExtentOrWithNone() {
-        var key = UUID.randomUUID();
-        var part = draft(null, CapturedExtent.PART_OF_PAGE);
-        var first = submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, part, key);
-
-        var again = submissions.submit(
+    void shouldStoreOneNewVersionOfUnknownExtentWhenTheSameDocumentComesWithoutOne() {
+        var whole = submissions.submit(
                 sender(student),
                 CaptureRoute.PLUGIN_CAPTURE,
-                draft(first.itemId(), CapturedExtent.PART_OF_PAGE),
+                draft(null, CapturedExtent.WHOLE_PAGE),
                 UUID.randomUUID());
-        var notSaid = submit(student, first.itemId(), "figma-v1.json");
-        var retry = submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft(null, "figma-v1.json"), key);
+        var wholeAgain = submissions.submit(
+                sender(student),
+                CaptureRoute.PLUGIN_CAPTURE,
+                draft(whole.itemId(), CapturedExtent.WHOLE_PAGE),
+                UUID.randomUUID());
+        var notSaid = submit(student, whole.itemId(), "figma-v1.json");
+        var notSaidAgain = submit(student, whole.itemId(), "figma-v1.json");
 
-        assertThat(List.of(again.versionId(), notSaid.versionId(), retry.versionId()))
-                .containsOnly(first.versionId());
+        assertThat(wholeAgain.versionId()).isEqualTo(whole.versionId());
+        assertThat(notSaid.created()).isTrue();
+        assertThat(notSaidAgain.created()).isFalse();
+        assertThat(notSaidAgain.versionId()).isEqualTo(notSaid.versionId());
         assertThat(jdbc.queryForList(
-                        "SELECT extent FROM team_item_version WHERE item_id = ?", String.class, first.itemId()))
-                .containsExactly("PART_OF_PAGE");
+                        "SELECT coalesce(extent, '-') FROM team_item_version WHERE item_id = ? ORDER BY sequence_number",
+                        String.class,
+                        whole.itemId()))
+                .containsExactly("WHOLE_PAGE", "-");
     }
 
     @Test
