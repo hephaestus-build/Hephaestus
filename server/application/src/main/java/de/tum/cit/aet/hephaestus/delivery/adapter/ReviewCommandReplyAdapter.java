@@ -106,7 +106,7 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
                 : connections.findActiveId(workspace, answer.provider()).orElse(null);
         return connection != null
                 && connections.holdForActivity(workspace, connection)
-                && targets.find(workspace, answer.itemId()).isPresent();
+                && targets.isReachable(workspace, answer.itemId());
     }
 
     @Override

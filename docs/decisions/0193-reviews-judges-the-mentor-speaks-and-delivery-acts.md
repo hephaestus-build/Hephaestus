@@ -44,6 +44,15 @@ Work owns the review threads, so it now answers whether a thread is resolved.
 Work also announces a resolved or reopened thread directly to the Mentor.
 `ReviewThreadChangedEvent` in `work.spi` replaces `WorkFeedbackThreadChangedEvent` of Delivery.
 
+## Amendment of 2026-12-25: a message carries its place
+
+The Mentor now asks `Evidence`, a contract of Work, for the place of a message in the version that the finding holds.
+A place has the address of the work at its provider, and the base and head commits. The path, the side and the lines already travel with each note.
+The Mentor gives the place to Delivery in `FeedbackTarget`.
+Before a package, a change to a copy or a change to a thread, the Mentor asks again, because a repository can get a new path between the order and the write.
+If Work has no place, Delivery writes nothing.
+Delivery still finds the third commit of a GitLab line comment itself, because only GitLab gives that commit.
+
 ## Consequences
 
 The split of `feedback_copy` for Delivery needs its own migration after the module move, and a rollback test for it.

@@ -99,11 +99,9 @@ de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.t
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmGitTree$Inventory x5
 
 # Work has no interface with work.scm.domain.item.ScmItemAccess yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess x5
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess x3
 
 # Work has no interface with work.scm.domain.item.ScmItemEvents yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents x6
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents x8
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents x1
 
@@ -118,19 +116,7 @@ de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler 
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryAccess x4
 
 # Work has no interface with work.scm.domain.item.ScmVersion yet.
-de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubLineNoteWriter -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion x1
-de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiffVersionReader -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion x1
-de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabDiscussionNotes -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion x2
-de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabFeedbackCopyReader -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion x1
-de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabLineNoteWriter -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion x4
 de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier -> de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion x1
-
-# Work has no interface with work.scm.domain.pullrequestreview.PullRequestReviewRepository yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository x3
-
-# Work has no interface with work.scm.domain.repository.RepositoryRepository yet.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmDeliveryMarkers -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository x3
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository x3
 
 # Work has no interface with work.scm.github.issue.GitHubIssueProcessor yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor x3

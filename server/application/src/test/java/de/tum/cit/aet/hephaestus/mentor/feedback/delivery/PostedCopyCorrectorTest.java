@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -95,7 +97,13 @@ class PostedCopyCorrectorTest {
         when(transactions.admitCorrection(1, id, OWNER, copyId, false)).thenReturn(CorrectionAdmission.ADMITTED);
         when(writer.updateSummary(eq(target), any(), any()))
                 .thenReturn(new CopyUpdateReceipt(copyId, CopyUpdateKind.EDITED, "note-17", null, null));
-        new PostedCopyCorrector(repository, visibility, List.of(writer), List.of(), transactions)
+        new PostedCopyCorrector(
+                        repository,
+                        visibility,
+                        List.of(writer),
+                        List.of(),
+                        transactions,
+                        FeedbackTargetResolverMocks.unmoved())
                 .correct(
                         new FeedbackSendTransactions.Attempt(feedback, FeedbackSendAction.RETRACT, List.of(copy), 1),
                         target,
@@ -162,7 +170,13 @@ class PostedCopyCorrectorTest {
         });
         when(writer.updateSummary(eq(target), any(), any()))
                 .thenReturn(new CopyUpdateReceipt(first, CopyUpdateKind.EDITED, "note-1", null, null));
-        new PostedCopyCorrector(mock(FeedbackCopyRepository.class), visibility, List.of(writer), List.of(), tx)
+        new PostedCopyCorrector(
+                        mock(FeedbackCopyRepository.class),
+                        visibility,
+                        List.of(writer),
+                        List.of(),
+                        tx,
+                        FeedbackTargetResolverMocks.unmoved())
                 .correct(
                         new FeedbackSendTransactions.Attempt(
                                 parent,
@@ -175,6 +189,55 @@ class PostedCopyCorrectorTest {
         verify(tx).admitCorrection(1, id, owner, second, true);
         verify(writer, times(1)).updateSummary(eq(target), any(), any());
         verify(writer).updateSummary(eq(target), eq(new SummaryHandle("note-1", null)), any());
+    }
+
+    @Test
+    void shouldCorrectEachCopyAtThePlaceThatWorkKnowsThen() {
+        var writer = mock(SummaryWriter.class);
+        var tx = mock(CopyCorrectionTransactions.class);
+        var target = mock(FeedbackTarget.class);
+        var renamed = mock(FeedbackTarget.class);
+        var integration = mock(WorkspaceConnectionRef.class);
+        when(target.integration()).thenReturn(integration);
+        when(renamed.integration()).thenReturn(integration);
+        when(integration.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(writer.kind()).thenReturn(IntegrationKind.GITLAB);
+        var targets = FeedbackTargetResolverMocks.unmoved();
+        when(targets.current(target)).thenReturn(target, renamed);
+        UUID id = UUID.randomUUID(), first = UUID.randomUUID(), second = UUID.randomUUID();
+        when(tx.admitCorrection(eq(1L), eq(id), eq(OWNER), any(), eq(true))).thenReturn(CorrectionAdmission.ADMITTED);
+        var places = new HashMap<SummaryHandle, FeedbackTarget>();
+        when(writer.updateSummary(any(), any(), any())).thenAnswer(call -> {
+            SummaryHandle note = call.getArgument(1);
+            places.put(note, call.getArgument(0));
+            SummaryContent content = call.getArgument(2);
+            return new CopyUpdateReceipt(content.copyId(), CopyUpdateKind.EDITED, note.externalRef(), null, null);
+        });
+
+        new PostedCopyCorrector(
+                        mock(FeedbackCopyRepository.class),
+                        mock(FeedbackVisibilityService.class),
+                        List.of(writer),
+                        List.of(),
+                        tx,
+                        targets)
+                .correct(
+                        new FeedbackSendTransactions.Attempt(
+                                Feedback.builder()
+                                        .id(id)
+                                        .workspaceId(1)
+                                        .body("Guidance.")
+                                        .build(),
+                                FeedbackSendAction.RETRACT,
+                                List.of(retracted(id, first, 0, "note-1"), retracted(id, second, 1, "note-2")),
+                                1),
+                        target,
+                        OWNER);
+
+        assertThat(places)
+                .containsOnly(
+                        entry(new SummaryHandle("note-1", null), target),
+                        entry(new SummaryHandle("note-2", null), renamed));
     }
 
     @Test
@@ -201,7 +264,8 @@ class PostedCopyCorrectorTest {
                         mock(FeedbackVisibilityService.class),
                         List.of(writer),
                         List.of(),
-                        tx)
+                        tx,
+                        FeedbackTargetResolverMocks.unmoved())
                 .correct(
                         new FeedbackSendTransactions.Attempt(
                                 Feedback.builder().id(id).workspaceId(1).build(),
@@ -235,7 +299,13 @@ class PostedCopyCorrectorTest {
         var tx = mock(CopyCorrectionTransactions.class);
         UUID id = UUID.randomUUID();
         var parent = Feedback.builder().id(id).workspaceId(1).build();
-        new PostedCopyCorrector(mock(FeedbackCopyRepository.class), visibility, List.of(writer), List.of(), tx)
+        new PostedCopyCorrector(
+                        mock(FeedbackCopyRepository.class),
+                        visibility,
+                        List.of(writer),
+                        List.of(),
+                        tx,
+                        FeedbackTargetResolverMocks.unmoved())
                 .correct(
                         new FeedbackSendTransactions.Attempt(
                                 parent,
