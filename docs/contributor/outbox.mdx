@@ -197,8 +197,8 @@ The check locks the row that can withdraw the write, where the table names one, 
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
 | `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
-| `SLACK_POST` that wants the answer gone | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
-| `CLEANUP_ISSUE`, `TRANSFER_ISSUE` | no check: nothing takes the erasure or the move to private back |
+| `SLACK_POST` that removes the reply to a deleted question | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
+| `SLACK_POST` that removes a reply for a person's erasure, `CLEANUP_ISSUE`, `TRANSFER_ISSUE` | no check: nothing takes the erasure or the move to private back |
 
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
 The write transaction locks the question and checks that it is still present and unredacted.

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -43,9 +44,11 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -707,6 +710,41 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
+     * Slack keeps answering "not now". The deletes go on until the last time of the removal, 24 hours after the erasure
+     * asked for it, however many attempts that takes. Then the erasure stops and lists the reply.
+     */
+    @Test
+    void shouldTryAReplyUntilItsLastTimeAndThenListIt() {
+        int attempts = 31;
+        for (int i = 0; i < attempts; i++) slack.add(new SlackReplyDeletion.Outcome.Transient("ratelimited", null));
+        Asked asked = delivered(main);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+        assertThat(((Timestamp) Objects.requireNonNull(removal(asked).get("expires_at"))).toInstant())
+                .isCloseTo(Instant.now().plus(Duration.ofHours(24)), within(5, ChronoUnit.MINUTES));
+
+        for (int i = 0; i < attempts; i++) {
+            assertThat(openLanes(request)).hasSize(1);
+            answerLane(openLanes(request).getFirst());
+        }
+        assertThat(openLanes(request)).hasSize(1);
+        expire(asked, request);
+        personData.run(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.copies())
+                .containsExactly(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.DELETE_FAILED));
+        assertThat(jdbc.queryForList(
+                        "SELECT outcome FROM person_data_reply_deletion WHERE request_id=?", String.class, request))
+                .containsExactly("DELETE_RETRY_EXHAUSTED");
+        assertThat(deleted).hasSize(attempts).containsOnly(postedReply(CHANNEL, asked));
+    }
+
+    /**
      * #5447 C1 row 12: the administrator resolved the copy that the preview listed for them. That resolution does not
      * cover the reply whose delete later fails: the erasure stops again for it.
      */
@@ -889,12 +927,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
-        jdbc.update(
-                "UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE idempotency_key=?", postKey(asked));
-        await().atMost(Duration.ofSeconds(30)).until(() -> {
-            executor.runDue();
-            return openLanes(request).isEmpty();
-        });
+        expire(asked, request);
 
         personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(true, Set.of()));
 
@@ -1986,6 +2019,17 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 ActionTestSupport.due(jdbc, lane);
                 ActionTestSupport.runLane(executor, jdbc, lane, answering);
             }
+            return openLanes(request).isEmpty();
+        });
+    }
+
+    /** The last time of a removal passes, and the outbox ends it. */
+    private void expire(Asked asked, UUID request) {
+        String key = postKey(asked);
+        jdbc.update("UPDATE agent_action SET expires_at=now()-interval '1 second' WHERE idempotency_key=?", key);
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            ActionTestSupport.due(jdbc, key);
+            executor.runDue();
             return openLanes(request).isEmpty();
         });
     }
