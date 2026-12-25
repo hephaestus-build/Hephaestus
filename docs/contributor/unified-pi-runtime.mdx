@@ -1052,7 +1052,6 @@ When a turn settles, the loop appends Pi `context_edit` entries.
 They replace each older `read`, `bash` and `load_context` result with a note: the tool, its path or command, the time, and a hint to read again.
 Only the latest turn's results of these tools stay verbatim.
 A `load_context` note says that each turn has a new context folder, so Hephaestus must load the repository again.
-A `fetch_context` result that a development build stored before this change is not replaced.
 `link_result`, `link_problem`, `show_feedback`, and `search_conversation` results stay, because they record what Hephaestus showed and found.
 
 ### Compaction
