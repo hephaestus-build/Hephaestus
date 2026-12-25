@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.page.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -13,6 +14,7 @@ import org.jspecify.annotations.Nullable;
  * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
  * never new and records no answer of its own: a disagreement answers the feedback on the work.
  */
+@JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "PracticePageCopyOnlyDTO")
 public record PracticePageCopyOnlyDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "COPY_ONLY")
