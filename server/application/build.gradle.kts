@@ -204,10 +204,11 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:JSpecifyMode", "true")
         option("NullAway:TreatGeneratedAsUnannotated", "true")
         option("NullAway:HandleTestAssertionLibraries", "true")
-        // Spring sets these fields through the @Autowired that both annotations carry, which NullAway does not follow.
+        // Spring sets these fields. The first two annotations carry @Autowired, which NullAway does not follow.
         option(
             "NullAway:ExcludedFieldAnnotations",
-            "de.tum.cit.aet.hephaestus.testconfig.OwnMock,de.tum.cit.aet.hephaestus.testconfig.OwnSpy",
+            "de.tum.cit.aet.hephaestus.testconfig.OwnMock,de.tum.cit.aet.hephaestus.testconfig.OwnSpy," +
+                "org.springframework.test.context.bean.override.convention.TestBean",
         )
         excludedPaths.set(".*/build/generated/.*")
     }
