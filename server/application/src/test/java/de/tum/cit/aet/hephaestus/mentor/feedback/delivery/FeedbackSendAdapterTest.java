@@ -30,6 +30,7 @@ class FeedbackSendAdapterTest {
                 FeedbackSendQueue.kindOf(action),
                 mock(FeedbackSendService.class),
                 mock(FeedbackSendTransactions.class),
+                mock(FeedbackSendQueue.class),
                 null);
         var payload = new JsonMapper().createObjectNode();
         if (writesCopy) payload.put(FeedbackSendQueue.COPY_LANE, "lane");

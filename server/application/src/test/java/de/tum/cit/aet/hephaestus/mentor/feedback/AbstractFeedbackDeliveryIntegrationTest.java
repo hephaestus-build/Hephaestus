@@ -246,7 +246,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     executor,
                     jdbc,
                     executionLane(feedbackId),
-                    new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions, null));
+                    new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions, sendQueue, null));
         }
     }
 
