@@ -1250,18 +1250,7 @@
 		"workspaces.event.MonitoredRepositoriesConfirmedEvent": "work.spi",
 		"workspaces.event.RepositoryMonitoringChangedEvent": "work.spi",
 		"workspaces.event.StoppedRepositoriesChangedEvent": "work.spi",
-		"workspaces.metrics.MonitoredRepositoryMetrics": "work.workspace.metrics",
-		"reviews.practices.adapter.BundledStandards": "practices.adapter",
-		"reviews.practices.adapter.PracticeContractAdapter": "practices.adapter",
-		"reviews.practices.adapter.PracticeHoldRepository": "practices.adapter",
-		"reviews.practices.adapter.PracticeLocksAdapter": "practices.adapter",
-		"reviews.practices.adapter.QuestionChanges": "practices.adapter",
-		"workspaces.practices.mcp.SetPracticeStateTool": "practices.mcp",
-		"reviews.practices.spi.PracticeDeletion": "practices.spi",
-		"reviews.practices.spi.PracticeTrialState": "practices.spi",
-		"reviews.practices.spi.PracticeTrials": "practices.spi",
-		"reviews.practices.spi.WorkspaceReviewDefaults": "practices.spi",
-		"reviews.practices.spi.WorkspaceReviewDefaultsProvider": "practices.spi"
+		"workspaces.metrics.MonitoredRepositoryMetrics": "work.workspace.metrics"
 	},
 	"interfaces": {
 		"connections.provider": "provider",
@@ -1601,8 +1590,7 @@
 		"workspaces.adapter.WorkspaceContextResolverAdapterTest": "work.workspace.adapter",
 		"workspaces.adapter.WorkspaceSyncTargetProviderEnumerationTest": "work.workspace.adapter",
 		"workspaces.adapter.WorkspaceSyncTargetProviderReconcileTest": "work.workspace.adapter",
-		"workspaces.spi.PublicRepositoryVisibilityTest": "work.spi",
-		"reviews.practices.adapter.QuestionChangesTest": "practices.adapter"
+		"workspaces.spi.PublicRepositoryVisibilityTest": "work.spi"
 	},
 	"names": {
 		"accounts.auth.audit.InstallationReplayAuditAdapter": "InstanceReplayAuditAdapter",

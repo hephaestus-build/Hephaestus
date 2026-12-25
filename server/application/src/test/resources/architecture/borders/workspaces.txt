@@ -17,7 +17,6 @@ Reviews TeamReviewSetups x1
 Reviews WorkspaceReviewScope x1
 Work ProviderSync x1
 Work RepositorySelection x6
-Work RepositoryToMonitor x4
 Work SyncSchedulerProperties x2
 Work organization key x1
 Work team_context database-writes x1

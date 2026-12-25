@@ -1,13 +1,1 @@
-{
-	"ArchUnit de.tum.cit.aet.hephaestus.workspaces in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/CrossCuttingModuleBoundaryTest.java": "the platform rule also forbids work.workspace",
-	"ArchUnit de.tum.cit.aet.hephaestus.workspaces.adapter in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/CrossCuttingModuleBoundaryTest.java": "the rule for internal adapters also covers work.workspace.adapter",
-	"ArchUnit de.tum.cit.aet.hephaestus.workspaces.adapter in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ModuleBoundaryTest.java": "the rule for adapters also covers work.workspace.adapter",
-	"ArchUnit package .workspaces.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/IntegrationCutoverPinsTest.java": "no change: ..workspace.. covers the moved entities",
-	"ArchUnit package .workspaces.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ModuleBoundaryTest.java": "the pattern stays, and the two ports that are now in work.spi leave the exceptions",
-	"ArchUnit package .workspaces.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/PracticesIntegrationBoundaryTest.java": "no change: the moved classes are part of Work itself",
-	"ArchUnit package .workspaces.event in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ModuleBoundaryTest.java": "the pattern stays for the events that stay in Workspaces",
-	"ArchUnit package .workspaces.resource.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureTestConstants.java": "no change: the class joins work.workspace, whose rules it follows",
-	"ArchUnit package .workspaces.spi in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/MentoringLogFieldArchitectureTest.java": "no change: the moved ports take no part in the rule",
-	"ArchUnit package .workspaces.spi.. in server/application/src/test/java/de/tum/cit/aet/hephaestus/architecture/ArchitectureTestConstants.java": "no change: work.spi is in the list",
-	"Modulith split package connections::spi in server/application/src/main/java/de/tum/cit/aet/hephaestus/connections/connection/package-info.java": "ConnectionCredential itself publishes the interface connection, as InstallationConnections does"
-}
+{}

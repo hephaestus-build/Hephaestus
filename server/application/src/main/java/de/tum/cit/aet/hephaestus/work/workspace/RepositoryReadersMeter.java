@@ -50,7 +50,10 @@ public class RepositoryReadersMeter {
         this.readers = MultiGauge.builder(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS)
                 .description("Monitored repositories by visibility class, proof state and proof reason")
                 .register(meterRegistry);
-        Gauge.builder(MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS_WAITING, waitingSeconds, AtomicReference::get)
+        Gauge.builder(
+                        MonitoredRepositoryMetrics.MONITORED_REPOSITORY_READERS_WAITING,
+                        waitingSeconds,
+                        AtomicReference::get)
                 .description(
                         "How long the longest-waiting proof of a monitored repository's readers has waited for its listing or renewal")
                 .baseUnit("seconds")

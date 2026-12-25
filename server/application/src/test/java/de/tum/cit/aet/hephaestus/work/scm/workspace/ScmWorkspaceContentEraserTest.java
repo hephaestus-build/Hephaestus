@@ -119,14 +119,19 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     /** A workspace with an active connection whose monitors read the repositories 101, 102 and so on. */
     private Workspace workspaceWithMonitors(String... namesWithOwner) {
-        when(connections.findAll(WORKSPACE_ID))
-                .thenReturn(List.of(ActiveConnectionFixtures.recorded(CONNECTION, ConnectionState.ACTIVE)));
-        return monitoring(namesWithOwner);
+        Workspace workspace = newWorkspace();
+        connectedWith(workspace, monitorsOf(workspace, namesWithOwner));
+        return workspace;
     }
 
-    private Workspace monitoring(String... namesWithOwner) {
-        Workspace workspace = newWorkspace();
-        List<RepositoryToMonitor> monitors = LongStream.rangeClosed(1L, namesWithOwner.length)
+    private void connectedWith(Workspace workspace, List<RepositoryToMonitor> monitors) {
+        when(connections.findAll(WORKSPACE_ID))
+                .thenReturn(List.of(ActiveConnectionFixtures.recorded(CONNECTION, ConnectionState.ACTIVE)));
+        store(workspace, monitors);
+    }
+
+    private static List<RepositoryToMonitor> monitorsOf(Workspace workspace, String... namesWithOwner) {
+        return LongStream.rangeClosed(1L, namesWithOwner.length)
                 .mapToObj(nativeId -> {
                     RepositoryToMonitor monitor = new RepositoryToMonitor();
                     monitor.setNativeId(nativeId);
@@ -135,9 +140,11 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                     return monitor;
                 })
                 .toList();
+    }
+
+    private void store(Workspace workspace, List<RepositoryToMonitor> monitors) {
         when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         mirror(monitors);
-        return workspace;
     }
 
     private void mirror(List<RepositoryToMonitor> monitors) {
@@ -169,8 +176,9 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @Test
     void erase_clearsThisWorkspacesMonitorsAndFlushesBeforeTheOrphanCheckReadsThem() {
-        workspaceWithMonitors("acme/alpha");
-        var monitors = repositoryToMonitorRepository.findByWorkspaceId(WORKSPACE_ID);
+        Workspace workspace = newWorkspace();
+        var monitors = monitorsOf(workspace, "acme/alpha");
+        connectedWith(workspace, monitors);
         // countForRepository is a native query that does not see a deletion that waits for the flush.
         var stored = new ArrayList<>(monitors);
         var waiting = new ArrayList<RepositoryToMonitor>();
@@ -239,7 +247,8 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
         doNothing().when(context).requireExcluded(WORKSPACE_ID);
         endConnection();
-        monitoring("acme/alpha");
+        Workspace workspace = newWorkspace();
+        store(workspace, monitorsOf(workspace, "acme/alpha"));
         eraser.erase(ref);
         verify(unusedRepositories).deleteIfUnused(101L);
     }

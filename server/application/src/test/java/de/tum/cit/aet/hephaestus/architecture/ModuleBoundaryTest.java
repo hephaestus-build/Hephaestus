@@ -13,8 +13,6 @@ import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusCondit
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +50,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
     class SpiPatternTests {
 
         /**
-         * Adapters in workspace.adapter should implement SPI interfaces.
+         * Adapters in workspaces.adapter and work.workspace.adapter should implement SPI interfaces.
          *
          * <p>The workspace module bridges workspace-specific data (tokens, targets)
          * to the source-control sync engine via adapter implementations.
@@ -61,7 +59,9 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void workspaceAdaptersImplementSpis() {
             ArchRule rule = classes()
                     .that()
-                    .resideInAPackage("de.tum.cit.aet.hephaestus.workspaces.adapter..")
+                    .resideInAnyPackage(
+                            "de.tum.cit.aet.hephaestus.work.workspace.adapter..",
+                            "de.tum.cit.aet.hephaestus.workspaces.adapter..")
                     .and()
                     .areNotInterfaces()
                     .and()
@@ -110,7 +110,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
          * <p>The vendor-neutral SCM layer (the scm packages minus the per-vendor
          * adapters scm.github/scm.gitlab) is the core ETL engine for git data sync.
          * It should not have direct dependencies on workspace, activity, or other
-         * feature modules - only on the four ports of Workspaces that the rule names.
+         * feature modules - only on the two ports of Workspaces that the rule names.
          *
          * <p>Vendor adapters under scm.github/scm.gitlab are exempt because their job
          * is to bridge workspace-aware concerns into the neutral domain.
@@ -124,11 +124,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .dependOnClassesThat(
                             resideInAnyPackage(BASE_PACKAGE + ".work.workspace..", BASE_PACKAGE + ".workspaces..")
                                     .and(not(resideInAPackage(BASE_PACKAGE + ".workspaces.event")))
-                                    .and(not(belongToAnyOf(
-                                            AboutRole.class,
-                                            RepositoryReadersProvider.class,
-                                            RepositoryScopeProvider.class,
-                                            RoleHolder.class))))
+                                    .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
                     .because("Vendor-neutral SCM domain must depend on SPIs and events, not workspace implementation. "
                             + "Vendor adapters (scm.github/scm.gitlab) are exempt — they bridge workspace concerns.");
             rule.check(classes);

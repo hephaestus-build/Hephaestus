@@ -332,10 +332,7 @@ export function getStartedState({
 	links,
 	...facts
 }: GetStartedInputs): GetStartedState {
-	const state = combinePanelStates([
-		onboarding.state,
-		review?.state ?? { status: "ready" },
-	]);
+	const state = combinePanelStates([onboarding.state, review?.state ?? { status: "ready" }]);
 	const setupState = workspaceSetup?.state;
 	if (state.status === "error") {
 		return { status: "error", pending: state.pending, onRetry: state.onRetry };

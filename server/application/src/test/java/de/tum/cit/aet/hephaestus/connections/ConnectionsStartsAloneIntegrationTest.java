@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
@@ -125,7 +124,6 @@ class ConnectionsStartsAloneIntegrationTest {
             MembershipSearch.class,
             NewWorkspaceBudgets.class,
             OperatorStatementQuery.class,
-            RepositoryReadersProvider.Observations.class,
             TeamDecisionReferences.class,
             TeamReviewSetupPractices.class,
             TeamStandingItems.class,
