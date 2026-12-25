@@ -509,10 +509,13 @@ Each record names the public destination that is set when the record is kept.
 If the destination changed after the backup, a publication in the earlier destination is not covered: the record reads only the current one.
 A filing also keeps only one predecessor, and each publication replaces it.
 So after publish, make private, allow public and publish again, the filing no longer names the original private issue.
-Erasure keeps no record for that issue, nor for an earlier issue that the report passed through.
+The scrub of the predecessor finds that issue by the markers in the issue bodies, before its first write ([Product feedback](./product-feedback.mdx)).
+It reads only the repository of the predecessor.
+So if the private repository changed between two publications, an issue in the earlier one is not covered: the maintainer step names the newer one.
+
 Erasure keeps records only for a filing that started.
 So if a report still waited to be filed at the backup, an issue filed or published in the lost interval is not covered.
-Issue #7114 tracks these limits.
+Issue #7114 tracks these limits: a changed public destination, a changed private repository, and a filing that had not started.
 
 The repair of the publication itself needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
 
@@ -543,7 +546,8 @@ A readback never takes the closed private issue or the moved copy of an earlier 
 
 An issue that `/publish` created before this release carries the earlier promotion marker, derived only from the report's id (`IssueRenderer.earlierPromotionMarker`).
 Every publication of a report shared it, and a move to private keeps it.
-So only a public repository is read for it:
+The search for the earlier private issues of an erased report reads it in their private repository.
+These reads use it in a public repository:
 
 - A `/publish` attempt reads it in the frozen recipient, else in the public destination.
   A command that waited at the upgrade finds the issue that it created and creates no second one.
@@ -558,7 +562,7 @@ That issue has its own cleanup record, so a scrub never takes an issue that anot
 This holds only while that record exists.
 If it ends before a retry of the earlier record, the retry can take the closed private issue.
 The public issue then gets no maintainer step.
-Issue #7114 tracks the cover of every issue of a report.
+Issue #7114 tracks this limit.
 
 A restore check of a record kept before this release does not read the private destination for the earlier marker.
 So if a scrub moved such an issue to the private destination, a restore check finds it nowhere.
