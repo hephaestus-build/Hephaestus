@@ -23,10 +23,10 @@ work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#countChild
 work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#findByIdWithRepository | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.IssueContentSource#commentsComplete -> IssueCommentRepository#countByIssueId | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.LinkedWorkItemContentSource#capture -> IssueRepository#findByRepositoryIdAndNumber | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.LinkedWorkItemContentSource#capture -> PullRequestRepository#findByIdWithAllForGate | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.LinkedWorkItemContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.LinkedWorkItemContentSource#capture -> PullRequestRepository#findClosingIssuesById | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.LinkedWorkItemContentSource#toItem -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted
-work.scm.domain.capture.PullRequestContentSource#capture -> PullRequestRepository#findByIdForReviewContext | HELD the capture holds an item of the workspace that the source access admitted
+work.scm.domain.capture.PullRequestContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.PullRequestContentSource#loadComments -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.ReviewRepositoryPreparer#access -> PullRequestRepository#findReviewRepository | CHECKED the preparer checks that the workspace monitors the repository of the work
 work.scm.domain.capture.ReviewThreadContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted

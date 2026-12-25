@@ -168,50 +168,6 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         """)
     Optional<PullRequest> findByIdWithAuthorAndRepository(@Param("id") Long id);
 
-    /**
-     * Finds a pull request by ID with all associations needed by the practice review gate.
-     *
-     * <p>Eagerly fetches labels, assignees, repository, author, and mergedBy in a single query. The
-     * gate requires labels, assignees (step 6: assignee gate), and repository (step 3: workspace
-     * resolution). Author and mergedBy are needed by {@link
-     * de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload.PullRequestData#from(PullRequest)}
-     * for the ReviewSubmitted path.
-     *
-     * <p>Uses {@code DISTINCT} because the Cartesian product of two {@code @ManyToMany} collections
-     * (labels × assignees) produces duplicate root rows that Hibernate de-duplicates.
-     *
-     * @param id the pull request ID
-     * @return the pull request with all gate associations loaded, or empty if not found
-     */
-    @Query("""
-        SELECT DISTINCT p FROM PullRequest p
-        LEFT JOIN FETCH p.labels
-        LEFT JOIN FETCH p.assignees
-        LEFT JOIN FETCH p.repository
-        LEFT JOIN FETCH p.author
-        LEFT JOIN FETCH p.mergedBy
-        WHERE p.id = :id
-        """)
-    Optional<PullRequest> findByIdWithAllForGate(@Param("id") Long id);
-
-    /**
-     * Everything a practice review's {@code metadata.json} projects, fetched in one query because the
-     * projection is written outside a transaction: the repository and its provider, the author, who merged
-     * it, the labels, the assignees and the milestone. {@code DISTINCT} for the same reason as
-     * {@link #findByIdWithAllForGate}.
-     */
-    @Query("""
-        SELECT DISTINCT p FROM PullRequest p
-        LEFT JOIN FETCH p.repository r
-        LEFT JOIN FETCH p.labels
-        LEFT JOIN FETCH p.assignees
-        LEFT JOIN FETCH p.milestone
-        LEFT JOIN FETCH p.author
-        LEFT JOIN FETCH p.mergedBy
-        WHERE p.id = :id
-        """)
-    Optional<PullRequest> findByIdForReviewContext(@Param("id") Long id);
-
     List<PullRequest> findAllByRepository_Id(Long repositoryId);
 
     /** The pull requests of a repository in {@code state} that hold check runs read for some head. */

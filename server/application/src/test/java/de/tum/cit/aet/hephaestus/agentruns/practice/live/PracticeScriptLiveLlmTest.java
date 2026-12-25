@@ -595,9 +595,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         @Nullable Instant admittedAt = job.getAvailableAt();
         byte[] record = Objects.requireNonNull(
                 transactions.execute(status -> LiveWorkRecords.staged(PullRequestContentSource.workRecord(
-                        pullRequests.findByIdForReviewContext(pullRequestId).orElseThrow(),
-                        capturedWork,
-                        admittedAt))));
+                        pullRequests.findById(pullRequestId).orElseThrow(), capturedWork, admittedAt))));
         Files.write(context.resolve("metadata.json"), record);
 
         // One capture for both sides: the job's snapshot, and the folder index the runner reads.

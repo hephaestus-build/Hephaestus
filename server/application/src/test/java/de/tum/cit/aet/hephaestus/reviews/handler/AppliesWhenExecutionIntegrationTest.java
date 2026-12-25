@@ -141,6 +141,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -213,6 +214,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     PullRequestRepository mirroredPullRequests;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     RepositoryRepository repositories;
@@ -407,7 +411,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     private void monitorScm(ReviewAdmissionData.Pending pending) {
         var work = mirroredPullRequests
-                .findByIdForReviewContext(
+                .findByIdWithRepository(
                         Objects.requireNonNull(pending.scenario().item().getSourceId()))
                 .orElseThrow();
         var repository = Objects.requireNonNull(work.getRepository());
@@ -430,7 +434,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var inlineComments = mock(PullRequestReviewCommentRepository.class);
         var delivered = mock(DeliveredPullRequestCommentLookup.class);
         long sourceId = Objects.requireNonNull(assignment.item().sourceId());
-        var pullRequest = pullRequests.findByIdForReviewContext(sourceId).orElseThrow();
+        var pullRequest = pullRequests.findByIdWithRepository(sourceId).orElseThrow();
         var repository = Objects.requireNonNull(pullRequest.getRepository());
         when(delivered.findForPullRequest(anyLong(), eq(sourceId), any()))
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
@@ -488,11 +492,13 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 return threads.capture(capture, request.sources());
             if (request.sources().contains(GeneralReviewCommentContentSource.KIND))
                 return general.capture(capture, request.sources());
-            return pullCapture.capture(capture, request.sources());
+            // As the item source does, in one transaction: the record loads the pull request's labels and people.
+            return transactions.execute(status -> pullCapture.capture(capture, request.sources()));
         });
         if (inlineCommentPresent)
             when(source.record(eq(snapshot), any()))
-                    .thenReturn(PullRequestContentSource.workRecord(pullRequest, fixture.work(), fixture.capturedAt()));
+                    .thenAnswer(call -> transactions.execute(status -> PullRequestContentSource.workRecord(
+                            pullRequests.findById(sourceId).orElseThrow(), fixture.work(), fixture.capturedAt())));
         captureFiles(job);
         return handler(new ItemEvidenceCapture(
                 List.of(source), catalogs, new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())));
@@ -639,14 +645,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             IdentityProviderType providerType, @Nullable Boolean whole) {
         var pending = pendingScm(DefinitionTestFixtures.definition(), providerType, whole);
         monitorScm(pending);
-        var mirror = mirroredPullRequests
-                .findByIdForReviewContext(
-                        Objects.requireNonNull(pending.scenario().item().getSourceId()))
-                .orElseThrow();
+        long id = Objects.requireNonNull(pending.scenario().item().getSourceId());
+        var mirror = mirroredPullRequests.findByIdWithRepository(id).orElseThrow();
         Instant readAt = Instant.now();
         mirror.setLastSyncAt(readAt);
         mirroredPullRequests.saveAndFlush(mirror);
-        long id = Objects.requireNonNull(mirror.getId());
         long repositoryId = Objects.requireNonNull(
                 Objects.requireNonNull(mirror.getRepository()).getId());
         boolean recordedWhole = Boolean.TRUE.equals(whole);

@@ -141,8 +141,8 @@ public class PullRequestContentSource {
         ScmCapturedWork metadata = capture.work();
         long repositoryId = metadata.repositoryId();
         long pullRequestId = metadata.sourceId();
-        PullRequest pullRequest =
-                pullRequestRepository.findByIdForReviewContext(pullRequestId).orElse(null);
+        // The snapshot already holds the pull request; its associations load only for a record of the current work.
+        PullRequest pullRequest = pullRequestRepository.findById(pullRequestId).orElse(null);
         if (pullRequest == null || pullRequest.getDeletedAt() != null) {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
