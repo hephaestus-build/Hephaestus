@@ -144,6 +144,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 () -> contributors.upsertContributorByNativeUserId(
                         commit, nativeId, "CO_AUTHOR", "Late Writer", "late@example.com", 1));
         UUID request = admit();
+        personData.run(request);
         commit(sync);
 
         personData.run(request);
