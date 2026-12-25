@@ -9,7 +9,7 @@
  * else 1440 × 900, the width Chromatic captures. Each worker keeps one document per size and switches
  * stories inside it, as the Storybook interface does. At each switch the frame compares the page with
  * the page before its first story. A story that left something behind costs the next one a new
- * document, and the report names it.
+ * document, and the report names both.
  *
  * Code that a page loads on first use runs only once in a document. So some stories open a second time,
  * in a new document, and both attempts must pass: one story for each file that the page loaded after
@@ -587,11 +587,13 @@ export interface Description {
 	viewport: ViewportRequest;
 	/** The story's file, from `webapp/`, such as `./src/components/ui/dialog.stories.tsx`. */
 	file: string;
+	/** Why the story said nothing: its module did not load. */
+	error?: string;
 }
 
 /**
  * Reads each story's file and the viewport it asks for, without rendering it. Runs in the page. A
- * story whose module does not load says nothing here, and fails when it opens.
+ * story whose module does not load has no known size, so it says why instead.
  */
 export async function describeStories(ids: readonly string[]): Promise<Description[]> {
 	// The page runs this function on its own, without the module around it.
@@ -609,8 +611,12 @@ export async function describeStories(ids: readonly string[]): Promise<Descripti
 			let story: unknown;
 			try {
 				story = await Reflect.apply(load, preview, [{ storyId }]);
-			} catch {
-				return { viewport: { key: undefined, options: undefined }, file: "" };
+			} catch (error) {
+				return {
+					viewport: { key: undefined, options: undefined },
+					file: "",
+					error: error instanceof Error ? error.message : String(error),
+				};
 			}
 			const global = read(read(story, "storyGlobals"), "viewport");
 			const parameter = read(read(story, "parameters"), "viewport");
@@ -951,6 +957,15 @@ export function coldStories(visited: readonly Visited[]): Map<Story, string> {
 const SHARED_OVERLAY = "opens an overlay of a shared component";
 const AREA_OVERLAY = "is the narrowest story of its file that opens an overlay";
 
+/** Switches the story. The story before it can freeze the frame after its own result, so the switch has a budget. */
+async function selectWithin(page: FramePage, id: string, callMs: number): Promise<void> {
+	if ((await within(page.select(id), callMs)) === TIMED_OUT) {
+		throw Object.assign(new Error("the frame did not answer the switch to this story"), {
+			name: "TimeoutError",
+		});
+	}
+}
+
 /** Opens a story in a new document, or in the page's open one when `inPlace` allows it. */
 async function openStory(
 	frames: Frames,
@@ -958,7 +973,7 @@ async function openStory(
 	{ id, size }: Pick<Story, "id" | "size">,
 	inPlace: boolean,
 	budgets: Budgets,
-): Promise<{ result: Result; trace: Trace }> {
+): Promise<{ result: Result; trace: Trace; previous: string | undefined }> {
 	const page = await frames.page(size);
 	const earlier = inPlace ? frames.earlier(page) : undefined;
 	if (earlier === undefined) {
@@ -976,7 +991,10 @@ async function openStory(
 	try {
 		const settled = await runStory(
 			page,
-			async () => (earlier === undefined ? page.open(storyUrl(origin, id)) : page.select(id)),
+			async () =>
+				earlier === undefined
+					? page.open(storyUrl(origin, id))
+					: selectWithin(page, id, budgets.callMs),
 			id,
 			budgets,
 		);
@@ -998,6 +1016,7 @@ async function openStory(
 				...(outcome === "passed" || earlier === undefined ? {} : { after: earlier }),
 			},
 			trace,
+			previous: earlier?.at(-1),
 		};
 	} finally {
 		stopWatching();
@@ -1028,10 +1047,16 @@ async function readStories(
 		const unknown: Result[] = [];
 		for (const [index, id] of ids.entries()) {
 			try {
-				const { viewport, file } = descriptions[index] ?? {
+				const { viewport, file, error } = descriptions[index] ?? {
 					viewport: { key: undefined, options: undefined },
 					file: "",
+					error: "Storybook did not describe the story",
 				};
+				if (error !== undefined) {
+					// At the default size it could pass where its own size fails.
+					unknown.push({ id, size: DEFAULT_SIZE, outcome: "missing", detail: error });
+					continue;
+				}
 				stories.push({ id, size: viewportSize(viewport) ?? DEFAULT_SIZE, file });
 			} catch (error) {
 				// The story tests render such a story at another width than it claims, so it fails here.
@@ -1056,6 +1081,9 @@ export interface Pass {
 }
 
 interface Leftover {
+	/** The story that left the marks. */
+	after: string;
+	/** The story that found them. */
 	before: string;
 	marks: readonly string[];
 }
@@ -1065,9 +1093,9 @@ const MOST_REASONS = 10;
 /** The most frequent marks first, so that a mark which a tool adds to every story stands at the top. */
 export function describeLeftovers(leftovers: readonly Leftover[]): string {
 	const found = new Map<string, string[]>();
-	for (const { before, marks } of leftovers) {
+	for (const { after, before, marks } of leftovers) {
 		for (const mark of marks) {
-			found.set(mark, [...(found.get(mark) ?? []), before]);
+			found.set(mark, [...(found.get(mark) ?? []), `${after} (found by ${before})`]);
 		}
 	}
 	const reasons = [...found].toSorted(([, a], [, b]) => b.length - a.length);
@@ -1075,7 +1103,7 @@ export function describeLeftovers(leftovers: readonly Leftover[]): string {
 		.slice(0, MOST_REASONS)
 		.map(
 			([mark, stories]) =>
-				`  ${stories.length} times: ${mark}, first before ${stories.slice(0, 3).join(", ")}`,
+				`  ${stories.length} times: ${mark}, first left by ${stories.slice(0, 3).join(", ")}`,
 		);
 	if (reasons.length > MOST_REASONS) {
 		lines.push(`  and ${reasons.length - MOST_REASONS} other marks`);
@@ -1114,9 +1142,10 @@ export async function checkAll(
 	// Stories of one size follow each other, so a worker rarely keeps more than one document open.
 	const bySize = stories.toSorted((a, b) => sizeKey(a.size).localeCompare(sizeKey(b.size)));
 	await drain(bySize, async (frames, story) => {
-		let { result, trace } = await openStory(frames, origin, story, true, budgets);
+		const opened = await openStory(frames, origin, story, true, budgets);
+		let { result, trace } = opened;
 		if (trace.leftovers.length > 0) {
-			leftovers.push({ before: story.id, marks: trace.leftovers });
+			leftovers.push({ after: opened.previous ?? "", before: story.id, marks: trace.leftovers });
 			// The page was not clean when this story started, so its result counts for nothing.
 			({ result, trace } = await openStory(frames, origin, story, false, budgets));
 		}
@@ -1191,7 +1220,7 @@ async function main(args: readonly string[]): Promise<number> {
 		const index = args.indexOf(name);
 		return index === -1 ? undefined : args[index + 1];
 	};
-	// One page per vCPU of a hosted runner: more pages starve the plays that wait on timers.
+	// More pages than the four cores of a hosted runner, because a page often waits for a timer or a file.
 	const concurrency = Number(option("--concurrency") ?? "6");
 	const only = option("--only") ?? "";
 	const root = path.resolve(staticDir);
@@ -1221,6 +1250,11 @@ async function main(args: readonly string[]): Promise<number> {
 				console.log(
 					`Opened ${cold.size} of them again on a cold page, in ${coldSeconds} s:\n${reasons.join("\n")}`,
 				);
+				if (only === "" && ![...cold.values()].includes(SHARED_OVERLAY)) {
+					throw new Error(
+						"No shared component opened an overlay, so the check no longer sees overlays.",
+					);
+				}
 				if (leftovers.length > 0) {
 					console.log(describeLeftovers(leftovers));
 				}

@@ -405,6 +405,10 @@ interface Script {
 	/** What the story leaves on the page for the next one to find. */
 	leaves?: string;
 	load?: () => Promise<void>;
+	/** Why the document that reads the sizes could not load the story's module. */
+	unread?: string;
+	/** The story freezes the frame after its result. */
+	freezes?: boolean;
 	errors?: readonly string[];
 }
 
@@ -446,7 +450,8 @@ const fakeBrowser = (scripts: Record<string, Script>) => {
 						await scripts[id]?.load?.();
 					}
 				},
-				select: async (id) => begin(id, "select"),
+				select: async (id) =>
+					scripts[current()]?.freezes === true ? never() : begin(id, "select"),
 				events: async () => {
 					const script = scripts[current()]?.events;
 					return script === undefined
@@ -457,6 +462,7 @@ const fakeBrowser = (scripts: Record<string, Script>) => {
 					ids.map((id) => ({
 						viewport: scripts[id]?.viewport ?? NO_VIEWPORT,
 						file: scripts[id]?.file ?? "./src/areas/work/Work.stories.tsx",
+						...(scripts[id]?.unread === undefined ? {} : { error: scripts[id].unread }),
 					})),
 				leave: async () => ({
 					overlay: false,
@@ -604,7 +610,9 @@ await test("a story that leaves something behind is named, and the next one star
 		},
 		last: {},
 	});
-	assert.deepEqual(leftovers, [{ before: "next", marks: ['<div id="portal"> in <body>'] }]);
+	assert.deepEqual(leftovers, [
+		{ after: "leaks", before: "next", marks: ['<div id="portal"> in <body>'] },
+	]);
 	assert.deepEqual(visits(), [
 		"open leaks 1440",
 		"select next 1440",
@@ -663,6 +671,32 @@ await test("a frame that stops answering does not hold the worker, and its conte
 	]);
 	assert.equal(new Set(contexts()).size, 3);
 	assert.ok(Date.now() - began < 2 * (BUDGETS.timeoutMs + BUDGETS.callMs) + 400);
+});
+
+await test("a story that freezes the frame after its result does not hold the worker", async () => {
+	const { outcomes, results, contexts } = await run({ a: { freezes: true }, b: {}, c: {} });
+	assert.deepEqual(outcomes, [
+		["a", "passed"],
+		["b", "timeout"],
+		["c", "passed"],
+	]);
+	assert.deepEqual(results[1]?.after, ["a"], "the report names the story that froze the frame");
+	assert.deepEqual(contexts(), [2, 3]);
+});
+
+await test("a story whose size could not be read fails, and does not open at the default size", async () => {
+	const { results, visits } = await run({
+		a: {},
+		b: { unread: "Failed to fetch dynamically imported module" },
+	});
+	assert.deepEqual(
+		results.map(({ id, outcome, detail }) => [id, outcome, detail]),
+		[
+			["a", "passed", ""],
+			["b", "missing", "Failed to fetch dynamically imported module"],
+		],
+	);
+	assert.deepEqual(visits(), ["open a 1440"]);
 });
 
 const missing = async () => [event("storyMissing")];
@@ -728,18 +762,18 @@ await test("each second attempt opens alone, in a new browser context", async ()
 	assert.equal(new Set(contexts()).size, 2);
 });
 
-void test("the report names the most frequent mark first, with the stories that found it", () => {
+void test("the report names the most frequent mark first, with the stories that left it", () => {
 	const everywhere = '<div id="new-tool-layer"> in <body>';
 	const report = describeLeftovers([
-		{ before: "a", marks: ['<body> style="color: red"'] },
-		...["b", "c", "d", "e"].map((before) => ({ before, marks: [everywhere] })),
+		{ after: "z", before: "a", marks: ['<body> style="color: red"'] },
+		...["b", "c", "d", "e"].map((after) => ({ after, before: "next", marks: [everywhere] })),
 	]);
 	assert.equal(
 		report,
 		[
 			"Opened 5 new documents because a story left something behind:",
-			`  4 times: ${everywhere}, first before b, c, d`,
-			'  1 times: <body> style="color: red", first before a',
+			`  4 times: ${everywhere}, first left by b (found by next), c (found by next), d (found by next)`,
+			'  1 times: <body> style="color: red", first left by z (found by a)',
 		].join("\n"),
 	);
 });

@@ -273,9 +273,10 @@ Each worker keeps one document for each viewport and switches stories in it, as 
 The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s, which is less than the job limit of 20 minutes.
 
 At each switch, the check compares the page with the page before its first story.
-It compares the attributes of `<html>` and `<body>`, the elements in `<body>` and the address.
+It compares the attributes of `<html>` and `<body>`, the elements directly in `<body>` and the address.
+It ignores scripts, styles and the elements that Storybook, UI SDK and Recharts keep there.
 If a story left something there, the next story opens in a new document, and the report names both.
-The check cannot see a global variable, a timer or a listener that a story leaves.
+The check cannot see a style, a global variable, a timer or a listener that a story leaves.
 
 Code that a page loads on first use runs one time in each document.
 Some stories thus open again on a cold page, which is a new document, and must pass both times:
@@ -285,7 +286,7 @@ Some stories thus open again on a cold page, which is a new document, and must p
 - In each other story file, the narrowest story that opens an overlay.
 
 The report names each of them with the reason.
-A fault of a first use can show only in another story of the file.
+A fault of a first use can show only in another story that uses the same code.
 The check misses it, unless that story is the first in its document to use the code.
 
 The job fails if the number of stories that ran is not the number in the index of the built Storybook.
@@ -297,6 +298,7 @@ A play fails when it throws, or when an error escapes it, such as a rejected pro
 A run that selects no story fails too.
 
 Each story that fails opens once more after the others, alone, in a new browser context.
+Only a story with an unknown viewport does not, because it has no size to open at.
 The job fails even if the story then passes.
 The report shows both attempts, and the last three stories that ran before it in the same document.
 
@@ -2750,7 +2752,8 @@ It follows imports in the current build and opens up to 150 affected stories.
 In a merge group, the changed files of the entries ahead of it count too.
 
 The plain frame check uses the viewport that the story names, or 1440 × 900 pixels if it names none.
-A render or interaction error fails this required job.
+It is the check of [Story plays in a plain frame](#story-plays-in-a-plain-frame), with the same rules.
+A story that fails or does not load in time fails this required job, even if it passes when it opens again.
 The light tier defers these checks to the merge group, and the [draft tier](#draft-tier) to the ready run.
 Pixel differences, preview publication and service failures do not change the result.
 
