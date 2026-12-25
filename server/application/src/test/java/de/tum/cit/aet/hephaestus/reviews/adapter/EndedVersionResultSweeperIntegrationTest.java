@@ -8,16 +8,19 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -39,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -70,6 +74,12 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TeamStorageData submitted;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -128,6 +138,30 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
         assertThat(rows("result", "id", ofAvailable.getId())).isOne();
         assertThat(runs("success")).isEqualTo(successes + 2);
+    }
+
+    /** A captured version is deleted at its end. The observations of its private review go with the next run. */
+    @Test
+    void shouldDeleteTheResultsOfACapturedVersionOnceItsTimeHasEnded() {
+        var rows = new PrivateReviewRows(jdbcTemplate, transactions, submitted);
+        long developer = developer(scm);
+        var ended = rows.review(scm, developer, "An ended board", hourAgo());
+        var kept = rows.review(data.onOtherWork(scm), developer, "A board that stays", hourAgo());
+        rows.expire(ended.versionId());
+
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", ended.resultId())).isZero();
+        assertThat(rows("problem", "result_id", ended.resultId())).isZero();
+        assertThat(rows("review", "id", ended.reviewId())).isOne();
+        assertThat(rows("result", "id", kept.resultId())).isOne();
+
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", kept.workId());
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", kept.resultId()))
+                .as("the result of a version that is gone")
+                .isZero();
     }
 
     /**

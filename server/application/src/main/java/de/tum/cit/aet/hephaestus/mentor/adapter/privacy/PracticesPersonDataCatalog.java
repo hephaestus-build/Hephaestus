@@ -133,11 +133,18 @@ public class PracticesPersonDataCatalog
         return "id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND " + condition + ")";
     }
 
+    /**
+     * The private reviews that the person asked for (ADR 0165). Their results name no person, and only the requester
+     * reads them, so they are the requester's.
+     */
+    private static final String OF_PRIVATE_REVIEW = "review_id=ANY(:privateReviews)";
+
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only
     // for these results. OFFSET 0 keeps PostgreSQL from reading the text of every problem once instead.
     private static final String RESULT_IDS =
-            "SELECT id FROM result WHERE person_account_id=:account OR id=ANY(:derivedResults) OR (evidence_version="
+            "SELECT id FROM result WHERE person_account_id=:account OR id=ANY(:derivedResults) OR " + OF_PRIVATE_REVIEW
+                    + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
                     + resultsOfItems(NAMED_THE_PERSON) + " AND (" + namesThePerson("to_jsonb(result)::text") + " OR "
@@ -518,7 +525,7 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "review_item",
                                 "review_item",
-                                "t.result_id IN(" + RESULT_IDS
+                                "t." + OF_PRIVATE_REVIEW + " OR t.result_id IN(" + RESULT_IDS
                                         + ") OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
@@ -699,8 +706,7 @@ public class PracticesPersonDataCatalog
                                         + REDACTED + " END",
                                 -180))
                 .stream()
-                .map(store -> (PersonDataContributor)
-                        new CapturedPersonDataContributor(store, bindings.identities(), jdbc, mapper))
+                .map(store -> (PersonDataContributor) new CapturedPersonDataContributor(store, bindings, jdbc, mapper))
                 .toList();
     }
 

@@ -21,10 +21,27 @@ const DEFAULT_BRIEF_LIMITS: BriefLimits = {
 };
 
 /**
- * The source kind of a team's work under review, as the source-use catalog names it. It is the whole work, as the diff
- * is for a change, so it shares the diff's larger bound.
+ * The source kinds of a stored snapshot under review, as the source-use catalog names them: a team's submitted work, and
+ * the work that one member captured. It is the whole work, as the diff is for a change, so it shares the diff's larger
+ * bound.
  */
-const TEAM_ELEMENTS = "team.work.elements";
+const SNAPSHOT_ELEMENTS: ReadonlySet<string> = new Set([
+	"team.work.elements",
+	"design.work.elements",
+]);
+
+/** For each capture that does not show the whole page: where a session may call something missing. */
+const MISSING_ONLY_IN_WHAT_WAS_SENT =
+	"Call something missing only in the part that was sent, never on the page or the board.";
+
+/** What a session reads about how much of the work the sender put into a capture (`evidence.CapturedExtent`). */
+const EXTENT_WORDS: ReadonlyMap<string, string> = new Map([
+	["WHOLE_PAGE", "One whole page was sent. If the file has other pages, they were not sent."],
+	[
+		"PART_OF_PAGE",
+		`Only a part of the board was sent. Nothing is known about the rest. ${MISSING_ONLY_IN_WHAT_WAS_SENT}`,
+	],
+]);
 
 export interface BriefPaths {
 	contextRoot: string;
@@ -40,6 +57,8 @@ export interface BriefScope {
 	scopeDiff?: boolean;
 	fileKinds: ReadonlyMap<string, string>;
 	available: ReadonlySet<string>;
+	/** How much of the work each source holds, for the sources whose sender says so. */
+	extents?: ReadonlyMap<string, string>;
 	/**
 	 * Set for a session that has no tool that reads, so the brief is all that it can see. `partialKinds` are the sources
 	 * that the capture marks as less than whole.
@@ -117,7 +136,7 @@ function candidates(
 		context("commits.json"),
 		context("document.json"),
 		context("document.md", "markdown"),
-		...teamSnapshots(root, limits, scope),
+		...workSnapshots(root, limits, scope),
 		context("linked_work_items.json", "json", "linked"),
 		...linkedWorkItems(root, paths, limits, scope),
 		context("review_threads.json", "json", "discussion"),
@@ -128,10 +147,10 @@ function candidates(
 	].filter((candidate) => candidate.kind !== undefined && scope.declared.has(candidate.kind));
 }
 
-/** The team's snapshot files: the work a team review judges. */
-function teamSnapshots(root: string, limits: BriefLimits, scope: BriefScope): Candidate[] {
+/** The snapshot files: the work that a review of a submitted or captured version judges. */
+function workSnapshots(root: string, limits: BriefLimits, scope: BriefScope): Candidate[] {
 	return [...scope.fileKinds]
-		.filter(([, kind]) => kind === TEAM_ELEMENTS)
+		.filter(([, kind]) => SNAPSHOT_ELEMENTS.has(kind))
 		.toSorted(([a], [b]) => a.localeCompare(b))
 		.map(([label, kind]) => ({
 			layer: "core",
@@ -171,6 +190,14 @@ function linkedWorkItems(
 					scope.fileKinds.get(`${paths.contextRoot}/linked_work_items.json`),
 			};
 		});
+}
+
+/**
+ * What the capture says about a source, beside each file of it: the file's own text cannot tell. It stands outside the
+ * numbered lines, because a citation names those.
+ */
+function captureNote(scope: BriefScope, kind: string | undefined): string | undefined {
+	return kind === undefined ? undefined : EXTENT_WORDS.get(scope.extents?.get(kind) ?? "");
 }
 
 export interface BriefSource {
@@ -226,7 +253,8 @@ export function buildBrief(
 			sources.set(candidate.label, { path: candidate.label, supplied: true, lines: 1, bytes: 0 });
 			continue;
 		}
-		const omission = `- \`${candidate.label}\` (${Math.ceil(size / 1024)} KB)`;
+		const note = captureNote(scope, candidate.kind);
+		const omission = `- \`${candidate.label}\` (${Math.ceil(size / 1024)} KB)${note === undefined ? "" : `. ${note}`}`;
 		if (size > candidate.limit) {
 			withheldAs("file-limit");
 			withheld.push(omission);
@@ -243,7 +271,7 @@ export function buildBrief(
 		const heading = candidate.derived
 			? `### \`${candidate.label}\` — derived here, not citable`
 			: `### \`${candidate.label}\``;
-		const block = `${heading}\n${fenced(content, candidate.language)}`;
+		const block = `${heading}\n${note === undefined ? "" : `${note}\n`}${fenced(content, candidate.language)}`;
 		if (block.length > candidate.limit || used + block.length > limits.totalChars) {
 			withheldAs(block.length > candidate.limit ? "file-limit" : "brief-limit");
 			withheld.push(omission);

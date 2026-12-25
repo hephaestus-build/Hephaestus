@@ -62,7 +62,7 @@ class SourceContractPinsTest extends BaseUnitTest {
                 "3.0.0", List.of(new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.OPTIONAL)));
 
         assertThat(pins.forEdit(OLD, practice(optional, SCAN_READS)).reads().contract())
-                .isEqualTo("3.1.0");
+                .isEqualTo("3.2.0");
     }
 
     @Test
@@ -135,7 +135,7 @@ class SourceContractPinsTest extends BaseUnitTest {
     }
 
     private static PracticeReads reads(String source) {
-        return new PracticeReads("3.1.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED)));
+        return new PracticeReads("3.2.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED)));
     }
 
     private static PracticeDefinition practice(PracticeReads reads, PracticeReads scanReads) {

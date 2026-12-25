@@ -106,7 +106,7 @@ class TeamAudienceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDropOnlyTheReviewRowOfATeamReview() {
-        var shown = jdbc.sql("SELECT q.id FROM review q WHERE q.workspace_id = :ws AND q." + TeamAudience.REVIEW)
+        var shown = jdbc.sql("SELECT q.id FROM review q WHERE q.workspace_id = :ws AND " + TeamAudience.REVIEW_Q)
                 .param("ws", ws)
                 .query(UUID.class)
                 .list();

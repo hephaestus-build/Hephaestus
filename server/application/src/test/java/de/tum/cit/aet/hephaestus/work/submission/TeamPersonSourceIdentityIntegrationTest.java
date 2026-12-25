@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -63,6 +64,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** Tests team item attribution, restrictions, and the reads that depend on them. */
@@ -91,6 +93,9 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private AccountRepository accounts;
@@ -303,6 +308,27 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         restrict(link(submitter, false));
 
         assertThat(sources.isSuppressed(id(course), "team.model", model)).isTrue();
+    }
+
+    /** A board that a person captured for themselves names that person, as a team's board names its submitter. */
+    @Test
+    void shouldWithholdACapturedBoardAndItsReviewWhileTheirMemberIsRestricted() {
+        var captured = new PrivateReviewRows(jdbc, transactions, teams)
+                .review(scenario, submitter, "Return the cup", Instant.now().minusSeconds(60));
+        String kind = ItemKind.CAPTURED_BOARD;
+        assertThat(sources.isSuppressed(id(course), kind, captured.workId())).isFalse();
+
+        UUID restriction = restrict(link(submitter, false));
+        assertThat(sources.isSuppressed(id(course), kind, captured.workId())).isTrue();
+        assertThat(authorization.permitsItem(
+                        id(course), captured.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+
+        lift(restriction);
+        assertThat(sources.isSuppressed(id(course), kind, captured.workId())).isFalse();
+        assertThat(authorization.permitsItem(
+                        id(course), captured.itemId(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isTrue();
     }
 
     /** T2: an ended version names its submitter as a current one does. */
@@ -573,6 +599,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 proof.item()));
         var job = new ReviewJob();
         job.setWorkspaceId(id(course));
+        job.setReviewId(proof.review());
         var input = new ReviewJobInput(
                 proof.item(), List.of(new ReviewAssignmentId(proof.review(), practice, proof.item())));
         return policy.suppressedAssignment(job, jobAssignments.load(id(course), proof.review(), input));

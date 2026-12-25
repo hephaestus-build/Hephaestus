@@ -11,6 +11,7 @@ import {
 	GITLAB_WORKSPACE,
 	JOIN_ARRIVAL,
 	MCP_REQUEST,
+	MENTORING_PLAN_ID,
 	seedJoinLink,
 	PAIRING_REQUEST,
 	TEAM_PROJECT_ID,
@@ -173,6 +174,15 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/team-projects": {
 		url: "/w/acme/admin/team-projects",
 		heading: "Team projects",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/": {
+		url: "/w/acme/admin/mentoring-plans",
+		heading: "Mentoring Plans",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId": {
+		url: `/w/acme/admin/mentoring-plans/${MENTORING_PLAN_ID}`,
+		heading: "Final project plan",
+		parts: 3,
 	},
 	"/_authenticated/w/$workspaceSlug/admin/teams": {
 		url: "/w/acme/admin/teams",

@@ -850,6 +850,50 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(AuthorityRefusedException.class);
     }
 
+    /** The assignments of a private review name nobody, so only its request tells for whom it runs. */
+    @Test
+    void shouldEndAPrivateReviewWhenTheMemberWhoAskedLeftAndCameBackButNotWhenAColleagueLeaves() {
+        UUID jobId = runningJobOwnedBy("private-review", Instant.now(), 0);
+        long requester = member();
+        long colleague = member();
+        privateReview(jobId, requester);
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+
+        leave(colleague);
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .doesNotThrowAnyException();
+
+        leaveAndComeBack(requester);
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .isInstanceOf(AuthorityRefusedException.class);
+    }
+
+    @Test
+    void shouldEndAPrivateReviewWhenAnErasureRemovedTheMemberWhoAsked() {
+        UUID jobId = runningJobOwnedBy("private-review-erased", Instant.now(), 0);
+        privateReview(jobId, null);
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .isInstanceOf(AuthorityRefusedException.class);
+    }
+
+    /** Makes the job's review a private one of {@code requester}; null as an erasure leaves it. */
+    private void privateReview(UUID jobId, @Nullable Long requester) {
+        transactionTemplate.executeWithoutResult(status -> {
+            // The audience of a review never changes and only an erasure removes its requester, so the guards refuse
+            // this fixture write.
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE review SET audience = 'PERSONAL', version_kind = 'SUBMITTED_VERSION', requested_by_id = ?"
+                            + " WHERE id = ?",
+                    requester,
+                    jobRepository.findById(jobId).orElseThrow().getReviewId());
+        });
+    }
+
     @Test
     void shouldEndACompositionWhenItsPersonLeftAndCameBackButNotWhenAColleagueLeaves() {
         UUID jobId = runningJobOwnedBy("composition", Instant.now(), 0);
@@ -1278,7 +1322,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(0);
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.1.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));
@@ -1969,7 +2013,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(job.getAttempt());
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.1.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));

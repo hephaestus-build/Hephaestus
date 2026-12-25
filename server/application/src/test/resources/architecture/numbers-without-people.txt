@@ -140,6 +140,7 @@ HostCoverage.reads
 HostCoverage.truncatedReads
 HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
+HostPracticeChoiceDTO.practiceId  # identifier
 HostReviewDTO.itemId  # identifier
 HostReviewDTO.sequence  # version number
 HostReviewSummaryDTO.sequence  # version number

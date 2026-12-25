@@ -32,6 +32,8 @@ import org.jspecify.annotations.Nullable;
 public class TeamItem {
 
     @Id
+    // The column's default takes the id from the sequence that captured work of one member uses too, so an id names one
+    // piece of submitted work.
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id", nullable = false)
     private Long id;

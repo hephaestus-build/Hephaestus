@@ -50,7 +50,11 @@ export function FormErrorSummary({ errors, className }: FormErrorSummaryProps) {
 									// A fragment jump cannot expand a collapsed section or wait for the field to mount.
 									event.preventDefault();
 									error.reveal?.();
-									requestAnimationFrame(() => document.getElementById(error.fieldId)?.focus());
+									requestAnimationFrame(() => {
+										const field = document.getElementById(error.fieldId);
+										// A date input is a group, which takes no focus: its first part does.
+										(field?.querySelector("input") ?? field)?.focus();
+									});
 								}}
 							>
 								{error.message}

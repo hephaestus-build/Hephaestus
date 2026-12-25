@@ -4,7 +4,13 @@ import { randomUUID } from "node:crypto";
 
 import { asArray, asRecord, asString, parseJson } from "../lib/json.ts";
 import { BOARD } from "./api-description.ts";
-import { ownPractice, reviewedWorkspace } from "./reviewed-workspace.ts";
+import {
+	boardTexts,
+	ownPractice,
+	privateReviews,
+	reviewedBoard,
+	reviewedWorkspace,
+} from "./reviewed-workspace.ts";
 import type { Values } from "./routes.ts";
 import { eventually } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
@@ -115,7 +121,7 @@ export async function everyRecord() {
 	const conversation = asRecord(await developer.json("GET", `${place}/conversation`), "answer");
 	const [turn] = asArray(conversation.activeTurns, "turns");
 
-	await owner.json("PATCH", `${place}/features`, { teamMentorEnabled: true });
+	const ownBoardPractice = await privateReviews(base);
 	const boardPractice = await made(
 		"/practices",
 		ownPractice(ids.contract, `board-${workspace.id}`, "team.board", [BOARD_SOURCE]),
@@ -133,6 +139,8 @@ export async function everyRecord() {
 		requestKey: randomUUID(),
 	});
 	const editor = await developer.inTheEditor(ids.accountId);
+	const texts = boardTexts();
+	const ownBoard = await reviewedBoard(place, editor, ownBoardPractice, texts);
 	const sourceKey = randomUUID();
 	const submitted = await made(
 		`/host/teams/${team}/submissions`,
@@ -202,6 +210,10 @@ export async function everyRecord() {
 		modelConnection: idOf(modelConnection),
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
 		owner: ownerAccount,
+		ownBoardPractice,
+		ownBoardReview: ownBoard.review,
+		ownBoardSource: ownBoard.source,
+		ownBoardVersion: ownBoard.version,
 		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(boardPractice),
@@ -231,5 +243,5 @@ export async function everyRecord() {
 		version,
 		workspace: workspace.slug,
 	};
-	return { ...base, values, editor };
+	return { ...base, secrets: { ...base.secrets, ...texts }, values, editor };
 }

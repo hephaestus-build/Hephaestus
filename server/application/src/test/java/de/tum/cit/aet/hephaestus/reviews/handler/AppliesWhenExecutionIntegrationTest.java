@@ -251,7 +251,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 new AppliesWhen(List.of(new AppliesWhenClause(List.of("**/*.swift"), null, null, null)), OTHERWISE),
                 d.about(),
-                new PracticeReads("3.1.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
+                new PracticeReads("3.2.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -304,7 +304,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         new SourceCaptureFacts(Instant.now(), null, null, "base:head"))
                 : new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER);
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 Instant.now(),
@@ -829,7 +829,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(
                                 new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
                                 new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
@@ -920,7 +920,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(
                                 new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
                                 new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
@@ -1021,7 +1021,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 null,
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(
                                 new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
                                 new PracticeReadSource(source, ReadNeed.OPTIONAL))),

@@ -2831,10 +2831,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                                 Stream.of(onWork.getId()))
                         .map(UUID::toString)
                         .toList());
-        // One of them is the earlier result that the fixture's problem lineage compares with.
-        assertThat(counts.get("result")).isEqualTo(5L);
+        // One of them is the earlier result that the fixture's problem lineage compares with, and one belongs to the
+        // private review that the person asked for and names nobody.
+        assertThat(counts.get("result")).isEqualTo(6L);
         assertThat(export.path("stores").path("result"))
-                .allSatisfy(row -> assertThat(row.path("summary").asString()).isEqualTo("Result title"));
+                .filteredOn(row -> !row.path("summary").asString().equals("Result title"))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("summary").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
+                    assertThat(row.path("person_account_id").isNull()).isTrue();
+                });
         assertThat(export.path("stores").path("feedback"))
                 .allSatisfy(row -> assertThat(row.path("body").toString())
                         .contains("Practice guidance for developer " + target.getId()));

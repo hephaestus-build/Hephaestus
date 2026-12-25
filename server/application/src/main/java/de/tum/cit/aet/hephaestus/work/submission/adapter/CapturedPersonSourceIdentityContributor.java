@@ -1,0 +1,85 @@
+package de.tum.cit.aet.hephaestus.work.submission.adapter;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * Attributes captured work to the one account that owns it, so a restriction or an erasure of that person withholds the
+ * work and its reviews. {@link CapturedWorkPersonDataCatalog} exports and erases the rows.
+ */
+@Component
+@RequiredArgsConstructor
+class CapturedPersonSourceIdentityContributor implements SourcePeople {
+    private final CapturedVersionFacts captures;
+    private final AccountIdentityQuery accounts;
+
+    @Override
+    public PersonSourceScope scope() {
+        return PersonSourceScope.CAPTURED_WORK;
+    }
+
+    @Override
+    public Set<String> itemKinds() {
+        return Set.of(ItemKind.CAPTURED_BOARD);
+    }
+
+    @Override
+    public List<Long> sourceIds(PersonScope person) {
+        return List.of();
+    }
+
+    @Override
+    public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
+        return Objects.requireNonNull(
+                identitiesForSources(workspaceId, itemKind, List.of(sourceId)).get(sourceId));
+    }
+
+    @Override
+    public Map<Long, List<PersonIdentity>> identitiesForSources(
+            long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        var owners = accountsForSources(workspaceId, itemKind, sourceIds);
+        var links = accounts.linksForAccounts(
+                owners.values().stream().flatMap(Set::stream).collect(Collectors.toSet()));
+        Map<Long, List<PersonIdentity>> identities = new LinkedHashMap<>();
+        for (Long sourceId : sourceIds)
+            identities.put(
+                    sourceId,
+                    owners.getOrDefault(sourceId, Set.of()).stream()
+                            .flatMap(account -> links.getOrDefault(account, List.of()).stream())
+                            .map(link ->
+                                    PersonIdentity.of(link.providerId(), link.providerUserKey(), link.providerTeamId()))
+                            .distinct()
+                            .toList());
+        return identities;
+    }
+
+    @Override
+    public Map<Long, Set<Long>> accountsForSources(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported captured work kind");
+        return captures.ofWorks(workspaceId, sourceIds).stream()
+                .filter(fact -> fact.kind().equals(itemKind))
+                .collect(Collectors.groupingBy(
+                        CapturedVersionFacts.Fact::workId,
+                        Collectors.mapping(CapturedVersionFacts.Fact::accountId, Collectors.toSet())));
+    }
+
+    /** An erasure deletes the captured work with its owner, so none is left without its author. */
+    @Override
+    public Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Set.of();
+    }
+}

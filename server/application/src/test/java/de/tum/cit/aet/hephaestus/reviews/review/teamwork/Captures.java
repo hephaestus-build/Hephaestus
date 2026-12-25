@@ -33,9 +33,12 @@ final class Captures {
     record Cited(String elementId, String quote) {}
 
     record Capture(String name, SnapshotIndexer indexer, String version1, String version2, List<Cited> cited) {
-        /** The one kind that the capture's tool writes. */
+        /** The kind of a team's work that the capture's tool writes. */
         ItemKind kind() {
-            return indexer.kinds().iterator().next();
+            return indexer.kinds().stream()
+                    .filter(ItemKind::isTeamWork)
+                    .findFirst()
+                    .orElseThrow();
         }
 
         /** The label of the element in version 1. */

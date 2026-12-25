@@ -12,6 +12,15 @@ import type {
 	CreateHostPairingData,
 	CreateHostPairingErrors,
 	CreateHostPairingResponses,
+	DeleteHostCaptureData,
+	DeleteHostCaptureErrors,
+	DeleteHostCaptureResponses,
+	GetHostLatestPrivateReviewData,
+	GetHostLatestPrivateReviewErrors,
+	GetHostLatestPrivateReviewResponses,
+	GetHostPrivateReviewData,
+	GetHostPrivateReviewErrors,
+	GetHostPrivateReviewResponses,
 	GetHostReviewData,
 	GetHostReviewErrors,
 	GetHostReviewResponses,
@@ -21,12 +30,21 @@ import type {
 	GetHostTeamData,
 	GetHostTeamErrors,
 	GetHostTeamResponses,
+	ListHostPracticesData,
+	ListHostPracticesErrors,
+	ListHostPracticesResponses,
 	ListHostTeamsData,
 	ListHostTeamsErrors,
 	ListHostTeamsResponses,
+	ListHostWorkspacesData,
+	ListHostWorkspacesErrors,
+	ListHostWorkspacesResponses,
 	LogoutHostSessionData,
 	LogoutHostSessionErrors,
 	LogoutHostSessionResponses,
+	PreviewHostCaptureData,
+	PreviewHostCaptureErrors,
+	PreviewHostCaptureResponses,
 	PreviewHostSubmissionData,
 	PreviewHostSubmissionErrors,
 	PreviewHostSubmissionResponses,
@@ -36,9 +54,15 @@ import type {
 	RefreshHostSessionData,
 	RefreshHostSessionErrors,
 	RefreshHostSessionResponses,
+	RequestHostPrivateReviewData,
+	RequestHostPrivateReviewErrors,
+	RequestHostPrivateReviewResponses,
 	RequestHostReviewData,
 	RequestHostReviewErrors,
 	RequestHostReviewResponses,
+	SubmitHostCaptureData,
+	SubmitHostCaptureErrors,
+	SubmitHostCaptureResponses,
 	SubmitHostVersionData,
 	SubmitHostVersionErrors,
 	SubmitHostVersionResponses,
@@ -61,6 +85,30 @@ export type Options<
 	 */
 	meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Delete a board you captured
+ *
+ * Deletes every version of the board with this key that the session's account sent, in each workspace, also after the account left the workspace. Its reviews show no observations from then on, and an hourly job deletes them. A board that is already deleted, an unknown key and another person's key give the same answer.
+ */
+export const deleteHostCapture = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteHostCaptureData, ThrowOnError>,
+): RequestResult<DeleteHostCaptureResponses, DeleteHostCaptureErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteHostCaptureResponses,
+		DeleteHostCaptureErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/host/captures/{sourceKey}",
+		...options,
+	});
 
 /**
  * Ask a member to pair this host
@@ -164,6 +212,188 @@ export const listHostTeams = <ThrowOnError extends boolean = false>(
 		],
 		url: "/host/teams",
 		...options,
+	});
+
+/**
+ * List the workspaces of this session's account
+ *
+ * The active workspaces where the session's account is a current member, in name order. A personal space is not among them.
+ */
+export const listHostWorkspaces = <ThrowOnError extends boolean = false>(
+	options?: Options<ListHostWorkspacesData, ThrowOnError>,
+): RequestResult<ListHostWorkspacesResponses, ListHostWorkspacesErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListHostWorkspacesResponses,
+		ListHostWorkspacesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/host/workspaces",
+		...options,
+	});
+
+/**
+ * Find your latest private review of a board
+ *
+ * The editor made the key and keeps it on the captured node. The answer has no review for a board without one, for an unknown key and for another member's key, and is the same for each.
+ */
+export const getHostLatestPrivateReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostLatestPrivateReviewData, ThrowOnError>,
+): RequestResult<
+	GetHostLatestPrivateReviewResponses,
+	GetHostLatestPrivateReviewErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		GetHostLatestPrivateReviewResponses,
+		GetHostLatestPrivateReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/latest-review",
+		...options,
+	});
+
+/**
+ * List the practices for a private review of a board
+ *
+ * The practices of the workspace that Hephaestus can review a captured board with now. Empty when the workspace has none.
+ */
+export const listHostPractices = <ThrowOnError extends boolean = false>(
+	options: Options<ListHostPracticesData, ThrowOnError>,
+): RequestResult<ListHostPracticesResponses, ListHostPracticesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListHostPracticesResponses, ListHostPracticesErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "hostSession",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/host/practices",
+			...options,
+		},
+	);
+
+/**
+ * Preview a board captured for a private review
+ *
+ * Reads the draft as a submission would and stores nothing.
+ */
+export const previewHostCapture = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewHostCaptureData, ThrowOnError>,
+): RequestResult<PreviewHostCaptureResponses, PreviewHostCaptureErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewHostCaptureResponses,
+		PreviewHostCaptureErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/previews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Ask for a private review of a board you captured
+ *
+ * Asks for the review of a version that the member submitted here, with the practices that the member chose. Each version has one review for each set of practice versions: a repeat returns that review, and a review that failed, stopped partway or was cancelled can be asked for again.
+ */
+export const requestHostPrivateReview = <ThrowOnError extends boolean = false>(
+	options: Options<RequestHostPrivateReviewData, ThrowOnError>,
+): RequestResult<RequestHostPrivateReviewResponses, RequestHostPrivateReviewErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RequestHostPrivateReviewResponses,
+		RequestHostPrivateReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/reviews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read your private review of a board
+ *
+ * The review and its observations. Only the member who asked for the review reads it. For everyone else, an administrator too, it is an unknown review.
+ */
+export const getHostPrivateReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostPrivateReviewData, ThrowOnError>,
+): RequestResult<GetHostPrivateReviewResponses, GetHostPrivateReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetHostPrivateReviewResponses,
+		GetHostPrivateReviewErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/reviews/{reviewId}",
+		...options,
+	});
+
+/**
+ * Submit a board captured for a private review
+ *
+ * Stores the draft as a version that only this member reads. It asks for no review. The same requestKey with the same draft answers the version it stored, with created false, and so does the document that the newest version already holds, with the same extent. The same requestKey with another draft or extent is refused (request-key-reused).
+ */
+export const submitHostCapture = <ThrowOnError extends boolean = false>(
+	options: Options<SubmitHostCaptureData, ThrowOnError>,
+): RequestResult<SubmitHostCaptureResponses, SubmitHostCaptureErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		SubmitHostCaptureResponses,
+		SubmitHostCaptureErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/submissions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

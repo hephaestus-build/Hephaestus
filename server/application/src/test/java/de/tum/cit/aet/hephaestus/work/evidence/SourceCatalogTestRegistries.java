@@ -23,9 +23,7 @@ public final class SourceCatalogTestRegistries {
                 mapper,
                 Clock.systemUTC(),
                 new ByteArrayResource(mapper.writeValueAsBytes(catalog)),
-                new ClassPathResource(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE),
-                new ClassPathResource(ClasspathSourceCatalogRegistry.PREDECESSOR_CATALOG_RESOURCE),
-                new ClassPathResource(ClasspathSourceCatalogRegistry.PREDECESSOR_USE_DECISIONS_RESOURCE));
+                new ClassPathResource(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE));
     }
 
     /** The shipped registry, except that the review of this one use is still to come. */

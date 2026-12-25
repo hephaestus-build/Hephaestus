@@ -105,9 +105,11 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -1297,7 +1299,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mock(Removals.class),
                 sources,
                 assignments,
-                (workspaceId, reviewId) -> true);
+                (workspaceId, reviewId) -> true,
+                mock(PrivateReviewRequesters.class));
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
@@ -2779,6 +2782,21 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("The AI choice of a person of this review does not allow it.");
     }
 
+    /** The member who asked for a private review left while its job waited: nobody could read what it says. */
+    @Test
+    void shouldCancelAQueuedJobWhoseRequesterLeftTheWorkspaceBeforeAnyModelIsAsked() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(true).when(policy).requesterLeft(any(ReviewJob.class));
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
+        assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
+        verify(policy, never()).route(any(), any());
+    }
+
     @Test
     void shouldStillCancelAQueuedJobAsAModelOutageWhenNoChoiceExplainsTheEmptyBinding() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
@@ -3078,7 +3096,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mock(Removals.class),
                 sources,
                 assignments,
-                (workspaceId, reviewId) -> true);
+                (workspaceId, reviewId) -> true,
+                mock(PrivateReviewRequesters.class));
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,
@@ -3223,11 +3242,38 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MEMBER_AI_DECLINED);
     }
 
+    /** The assignment names nobody, and a review of the workspace would run on this model. */
+    @Test
+    void shouldCancelAQueuedPrivateReviewOfAMemberWhoChoseCloudWhenOnlyAnUndeclaredModelIsReady() {
+        var requester = new Account("Requester");
+        requester.setAiChoice(AiChoice.CLOUD);
+        requester.setAiChoiceAt(Instant.now());
+        long requesterId =
+                Objects.requireNonNull(accounts.saveAndFlush(requester).getId());
+        var job = queued(binding(DataHandlingTier.UNDECLARED));
+        var requesters = mock(PrivateReviewRequesters.class);
+        when(requesters.requesterOf(anyLong(), any()))
+                .thenReturn(Optional.of(new PrivateReviewRequesters.Requester(requesterId, true)));
+
+        var claims = claimsOf(RuntimeReviewTestData.assignment(null, null), requesters)
+                .claims();
+
+        assertThat(claimLeased(job, claims)).isEmpty();
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MEMBER_AI_DECLINED);
+    }
+
     private record AuthoredClaims(ReviewMemberAiPolicy policy, ReviewJobClaimService claims) {}
 
     /** The real AI choice policy, and claims that ask it, for a review whose only subject is {@code authorId}. */
     private AuthoredClaims authoredBy(long authorId) {
-        var assigned = List.of(RuntimeReviewTestData.assignment(authorId, null));
+        return claimsOf(RuntimeReviewTestData.assignment(authorId, null), mock(PrivateReviewRequesters.class));
+    }
+
+    private AuthoredClaims claimsOf(ReviewAssignmentSnapshot assignment, PrivateReviewRequesters requesters) {
+        var assigned = List.of(assignment);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(assigned);
         when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
@@ -3242,7 +3288,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 removals,
                 context.getBean(SourceSuppressions.class),
                 assignments,
-                (workspaceId, reviewId) -> true);
+                (workspaceId, reviewId) -> true,
+                requesters);
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         return new AuthoredClaims(

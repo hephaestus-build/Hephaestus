@@ -30,8 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  * workspace's assignment, also for a person without a choice. Erasure and No AI keep a person's work from it, and
  * In-house keeps their work from a model that is not declared In-house. The mentor's work on such a review follows the
  * same rule. Everything else is a person's own scope, where their AI choice is a ceiling and a missing choice serves
- * nothing: their conversations and the reviews of a personal workspace. {@link AiModelScope} owns which kinds of model
- * each scope allows.
+ * nothing: their conversations, the private reviews that they ask for and the reviews of a personal workspace. {@link
+ * AiModelScope} owns which kinds of model each scope allows.
  */
 @Service
 @RequiredArgsConstructor
@@ -216,7 +216,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return List.copyOf(served);
     }
 
-    /** Whether {@code model} is within the person's own scope: their conversation. */
+    /** Whether {@code model} is within the person's own scope: their conversation or private review. */
     @Transactional(readOnly = true)
     public boolean allows(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
         return permitsModel(workspaceId, developerId, model, AiModelScope.PERSON);
