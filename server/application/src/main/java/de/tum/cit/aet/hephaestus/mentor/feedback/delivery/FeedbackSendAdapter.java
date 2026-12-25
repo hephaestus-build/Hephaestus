@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRestoreCheck;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import java.util.Arrays;
@@ -27,7 +28,7 @@ public record FeedbackSendAdapter(
         ActionKind kind,
         FeedbackSendService sender,
         FeedbackSendTransactions transactions,
-        FeedbackSendQueue sends,
+        FeedbackRepository feedback,
         @Nullable FeedbackRestoreCheck restore)
         implements ActionAdapter, RestoreFollowUp {
 
@@ -73,9 +74,11 @@ public record FeedbackSendAdapter(
         Objects.requireNonNull(restore).apply(check, data);
     }
 
+    /** The feedback of the send, and the feedback that it edits. */
     @Override
     public void holdOwner(ActionRef action) {
-        sends.holdFeedback(Objects.requireNonNull(action.workspaceId()), action.idempotencyKey());
+        feedback.lockCorrectionFamily(
+                Objects.requireNonNull(action.workspaceId()), FeedbackSendQueue.feedbackOf(action.idempotencyKey()));
     }
 
     @Override

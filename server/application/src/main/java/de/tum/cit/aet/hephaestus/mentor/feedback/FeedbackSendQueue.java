@@ -137,12 +137,6 @@ public class FeedbackSendQueue {
         enqueue(row, posting(row, action), deadline, Optional.of(target));
     }
 
-    /** Locks the feedback of a send and those that it edits, before the outbox locks the send to end it. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void holdFeedback(long workspaceId, String idempotencyKey) {
-        feedback.lockCorrectionFamily(workspaceId, feedbackOf(idempotencyKey));
-    }
-
     /**
      * Whether a later send took the lane of this send before its first write. The generation of the lane stays locked
      * until the caller's transaction ends, so no later send can take the lane while the caller admits a write.
