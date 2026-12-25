@@ -3628,14 +3628,14 @@ export const zPracticePageCleanWork = z.object({
 });
 
 /**
- * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+ * A card whose words the page cannot show, while its copy is on the work or a send of it runs:
  * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
  * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
  * never new and records no answer of its own: a disagreement answers the feedback on the work.
  */
 export const zPracticePageCopyOnly = z.object({
 	copy: zFeedbackCopySummary,
-	disagreeWith: z.uuid().optional(),
+	disagreeWith: z.uuid().nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	kind: z.enum(["COPY_ONLY"]),

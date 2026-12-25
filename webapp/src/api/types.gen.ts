@@ -6356,7 +6356,7 @@ export type PracticePageCleanWork = {
 };
 
 /**
- * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+ * A card whose words the page cannot show, while its copy is on the work or a send of it runs:
  * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
  * no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is
  * never new and records no answer of its own: a disagreement answers the feedback on the work.
@@ -6364,9 +6364,9 @@ export type PracticePageCleanWork = {
 export type PracticePageCopyOnly = {
 	copy: FeedbackCopySummary;
 	/**
-	 * The feedback on the work that a disagreement with this card answers, to remove its comments. Null when Hephaestus can remove none of them now
+	 * The feedback on the work that a disagreement with this card answers, to remove its comments. Null when Hephaestus can remove none of them now, and while it still tries to remove them
 	 */
-	disagreeWith?: string;
+	disagreeWith: string | null;
 	id: string;
 	item: ItemRef;
 	kind: "COPY_ONLY";
