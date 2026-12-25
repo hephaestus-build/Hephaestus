@@ -1,0 +1,101 @@
+---
+title: Delivery
+description: The target for the Delivery module. Its four parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has the module `delivery`, but not yet the four packages. The work is in [#7484](https://github.com/hephaestus-build/Hephaestus/issues/7484).
+[Outbox](../outbox.mdx) describes what main does today.
+
+- Delivery sends each message to the outside once, or somebody hears that it was not sent.
+- It decides if anything may leave now, which message goes next, if it arrived, and who gets an email.
+- The owner of a message decides what it says. This is mostly the Mentor. Connections decides which credential opens a tool.
+
+## The four parts
+
+The two border interfaces of the Tool Writer are at the right, where a message leaves. All other interfaces are at the left border.
+
+<SystemDiagram name="module-delivery" title="Component view: Delivery, the target" alt="Component diagram of the target for Delivery: Sending Guard, Outbox, Notices and Tool Writer, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Delivery API | Sending Guard, Outbox, Notices | The web app |
+| Provider Write Guard | Sending Guard | Connections |
+| Messages | Outbox | Mentor, Work, Instance, Notices |
+| Active Connections | Connections | Outbox |
+| Notices | Notices | AI, Work, Instance |
+| Connection Events | Connections | Notices |
+| Account Events | Accounts | Notices |
+| Workspace Events | Workspaces | Notices |
+| Closed Workspaces | Workspaces | Notices |
+| Provider Calls | Connections | Tool Writer |
+| Email Sending | The mail server | Tool Writer |
+| Sending Permission | Sending Guard | Outbox |
+| Undelivered | Notices | Outbox |
+| Message Adapter | Tool Writer | Outbox |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Sending Guard** | `delivery.guard` | If anything may leave this installation now. A comment, an email and a webhook get the same answer. |
+| **Outbox** | `delivery.outbox` | Which message goes next at one place, when it is tried again, and if it arrived. It never knows what a message means. |
+| **Notices** | `delivery.notices` | Who must hear that something needs them, if they also get an email, and when it is over. |
+| **Tool Writer** | `delivery.tool` | How a message is written, found and removed at one tool. It has one folder each for GitHub, GitLab, Slack and email, and no table. |
+
+None of these packages is on main yet.
+The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work only reads at a tool. Delivery only writes there and looks for its own messages.
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| Delivery API | An instance admin turns on silent mode. An admin tries a message again. A person chooses which emails they get. | **Yes** for the emails. Silent mode is in `operations` ([#7543](https://github.com/hephaestus-build/Hephaestus/issues/7543)). The list of what did not arrive: **not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505), [#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504)) |
+| Provider Write Guard | A copy of production starts from a backup. Connections asks before each write leaves. | **Yes** |
+| Messages | The Mentor wants one comment under a pull request. Just before the text is written, the Outbox asks the Mentor if it may still go. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
+| Active Connections | GitHub refuses our credential. The comment waits and does not fail. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
+| Notices | The budget for AI is used up. AI opens one notice for the admins, and closes it when there is a new budget. | **Not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)). Emails for single cases exist |
+| Connection Events | GitHub refuses our credential, and the admins hear it once. | **Yes** |
+| Account Events | Somebody adds a new sign-in method to an account. Its owner gets an email that no setting can turn off. | **Yes** |
+| Workspace Events | Ada becomes an admin of a workspace and gets an email about it. | **Yes**, as an event of Accounts |
+| Closed Workspaces | The app was removed and the workspace closed. Each owner gets an email. | **Yes** |
+| Provider Calls | The Tool Writer writes a comment at GitHub. If the answer is lost, Connections does not repeat the call. | **Yes** for GitHub and GitLab. Slack: **changes** ([#7500](https://github.com/hephaestus-build/Hephaestus/issues/7500)) |
+| Email Sending | A person gets the email that their export is ready. | **Yes** |
+| Sending Permission | An admin holds all sending for an upgrade. A comment that is due waits. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
+| Message Adapter | The server stopped while it wrote a comment. The Outbox asks if a comment with this mark is there. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
+| Undelivered | A Slack answer could not be sent. A notice for the person opens in the same transaction. | **Not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)) |
+
+The Outbox also offers *Messages* inside the module: a notice goes out as an email in the same way as every other message.
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**The server stops in the middle of a comment.**
+
+1. The Mentor stores its text. In the same transaction it says which comment it wants (*Messages*). Nothing has left yet.
+2. The Outbox takes the message. It asks if GitHub is connected (*Active Connections*) and if sending is open (*Sending Permission*). It asks the Mentor if the text may still go (*Messages*).
+3. The Outbox stores that the comment may have been written. Only then the Tool Writer writes at GitHub (*Message Adapter*, *Provider Calls*). The server stops here.
+4. After the start, the Outbox writes nothing new. The Tool Writer looks for a comment with our mark.
+5. If the comment is there, the Outbox stores its place and tells the Mentor that it arrived. If a complete read does not find it, the message ends as unknown, and a person hears it (*Undelivered*).
+
+**GitHub refuses a credential.**
+
+1. Connections says it once (*Connection Events*). Notices opens one notice and wants one email for each admin (*Messages*).
+2. Twenty comments wait. They have one cause, so this makes no twenty notices.
+3. An admin gives a new credential. Connections says that it works again, and the notice closes.
+4. The Outbox asks the Mentor for each comment that waits if it is still right, and sends only those.
+
+## What still changes
+
+- A comment has one state in Delivery and one in the Mentor. It gets one state ([#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
+- The classes that write in Slack and at pull requests move from the Mentor to the Tool Writer ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)).
+- Delivery reads tables of Work to find the exact place of a comment. Work gives it instead ([#7503](https://github.com/hephaestus-build/Hephaestus/issues/7503)).
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

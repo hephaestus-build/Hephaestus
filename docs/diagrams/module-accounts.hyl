@@ -1,0 +1,233 @@
+// The target for Accounts: its five parts.
+// Left border: signing in, the questions about a person, and the record of changed settings. Right border: export and removal.
+// The page docs/contributor/modules/accounts.mdx says what main has today.
+umlDiagram(showComponentKeyword = false) {
+    // @shared-style
+    // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
+    styles {
+        vars {
+            providedInterfaceSize = 21
+            requiredInterfaceSize = 41
+            strokeWidth = 1.5
+            componentIconSize = 13
+        }
+        type("span") {
+            fontSize = 17
+        }
+        cls("label-element") {
+            vAlign = "center"
+            hAlign = "center"
+        }
+        cls("provided-interface") {
+            width = 21
+            height = 21
+        }
+        cls("required-interface") {
+            width = 41
+            height = 41
+        }
+        cls("port-element") {
+            width = 12
+            height = 12
+        }
+        cls("component-icon") {
+            vAlign = "top"
+            height = 13
+        }
+        cls("frame") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 7
+                }
+            }
+        }
+        // The top margin puts the name in the middle of its box.
+        cls("b0Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 141
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b1Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 61
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b2Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 52
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b3Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 102
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b4Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 402
+                    marginBottom = 0
+                }
+            }
+        }
+    }
+
+    module = component("Accounts") styles {
+        class += "frame"
+    } layout {
+        pos = apos(535, 465)
+        width = 790
+        height = 930
+    }
+    apos(140, 36) -- apos(930, 36)
+    b0 = component("Sign-In") styles {
+        class += "b0Box"
+    } layout {
+        pos = apos(350, 214)
+        width = 340
+        height = 308
+    }
+    b1 = component("People") styles {
+        class += "b1Box"
+    } layout {
+        pos = apos(350, 514)
+        width = 340
+        height = 148
+    }
+    b2 = component("Audit Log") styles {
+        class += "b2Box"
+    } layout {
+        pos = apos(258, 725)
+        width = 156
+        height = 130
+    }
+    b3 = component("Consent") styles {
+        class += "b3Box"
+    } layout {
+        pos = apos(442, 775)
+        width = 156
+        height = 230
+    }
+    b4 = component("Data Requests") styles {
+        class += "b4Box"
+    } layout {
+        pos = apos(820, 475)
+        width = 140
+        height = 830
+    }
+    p0 = module.port(0.598656)
+    module.provides("Accounts\nAPI", 0.598656, dist = 32, namePos = [-55, 0])
+    p0 -- b0 with {
+        over = start(0).line(end(0.594156))
+    }
+    p1 = module.port(0.583065)
+    module.provides("App\nAccess", 0.583065, dist = 32, namePos = [-47, 0])
+    p1 -- b0 with {
+        over = start(0).line(end(0.547078))
+    }
+    p2 = module.port(0.567473)
+    module.provides("Account\nEvents", 0.567473, dist = 32, namePos = [-50, 0])
+    p2 -- b0 with {
+        over = start(0).line(end(0.5))
+    }
+    p3 = module.port(0.551882)
+    module.requires("Workspace\nGrants", 0.551882, dist = 32, namePos = [-62, 0])
+    p3 -- b0 with {
+        over = start(0).line(end(0.452922))
+    }
+    p4 = module.port(0.53629)
+    module.requires("Provider\nSign-In", 0.53629, dist = 32, namePos = [-53, 0])
+    p4 -- b0 with {
+        over = start(0).line(end(0.405844))
+    }
+    p5 = module.port(0.494624)
+    module.provides("Accounts\nAPI", 0.494624, dist = 32, namePos = [-55, 0])
+    p5 -- b1 with {
+        over = start(0).line(end(0.548986))
+    }
+    p6 = module.port(0.479032)
+    module.provides("People", 0.479032, dist = 32, namePos = [-45, 0])
+    p6 -- b1 with {
+        over = start(0).line(end(0.451014))
+    }
+    p7 = module.port(0.438441)
+    module.provides("Accounts\nAPI", 0.438441, dist = 32, namePos = [-55, 0])
+    p7 -- b2 with {
+        over = start(0).line(end(0.559615))
+    }
+    p8 = module.port(0.421774)
+    module.provides("Audit\nLog", 0.421774, dist = 32, namePos = [-39, 0])
+    p8 -- b2 with {
+        over = start(0).line(end(0.440385))
+    }
+    p9 = module.port(0.398656)
+    module.provides("Accounts\nAPI", 0.398656, dist = 32, namePos = [-55, 0])
+    p9 -- b3 with {
+        over = start(0).line(end(0.427174))
+    }
+    p10 = module.port(0.909946)
+    module.provides("Accounts\nAPI", 0.909946, dist = 32, namePos = [55, 0])
+    p10 -- b4 with {
+        over = start(0.5).line(end(0.896084))
+    }
+    p11 = module.port(0.954032)
+    module.provides("Account\nEvents", 0.954032, dist = 32, namePos = [50, 0])
+    p11 -- b4 with {
+        over = start(0.5).line(end(0.945482))
+    }
+    p12 = module.port(0.998118)
+    module.provides("Removals", 0.998118, dist = 32, namePos = [57, 0])
+    p12 -- b4 with {
+        over = start(0.5).line(end(0.99488))
+    }
+    p13 = module.port(0.042204)
+    module.requires("Data\nOwner", 0.042204, dist = 32, namePos = [45, 0])
+    p13 -- b4 with {
+        over = start(0.5).line(end(0.044277))
+    }
+    p14 = module.port(0.08629)
+    module.requires("Journal\nStorage", 0.08629, dist = 32, namePos = [51, 0])
+    p14 -- b4 with {
+        over = start(0.5).line(end(0.093675))
+    }
+    i15 = b1.provides("Account\nLookup", 0.669118, dist = 36, namePos = [58, 0])
+    i15Use = b0.requires(0.330882, i15) with {
+        over = start(0).line(end(0))
+    }
+    i16 = b3.provides("Current\nAnswers", 0.698718, dist = 36, namePos = [60, 0])
+    i16Use = b1.requires(0.205882, i16) with {
+        over = start(0).line(end(0))
+    }
+    i17 = b1.provides("People", 0.330882, dist = 36, namePos = [53, 0])
+    i17Use = b2.requires(0.721154, i17) with {
+        over = start(0).line(end(0))
+    }
+    i18 = b4.provides("Account Join", 0.596084, dist = 115, namePos = [0, -31])
+    i18Use = b0.requires(0.952922, i18) with {
+        over = start(0).line(end(0))
+    }
+    i19 = b4.provides("Removals", 0.561145, dist = 115, namePos = [0, -31])
+    i19Use = b0.requires(0.047078, i19) with {
+        over = start(0).line(end(0))
+    }
+    i20 = b4.provides("Removals", 0.488253, dist = 115, namePos = [0, -31])
+    i20Use = b1.requires(0.0, i20) with {
+        over = start(0).line(end(0))
+    }
+    i21 = b4.provides("Removals", 0.409639, dist = 115, namePos = [0, -31])
+    i21Use = b3.requires(0.0, i21) with {
+        over = start(0).line(end(0))
+    }
+}
