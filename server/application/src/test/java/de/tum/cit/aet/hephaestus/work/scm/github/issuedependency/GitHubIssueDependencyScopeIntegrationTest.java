@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;

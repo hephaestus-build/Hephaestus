@@ -31,10 +31,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.Reposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;

@@ -68,16 +68,18 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -532,7 +534,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var source = sourceConnections.findActive(workspaceId, IntegrationKind.GITLAB);
             if (source.isEmpty()
                     || !connectionLocks.tryShare(workspaceId, source.get().fencingToken())) return false;
-            assertThat(gitLabStops.find(workspaceId).orElseThrow().excludes(7002L)).isFalse();
+            assertThat(gitLabStops.find(workspaceId).orElseThrow().excludes(7002L))
+                    .isFalse();
             repositoryMonitors.add(workspaceId, "my-group/new-project", 7002L);
             return true;
         }));

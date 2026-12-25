@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import java.util.Collection;

@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectRes
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

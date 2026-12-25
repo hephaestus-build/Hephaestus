@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Kind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;

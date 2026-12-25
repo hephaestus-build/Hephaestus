@@ -13,9 +13,9 @@ import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusCondit
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

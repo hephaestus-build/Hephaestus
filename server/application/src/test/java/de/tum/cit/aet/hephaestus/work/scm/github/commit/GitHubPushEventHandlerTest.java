@@ -49,7 +49,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
+import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;

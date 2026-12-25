@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.Visibilit
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryVisibilityConfirmations;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryVisibilityConfirmations.AvailableMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations.AvailableMonitor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

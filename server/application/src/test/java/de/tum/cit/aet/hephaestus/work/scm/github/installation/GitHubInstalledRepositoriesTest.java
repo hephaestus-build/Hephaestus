@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

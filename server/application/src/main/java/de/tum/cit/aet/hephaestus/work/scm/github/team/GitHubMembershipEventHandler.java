@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubMembershipEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
+import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;

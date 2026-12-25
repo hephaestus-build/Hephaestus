@@ -72,8 +72,8 @@ de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler 
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x2
 
 # Workspaces owns workspaces.RepositoryToMonitor. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x21
-de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x1
+de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor x21
+de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor x1
 
 # Workspaces owns workspaces.Workspace. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2

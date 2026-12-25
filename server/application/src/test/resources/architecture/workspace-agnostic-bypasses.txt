@@ -720,20 +720,20 @@ de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.findById_AccountId(jav
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.findOwnersOfTeamWorkspaces()
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.lockByAccountIds(java.util.Collection)
 de.tum.cit.aet.hephaestus.workspaces.OwnerlessWorkspaceMeter
-de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersMeter
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.countForRepository(java.lang.Long)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findByNativeIdsOnSourceProvider(java.util.Collection, java.lang.Long)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findReadersProofs()
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(java.lang.Long)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(java.lang.Long)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(java.lang.String)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsByNativeId(long)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsWithPublicProof(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.monitorHoldsAnotherInstancesId(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateHistoricalBackfillSyncError(java.lang.Long, java.lang.String)
-de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateRecentSyncError(java.lang.Long, java.lang.String)
-de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository.endListings(long, long)
-de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository.forgetReader(long, [Ljava.lang.Long;, long)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryReadersMeter
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.countForRepository(java.lang.Long)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.findByNativeIdsOnSourceProvider(java.util.Collection, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.findReadersProofs()
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(java.lang.Long)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(java.lang.Long)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(java.lang.String)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.findWorkspaceIdsByNativeId(long)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.findWorkspaceIdsWithPublicProof(java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.monitorHoldsAnotherInstancesId(java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.updateHistoricalBackfillSyncError(java.lang.Long, java.lang.String)
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.updateRecentSyncError(java.lang.Long, java.lang.String)
+de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository.endListings(long, long)
+de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository.forgetReader(long, [Ljava.lang.Long;, long)
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminService
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceDeletionJob
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceErasureOverdueMeter
@@ -746,7 +746,7 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository.lockTeamWorkspacesForSh
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceService
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository
-de.tum.cit.aet.hephaestus.workspaces.adapter.RepositoryMonitorQueryAdapter.workspacesMonitoring(long)
+de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositoryMonitorQueryAdapter.workspacesMonitoring(long)
 de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityChoiceRepository
 de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingService
 de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository

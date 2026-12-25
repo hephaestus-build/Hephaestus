@@ -1250,7 +1250,6 @@
 		"workspaces.event.MonitoredRepositoriesConfirmedEvent": "work.spi",
 		"workspaces.event.RepositoryMonitoringChangedEvent": "work.spi",
 		"workspaces.event.StoppedRepositoriesChangedEvent": "work.spi",
-		"workspaces.spi.ConnectionCredential": "connections.connection",
 		"workspaces.metrics.MonitoredRepositoryMetrics": "work.workspace.metrics",
 		"reviews.practices.adapter.BundledStandards": "practices.adapter",
 		"reviews.practices.adapter.PracticeContractAdapter": "practices.adapter",
