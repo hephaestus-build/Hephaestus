@@ -817,8 +817,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         var note = children().get(1);
         settledPartialPackage(summary, note);
         var started = children().get(1);
-        if (correction == Correction.WITHDRAWAL)
-            withdraw();
+        if (correction == Correction.WITHDRAWAL) withdraw();
         else markedIncorrect();
         // The retraction replaced the post, and waits until the started note is proved (ADR 0151 decision 2).
         assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
@@ -1029,8 +1028,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     @WithAdminUser
     void shouldRecordWhoAskedForARecheckOnTheConfigurationAuditTrail(boolean withdrawn) {
         settledUnknown();
-        if (withdrawn)
-            withdraw();
+        if (withdrawn) withdraw();
         client.post()
                 .uri(route() + "/" + feedbackId + "/recheck")
                 .headers(TestAuthUtils.withCurrentUser())

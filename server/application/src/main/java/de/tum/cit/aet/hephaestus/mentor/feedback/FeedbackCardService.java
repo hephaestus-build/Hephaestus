@@ -271,8 +271,7 @@ public class FeedbackCardService {
     /** The facts of these rows. */
     private FeedbackCardFacts facts(long workspaceId, long developerId, List<Feedback> rows) {
         if (rows.isEmpty())
-            return new FeedbackCardFacts(
-                    Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Set.of());
+            return new FeedbackCardFacts(Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Set.of());
         var ids = rows.stream().map(Feedback::getId).distinct().toList();
         var own = walk.ownCopies(workspaceId, ids);
         var current = sends.current(workspaceId, ids);

@@ -413,11 +413,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         var before = feedbackState(shownOnWork);
         for (var token : List.of(elevated, memberOnly))
             for (var write : List.of("/retry", "/recheck"))
-                send(
-                                HttpMethod.POST,
-                                "/practices/reviews/feedback/" + shownOnWork + write,
-                                Map.of(),
-                                token)
+                send(HttpMethod.POST, "/practices/reviews/feedback/" + shownOnWork + write, Map.of(), token)
                         .expectStatus()
                         .isForbidden()
                         .expectBody(Void.class);

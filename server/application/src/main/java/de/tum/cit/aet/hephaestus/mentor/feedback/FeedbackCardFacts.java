@@ -190,7 +190,7 @@ record FeedbackCardFacts(
                                 FeedbackCardCopyState.STAGED,
                                 openSend(row).map(FeedbackSend::getExpiresAt).orElse(null));
             case WITHHELD -> {
-                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason))
+                if (reason == null || !FeedbackStopReason.SHOWN_TO_PERSON.contains(reason))
                     yield Status.of(FeedbackCardCopyState.NONE);
                 yield reason == FeedbackStopReason.DEADLINE_PASSED
                         ? Status.of(FeedbackCardCopyState.DEADLINE_PASSED)

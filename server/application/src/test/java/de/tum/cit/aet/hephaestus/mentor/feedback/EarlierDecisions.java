@@ -30,7 +30,11 @@ public final class EarlierDecisions {
     }
 
     public static void decide(
-            ApplicationContext context, long workspaceId, UUID feedbackId, long actorId, FeedbackDecisionAction action) {
+            ApplicationContext context,
+            long workspaceId,
+            UUID feedbackId,
+            long actorId,
+            FeedbackDecisionAction action) {
         var feedback = context.getBean(FeedbackRepository.class);
         var copies = context.getBean(FeedbackCopyRepository.class);
         var sends = context.getBean(FeedbackSendQueue.class);

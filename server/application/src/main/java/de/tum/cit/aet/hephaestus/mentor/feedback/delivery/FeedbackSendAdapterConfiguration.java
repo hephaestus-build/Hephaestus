@@ -13,21 +13,17 @@ class FeedbackSendAdapterConfiguration {
 
     @Bean
     FeedbackSendAdapter deliverFeedbackAdapter(
-            FeedbackSendService sender,
-            FeedbackSendTransactions transactions,
-            FeedbackRestoreCheck restore) {
+            FeedbackSendService sender, FeedbackSendTransactions transactions, FeedbackRestoreCheck restore) {
         return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sender, transactions, restore);
     }
 
     @Bean
-    FeedbackSendAdapter editFeedbackAdapter(
-            FeedbackSendService sender, FeedbackSendTransactions transactions) {
+    FeedbackSendAdapter editFeedbackAdapter(FeedbackSendService sender, FeedbackSendTransactions transactions) {
         return new FeedbackSendAdapter(ActionKind.EDIT_FEEDBACK, sender, transactions, null);
     }
 
     @Bean
-    FeedbackSendAdapter retractFeedbackAdapter(
-            FeedbackSendService sender, FeedbackSendTransactions transactions) {
+    FeedbackSendAdapter retractFeedbackAdapter(FeedbackSendService sender, FeedbackSendTransactions transactions) {
         return new FeedbackSendAdapter(ActionKind.RETRACT_FEEDBACK, sender, transactions, null);
     }
 }
