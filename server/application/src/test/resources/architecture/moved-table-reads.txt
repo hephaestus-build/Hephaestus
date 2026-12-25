@@ -128,7 +128,6 @@ mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatal
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads result of reviews x2
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads result of reviews x6
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads result of reviews x10
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository reads result of reviews x1
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository reads result of reviews x1
 mentor de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository reads result of reviews x2
 
@@ -144,7 +143,6 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads r
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository reads review of reviews x6
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads review of reviews x8
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads review of reviews x22
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository reads review of reviews x2
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository reads review of reviews x2
 mentor de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository reads review of reviews x2
 workspaces de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository reads review of reviews x1

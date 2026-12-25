@@ -46,6 +46,7 @@ import type {
 	ReviewResultDetail,
 	ReviewSummary,
 	ReviewTiming,
+	ReviewTrace,
 	ReviewUsage,
 	WorkspaceMembership,
 } from "@/api/types.gen";
@@ -62,7 +63,10 @@ import {
 	reviewRangeStart,
 } from "@/areas/reviews/admin/practice-reviews/review-range";
 import { deniedFeedbackCheck, itemTrace } from "@/areas/reviews/practice-trace/fixtures";
-import type { KnownDeliveryState } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import {
+	DELIVERY_STATE_DEFS,
+	type KnownDeliveryState,
+} from "@/areas/reviews/vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
 import { withholdingReasonSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { definitionFor, isKnownValue } from "@/components/common/status-def";
@@ -2216,7 +2220,7 @@ export function feedbackDetail(
 		sends: sendsOf(item, copies),
 		decisions: decisionsOf(item),
 		checks: checksOf(item),
-		contentDigest: contentDigestOf(item),
+		markedComment: null,
 		...(typeof input === "string" ? {} : input),
 	};
 }
@@ -2668,6 +2672,81 @@ export function reviewDetail(input: string | Partial<ReviewDetail> = {}): Review
 	return {
 		...detailOf(summary, spec.runtimeExpired === true ? null : jobsOf(summary, spec.jobs ?? 1)),
 		...(typeof input === "string" ? {} : input),
+	};
+}
+
+/** What the server's trace adds to a review: what each result says and the feedback that rests on it. */
+export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
+	const shown = reviewResults
+		.filter(({ reviewId }) => reviewId === review.id)
+		.map(({ id, item, outcome, practiceSlug, recordedAt, severity, summary }) => ({
+			id,
+			item,
+			outcome,
+			practiceSlug,
+			recordedAt,
+			severity,
+			summary,
+			anchors: [],
+			places: [],
+			problems: [],
+			evidenceHidden: false,
+		}));
+	const feedbackOf = (destination: ReviewFeedback["destination"]) =>
+		reviewFeedback
+			.filter((feedback) => feedback.reviewId === review.id && feedback.destination === destination)
+			.map((feedback) => ({
+				feedback,
+				resultIds: shown
+					.map((result) => result.id)
+					.filter((resultId) => feedbackIdsFrom(resultId).has(feedback.id)),
+			}));
+	return {
+		reviewId: review.id,
+		status: review.status,
+		contentState: review.contentState,
+		audience: review.audience.kind,
+		day: utcDayOf(review.createdAt),
+		content: {
+			completedAt: review.completedAt,
+			createdAt: review.createdAt,
+			item: review.item,
+			itemVersion: review.itemVersion,
+			model: review.model,
+			origin: review.origin,
+			practices: review.practices,
+			runtime: review.runtime,
+			startedBy: review.startedBy,
+			stopReason: review.stopReason,
+			usage: review.usage,
+			results: { shown, total: shown.length },
+			feedback: {
+				loaded: true,
+				onWork: feedbackOf("ON_WORK").map(({ feedback, resultIds }) => ({
+					id: feedback.id,
+					resultIds,
+					state: isKnownValue(DELIVERY_STATE_DEFS, feedback.state) ? feedback.state : "FAILED",
+					deliveredAt: feedback.deliveredAt,
+					text: null,
+					textHidden: false,
+					comments:
+						feedback.state === "DELIVERED"
+							? [
+									{
+										kind: "SUMMARY" as const,
+										state: "POSTED" as const,
+										postedAt: feedback.deliveredAt,
+										url: `${review.item.url ?? ""}#issuecomment-1`,
+									},
+								]
+							: [],
+				})),
+				onPracticePage: feedbackOf("PRACTICE_PAGE").map(({ feedback, resultIds }) => ({
+					id: feedback.id,
+					resultIds,
+				})),
+			},
+		},
 	};
 }
 
@@ -3289,6 +3368,7 @@ const scriptRun = (
 		practiceVersionId: practice?.currentVersion.id ?? "99901",
 		stopReason: null,
 		noResultCause: null,
+		startedAt: new Date("2026-07-28T13:36:00Z"),
 		finishedAt: new Date("2026-07-28T13:39:30Z"),
 		durationMs: 4200,
 		error: null,
@@ -3352,11 +3432,13 @@ export const reviewPracticeScripts = {
 	notFinished: scriptRun("decisions-are-written-down", {
 		scriptKind: "CUSTOM",
 		status: "NOT_FINISHED",
+		startedAt: null,
 		durationMs: null,
 	}),
 	notReached: scriptRun("decisions-are-written-down", {
 		scriptKind: "CUSTOM",
 		status: "NOT_REACHED",
+		startedAt: null,
 		durationMs: null,
 		reviewModelCalls: 0,
 	}),
@@ -3367,3 +3449,34 @@ export const reviewPracticeScripts = {
 		durationMs: 15_000,
 	}),
 } satisfies Record<string, PracticeScriptRun>;
+
+/** The completed review with the time and the model calls of each practice, which ran side by side. */
+export const reviewDetailTimed: ReviewDetail = {
+	...reviewDetailCompleted,
+	runtime: reviewDetailCompleted.runtime && {
+		jobs: reviewDetailCompleted.runtime.jobs.map((job) => ({
+			...job,
+			completedAt: new Date(reviewDetailCompleted.createdAt.getTime() + 290_000),
+		})),
+	},
+	usage: {
+		...reviewDetailCompleted.usage,
+		calls: 18,
+		attempts: reviewDetailCompleted.usage.attempts.map((attempt) => ({ ...attempt, calls: 18 })),
+	},
+	practices: reviewDetailCompleted.practices.map((practice, index) =>
+		practice.status === "WITHHELD"
+			? practice
+			: {
+					...practice,
+					script: {
+						...reviewPracticeScripts.builtIn,
+						startedAt: new Date(
+							reviewDetailCompleted.createdAt.getTime() + (45 + index * 6) * 1000,
+						),
+						durationMs: 60_000 + index * 40_000,
+						reviewModelCalls: 3 + index,
+					},
+				},
+	),
+};

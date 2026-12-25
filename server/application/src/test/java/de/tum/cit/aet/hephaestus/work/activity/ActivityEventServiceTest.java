@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -13,18 +14,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
+import org.springframework.dao.TransientDataAccessResourceException;
 
 class ActivityEventServiceTest extends BaseUnitTest {
 
@@ -38,13 +42,20 @@ class ActivityEventServiceTest extends BaseUnitTest {
     private ActivityEventService service;
 
     private final ActivityPersonWriteAdmission admission = Mockito.mock(ActivityPersonWriteAdmission.class);
+    private final ActivityLedgerRepository ledger = Mockito.mock(ActivityLedgerRepository.class);
+    private final WorkspaceActorSelector actors = Mockito.mock(WorkspaceActorSelector.class);
 
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
         Mockito.lenient().when(admission.holdActor(ArgumentMatchers.anyLong())).thenReturn(true);
         service = new ActivityEventService(
-                eventRepository, WorkspaceSummaryFixtures.summaries(workspaceRepository), meterRegistry, admission);
+                eventRepository,
+                WorkspaceSummaryFixtures.summaries(workspaceRepository),
+                meterRegistry,
+                admission,
+                ledger,
+                actors);
     }
 
     /** A corrected comment's facts move to its author when the fence admits them (#6206). */
@@ -223,5 +234,38 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
         assertThat(result).isFalse();
         verifyNoInteractions(eventRepository);
+    }
+
+    @Test
+    void shouldCountAndRefuseAnActInARepositoryThatTheWorkspaceDoesNotFollow() {
+        when(actors.connectedProviderId(1L)).thenReturn(Optional.of(5L));
+        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(false);
+
+        assertThat(recordWithItsChange()).isFalse();
+
+        verifyNoInteractions(eventRepository, admission);
+        assertThat(meterRegistry.counter("activity.events.failed").count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void shouldCountAFailedWriteAndLetItFailTheChange() {
+        var failure = new TransientDataAccessResourceException("database unavailable");
+        when(actors.connectedProviderId(1L)).thenThrow(failure);
+
+        assertThatThrownBy(this::recordWithItsChange).isSameAs(failure);
+
+        assertThat(meterRegistry.counter("activity.events.failed").count()).isEqualTo(1.0);
+    }
+
+    private boolean recordWithItsChange() {
+        return service.record(
+                1L,
+                ActivityEventType.PULL_REQUEST_MERGED,
+                Instant.now(),
+                7L,
+                3L,
+                ActivityTargetType.PULL_REQUEST,
+                100L,
+                null);
     }
 }

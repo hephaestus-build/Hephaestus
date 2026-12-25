@@ -6,15 +6,22 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -22,12 +29,17 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest {
 
@@ -55,6 +67,19 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private PullRequestRepository pullRequestRepository;
+
+    @Autowired
+    private ItemIndexService items;
+
+    @Autowired
+    private SharedEventRecorder events;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private long workspaceId;
     private Repository testRepository;
     private Issue testIssue = new Issue();
     private IdentityProvider gitProvider;
@@ -108,7 +133,7 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = workspaceRepository.save(workspace).getId();
     }
 
     private void createTestIssue(Long issueId, int number) {
@@ -222,6 +247,68 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         assertThat(commentRepository.findByNativeIdAndProviderId(
                         required(deleteEvent.comment().id()), gitProviderId()))
                 .isEmpty();
+    }
+
+    /** GitHub does not order its deliveries, so the new comment can arrive after its edit or its deletion. */
+    @ParameterizedTest
+    @CsvSource({"none, 1", "edited, 0", "deleted, 0"})
+    void shouldAskForAReviewOnlyWhileTheCommentIsStillTheCommand(String earlierDelivery, int reviews) throws Exception {
+        String created = "issue_comment.created.pull-request";
+        var pull = createTestPullRequest(loadPayload(created).issue().number());
+        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null, null));
+        if (!"none".equals(earlierDelivery)) {
+            var earlier = json(created);
+            earlier.put("action", earlierDelivery);
+            var comment = (ObjectNode) earlier.get("comment");
+            comment.put("body", "Never mind");
+            comment.put("updated_at", "2025-10-28T21:46:30Z");
+            handle(handler, objectMapper.treeToValue(earlier, GitHubIssueCommentEventDTO.class));
+        }
+        var command = json(created);
+        ((ObjectNode) command.get("comment")).put("body", "/hephaestus review");
+
+        handle(handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
+
+        assertThat(events.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId))
+                .hasSize(reviews);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"231938035, 0", "231938036, 1"})
+    void shouldIgnoreTheReviewCommandOfAnErasedPersonOnly(String erasedPerson, int reviews) throws Exception {
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                gitProviderId(),
+                erasedPerson);
+        var command = json("issue_comment.created.pull-request");
+        ((ObjectNode) command.get("comment")).put("body", "/hephaestus review");
+        var pull = createTestPullRequest(1);
+        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null, null));
+
+        handle(handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
+
+        assertThat(events.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId))
+                .hasSize(reviews);
+    }
+
+    private PullRequest createTestPullRequest(int number) {
+        var pull = new PullRequest();
+        pull.setNativeId(2956850041L);
+        pull.setNumber(number);
+        pull.setTitle("Test pull request");
+        pull.setState(Issue.State.OPEN);
+        pull.setRepository(testRepository);
+        pull.setCreatedAt(Instant.now());
+        pull.setUpdatedAt(Instant.now());
+        pull.setProviderId(gitProviderId());
+        return pullRequestRepository.save(pull);
+    }
+
+    private ObjectNode json(String filename) throws IOException {
+        return (ObjectNode)
+                objectMapper.readTree(new ClassPathResource("github/" + filename + ".json").getContentAsByteArray());
     }
 
     private GitHubIssueCommentEventDTO loadPayload(String filename) throws IOException {

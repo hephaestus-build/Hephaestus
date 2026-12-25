@@ -61,7 +61,8 @@ export interface PracticeProfilePageProps {
 	 * that shows only its copy, whose section then says nothing of the page keeping the feedback.
 	 */
 	renderCopy?: (feedbackId: string, copyOnly?: boolean) => ReactNode;
-	renderCopyWhileClosed?: (feedbackId: string) => ReactNode;
+	/** The one answer of a card that shows only its copy; without it the card takes none. */
+	removalProps?: (feedbackId: string) => Pick<FeedbackRatingProps, "pending" | "onRemoveComments">;
 	onOpenGroup?: (group: GroupRef) => void;
 	/**
 	 * Opens a practice's detail level from a feedback card. A practice named in the text opens on the
@@ -160,7 +161,7 @@ export function PracticeProfilePage({
 	copyOnlyCards = NO_COPY_ONLY_CARDS,
 	ratingProps,
 	renderCopy,
-	renderCopyWhileClosed,
+	removalProps,
 	onOpenGroup,
 	onOpenPractice,
 	onOpenObservation,
@@ -245,8 +246,8 @@ export function PracticeProfilePage({
 											<PracticeFeedbackCard
 												key={card.feedbackId}
 												card={card}
+												{...removalProps?.(card.feedbackId)}
 												copy={renderCopy?.(card.feedbackId, true)}
-												copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
 											/>
 										) : (
 											<PracticeFeedbackCard
@@ -254,7 +255,6 @@ export function PracticeProfilePage({
 												card={card}
 												{...ratingProps?.(card.feedbackId)}
 												copy={renderCopy?.(card.feedbackId)}
-												copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
 												onLearnMore={
 													onOpenPractice && (() => onOpenPractice(card.practiceSlug, "guide"))
 												}

@@ -6,9 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -19,9 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    @Autowired
-    FeedbackDecisionService decisionService;
-
     @Autowired
     FeedbackResponseService responseService;
 
@@ -77,11 +72,7 @@ class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         var owner = owner(feedbackId);
         assertThat(transactions.claim(workspace.getId(), feedbackId, owner)).isNotNull();
-        var withdrawal = decisionService.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The context needs review."));
+        withdraw();
         assertThat(transactions.fence(
                         workspace.getId(),
                         feedbackId,
@@ -100,19 +91,10 @@ class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(decisions
                         .findLatestVisibility(workspace.getId(), feedbackId)
                         .orElseThrow()
-                        .getId())
-                .isEqualTo(withdrawal.decisionId());
+                        .getAction())
+                .isEqualTo(FeedbackDecisionAction.WITHDRAW);
         assertThat(current().getStopReason()).isNull();
         assertThat(provider.physical).isEmpty();
-        decisionService.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The context is confirmed."));
-        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
     }
 
     @Test
@@ -120,18 +102,10 @@ class FeedbackDecisionErasureIntegrationTest extends AbstractFeedbackDeliveryInt
         prepare(false);
         sender.send(workspace.getId(), feedbackId);
         var copy = children().getFirst();
-        decisionService.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The context needs review."));
+        withdraw();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.physical.get(copy.getId())).isEqualTo("This feedback was withdrawn.");
-        decisionService.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The basis is confirmed."));
+        restore();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.physical.get(copy.getId())).isEqualTo(current().getBody());
         assertThat(provider.summaryCreates).isEqualTo(1);

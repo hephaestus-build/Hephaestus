@@ -41,13 +41,6 @@ public class FeedbackVisibilityService {
                 .anyMatch(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW);
     }
 
-    /** The decision that withdrew this feedback, if the feedback is withdrawn now. */
-    public Optional<FeedbackDecisionRepository.Visibility> withdrawal(long workspaceId, UUID feedbackId) {
-        return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()
-                .filter(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW)
-                .findFirst();
-    }
-
     /**
      * Whether the quiet-edit lineage of {@code feedbackId} is closed to quiet edits: its oldest revision passed the
      * retention cutoff that deletes feedback (ADR 0184 rule 5), or a deleted predecessor cut it. A review then posts new
@@ -58,19 +51,7 @@ public class FeedbackVisibilityService {
                 workspaceId, feedbackId, clock.instant().minus(retention.feedbackRetention())));
     }
 
-    /**
-     * The newest decision of one of these kinds that this account made on this feedback, also one that a later decision
-     * has undone since.
-     */
-    public Optional<FeedbackDecision> lastBy(
-            long workspaceId, UUID feedbackId, long accountId, Set<FeedbackDecisionAction> actions) {
-        return lastBy(
-                decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId),
-                accountId,
-                actions);
-    }
-
-    /** {@link #lastBy(long, UUID, long, Set)} among decisions already read, newest first. */
+    /** The newest of these decisions that this account made, also one that a later decision has undone since. */
     static Optional<FeedbackDecision> lastBy(
             List<FeedbackDecision> newestFirst, long accountId, Set<FeedbackDecisionAction> actions) {
         return newestFirst.stream()
@@ -86,19 +67,6 @@ public class FeedbackVisibilityService {
         }
         return decisions.findByWorkspaceIdAndFeedbackIdInOrderByDecidedAtDescIdDesc(workspaceId, feedbackIds).stream()
                 .collect(Collectors.groupingBy(FeedbackDecision::getFeedbackId));
-    }
-
-    /**
-     * Whether every withdrawal since the newest restore, by anyone, is this account's own. A restore by this account
-     * then undoes no one else's withdrawal (CARD-COMMANDS § 11 G25).
-     */
-    static boolean onlyOwnWithdrawals(List<FeedbackDecision> newestFirst, long accountId) {
-        for (var decision : newestFirst) {
-            if (decision.getAction() == FeedbackDecisionAction.RESTORE) return true;
-            if (decision.getAction() == FeedbackDecisionAction.WITHDRAW
-                    && !Objects.equals(decision.getActorAccountId(), accountId)) return false;
-        }
-        return true;
     }
 
     public Map<UUID, Instant> withdrawnAt(long workspaceId, Collection<UUID> feedbackIds) {

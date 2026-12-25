@@ -1372,6 +1372,56 @@ export const CopyOnly = meta.story({
 	},
 });
 
+const copyOnlyCard = {
+	kind: "copy-only",
+	feedbackId: card.feedbackId,
+	work: pullRequest(42),
+	preparedAt: inStoryYear("09-09T14:10"),
+	copySummary: { copyState: "POSTED" },
+} as const;
+
+/** The dialog shows the copy with its links, because the card shows none of the words that go. */
+export const CopyOnlyDisagree = meta.story({
+	args: { card: copyOnlyCard, copy: sampleCopy, onRemoveComments: fn() },
+	play: async ({ args, canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Disagree" }));
+		const dialog = within(
+			await screen.findByRole("alertdialog", { name: "Disagree and remove the comments?" }),
+		);
+		await expect(dialog.getByText("Review on pull request #42")).toBeVisible();
+		await expect(dialog.queryByRole("checkbox")).toBeNull();
+		await expect(args.onRemoveComments).not.toHaveBeenCalled();
+		await user.click(dialog.getByRole("button", { name: "Disagree and remove" }));
+		await expect(args.onRemoveComments).toHaveBeenCalledOnce();
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+	},
+});
+
+/** The dialog closed when the reader confirmed, so the button says that the answer is on its way. */
+export const CopyOnlyDisagreeSending = meta.story({
+	args: { card: copyOnlyCard, copy: sampleCopy, onRemoveComments: fn(), pending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /Disagree/u })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
+/** GitHub or GitLab did not confirm the removal. The card stays, and the reader can ask again. */
+export const CopyOnlyRemovalNotConfirmed = meta.story({
+	args: {
+		card: { ...copyOnlyCard, copySummary: { copyState: "REMOVAL_ASKED" } },
+		copy: sampleCopy,
+		onRemoveComments: fn(),
+	},
+	play: async ({ canvas, userEvent: user }) => {
+		await expect(canvas.getByText(/the comment can still be on your work\./u)).toBeVisible();
+		await user.click(canvas.getByRole("button", { name: "Ask again to remove" }));
+		await screen.findByRole("alertdialog", { name: "Disagree and remove the comments?" });
+	},
+});
+
 export const UnverifiedHistory = meta.story({
 	args: { card: { ...card, unverifiedHistory: true } },
 	play: async ({ canvas }) => {

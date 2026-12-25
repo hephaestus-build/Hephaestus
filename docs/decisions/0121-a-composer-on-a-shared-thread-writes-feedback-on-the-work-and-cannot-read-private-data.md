@@ -325,3 +325,16 @@ Nobody can approve or reject feedback any more, so the records serve no decision
 - The review timing still leaves out feedback that an admin approved. It reads the entry `APPROVED` in the checks of the feedback. After the upgrade, only feedback that had a record of an approval has this entry.
 - The database, the server and the API no longer know the two actions.
 - The delivery states, the stop reasons of closed drafts and the audit entries keep their old words as history.
+
+## Update — 2026-12-25: the commands on the card end, and nobody withdraws or restores feedback by hand
+
+This ends the commands of decision 8: Request a new copy, Exclude, Include again, Withdraw and Post these exact words.
+It also ends **Withdraw feedback** and **Restore feedback** for staff.
+A command was one more way to correct a comment, beside the mark and the disagreement, and each way had its own rules.
+
+- An incorrect mark on an observation of an operational review takes its comments back. The removal of the mark brings the original words back.
+- The person can remove a comment from their work with a disagreement. Nobody can bring that comment back.
+- A right observation with wrong words has no staff correction in the app, and neither has a personal review. The way left is a deletion at the provider.
+- The withdrawals and the restorations in `feedback_decision` stay, and withdrawn feedback stays hidden. A send that runs during the upgrade ends as before.
+- The upgrade ends each open command in `card_command` with the state `ENDED`. The rows stay for the person's export, and nothing writes the table.
+- **Retry removal** replaces **Retry withdrawal**. It tries again to take back comments on an incorrect observation, or on feedback that an earlier release withdrew. It says nothing of a removal that the person asked for.

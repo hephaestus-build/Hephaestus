@@ -1518,16 +1518,6 @@ groups:
         annotations:
           summary: A due copy on the work waits for proof of a write that ended more than six hours ago
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A command that a person confirmed on the card of their feedback, and that did not take effect. Three in one
-      # hour point at the send it queued, not at one person.
-      - alert: HephaestusCardCommandsRefused
-        expr: >-
-          sum by (command) (increase(practice_card_commands_total{job="hephaestus",outcome="refused"}[1h])) > 2
-        labels:
-          severity: warning
-        annotations:
-          summary: Three or more {{ $labels.command }} commands on feedback cards were refused in one hour
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A thread that Hephaestus asked to resolve or reopen, where no attempt confirmed the change. The provider's state
       # is unknown: a write can apply and lose its answer, so read the thread on the provider. A series that first
       # appears above zero counts too.
@@ -1655,10 +1645,16 @@ groups:
           summary: A database transaction has been open for more than 5 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The floor keeps a small table, where a few deleted rows are a large share, quiet.
+      # A hard stop of PostgreSQL loses the counters. Then n_live_tup counts only the rows written since, while
+      # autovacuum still knows the size of the table. A vacuum or an analyze counts all rows again.
       - alert: HephaestusDatabaseDeadRowsHigh
         expr: >-
           pg_stat_user_tables_n_dead_tup{job="postgresql"} > 10000
           and pg_stat_user_tables_n_dead_tup{job="postgresql"} > 0.2 * pg_stat_user_tables_n_live_tup{job="postgresql"}
+          and (
+            pg_stat_user_tables_autovacuum_count{job="postgresql"} + pg_stat_user_tables_vacuum_count{job="postgresql"}
+            + pg_stat_user_tables_autoanalyze_count{job="postgresql"} + pg_stat_user_tables_analyze_count{job="postgresql"}
+          ) > 0
         for: 1h
         labels:
           severity: warning

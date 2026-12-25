@@ -106,10 +106,14 @@ public class AgentActions {
         return store.newestWithKeyPrefix(workspaceId, prefix);
     }
 
-    /** {@link #newestWithKeyPrefix} among the actions that were created before this time of the database's clock. */
+    /**
+     * {@link #newestWithKeyPrefix} among the actions whose key does not end with {@code suffix}, and that were created
+     * before this time of the database's clock if there is one.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<LaneAction> newestWithKeyPrefixBefore(long workspaceId, String prefix, Instant before) {
-        return store.newestWithKeyPrefixBefore(workspaceId, prefix, before);
+    public Optional<LaneAction> newestWithKeyPrefixExcept(
+            long workspaceId, String prefix, String suffix, @Nullable Instant before) {
+        return store.newestWithKeyPrefixExcept(workspaceId, prefix, suffix, before);
     }
 
     /** {@link #newestWithKeyPrefix} of many owners in one read. */

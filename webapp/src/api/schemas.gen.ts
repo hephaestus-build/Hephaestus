@@ -1393,60 +1393,6 @@ export const CapturedExtentSchema = {
 	enum: ["WHOLE_PAGE", "PART_OF_PAGE"],
 } as const;
 
-export const CardCommandSchema = {
-	discriminator: {
-		mapping: {
-			DONE: "#/components/schemas/DoneCardCommand",
-			PENDING: "#/components/schemas/PendingCardCommand",
-			REFUSED: "#/components/schemas/RefusedCardCommand",
-		},
-		propertyName: "state",
-	},
-	oneOf: [
-		{
-			$ref: "#/components/schemas/PendingCardCommand",
-		},
-		{
-			$ref: "#/components/schemas/DoneCardCommand",
-		},
-		{
-			$ref: "#/components/schemas/RefusedCardCommand",
-		},
-	],
-} as const;
-
-export const CardCommandKindSchema = {
-	type: "string",
-	description: "An open code: accept a value that the client does not know.",
-	enum: ["WITHDRAW", "POST_EXACT", "REQUEST_NEW_COPY", "EXCLUDE_PROBLEM", "INCLUDE_PROBLEM"],
-} as const;
-
-export const CardCommandRequestSchema = {
-	type: "object",
-	description:
-		"A person's confirmation of a command. <code>revision</code> is the card's revision that the preview showed.\n <code>problemId</code> names a problem of the card for <code>EXCLUDE_PROBLEM</code> and <code>INCLUDE_PROBLEM</code> only.",
-	properties: {
-		command: {
-			$ref: "#/components/schemas/CardCommandKind",
-		},
-		operationId: {
-			type: "string",
-			format: "uuid",
-			description:
-				"The client's ID of this confirmation. The same ID again returns the stored command.",
-		},
-		problemId: {
-			type: "string",
-			format: "uuid",
-		},
-		revision: {
-			type: "string",
-			minLength: 1,
-		},
-	},
-	required: ["command", "operationId", "revision"],
-} as const;
-
 export const CardProblemSchema = {
 	type: "object",
 	description: "A problem that the copy states. <code>label</code> is the problem's own summary.",
@@ -3600,24 +3546,6 @@ export const CreateConnectionResultSchema = {
 	},
 } as const;
 
-export const CreateFeedbackDecisionRequestSchema = {
-	type: "object",
-	properties: {
-		action: {
-			$ref: "#/components/schemas/FeedbackDecisionAction",
-		},
-		note: {
-			type: "string",
-			maxLength: 500,
-			minLength: 0,
-		},
-		reasonCode: {
-			$ref: "#/components/schemas/FeedbackDecisionReason",
-		},
-	},
-	required: ["action"],
-} as const;
-
 export const CreateHostPairingRequestSchema = {
 	type: "object",
 	description: "An editor host's request to pair with a member's account",
@@ -4499,12 +4427,6 @@ export const DeadlinePassedCardSchema = {
 	description:
 		"A composed copy whose first write did not start by its deadline; its words are kept.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copyState: {
 			type: "string",
 			enum: ["DEADLINE_PASSED"],
@@ -4512,18 +4434,11 @@ export const DeadlinePassedCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
 		words: {
 			$ref: "#/components/schemas/CopyWords",
 		},
 	},
-	required: ["allowedCommands", "copyState", "item", "revision", "words"],
+	required: ["copyState", "item", "words"],
 } as const;
 
 export const DeliveredFeedbackPracticeSchema = {
@@ -4744,32 +4659,6 @@ export const DispatchHoldEvidenceSchema = {
 		},
 	},
 	required: ["admitted", "congested", "full", "spacing", "starting"],
-} as const;
-
-export const DoneCardCommandSchema = {
-	type: "object",
-	properties: {
-		command: {
-			$ref: "#/components/schemas/CardCommandKind",
-		},
-		confirmedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		operationId: {
-			type: "string",
-			format: "uuid",
-		},
-		settledAt: {
-			type: "string",
-			format: "date-time",
-		},
-		state: {
-			type: "string",
-			enum: ["DONE"],
-		},
-	},
-	required: ["command", "confirmedAt", "operationId", "settledAt", "state"],
 } as const;
 
 export const DutyBasisSchema = {
@@ -9232,6 +9121,11 @@ export const LoginProviderViewSchema = {
 	],
 } as const;
 
+export const MarkedCommentStateSchema = {
+	type: "string",
+	enum: ["ON_WORK", "TAKEN_BACK"],
+} as const;
+
 export const McpClientGrantSchema = {
 	type: "object",
 	description: "One active MCP client grant of a workspace, as its admins see it (ADR 0110).",
@@ -9969,12 +9863,6 @@ export const NoCopyCardSchema = {
 	type: "object",
 	description: "The review put no copy on the work.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copyState: {
 			type: "string",
 			enum: ["NONE"],
@@ -9982,15 +9870,8 @@ export const NoCopyCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
 	},
-	required: ["allowedCommands", "copyState", "item", "revision"],
+	required: ["copyState", "item"],
 } as const;
 
 export const NotReviewedScanReportItemSchema = {
@@ -11181,28 +11062,6 @@ export const PasskeyStatusSchema = {
 	],
 } as const;
 
-export const PendingCardCommandSchema = {
-	type: "object",
-	properties: {
-		command: {
-			$ref: "#/components/schemas/CardCommandKind",
-		},
-		confirmedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		operationId: {
-			type: "string",
-			format: "uuid",
-		},
-		state: {
-			type: "string",
-			enum: ["PENDING"],
-		},
-	},
-	required: ["command", "confirmedAt", "operationId", "state"],
-} as const;
-
 export const PersonDataAdminPersonDataStoreStateSchema = {
 	type: "string",
 	enum: ["NOT_DONE", "DONE", "NOT_CONFIRMED"],
@@ -11567,12 +11426,6 @@ export const PostedCardSchema = {
 	type: "object",
 	description: "The copy is on the work.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copies: {
 			type: "array",
 			items: {
@@ -11590,9 +11443,6 @@ export const PostedCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
 		postedAt: {
 			type: "string",
 			format: "date-time",
@@ -11603,12 +11453,8 @@ export const PostedCardSchema = {
 				$ref: "#/components/schemas/CardProblem",
 			},
 		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
 	},
-	required: ["allowedCommands", "copies", "copyState", "item", "postedAt", "problems", "revision"],
+	required: ["copies", "copyState", "item", "postedAt", "problems"],
 } as const;
 
 export const PracticeSchema = {
@@ -12431,10 +12277,16 @@ export const PracticePageCleanWorkSchema = {
 export const PracticePageCopyOnlySchema = {
 	type: "object",
 	description:
-		"A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:\n only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice\n no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.",
+		"A card whose words the page cannot show, while its copy is on the work or a send of it runs:\n only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice\n no longer sends feedback to the page, or its evidence is gone. The person never read its words here, so the card is\n never new and records no answer of its own: a disagreement answers the feedback on the work.",
 	properties: {
 		copy: {
 			$ref: "#/components/schemas/FeedbackCopySummary",
+		},
+		disagreeWith: {
+			type: ["string", "null"],
+			format: "uuid",
+			description:
+				"The feedback on the work that a disagreement with this card answers, to remove its comments. Null when Hephaestus can remove none of them now, and while it still tries to remove them",
 		},
 		id: {
 			type: "string",
@@ -12452,7 +12304,7 @@ export const PracticePageCopyOnlySchema = {
 			format: "date-time",
 		},
 	},
-	required: ["copy", "id", "item", "kind", "preparedAt"],
+	required: ["copy", "disagreeWith", "id", "item", "kind", "preparedAt"],
 } as const;
 
 export const PracticePageEvidenceSchema = {
@@ -13087,6 +12939,12 @@ export const PracticeScriptRunSchema = {
 		scriptKind: {
 			$ref: "#/components/schemas/ScriptKind",
 		},
+		startedAt: {
+			type: ["string", "null"],
+			format: "date-time",
+			description:
+				"When the practice started. Absent when it was cut off before it ended, when no start was recorded, and in the review of a person's own work.",
+		},
 		status: {
 			$ref: "#/components/schemas/ScriptRunStatus",
 		},
@@ -13112,6 +12970,7 @@ export const PracticeScriptRunSchema = {
 		"practiceVersionId",
 		"reviewModelCalls",
 		"scriptKind",
+		"startedAt",
 		"status",
 		"stopReason",
 	],
@@ -13840,7 +13699,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
 		"https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#document-refused",
-		"https://docs.hephaestus.build/contributor/api-error-handling#feedback-withheld",
 		"https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid",
 		"https://docs.hephaestus.build/contributor/api-error-handling#invalid-input",
 		"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
@@ -13859,7 +13717,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-model",
 		"https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#notice-required",
-		"https://docs.hephaestus.build/contributor/api-error-handling#card-command-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
@@ -15276,38 +15133,6 @@ export const ReflectionScheduleSchema = {
 	required: ["localTime", "timeZone", "weekday"],
 } as const;
 
-export const RefusedCardCommandSchema = {
-	type: "object",
-	description:
-		"<code>reason</code> is an open code; its label code is <code>card-command.refused.&lt;reason&gt;</code>.",
-	properties: {
-		command: {
-			$ref: "#/components/schemas/CardCommandKind",
-		},
-		confirmedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		operationId: {
-			type: "string",
-			format: "uuid",
-		},
-		reason: {
-			type: "string",
-			description: "An open code: attempt-limit, deadline, work-moved-on or restored",
-		},
-		settledAt: {
-			type: "string",
-			format: "date-time",
-		},
-		state: {
-			type: "string",
-			enum: ["REFUSED"],
-		},
-	},
-	required: ["command", "confirmedAt", "operationId", "reason", "settledAt", "state"],
-} as const;
-
 export const RegisterOutlineCollectionRequestSchema = {
 	type: "object",
 	description: "Register an Outline collection for mirroring (lands ENABLED + PENDING)",
@@ -15527,15 +15352,8 @@ export const ReleaseStatusSchema = {
 
 export const RemovalCardSchema = {
 	type: "object",
-	description:
-		"The person asked to remove the comment with a Disagree. It never comes back, so no command is left.",
+	description: "The person asked to remove the comment with a Disagree. It never comes back.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copyState: {
 			type: "string",
 			enum: ["REMOVAL_ASKED", "REMOVED"],
@@ -15543,15 +15361,8 @@ export const RemovalCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
 	},
-	required: ["allowedCommands", "copyState", "item", "revision"],
+	required: ["copyState", "item"],
 } as const;
 
 export const RemovalGuardSchema = {
@@ -17610,9 +17421,6 @@ export const ReviewFeedbackDetailSchema = {
 				$ref: "#/components/schemas/FeedbackCheck",
 			},
 		},
-		contentDigest: {
-			type: ["string", "null"],
-		},
 		copies: {
 			type: "array",
 			items: {
@@ -17655,6 +17463,20 @@ export const ReviewFeedbackDetailSchema = {
 		},
 		location: {
 			$ref: "#/components/schemas/FeedbackLocation",
+		},
+		markedComment: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/MarkedCommentState",
+					description:
+						"Where the comments stand that rest on a result marked as incorrect. Null without one, and for withdrawn feedback",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Where the comments stand that rest on a result marked as incorrect. Null without one, and for withdrawn feedback",
 		},
 		person: {
 			anyOf: [
@@ -17717,7 +17539,6 @@ export const ReviewFeedbackDetailSchema = {
 		"bodyPreview",
 		"bodyTruncated",
 		"checks",
-		"contentDigest",
 		"copies",
 		"copyCounts",
 		"createdAt",
@@ -17727,6 +17548,7 @@ export const ReviewFeedbackDetailSchema = {
 		"id",
 		"item",
 		"location",
+		"markedComment",
 		"person",
 		"replacesId",
 		"resultCount",
@@ -21568,12 +21390,6 @@ export const StagedCardSchema = {
 	description:
 		"The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copyState: {
 			type: "string",
 			enum: ["STAGED"],
@@ -21585,24 +21401,17 @@ export const StagedCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
 		problems: {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/CardProblem",
 			},
 		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
 		words: {
 			$ref: "#/components/schemas/CopyWords",
 		},
 	},
-	required: ["allowedCommands", "copyState", "item", "problems", "revision", "words"],
+	required: ["copyState", "item", "problems", "words"],
 } as const;
 
 export const StandingSchema = {
@@ -24194,14 +24003,8 @@ export const UpdateWorkspaceStatusRequestSchema = {
 export const UpdatedLaterCardSchema = {
 	type: "object",
 	description:
-		"A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. This card\n offers no command: one copy has one set of controls.",
+		"A later review of the same work edited or replaced this feedback's copy, and that review's card reads it. One\n copy has one card.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copyState: {
 			type: "string",
 			enum: ["UPDATED_LATER"],
@@ -24209,15 +24012,8 @@ export const UpdatedLaterCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
 	},
-	required: ["allowedCommands", "copyState", "item", "revision"],
+	required: ["copyState", "item"],
 } as const;
 
 export const UsageFigureSchema = {
@@ -24610,27 +24406,15 @@ export const WithdrawPublicUsageSchema = {
 
 export const WithdrawnCardSchema = {
 	type: "object",
-	description: "The person took the copy off the work, or withdrew it before it posted.",
+	description:
+		"The person took the copy off the work, or withdrew it before it posted, in an earlier release.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copyState: {
 			type: "string",
 			enum: ["WITHDRAWN"],
 		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
-		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
 		},
 		withdrawnAt: {
 			type: "string",
@@ -24645,27 +24429,13 @@ export const WithdrawnCardSchema = {
 			$ref: "#/components/schemas/CopyWords",
 		},
 	},
-	required: [
-		"allowedCommands",
-		"copyState",
-		"item",
-		"revision",
-		"withdrawnAt",
-		"withdrawnBy",
-		"words",
-	],
+	required: ["copyState", "item", "withdrawnAt", "withdrawnBy", "words"],
 } as const;
 
 export const WithheldCardSchema = {
 	type: "object",
 	description: "The copy was not posted on the work.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copyState: {
 			type: "string",
 			enum: ["WITHHELD"],
@@ -24673,19 +24443,12 @@ export const WithheldCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
 		reason: {
 			type: "string",
 			description: "An open code: a stop reason that the person can act on, or DELIVERY_FAILED",
 		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
 	},
-	required: ["allowedCommands", "copyState", "item", "reason", "revision"],
+	required: ["copyState", "item", "reason"],
 } as const;
 
 export const WithheldScanReportItemSchema = {
@@ -26058,12 +25821,6 @@ export const WriteStartedCardSchema = {
 	description:
 		"A write started: it is still posting, or its send ended without proof that the copy is on the work.",
 	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
 		copyState: {
 			type: "string",
 			enum: ["POSTING", "READBACK_FAILED"],
@@ -26071,17 +25828,10 @@ export const WriteStartedCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
 		startedAt: {
 			type: "string",
 			format: "date-time",
 		},
 	},
-	required: ["allowedCommands", "copyState", "item", "revision", "startedAt"],
+	required: ["copyState", "item", "startedAt"],
 } as const;

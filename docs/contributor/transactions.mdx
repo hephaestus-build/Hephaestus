@@ -419,7 +419,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Each `erase` refuses to run without the fence.
 - A change that selects nothing, such as a paused channel, publishes its context change without the fence.
 - To admit a Slack reply, the outbox locks the action, and then the feedback rows of successful calls with `FOR SHARE`.
-  A withdrawal takes a write lock on the same row before `FeedbackDecisionService.decide` records the decision.
+  An incorrect mark takes a write lock on the same row before `FeedbackMarkListener` withholds the feedback.
   The outbox then shares the main conversation row and locks the question.
   It checks for redacted messages and checks each quote against the reader's current access.
   It holds the locks until the transaction commits the start of the write.

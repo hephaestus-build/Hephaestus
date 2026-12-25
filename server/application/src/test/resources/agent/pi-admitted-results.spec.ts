@@ -15,6 +15,8 @@ import {
 import { isJsonObject } from "../../../../../../docker/agents/practice-scripts/lib/core/json.ts";
 import { z } from "../../../main/resources/agent/work/practice-scripts/lib/core/practice-script.ts";
 
+await import("./short-waits.ts");
+
 const admitted = {
 	resultId: "123e4567-e89b-42d3-a456-426614174000",
 	practiceSlug: "secure-authentication",
@@ -29,10 +31,11 @@ const admitted = {
 /** A call whose work never ends: a refused connection would wait for the gateway. */
 const patience = new AbortController().signal;
 
-void test("admission rejects an invalid identity, unknown outcome and a verdict inconsistent with its problems", () => {
+void test("admission rejects an invalid identity, an unknown or missing outcome and a verdict inconsistent with its problems", () => {
 	for (const result of [
 		{ ...admitted, resultId: "result-1" },
 		{ ...admitted, outcome: "WITHHELD" },
+		{ ...admitted, outcome: null },
 		{ ...admitted, outcome: "MET" },
 		{ ...admitted, problems: [] },
 		{ ...admitted, problems: [{ id: "", citations: [] }] },

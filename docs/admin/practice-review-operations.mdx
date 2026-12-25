@@ -187,20 +187,27 @@ The counter `agent.pi.result.parse.failure` with `stage="practice_script_report"
 ## Why practice scripts stop early [#the-trace-line]
 
 Each practice of a review runs one script: its practice script, or the built-in review.
-The review's sheet under **Practice reviews → Reviews** has at most one trace line for each practice.
-The server records the line when a sandbox sends its result and that work is not tried again. This applies to each sandbox of a scan.
-It records no line in these cases:
+The review's sheet under **Practice reviews → Reviews** lists each practice under **Every practice**.
+The line of a practice without a result says how its script ended.
+The server records how a script ended when a sandbox sends its result and that work is not tried again. This applies to each sandbox of a scan.
+It records nothing in these cases:
 
 - The sandbox is lost.
 - The review is cancelled while the sandbox runs.
 - The model provider stays unavailable, and the review ends before any practice has a result.
 - The practice ended in an attempt that returned to the queue for the other practices.
 
-The line starts with how the script ended:
+A review can end early, after the run of a practice may have begun.
+If such a practice has no result and no record, its line says **This review has no record of its run**.
+If the reason of the practice names what ended it, such as a cancellation or an unavailable model provider, the line gives only that reason.
+A practice that was withheld before a run also gives only its reason.
+A finished practice with a result shows the result, and does not say that the record is missing.
 
-| The line starts with | Meaning | Fix |
+Otherwise the line says how the script ended:
+
+| The line says | Meaning | Fix |
 | --- | --- | --- |
-| **… returned a candidate observation** | The script returned a valid candidate observation. Admission can still withhold it. | None. |
+| **… returned a candidate observation** | The script returned a valid candidate observation, and admission has not finished. | None. |
 | **… stopped without a candidate observation** | The script stopped, for the reason that the line gives, such as `it raised an error` or `it ran out of time`. | For an error, select **Edit the script**, and [test the script locally](/contributor/practice-script-runner#test-a-script-locally). For time or budget, see below. |
 | **The review ended before … started** | The attempt ran out of time or budget, or was cancelled, before it reached this practice. | See below. |
 | **The review has no record of how … ended** | The review's report is missing, is not valid, or does not say how the script ended. For example, the runner in the sandbox stopped before it wrote the report. The script can still have returned a result. | See below. If it continues, read the sandbox log that the job keeps. |

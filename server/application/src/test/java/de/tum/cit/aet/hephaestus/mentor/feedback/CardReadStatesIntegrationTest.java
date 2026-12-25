@@ -60,8 +60,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * One real card for each copy state that MB-CMD-1 reaches (CARD-COMMANDS § 12) but {@code UPDATED_LATER}, which {@link
- * CardOfReplacedFeedbackIntegrationTest} has, and what needs the rows: which copy a card reads, its edits, its revision
- * and its problems. {@link FeedbackCardFactsTest} has the rules on the state, the command and the words.
+ * CardOfReplacedFeedbackIntegrationTest} has, and what needs the rows: which copy a card reads, its edits and its problems.
+ * {@link FeedbackCardFactsTest} has the rules on the state and the words.
  */
 @WithAdminUser
 class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -107,7 +107,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldShowACommandOnlyInTheWorkspaceOfItsFeedback() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var copy = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
-        var id = openCommand(page, copy);
+        var id = endedCommand(page, copy);
         var tx = new TransactionTemplate(transactionManager);
         String query = "SELECT operation_id FROM card_command WHERE operation_id=?";
         tx.executeWithoutResult(status -> {
@@ -156,7 +156,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item");
         assertThat(card.path("copyState").asString()).isEqualTo("NONE");
         assertThat(card.path("item").path("id").asString()).isEqualTo(Long.toString(itemId));
         var after =
@@ -179,9 +179,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card))
-                .containsExactlyInAnyOrder(
-                        "copyState", "item", "revision", "allowedCommands", "deadlineAt", "words", "problems");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "deadlineAt", "words", "problems");
         assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
         assertThat(Instant.parse(card.path("deadlineAt").asString())).isEqualTo(deadline);
         assertWords(card.path("words"));
@@ -218,8 +216,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card))
-                .containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "startedAt");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt");
         assertThat(card.path("copyState").asString()).isEqualTo("POSTING");
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(AT);
     }
@@ -233,8 +230,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card))
-                .containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "startedAt");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "startedAt");
         assertThat(card.path("copyState").asString()).isEqualTo("READBACK_FAILED");
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(AT);
     }
@@ -251,10 +247,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         assertPosted(card, AT, summary);
         assertStatedProblem(card.path("problems"), result.getId());
-        assertThat(allowed(card)).containsExactly("WITHDRAW");
     }
 
-    /** The person asked for the removal, so no command is left while it waits or after it. */
+    /** The person asked for the removal, and the card says so while it waits and after it. */
     @Test
     void shouldReadTheRemovalUntilTheCommentIsGone() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
@@ -267,17 +262,15 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var asked = read(page);
         assertThat(asked.path("copyState").asString()).isEqualTo("REMOVAL_ASKED");
-        assertThat(allowed(asked)).isEmpty();
 
         jdbc.update("UPDATE feedback_copy SET state='RETRACTED' WHERE id=?", summary.getId());
         var removed = read(page);
         assertThat(removed.path("copyState").asString()).isEqualTo("REMOVED");
-        assertThat(allowed(removed)).isEmpty();
     }
 
-    /** Past approval states give the same hidden card and revision (G7, G21). */
+    /** Past approval states give the same hidden card (G7). */
     @Test
-    void shouldKeepTheRevisionWhenOnlyTheStoredApprovalStateDiffers() {
+    void shouldReadTheSameHiddenCardForEachStoredApprovalState() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
@@ -288,11 +281,11 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var after = read(page);
         assertHidden(after, "NONE");
-        assertThat(after.path("revision")).isEqualTo(before.path("revision"));
+        assertThat(after).isEqualTo(before);
     }
 
     @Test
-    void shouldKeepTheRevisionOfAHiddenCardWhenAnAdminWithdraws() {
+    void shouldReadTheSameHiddenCardAfterAnAdminWithdrew() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
@@ -302,59 +295,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var after = read(page);
         assertHidden(after, "NONE");
-        assertThat(after.path("revision")).isEqualTo(before.path("revision"));
-    }
-
-    /** A send of the copy shows only in what the card allows, and that alone changes the revision (G16, G21). */
-    @Test
-    void shouldAllowNothingAndChangeTheRevisionWhileASendOfThePostedCopyWaits() {
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
-        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
-        var before = read(page);
-
-        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
-
-        var after = read(page);
-        assertPosted(after, AT, summary);
-        assertThat(allowed(after)).isEmpty();
-        assertThat(after.path("revision")).isNotEqualTo(before.path("revision"));
-    }
-
-    /** The card's body alone changes the revision (G21). */
-    @Test
-    void shouldChangeTheRevisionWhenOnlyWhatTheCardShowsChanges() {
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
-        var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
-        var note = copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.POSTED);
-        var before = read(page);
-
-        jdbc.update("UPDATE feedback_copy SET state='RETRACTED' WHERE id=?", note.getId());
-
-        var after = read(page);
-        assertPosted(after, AT, summary);
-        assertThat(allowed(after)).isEqualTo(allowed(before)).containsExactly("WITHDRAW");
-        assertThat(after.path("revision")).isNotEqualTo(before.path("revision"));
-    }
-
-    /** The open command alone changes the revision (G21). */
-    @Test
-    void shouldChangeTheRevisionWithTheOpenCommand() {
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
-        UUID first = openCommand(page, onWork);
-        var before = read(page);
-
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("UPDATE card_command SET state='DONE', settled_at=now() WHERE operation_id=?", first);
-        UUID second = openCommand(page, onWork);
-
-        var after = read(page);
-        assertThat(allowed(after)).isEmpty();
-        assertThat(after.path("pendingCommand").path("operationId").asString()).isEqualTo(second.toString());
-        assertThat(after.path("revision")).isNotEqualTo(before.path("revision"));
+        assertThat(after).isEqualTo(before);
     }
 
     /** A failed row has no delivery time, so the card takes the time of its first comment. It is no edit either. */
@@ -370,7 +311,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     /**
      * Until an edit of the same review is on each comment, the card reads the copy that it edits, with the links to all
-     * comments and the withdrawal. It says how far the edit is.
+     * comments. It says how far the edit is.
      */
     @ParameterizedTest
     @CsvSource({
@@ -399,10 +340,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .containsExactlyInAnyOrder(
                         summary.getId().toString(), note.getId().toString());
         assertThat(card.path("edit").asString()).isEqualTo(expected.name());
-        assertThat(allowed(card)).containsExactly("WITHDRAW");
     }
 
-    /** The card of the later review reads the row of its edit. No command applies while the send of that row runs. */
+    /** The card of the later review reads the row of its edit. */
     @ParameterizedTest
     @CsvSource({"READY, PLANNED", "UNCONFIRMED, POSTED"})
     void shouldLinkAllCommentsWhileTheEditOfALaterReviewRuns(FeedbackState state, FeedbackCopyState first) {
@@ -424,7 +364,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .hasSize(2)
                 .extracting(ref -> ref.path("id").asString())
                 .contains(note.getId().toString());
-        assertThat(allowed(card)).isEmpty();
     }
 
     /** A comment that failed early fails the whole row while the rest of the edit still waits. */
@@ -473,7 +412,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .hasSize(2)
                 .extracting(ref -> ref.path("id").asString())
                 .contains(note.getId().toString());
-        assertThat(allowed(card)).isEmpty();
     }
 
     @Test
@@ -489,7 +427,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
         assertThat(card.path("edit").asString()).isEqualTo("PARTIAL");
-        assertThat(allowed(card)).containsExactly("WITHDRAW");
     }
 
     /** The withdrawal stops the edit, so what is still on the work waits only to be taken off. */
@@ -551,7 +488,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertPosted(read(page), editedAt, edited);
     }
 
-    /** The person's withdrawal stays as the person saw it after an admin's later one, with nothing to undo (G25). */
+    /** The person's withdrawal stays as the person saw it after an admin's later one (G25). */
     @Test
     void shouldKeepThePersonsWithdrawalWhenAnAdminWithdrawsLater() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
@@ -559,8 +496,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.RETRACTED);
         Instant withdrawnAt = AT.plusSeconds(60);
         withdraw(onWork, withdrawnAt, developerId);
-        var before = read(page);
-        assertThat(allowed(before)).containsExactly("POST_EXACT");
 
         withdraw(onWork, AT.plusSeconds(120), secondAccount());
 
@@ -568,34 +503,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(after.path("copyState").asString()).isEqualTo("WITHDRAWN");
         assertThat(after.path("withdrawnBy").asString()).isEqualTo("PERSON");
         assertThat(Instant.parse(after.path("withdrawnAt").asString())).isEqualTo(withdrawnAt);
-        assertThat(allowed(after)).isEmpty();
-    }
-
-    /** The card that confirmed a command reads it after an edit replaced the copy it acted on (OPUS-V6288 N5). */
-    @Test
-    void shouldReadACommandFromItsCardAfterAnEditReplacedItsCopy() {
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.POSTED);
-        UUID operationId = openCommand(page, onWork);
-        jdbc.update("UPDATE feedback SET state='REPLACED' WHERE id=?", onWork.getId());
-        edit(onWork, FeedbackState.DELIVERED, AT.plusSeconds(60));
-
-        String body = client.get()
-                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + page.getId()
-                        + "/card/commands/" + operationId)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(String.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(mapper.readTree(Objects.requireNonNull(body))
-                        .path("operationId")
-                        .asString())
-                .isEqualTo(operationId.toString());
     }
 
     @Test
@@ -610,14 +517,11 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card))
-                .containsExactlyInAnyOrder(
-                        "copyState", "item", "revision", "allowedCommands", "words", "withdrawnAt", "withdrawnBy");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "words", "withdrawnAt", "withdrawnBy");
         assertThat(card.path("copyState").asString()).isEqualTo("WITHDRAWN");
         assertThat(Instant.parse(card.path("withdrawnAt").asString())).isEqualTo(withdrawnAt);
         assertThat(card.path("withdrawnBy").asString()).isEqualTo("PERSON");
         assertWords(card.path("words"));
-        assertThat(allowed(card)).containsExactly("POST_EXACT");
     }
 
     /** The page reads the sends of all its cards at once, without reading the other sends of the workspace. */
@@ -682,10 +586,9 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
 
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "words");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "words");
         assertThat(card.path("copyState").asString()).isEqualTo("DEADLINE_PASSED");
         assertWords(card.path("words"));
-        assertThat(allowed(card)).containsExactly("POST_EXACT");
     }
 
     @Test
@@ -828,7 +731,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         var card = read(page);
         assertPosted(card, AT, summary);
-        assertThat(allowed(card)).isEmpty();
     }
 
     /** A repair chain of two edits reads the second (F7). */
@@ -927,13 +829,13 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         return id;
     }
 
-    /** A command that the person confirmed on the card and that has not settled. */
-    private UUID openCommand(Feedback page, Feedback onWork) {
+    /** A command that the person confirmed on the card in an earlier release. */
+    private UUID endedCommand(Feedback page, Feedback onWork) {
         UUID operationId = UUID.randomUUID();
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "INSERT INTO card_command(operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,confirmed_at)"
-                                + " VALUES (?,?,?,?,'WITHDRAW','PENDING',now())",
+                        "INSERT INTO card_command(operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,confirmed_at,settled_at)"
+                                + " VALUES (?,?,?,?,'WITHDRAW','ENDED',now(),now())",
                         operationId,
                         workspace.getId(),
                         page.getId(),
@@ -946,21 +848,18 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void assertHidden(JsonNode card, String copyState) {
-        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item");
         assertThat(card.path("copyState").asString()).isEqualTo(copyState);
     }
 
     private void assertWithheld(JsonNode card, String reason) {
-        assertThat(fields(card))
-                .containsExactlyInAnyOrder("copyState", "item", "revision", "allowedCommands", "reason");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "reason");
         assertThat(card.path("copyState").asString()).isEqualTo("WITHHELD");
         assertThat(card.path("reason").asString()).isEqualTo(reason);
     }
 
     private void assertPosted(JsonNode card, Instant postedAt, FeedbackCopy copy) {
-        assertThat(fields(card))
-                .containsExactlyInAnyOrder(
-                        "copyState", "item", "revision", "allowedCommands", "postedAt", "copies", "problems");
+        assertThat(fields(card)).containsExactlyInAnyOrder("copyState", "item", "postedAt", "copies", "problems");
         assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
         assertThat(Instant.parse(card.path("postedAt").asString())).isEqualTo(postedAt);
         assertThat(card.path("copies").size()).isEqualTo(1);
@@ -1041,19 +940,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .getResponseBody();
         var card = mapper.readTree(Objects.requireNonNull(body));
         assertNoNull(card);
-        assertThat(card.path("revision").asString()).matches("[0-9a-f]{64}");
-        // Only a posted copy, the person's withdrawal and a missed deadline allow a command (§ 4.3).
-        if (!Set.of("POSTED", "WITHDRAWN", "DEADLINE_PASSED")
-                .contains(card.path("copyState").asString()))
-            assertThat(allowed(card)).isEmpty();
         assertSummary(page, card);
         return card;
-    }
-
-    private static List<String> allowed(JsonNode card) {
-        var allowed = new ArrayList<String>();
-        card.path("allowedCommands").forEach(command -> allowed.add(command.asString()));
-        return allowed;
     }
 
     private static void assertNoNull(JsonNode node) {

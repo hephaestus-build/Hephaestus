@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageStatus;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolutionState;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
@@ -60,10 +59,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ActionState.class,
                         Set.of(ActionState.ADMITTED),
                         Set.of(ActionState.DONE, ActionState.UNCERTAIN, ActionState.FAILED, ActionState.CANCELLED)),
-                new Contract<>(
-                        CardCommandState.class,
-                        Set.of(CardCommandState.PENDING),
-                        Set.of(CardCommandState.DONE, CardCommandState.REFUSED)),
                 new Contract<>(
                         Account.Status.class,
                         Set.of(Account.Status.UNCLAIMED, Account.Status.ACTIVE),

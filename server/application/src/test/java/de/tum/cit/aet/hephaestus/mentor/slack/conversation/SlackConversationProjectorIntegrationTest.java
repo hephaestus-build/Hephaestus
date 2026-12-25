@@ -41,8 +41,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
@@ -62,7 +60,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.EarlierDecisions;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
@@ -187,9 +185,6 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private PracticeModelTestFixtures practiceRows;
-
-    @Autowired
-    private FeedbackDecisionService decisions;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -1999,11 +1994,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private void withdrawFeedback(UUID feedback) {
-        decisions.decide(
-                workspace.getId(),
-                feedback,
-                account,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Incorrect advice."));
+        EarlierDecisions.withdraw(context, workspace.getId(), feedback, account);
     }
 
     @Test

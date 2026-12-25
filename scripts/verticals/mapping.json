@@ -1352,10 +1352,6 @@
 			"to": "shared:test-harness"
 		},
 		{
-			"path": "test:performance",
-			"to": "shared:test-harness"
-		},
-		{
 			"path": "java:practices/mcp/RemoveTeamReviewSetupTool.java",
 			"to": "owner:workspaces"
 		},

@@ -8,9 +8,9 @@ import {
 	TERMS_FACTS,
 	TERMS_LABEL,
 	TERMS_OBLIGATIONS,
-	WORDING_VERSION,
 	researchAnswers,
 } from "@/areas/accounts/auth/consent-wording";
+import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
 import { FactList } from "@/areas/accounts/auth/FactList";
 import { LegalLinks } from "@/areas/accounts/auth/LegalLinks";
 import { StepMarker } from "@/areas/accounts/auth/StepMarker";
