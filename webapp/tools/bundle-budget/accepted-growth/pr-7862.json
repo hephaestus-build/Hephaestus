@@ -4,7 +4,7 @@
 			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
 			"growthBytes": 1267,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7862",
-			"reason": "The goal on Our work gets the choice of a workspace, with the Select that the page did not load before, and the texts that say which answers use the goal and what stays after a Forget."
+			"reason": "The goal on Our work gets the choice of a workspace, and the texts that say which answers use the goal and what stays after a Forget."
 		}
 	]
 }
