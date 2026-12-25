@@ -374,7 +374,8 @@ class TeamSealPacketTest {
     /** One such word in the message refuses the whole message, so the packet does not offer it for a quote. */
     @Test
     void shouldLeaveOutAPlaceThatTheReplyCheckWouldRefuse() {
-        var row = citing(current(), "Owner: Alice", "Score per lead", "ask alice42", "fewer calls");
+        var cutToAGrade = "w".repeat(TeamSealPacket.PLACE_QUOTE - 5) + " rankle";
+        var row = citing(current(), "Owner: Alice", "Score per lead", "ask alice42", cutToAGrade, "fewer calls");
         var names = new TeamSealReply.MemberNames(Set.of("Alice Smith"), Set.of("alice42"));
 
         var packet = TeamSealPacket.of(

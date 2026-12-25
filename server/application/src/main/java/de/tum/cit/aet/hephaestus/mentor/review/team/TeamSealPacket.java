@@ -223,13 +223,15 @@ public record TeamSealPacket(
 
     /**
      * The cited places in the team's own words. A place that the reply check would refuse in the message is left out,
-     * because the model is asked to quote it and one such word refuses the whole message.
+     * because the model is asked to quote it and one such word refuses the whole message. The cut can also leave such
+     * a word at the end of a longer one, so the check reads the quote before and after it.
      */
     private static List<String> places(List<EvidenceCitation> citations, TeamSealReply.MemberNames memberNames) {
         return citations.stream()
                 .map(EvidenceCitation::shownQuote)
                 .filter(quote -> !quote.isBlank() && TeamSealReply.wording(quote, memberNames) == null)
                 .map(quote -> shortened(quote, PLACE_QUOTE))
+                .filter(quote -> TeamSealReply.wording(quote, memberNames) == null)
                 .distinct()
                 .limit(MAX_PLACES)
                 .toList();
