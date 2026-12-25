@@ -541,7 +541,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     void shouldLeaveNoDateWhenThePurgeErasesTheDataItself() {
         var connection = removedConnection();
 
-        connectionLifecycle.disconnectForErasure(connection, cause("purge"));
+        connectionLifecycle.disconnectForErasure(connection, cause("purge"), () -> {});
 
         assertThat(connection.getEraseAfter()).isNull();
         verify(erasures, never()).erase(any());
@@ -573,7 +573,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                         7L, connection.getKind(), "100", "PROVIDER_UNINSTALLED", "removal", "gone");
             }
             case DISCONNECT -> connectionLifecycle.disconnect(connection, cause, mock(ConnectionStrategy.class));
-            case ERASURE -> connectionLifecycle.disconnectForErasure(connection, cause);
+            case ERASURE -> connectionLifecycle.disconnectForErasure(connection, cause, () -> {});
         };
     }
 

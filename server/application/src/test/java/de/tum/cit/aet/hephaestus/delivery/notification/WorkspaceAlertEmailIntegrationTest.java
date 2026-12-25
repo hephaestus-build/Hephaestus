@@ -155,7 +155,8 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         lifecycle.disconnectForErasure(
                 connections.findById(connection.getId()).orElseThrow(),
-                new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", null, "erase-now", null));
+                new ConnectionLifecycle.Cause("DISCONNECT", "SYSTEM", null, "erase-now", null),
+                () -> {});
         ActionTestSupport.drain(executor, jdbc);
 
         var content = new ByteArrayOutputStream();

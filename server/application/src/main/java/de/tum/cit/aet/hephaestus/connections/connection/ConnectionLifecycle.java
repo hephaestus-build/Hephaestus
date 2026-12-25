@@ -179,16 +179,14 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     /**
      * Ends the connection for a workspace purge or a recovery, which repeat until they succeed. {@code erase} runs in
      * this one transaction under the lifecycle lock. Its failure rolls everything back. A
-     * connection that ended before and whose data is still stored is erased too.
+     * connection that ended before and whose data is still stored is erased too. The connection keeps no date, so no
+     * later pass erases or records anything for it.
      *
+     * @param erase does nothing if another step of the caller erases the data
      * @return whether this call ended it
      */
     @Transactional
     public boolean disconnectForErasure(Connection connection, Cause cause, Runnable erase) {
-        return disconnectAndErase(connection, cause, erase);
-    }
-
-    private boolean disconnectAndErase(Connection connection, Cause cause, Runnable erase) {
         if (end(connection, cause, new Ending.Erased(), locked -> {}, locked -> erase.run())) return true;
         // The call above refreshed the row and holds its lock.
         Connection ended = stored(connection.getWorkspaceId(), connection.getId());
@@ -199,15 +197,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             connectionRepository.save(ended);
         }
         return false;
-    }
-
-    /**
-     * As {@link #disconnectForErasure(Connection, Cause, Runnable)}, if another step of the caller erases the data. The
-     * connection keeps no date, so no later pass erases or records anything for it.
-     */
-    @Transactional
-    public boolean disconnectForErasure(Connection connection, Cause cause) {
-        return disconnectAndErase(connection, cause, () -> {});
     }
 
     @Override
