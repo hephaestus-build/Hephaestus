@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -262,18 +263,26 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
         /** Beside an error, an author without a user can be somebody whose account GitHub could not read. */
         @ParameterizedTest
         @CsvSource({
-            "none, '', 1",
-            "commit1, Could not resolve, 1",
-            "commit1, API rate limit exceeded, 0",
-            "commit0, Could not resolve, 0",
-            "viewer, Could not resolve, 0"
+            "none, '', true",
+            "commit1, Could not resolve, true",
+            "commit1, API rate limit exceeded, false",
+            "commit0, Could not resolve, false",
+            "viewer, Could not resolve, false"
         })
         void shouldKnowAnErasedPersonByTheirEmailOnlyWhenNoErrorCanBeAboutTheCommit(
-                String failed, String message, int removed) {
+                String failed, String message, boolean known) {
             String sha = "9".repeat(40);
             commitNeedingEnrichment(sha, 70L);
             lenient().when(commitRepository.providerIdOfCommit(70L)).thenReturn(1L);
             lenient().when(erasure.erasedAddress(1L, "erased@example.com")).thenReturn(true);
+            var withoutAuthor = new ArrayList<Long>();
+            lenient()
+                    .doAnswer(call -> {
+                        withoutAuthor.add(call.getArgument(0));
+                        return null;
+                    })
+                    .when(erasure)
+                    .markActors(70L, true, false, false);
             var response = respond(Map.of(
                     "repository.commit0",
                     Map.of(
@@ -288,7 +297,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
-            verify(erasure, times(removed)).markActors(70L, true, false, false);
+            assertThat(withoutAuthor).isEqualTo(known ? List.of(70L) : List.of());
         }
 
         @Test

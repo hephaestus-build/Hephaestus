@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -42,6 +42,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -606,6 +607,18 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     : Map.of("email", email, "user", Map.of("login", login, "databaseId", 5L));
         }
 
+        /** What the service removes when these are the kept addresses of erased people. */
+        private List<String> removedOf(String... kept) {
+            var removed = new ArrayList<String>();
+            lenient()
+                    .when(erasure.removeIfErased(eq(2L), isNull(), anyString()))
+                    .thenAnswer(call -> {
+                        String email = call.getArgument(2);
+                        return List.of(kept).contains(email) && removed.add(email);
+                    });
+            return removed;
+        }
+
         private Map<String, Object> nobody(String email) {
             Map<String, Object> actor = new HashMap<>(Map.of("email", email));
             actor.put("user", null);
@@ -732,63 +745,37 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), any());
         }
 
-        /** An address can have a new owner, so only an answer without an account may lead to the kept addresses. */
-        @Test
-        void shouldAskAboutAnEmailWithoutAnAccountOnlyAfterGitHubSaysSo() {
-            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
-                    .thenReturn(List.of(EMAIL));
-            gitHubReturns(Map.of("author", nobody(EMAIL)));
-
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
-
-            var order = inOrder(graphQlClientProvider, erasure);
-            order.verify(graphQlClientProvider).forScope(anyLong(), any());
-            order.verify(erasure).removeIfErased(2L, null, EMAIL);
-        }
-
-        /** One commit can stand for the emails of its author and of its committer. */
-        @Test
-        void shouldReadTheAnswerAboutBothActorsOfOneCommit() {
+        /**
+         * GitHub names no account for the author, the committer and a co-author of one commit. Beside an error, each can
+         * be somebody whose account GitHub could not read.
+         */
+        @ParameterizedTest(name = "with an error: {0}")
+        @ValueSource(booleans = {false, true})
+        void shouldRemoveTheEmailsOfErasedPeopleOnlyWhenAWholeAnswerNamesNoAccount(boolean error) {
             String committer = "committer@example.com";
+            String coAuthor = "co-author@example.com";
+            var removed = removedOf(EMAIL, committer, coAuthor);
             when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
                     .thenReturn(List.of(EMAIL));
             when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(1L))
                     .thenReturn(List.of(committer));
-            when(commitRepository.findRepresentativeShasByUnresolvedEmail(1L))
-                    .thenReturn(List.of(new Object[] {EMAIL, SHA}, new Object[] {committer, SHA}));
-            gitHubAnswers(Map.of("author", nobody(EMAIL), "committer", nobody(committer)));
-
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
-
-            verify(erasure).removeIfErased(2L, null, EMAIL);
-            verify(erasure).removeIfErased(2L, null, committer);
-        }
-
-        /** A null user beside an error can be somebody whose account GitHub could not read. */
-        @Test
-        void shouldReadNoAnswerFromANullUserBesideAnError() {
-            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
-                    .thenReturn(List.of(EMAIL));
-            gitHubReturns(Map.of("author", nobody(EMAIL)));
-            when(response.getErrors()).thenReturn(List.of(mock(ResponseError.class)));
-
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
-
-            verify(erasure, never()).removeIfErased(anyLong(), any(), anyString());
-        }
-
-        @Test
-        void shouldAskAboutACoAuthorWithoutAnAccountOnlyAfterGitHubSaysSo() {
-            String coAuthor = "co-author@example.com";
             when(contributorRepository.findUnlinkedCoAuthors(1L))
                     .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
-            gitHubReturns(Map.of("authors", Map.of("nodes", List.of(nobody(coAuthor)))));
+            when(commitRepository.findRepresentativeShasByUnresolvedEmail(1L))
+                    .thenReturn(List.of(new Object[] {EMAIL, SHA}, new Object[] {committer, SHA}));
+            gitHubAnswers(Map.of(
+                    "author",
+                    nobody(EMAIL),
+                    "committer",
+                    nobody(committer),
+                    "authors",
+                    Map.of("nodes", List.of(nobody(coAuthor)))));
+            if (error) when(response.getErrors()).thenReturn(List.of(mock(ResponseError.class)));
 
             service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
 
-            var order = inOrder(graphQlClientProvider, erasure);
-            order.verify(graphQlClientProvider).forScope(anyLong(), any());
-            order.verify(erasure).removeIfErased(2L, null, coAuthor);
+            assertThat(removed)
+                    .containsExactlyInAnyOrderElementsOf(error ? List.of() : List.of(EMAIL, committer, coAuthor));
         }
 
         @Test
