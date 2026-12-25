@@ -1078,7 +1078,7 @@ A failed sample keeps the last values.
 | --- | --- | --- | --- |
 | `action_attempts_total` | Counter | `kind`, `result`, `recorded` | Attempts to carry out an action, by the adapter's result, and whether the result was recorded |
 | `action_ended_total` | Counter | `kind`, `state`, `reason` | Actions that ended: `DONE`, `UNCERTAIN`, `FAILED` or `CANCELLED`, with the reason |
-| `action_backlog` | Gauge | `kind`, `state` | Actions that have not ended: `PROPOSED`, `ADMITTED` or `EXECUTING` |
+| `action_backlog` | Gauge | `kind`, `state` | Actions that have not ended: `ADMITTED` or `EXECUTING` |
 | `action_oldest_due_seconds` | Gauge | `kind` | How long the oldest due action of the kind has waited. An admitted action is due from its next attempt time, and an action in its retry backoff is not due yet. An action whose lease expired, and that no replica took again, is due from the end of that lease. 0 when none is due |
 | `action_oldest_open_seconds` | Gauge | `kind` | How long ago the oldest action of the kind that has not ended was admitted. It also counts a deferred action, which `action_oldest_due_seconds` leaves out until it is due again. 0 when none is open |
 | `restore_check_oldest_pending_seconds` | Gauge | none | How long the oldest pending restore check has waited after a restore. 0 when none is pending. [Alert rules](./alert-rules) uses it |
