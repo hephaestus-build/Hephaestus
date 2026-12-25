@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
-public interface ReviewMemberRepository extends Repository<Review, UUID> {
+interface ReviewMemberRepository extends Repository<Review, UUID> {
     @Query(
             value = "SELECT account_id FROM membership WHERE workspace_id=:ws AND account_id IN (:ids)"
                     + " AND NOT never_joined",
