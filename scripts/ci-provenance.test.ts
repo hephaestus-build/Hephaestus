@@ -279,7 +279,7 @@ for (const site of verificationSites) {
 				await writeFile(log, "");
 				await writeTools(
 					directory,
-					["cosign", "gh", "docker"],
+					["cosign", "gh", "docker", "sleep"],
 					`case "$tool $*" in
 "cosign verify "*) [ "$FAILURE" != signature ] || exit 7 ;;
 "gh "*) [ "$FAILURE" != attestation ] || exit 9 ;;
@@ -318,8 +318,16 @@ esac
 						POSTGRES_IMAGE_CHANGED: "true",
 					},
 				});
-				const calls = await recordedCalls(log);
-				const expected = [];
+				const recorded = await recordedCalls(log);
+				const calls = recorded.filter(([tool]) => tool !== "sleep");
+				// The merge job has just pushed what it reads, so it tries a rejection again.
+				const attempts = (rejected: string) =>
+					site.job === "merge" && failure === rejected ? 4 : 1;
+				assert.deepEqual(
+					recorded.filter(([tool]) => tool === "sleep").map(([, seconds]) => seconds),
+					attempts("signature") + attempts("attestation") === 2 ? [] : ["10", "20", "30"],
+				);
+				const expected: string[][] = [];
 				if (site.job === "tag-unchanged-images") {
 					expected.push([
 						"docker",
@@ -331,7 +339,7 @@ esac
 						`${image}:${"b".repeat(40)}`,
 					]);
 				}
-				expected.push([
+				const signature = [
 					"cosign",
 					"verify",
 					immutable,
@@ -341,9 +349,10 @@ esac
 					"https://token.actions.githubusercontent.com",
 					"--certificate-github-workflow-repository",
 					repository,
-				]);
+				];
+				expected.push(...Array.from({ length: attempts("signature") }, () => signature));
 				if (failure !== "signature") {
-					expected.push([
+					const attestation = [
 						"gh",
 						"attestation",
 						"verify",
@@ -351,7 +360,8 @@ esac
 						"--bundle-from-oci",
 						"--owner",
 						owner,
-					]);
+					];
+					expected.push(...Array.from({ length: attempts("attestation") }, () => attestation));
 				}
 				if (
 					site.job !== "tag-unchanged-images" &&
@@ -537,6 +547,56 @@ esac
 					result.stdout,
 				);
 			}
+		}
+	},
+);
+
+void test(
+	"a signature or an attestation that the registry serves late is read again for up to a minute",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		const workflow = parseDocument(
+			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
+		);
+		const steps = workflow.getIn(["jobs", "merge", "steps"]);
+		assert.ok(isSeq(steps));
+		const verify: unknown = steps.items.find(
+			(item) => isMap(item) && item.get("name") === "Verify signatures + attestations",
+		);
+		assert.ok(isMap(verify));
+		const script = String(verify.get("run"))
+			.replaceAll(`\${{ github.repository }}`, repository)
+			.replaceAll(`\${{ github.repository_owner }}`, owner);
+		for (const late of ["cosign", "gh"]) {
+			const directory = await mkdtemp(path.join(tmpdir(), "late-signature-"));
+			t.after(async () => rm(directory, { recursive: true, force: true }));
+			const log = path.join(directory, "calls");
+			await writeTools(
+				directory,
+				["cosign", "gh", "sleep"],
+				`if [ "$tool" = "$LATE" ]; then
+	echo >> "$READS"
+	[ "$(wc -l < "$READS")" -gt 3 ] || exit 1
+fi
+`,
+			);
+			const result = spawnSync("bash", ["-e", "-c", script], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+					CALL_LOG: log,
+					READS: path.join(directory, "reads"),
+					LATE: late,
+					IMAGES: JSON.stringify(["server"]),
+					DIGESTS: JSON.stringify({ server: digest }),
+					INPUTS_REGISTRY: "ghcr.io",
+					RUNNER_TEMP: directory,
+				},
+			});
+			assert.equal(result.status, 0, `${late}: ${result.stderr}`);
+			const calls = await recordedCalls(log);
+			assert.equal(calls.filter(([tool]) => tool === late).length, 4, late);
 		}
 	},
 );

@@ -167,6 +167,11 @@ Cache restores and the image pulls of the setup actions have a time limit too.
 A slow one ends as a cache miss or a failed pull.
 `scripts/ci-download-artifact-retry.test.ts` checks these limits and the permission.
 
+Git also ends a transfer that stays below 1000 bytes per second for 60 seconds.
+When the fetch of `actions/checkout` ends in this way, the action tries it up to three times.
+`cicd.yml` and each workflow that it calls set this limit in their own `env`, because a called workflow does not get the `env` of its caller.
+`scripts/ci-contract-supply-chain.test.ts` checks this limit.
+
 Do not publish Chromatic debug logs or diagnostic files.
 These files can contain signed URLs with credentials.
 
@@ -1053,6 +1058,10 @@ identity and predicate policy.
 The merge job attests each image once more, 30 seconds after a failed attempt.
 The attestation client retries 408, 429 and 5xx responses, but GHCR can also refuse an upload with a transient 403.
 A failed second attempt fails the job.
+
+The registry can serve the signature index of an image from before the new signature.
+Thus, the merge job verifies each signature and attestation up to four times, with at most one minute of waits for each check.
+A signature that is missing or wrong fails each attempt and fails the job.
 
 `scripts/ci-provenance.test.ts` executes all three shell paths and pins
 the same repository/workflow signature identity, GitHub OIDC issuer and owner-constrained

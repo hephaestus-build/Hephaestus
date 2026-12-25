@@ -95,6 +95,8 @@ on:
 permissions: {}
 
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   # Every image that this workflow can build, as in reusable-docker-build.yml. Each job selects the
   # images whose input is true.
   IMAGE_NAMES: '["server","agent","postgres"]'
