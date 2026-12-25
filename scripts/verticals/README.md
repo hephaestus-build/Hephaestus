@@ -203,8 +203,7 @@ A package move can expose a use that was within one module. The gate compares th
 - the base source of the caller already uses that class, and
 - the line writes its count, and the count is not above the one that a list of the base has for the use.
 
-This applies to `hidden-types.txt`, `moved-entity-uses.txt`, `moved-repository-uses.txt`
-and the lists of table reads. For a table read without a previous entry, the base source must name the table in a string.
+This applies to `hidden-types.txt`, `moved-entity-uses.txt` and `moved-repository-uses.txt`.
 For an inferred type, the caller must move with the same code and equivalent imports.
 `moved-mentor-packages.txt` takes a package if each class below it was outside the Mentor on the base, or below a listed package.
 Each line still needs a reason.
