@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
@@ -27,6 +26,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
 class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private SourceSuppressions sources;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -68,7 +69,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private List<PersonSourceIdentityContributor> sourceOwners;
+    private List<SourcePeople> sourceHolders;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -201,11 +202,6 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
             public List<Long> sourceIds(PersonScope person) {
                 return sourceIds;
             }
-
-            @Override
-            public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
-                return List.of();
-            }
         };
     }
 
@@ -307,7 +303,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldHaveExactlyOneSourceAttributionOwnerForEachShippedItemKind() {
-        var kinds = sourceOwners.stream()
+        var kinds = sourceHolders.stream()
                 .flatMap(owner -> owner.itemKinds().stream())
                 .toList();
         assertThat(kinds)
@@ -454,7 +450,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         assertThat(resolver.resolve(null, List.of(identity(provider, "84", null)))
                         .scmArtifactIds())
                 .contains(995205L);
-        var owner = sourceOwners.stream()
+        var owner = sourceHolders.stream()
                 .filter(candidate -> candidate.itemKinds().contains("scm.pull_request"))
                 .findFirst()
                 .orElseThrow();
@@ -484,12 +480,11 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         var request = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
         personData.requestErasure(request.request().getId(), administratorId, true, false);
         for (long sourceId : scope.scmArtifactIds()) {
-            assertThat(suppression.isSourceSuppressed(workspaceId, "scm.pull_request", sourceId))
+            assertThat(sources.isSuppressed(workspaceId, "scm.pull_request", sourceId))
                     .isTrue();
-            assertThat(suppression.isSourceSuppressed(-1, "scm.pull_request", sourceId))
-                    .isFalse();
+            assertThat(sources.isSuppressed(-1, "scm.pull_request", sourceId)).isFalse();
         }
-        assertThat(suppression.isSourceSuppressed(workspaceId, "scm.pull_request", 995205L))
+        assertThat(sources.isSuppressed(workspaceId, "scm.pull_request", 995205L))
                 .isFalse();
         personData.run(request.request().getId());
         assertThat(personData.get(request.request().getId()).request().getState())

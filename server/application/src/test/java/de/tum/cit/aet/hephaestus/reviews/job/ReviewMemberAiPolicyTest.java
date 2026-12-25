@@ -10,8 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppression;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppressionCause;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
@@ -22,6 +21,8 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
@@ -35,7 +36,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     void shouldUseTheFrozenDeveloperInsteadOfTheRequester() {
         var assignments = mock(ReviewJobAssignments.class);
         var preferences = mock(MemberAiPreferences.class);
-        var suppression = noSuppression();
+        var suppression = mock(PersonProcessingSuppression.class);
+        var sources = noSourceSuppression();
         var job = RuntimeReviewTestData.job();
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
         when(preferences.forDeveloper(5L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
@@ -44,6 +46,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(RunModelAdmission.class),
                 preferences,
                 suppression,
+                sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
@@ -55,15 +58,17 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     @Test
     void shouldApplySourceSuppressionEvenWhenNobodyIsTheDeveloper() {
         var assignments = mock(ReviewJobAssignments.class);
-        var suppression = noSuppression();
+        var suppression = mock(PersonProcessingSuppression.class);
+        var sources = noSourceSuppression();
         var job = RuntimeReviewTestData.job();
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
+        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         var policy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
                 mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
+                sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
@@ -76,7 +81,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
      */
     @Test
     void shouldNameTheCauseOfASuppressedSourceForTheClaim() {
-        var suppression = noSuppression();
+        var suppression = mock(PersonProcessingSuppression.class);
+        var sources = noSourceSuppression();
         var job = RuntimeReviewTestData.job();
         var assigned = List.of(RuntimeReviewTestData.assignment(null, null));
         var policy = new ReviewMemberAiPolicy(
@@ -84,15 +90,16 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
+                sources,
                 mock(ReviewJobAssignments.class),
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
 
         assertThat(policy.suppressedAssignment(job, assigned)).isNull();
-        when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
+        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         assertThat(policy.suppressedAssignment(job, assigned))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
-        when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
         assertThat(policy.suppressedAssignment(job, assigned))
                 .isEqualTo(ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN);
         assertThat(policy.permitsReview(job, assigned)).isFalse();
@@ -104,17 +111,19 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
      */
     @Test
     void shouldRecordTheErasureWhenTheSameJobAlsoHasAnUnattributedSource() {
-        var suppression = noSuppression();
+        var suppression = mock(PersonProcessingSuppression.class);
+        var sources = noSourceSuppression();
         var job = RuntimeReviewTestData.job();
         var unattributed = RuntimeReviewTestData.assignment(null, null);
         var restricted = RuntimeReviewTestData.assignment(5L, null);
-        when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
         when(suppression.isAccountSuppressed(5L)).thenReturn(true);
         var policy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
                 mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
+                sources,
                 mock(ReviewJobAssignments.class),
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
@@ -133,7 +142,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     void shouldNameAnUnattributedSourceOfTheNextScanFile() {
         var routing = mock(RunModelRoutes.class);
         var assignments = mock(ReviewJobAssignments.class);
-        var suppression = noSuppression();
+        var suppression = mock(PersonProcessingSuppression.class);
+        var sources = noSourceSuppression();
         var job = RuntimeReviewTestData.job();
         var selected = job.getInput().assignments();
         when(assignments.load(anyLong(), any(), any()))
@@ -143,14 +153,15 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
+                sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
 
-        when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
+        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.ATTRIBUTION_UNKNOWN);
         assertThatThrownBy(() -> policy.route(1, job.getReviewId(), selected))
                 .isInstanceOf(ReviewMemberAiPolicy.SourceAttributionUnknown.class);
-        when(suppression.sourceSuppression(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
+        when(sources.cause(1, "docs.document", 20)).thenReturn(SourceSuppression.PERSON_RESTRICTED);
         assertThat(policy.route(1, job.getReviewId(), selected)).isEmpty();
         verifyNoInteractions(routing);
     }
@@ -158,7 +169,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     @Test
     void shouldSuppressAJobUnderErasureBeforeItReadsItsAssignments() {
         var assignments = mock(ReviewJobAssignments.class);
-        var suppression = noSuppression();
+        var suppression = mock(PersonProcessingSuppression.class);
+        var sources = noSourceSuppression();
         var job = RuntimeReviewTestData.job();
         when(suppression.isReviewJobSuppressed(job.getId())).thenReturn(true);
         var policy = new ReviewMemberAiPolicy(
@@ -166,6 +178,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
                 suppression,
+                sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
@@ -189,7 +202,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 routing,
                 mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
-                noSuppression(),
+                mock(PersonProcessingSuppression.class),
+                noSourceSuppression(),
                 assignments,
                 (workspaceId, reviewId) -> false,
                 mock(PrivateReviewRequesters.class));
@@ -219,7 +233,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(RunModelRoutes.class),
                 mock(RunModelAdmission.class),
                 preferences,
-                noSuppression(),
+                mock(PersonProcessingSuppression.class),
+                noSourceSuppression(),
                 assignments,
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
@@ -238,7 +253,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(RunModelRoutes.class),
                 mock(RunModelAdmission.class),
                 mock(MemberAiPreferences.class),
-                noSuppression(),
+                mock(PersonProcessingSuppression.class),
+                noSourceSuppression(),
                 mock(ReviewJobAssignments.class),
                 (workspaceId, reviewId) -> {
                     throw new IllegalStateException("read failed");
@@ -267,7 +283,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
         when(routing.allowsInReview(1L, null, model)).thenReturn(true);
         when(preferences.forDeveloper(REQUESTER)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
-        var policy = privateReview(routing, preferences, noSuppression(), assignments, true);
+        var policy = privateReview(routing, preferences, mock(PersonProcessingSuppression.class), assignments, true);
 
         assertThat(policy.route(job, assigned))
                 .as("no model serves the requester")
@@ -292,7 +308,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 .thenReturn(new MemberAiPreferences.Decision(AiChoice.CLOUD));
         var job = RuntimeReviewTestData.job();
         var assigned = List.of(RuntimeReviewTestData.assignment(null, null));
-        var suppression = noSuppression();
+        var suppression = mock(PersonProcessingSuppression.class);
         var member = privateReview(
                 mock(RunModelRoutes.class), preferences, suppression, mock(ReviewJobAssignments.class), true);
         var left = privateReview(
@@ -312,7 +328,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     private static ReviewMemberAiPolicy privateReview(
             RunModelRoutes routing,
             MemberAiPreferences preferences,
-            SourceSuppressionCause suppression,
+            PersonProcessingSuppression suppression,
             ReviewJobAssignments assignments,
             boolean current) {
         var requesters = mock(PrivateReviewRequesters.class);
@@ -324,6 +340,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 mock(RunModelAdmission.class),
                 preferences,
                 suppression,
+                noSourceSuppression(),
                 assignments,
                 (workspaceId, reviewId) -> true,
                 requesters);
@@ -345,7 +362,8 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                 routing,
                 models,
                 mock(MemberAiPreferences.class),
-                noSuppression(),
+                mock(PersonProcessingSuppression.class),
+                noSourceSuppression(),
                 mock(ReviewJobAssignments.class),
                 (workspaceId, reviewId) -> true,
                 mock(PrivateReviewRequesters.class));
@@ -357,12 +375,10 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         assertThat(policy.choiceExcludesModel(job, 6L)).isFalse();
     }
 
-    /** A suppression that suppresses no source until a test says so. */
-    private static SourceSuppressionCause noSuppression() {
-        var suppression = mock(SourceSuppressionCause.class);
-        lenient()
-                .when(suppression.sourceSuppression(anyLong(), any(), anyLong()))
-                .thenReturn(SourceSuppression.NONE);
-        return suppression;
+    /** The source question, answered with no suppression until a test says so. */
+    private static SourceSuppressions noSourceSuppression() {
+        var sources = mock(SourceSuppressions.class);
+        lenient().when(sources.cause(anyLong(), any(), anyLong())).thenReturn(SourceSuppression.NONE);
+        return sources;
     }
 }

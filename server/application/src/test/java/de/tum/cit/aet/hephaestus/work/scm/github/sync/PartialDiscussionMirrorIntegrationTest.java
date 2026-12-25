@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
@@ -65,6 +67,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubDiscussionReader;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor;
@@ -101,7 +104,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import mockwebserver3.MockResponse;
@@ -112,6 +117,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -408,6 +414,24 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         pull.setCreatedAt(AT.toInstant());
         pull.setUpdatedAt(AT.toInstant());
         return pullRequests.saveAndFlush(pull);
+    }
+
+    private Issue openedIssue(@Nullable Integer commentsCount) {
+        var repository = context.getBean(RepositoryRepository.class)
+                .findByIdWithOrganization(repositoryId)
+                .orElseThrow();
+        var issue = new Issue();
+        issue.setProviderId(repository.getProviderId());
+        issue.setRepository(repository);
+        issue.setNativeId(base);
+        issue.setNumber(NUMBER);
+        issue.setTitle("Work");
+        issue.setState(Issue.State.OPEN);
+        issue.setCreatedAt(AT.toInstant());
+        issue.setUpdatedAt(AT.toInstant());
+        issue.setHtmlUrl("https://example.com/repo/issues/42");
+        issue.setCommentsCount(commentsCount);
+        return context.getBean(IssueRepository.class).saveAndFlush(issue);
     }
 
     private GitHubDiscussionReader discussionReader() {
@@ -760,22 +784,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     })
     void shouldSupplyTheGitHubIssueCountOnlyAfterTheLastCommentPage(Outcome expected, boolean known, int listed) {
         boolean complete = expected == Outcome.WHOLE;
-        var repository = context.getBean(RepositoryRepository.class)
-                .findByIdWithOrganization(repositoryId)
-                .orElseThrow();
         var issues = context.getBean(IssueRepository.class);
-        var issue = new Issue();
-        issue.setProviderId(repository.getProviderId());
-        issue.setRepository(repository);
-        issue.setNativeId(base);
-        issue.setNumber(NUMBER);
-        issue.setTitle("Work");
-        issue.setState(Issue.State.OPEN);
-        issue.setCreatedAt(AT.toInstant());
-        issue.setUpdatedAt(AT.toInstant());
-        issue.setHtmlUrl("https://example.com/repo/issues/42");
-        if (known) issue.setCommentsCount(1);
-        var saved = issues.saveAndFlush(issue);
+        var saved = openedIssue(known ? 1 : null);
         long id = saved.getId();
         var comment = message(base + 1, "Run both examples", person());
         if (expected == Outcome.NOTE_NOT_STORED) comment.put("fullDatabaseId", null);
@@ -812,6 +822,47 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             if (!complete)
                 assertThat(result.captureLimitations()).containsEntry(kind, List.of("COMMENT_COUNT_UNKNOWN"));
         });
+    }
+
+    /** A sync page locks the work and then stores its comments, in one transaction. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldStoreTheDiscussionWhileASyncStoresTheSameComment(boolean pullRequest) throws Exception {
+        var work = pullRequest ? openedPullRequest() : openedIssue(null);
+        long id = work.getId();
+        var comments = pageOf(List.of(message(base + 1, "Run both examples", person())));
+        var none = pageOf(List.of());
+        if (pullRequest) answerDiscussion("GetPullRequestDiscussion", "pullRequest", discussion(comments, none, none));
+        else answerDiscussion("GetIssueComments", "issue", Map.of("comments", comments));
+        var synced = new GitHubCommentDTO(
+                base + 1,
+                "node_" + (base + 1),
+                "https://example.com/repo/discussion/" + (base + 1),
+                "Run both examples",
+                null,
+                "CONTRIBUTOR",
+                AT.toInstant(),
+                AT.toInstant());
+
+        var sync = HeldTransaction.holdIn(
+                new TransactionTemplate(transactionManager),
+                jdbc,
+                () -> pullRequests.lockById(id),
+                () -> context.getBean(GitHubIssueCommentProcessor.class)
+                        .process(
+                                synced,
+                                NUMBER,
+                                ProcessingContext.forSync(
+                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB)));
+        var reading = CompletableFuture.supplyAsync(
+                () -> discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(work)));
+        sync.commitAfter(
+                reading,
+                () -> assertThat(reading).as("the reader waits for the work").isNotDone());
+
+        assertThat(reading.get(20, TimeUnit.SECONDS).outcome()).isEqualTo(Outcome.WHOLE);
+        assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
+                .containsExactly("Run both examples");
     }
 
     /** A provider with six threads: the first page holds five resolved ones. The sixth, still open, never arrives. */

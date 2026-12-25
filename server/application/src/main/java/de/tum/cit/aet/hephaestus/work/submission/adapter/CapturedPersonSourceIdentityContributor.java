@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.submission.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-class CapturedPersonSourceIdentityContributor implements PersonSourceIdentityContributor {
+class CapturedPersonSourceIdentityContributor implements SourcePeople {
     private final CapturedVersionFacts captures;
     private final AccountIdentityQuery accounts;
 
@@ -75,5 +75,11 @@ class CapturedPersonSourceIdentityContributor implements PersonSourceIdentityCon
                 .collect(Collectors.groupingBy(
                         CapturedVersionFacts.Fact::workId,
                         Collectors.mapping(CapturedVersionFacts.Fact::accountId, Collectors.toSet())));
+    }
+
+    /** An erasure deletes the captured work with its owner, so none is left without its author. */
+    @Override
+    public Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Set.of();
     }
 }

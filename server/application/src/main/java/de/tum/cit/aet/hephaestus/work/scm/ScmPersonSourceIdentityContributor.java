@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -26,13 +27,13 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
 /**
- * Who has a role on a piece of SCM work. {@link PersonSourceIdentityContributor} answers with every role, for person
- * scope selection and source suppression. {@link #subjectsForSource} and {@link #changeSubjects} answer for read
+ * Who has a role on a piece of SCM work. {@link PersonSourceIdentityContributor} and {@link SourcePeople} answer with
+ * every role, for person scope selection and source suppression. {@link #subjectsForSource} and {@link #changeSubjects} answer for read
  * admission: whose refusal keeps the work, or its change, from AI (ADR 0178 § Update — 2026-12-22).
  */
 @Component
 @RequiredArgsConstructor
-public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityContributor {
+public class ScmPersonSourceIdentityContributor implements SourcePeople {
     private final JdbcTemplate jdbc;
     private final ItemIndexService index;
     private final SourceConnections connections;
@@ -225,7 +226,7 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (!itemKind.equals(ScmItemEvents.ISSUE.value()) && !itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
-            return PersonSourceIdentityContributor.super.identitiesForSources(workspaceId, itemKind, sourceIds);
+            return SourcePeople.super.identitiesForSources(workspaceId, itemKind, sourceIds);
         return rolesForSources(ROLES, workspaceId, itemKind, sourceIds);
     }
 
@@ -259,6 +260,12 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
                 issueType(itemKind));
         identities.replaceAll((id, people) -> List.copyOf(people));
         return identities;
+    }
+
+    /** SCM work names people only by their provider identity. */
+    @Override
+    public Map<Long, Set<Long>> accountsForSources(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Map.of();
     }
 
     /**

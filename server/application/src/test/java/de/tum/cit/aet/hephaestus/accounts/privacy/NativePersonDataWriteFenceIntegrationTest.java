@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.util.List;
@@ -44,6 +45,9 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityRestrictionService suppression;
+
+    @Autowired
+    private SourceSuppressions sources;
 
     @Autowired
     private PersonDataRequestRepository requests;
@@ -179,9 +183,8 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                 .as("a stored item names no person whom the alias restricts (#6208)")
                 .containsEntry("author_id", null)
                 .containsEntry("authored_text_erased", true);
-        assertThat(suppression.isSourceSuppressed(workspaceId, "scm.issue", 812205L))
-                .isTrue();
-        assertThat(suppression.isSourceSuppressed(-1L, "scm.issue", 812205L)).isFalse();
+        assertThat(sources.isSuppressed(workspaceId, "scm.issue", 812205L)).isTrue();
+        assertThat(sources.isSuppressed(-1L, "scm.issue", 812205L)).isFalse();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             assertThat(fence.holdForAccountWrite(otherAccountId)).isTrue();
             assertThat(fence.holdForAccountWrite(targetAccountId)).isFalse();

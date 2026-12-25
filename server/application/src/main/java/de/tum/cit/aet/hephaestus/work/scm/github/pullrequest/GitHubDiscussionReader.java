@@ -84,6 +84,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         if (messages.comments().size() != messages.totalCount()) return ScmDiscussionRead.of(Outcome.COUNT_MISMATCH);
         if (!pull) {
             return store(grant, () -> {
+                // Locked before its comments below, in the order the issue sync takes the locks.
+                issues.lockByRepositoryIdAndNumber(target.repositoryId(), target.number());
                 var issue =
                         issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
                 if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
@@ -115,6 +117,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         if (submitted.reviews().size() != submitted.totalCount()
                 || inline.threads().size() != inline.totalCount()) return ScmDiscussionRead.of(Outcome.COUNT_MISMATCH);
         return store(grant, () -> {
+            // Locked before its comments below, in the order the pull request sync takes the locks.
+            pulls.lockById(target.id());
             var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
             if (!(work instanceof PullRequest current) || !target.equals(Target.of(current)))
                 return Outcome.NOT_ADMITTED;

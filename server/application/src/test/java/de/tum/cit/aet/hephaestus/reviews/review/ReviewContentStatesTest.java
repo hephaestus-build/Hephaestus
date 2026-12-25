@@ -10,7 +10,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
@@ -48,9 +48,9 @@ class ReviewContentStatesTest extends BaseUnitTest {
     private final SubmittedVersions versions = mock(SubmittedVersions.class);
     private final ContentAudienceGuard audience = mock(ContentAudienceGuard.class);
     private final TeamItems teamItems = mock(TeamItems.class);
-    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final SourceSuppressions suppressions = mock(SourceSuppressions.class);
     private final ReviewContentStates states = new ReviewContentStates(
-            items, versions, new TeamReaders(audience), new TeamItemAttribution(teamItems, suppression));
+            items, versions, new TeamReaders(audience), new TeamItemAttribution(teamItems, suppressions));
 
     @BeforeEach
     void signIn() {

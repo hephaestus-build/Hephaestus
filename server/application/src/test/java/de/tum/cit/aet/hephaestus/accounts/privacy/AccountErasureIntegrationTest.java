@@ -114,6 +114,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -225,6 +226,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonProcessingSuppression suppression;
+
+    @Autowired
+    private SourceSuppressions sources;
 
     @Autowired
     private ConversationAdmission conversation;
@@ -2947,10 +2951,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         for (long threadId : sharedThreads) {
             long workspaceId = Objects.requireNonNull(
                     jdbc.queryForObject("SELECT workspace_id FROM slack_thread WHERE id=?", Long.class, threadId));
-            assertThat(suppression.isSourceSuppressed(workspaceId, "chat.thread", threadId))
+            assertThat(sources.isSuppressed(workspaceId, "chat.thread", threadId))
                     .isTrue();
-            assertThat(suppression.isSourceSuppressed(-1L, "chat.thread", threadId))
-                    .isFalse();
+            assertThat(sources.isSuppressed(-1L, "chat.thread", threadId)).isFalse();
         }
         var mixed = otherDerived.getFirst();
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
