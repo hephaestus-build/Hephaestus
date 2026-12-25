@@ -65,6 +65,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
     private static final long PULL_REQUEST_OF_A_COLLEAGUES_COMMIT = 997105L;
     private static final long PULL_REQUEST_OF_AN_UNLINKED_COMMIT = 997106L;
     private static final long PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR = 997107L;
+    private static final long PULL_REQUEST_THAT_THE_PERSON_COMMITTED = 997108L;
     private static final long PERSONS_REPOSITORY = 997201L;
     private static final long COLLEAGUES_REPOSITORY = 997202L;
     private static final long REPOSITORY_OF_AN_UNLINKED_COMMIT = 997204L;
@@ -187,7 +188,8 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                     PULL_REQUEST_OF_THE_PERSONS_COMMIT,
                     PULL_REQUEST_OF_A_COLLEAGUES_COMMIT,
                     PULL_REQUEST_OF_AN_UNLINKED_COMMIT,
-                    PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR))
+                    PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR,
+                    PULL_REQUEST_THAT_THE_PERSON_COMMITTED))
                 rows.insert(
                         "issue",
                         Map.of(
@@ -223,7 +225,8 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                     PULL_REQUEST_OF_THE_PERSONS_COMMIT,
                     PULL_REQUEST_OF_A_COLLEAGUES_COMMIT,
                     PULL_REQUEST_OF_AN_UNLINKED_COMMIT,
-                    PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR)) {
+                    PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR,
+                    PULL_REQUEST_THAT_THE_PERSON_COMMITTED)) {
                 rows.insert(
                         "git_commit",
                         Map.of(
@@ -312,9 +315,15 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM issue_comment WHERE id = ?", ISSUE_WITH_A_COMMENT_OF_THE_PERSON);
         fetched("a pull request with a commit of the person", peopleOn(PULL_REQUEST_OF_THE_PERSONS_COMMIT));
         fetched("a pull request with a commit of a colleague", peopleOn(PULL_REQUEST_OF_A_COLLEAGUES_COMMIT));
-        // A later sync links the authors of the commits.
+        fetched("a pull request that the person committed", peopleOn(PULL_REQUEST_THAT_THE_PERSON_COMMITTED));
+        // A later sync links the people of the commits.
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", target, PULL_REQUEST_OF_THE_PERSONS_COMMIT);
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, PULL_REQUEST_OF_A_COLLEAGUES_COMMIT);
+        jdbc.update(
+                "UPDATE git_commit SET author_id = ?, committer_id = ? WHERE id = ?",
+                other,
+                target,
+                PULL_REQUEST_THAT_THE_PERSON_COMMITTED);
         fetched("a pull request with a commit that nobody is linked to", peopleOn(PULL_REQUEST_OF_AN_UNLINKED_COMMIT));
         fetched("a pull request with a co-author who is erased", peopleOn(PULL_REQUEST_OF_AN_ERASED_CO_AUTHOR));
         // The provider names the account while the erasure runs, so the row of the co-author goes.
@@ -351,6 +360,7 @@ class RecordedReadsErasureIntegrationTest extends BaseIntegrationTest {
                         "the person's issue",
                         "an issue with a comment of the person",
                         "a pull request with a commit of the person",
+                        "a pull request that the person committed",
                         "a pull request with a commit that nobody is linked to",
                         "a pull request with a co-author who is erased",
                         "a pull request that is gone",
