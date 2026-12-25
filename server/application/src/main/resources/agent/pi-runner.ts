@@ -135,6 +135,7 @@ import {
 	verificationFailure,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
+import type { ReviewPassesTrace } from "./pi-review-passes.ts";
 import {
 	type Work,
 	callBudgetText,
@@ -1087,8 +1088,11 @@ async function runReview(): Promise<void> {
 		open?: OpenSession[];
 		/** The practices whose session had its one correction, each with the admission refusal codes it answered. */
 		corrections?: Record<string, string[]>;
+		/** Each practice of a team's work: the outcome of each pass, and which one was kept. */
+		reviewPasses: ReviewPassesTrace[];
 	} = {
 		practiceSources: {},
+		reviewPasses: [],
 		attempts: [],
 		turns: [],
 		usageTotals,
@@ -2054,6 +2058,16 @@ async function runReview(): Promise<void> {
 		refusals.set(slug, count);
 		if (count >= MAX_REFUSALS_PER_PRACTICE) {
 			blockedPractices.set(slug, "off-format");
+		}
+	}
+
+	function forgetRefusals(slug: string): void {
+		refusals.delete(slug);
+		blockedPractices.delete(slug);
+		hostCheckFailures.delete(slug);
+		checkedPractices.delete(slug);
+		for (const asked of [slug, `${slug}:untied`, `${slug}:hits`]) {
+			askedAboutCheckout.delete(asked);
 		}
 	}
 
@@ -3747,6 +3761,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
 				questionAnswers,
+				reviewPasses: runnerDebug.reviewPasses,
 			},
 			persistence: {
 				persistReviewState,
@@ -3763,6 +3778,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				owedPractices,
 				sessionFacts,
 				countRefusal,
+				forgetRefusals,
 			},
 			sessions: {
 				sessionState,

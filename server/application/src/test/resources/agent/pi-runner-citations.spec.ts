@@ -492,9 +492,10 @@ const CHECK_LOST_ONCE = teamReview([LIVE_MET, UNDETERMINED], {
 	checkRefusals: INCOMPLETE_CAPTURE,
 	checkFailures: 1,
 });
+// Both passes lose their check twice.
 const CHECK_LOST_TWICE = teamReview([BOUNDED], {
 	checkRefusals: INCOMPLETE_CAPTURE,
-	checkFailures: 2,
+	checkFailures: 4,
 });
 /** Without its search, a claim must go as a whole: another named source would keep it. */
 const WITHOUT_THE_SEARCH =
@@ -752,9 +753,14 @@ function teamOutcome(slug: string) {
 	assert.equal(teamExit.status, 0, teamExit.stderr);
 	return {
 		...outcomeIn(team, slug),
+		// The second pass over a team's work sends the same results again, so the first one shows the checks of a session.
 		checks: capturedLines(team, "checked").filter((check) => {
 			const results = field(field(check, "body"), "results");
-			return Array.isArray(results) && field(results[0], "practiceSlug") === slug;
+			return (
+				field(check, "pass") === 1 &&
+				Array.isArray(results) &&
+				field(results[0], "practiceSlug") === slug
+			);
 		}),
 		corrections: field(field(readJsonFile(team, "out/runner-debug.json"), "corrections"), slug),
 	};

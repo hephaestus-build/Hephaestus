@@ -215,6 +215,16 @@ const sessionScriptSchema = z.strictObject({
 	checkRefusals: z.array(z.object({ reason: z.string(), message: z.string() })).optional(),
 	/** How many checks the server answers but the runner never receives. */
 	checkFailures: z.number().int().nonnegative().optional(),
+	/** What each native session of the practice does, in turn, where it differs from the values above. */
+	passes: z
+		.array(
+			z.strictObject({
+				does: z.string().optional(),
+				submits: z.array(z.unknown()).min(1).optional(),
+				reads: z.string().optional(),
+			}),
+		)
+		.optional(),
 });
 export type SessionScript = z.input<typeof sessionScriptSchema>;
 const SESSION_SCRIPTS = "captured/session-scripts.json";
@@ -935,6 +945,19 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			? startTestClock()
 			: undefined;
 	const captures = new Map<string, number>();
+	/** How many native sessions of each practice were prompted. */
+	const sessionsOf = new Map<string, number>();
+	/** What the next native session of a practice does. */
+	const nextPassOf = (slug: string) => {
+		const earlier = sessionsOf.get(slug) ?? 0;
+		sessionsOf.set(slug, earlier + 1);
+		const own = scripts[slug]?.passes?.[earlier];
+		return {
+			does: own?.does ?? behaviourOf(slug),
+			reads: own?.reads ?? readPathOf(slug),
+			submits: own?.submits,
+		};
+	};
 	let clockRuns = false;
 	let clockStart = Date.now();
 	// PI_HOST_CLOCK={"after":{"staging":1},"to":65000}: once the run has captured that many of each event, nothing but
@@ -1004,11 +1027,11 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 		// the same result again answers as the grant did.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
-		capture("checked", { body: request });
 		assert.ok(isJsonObject(request));
 		const { results } = request;
 		assert.ok(Array.isArray(results) && results.length === 1);
 		const practiceSlug = String(field(results[0], "practiceSlug"));
+		capture("checked", { body: request, pass: sessionsOf.get(practiceSlug) });
 		const checked = JSON.stringify(field(results[0], "candidate"));
 		const script = scripts[practiceSlug];
 		const refusals = script?.checkRefusals ?? [];
@@ -1150,11 +1173,12 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 					}
 					armFailingRead();
 					const reply = await submit.execute(`submit-${session}`, argumentsToSubmit);
-					capture("submitted", { slug, reply });
+					capture("submitted", { slug, reply, pass: sessionsOf.get(slug) });
 				} catch (error) {
 					// A refusal throws; the SDK hands its message to the model as the tool's result.
 					capture(allowFailure ? "submitted" : "refused", {
 						slug,
+						pass: sessionsOf.get(slug),
 						reply: {
 							isError: true,
 							content: [
@@ -1170,11 +1194,12 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 
 			async function submitSessionResult(slug: string): Promise<void> {
 				const script = scripts[slug];
-				const candidates: unknown[] = script?.submits ?? [
-					hasText(process.env.PI_HOST_SESSION_CANDIDATE)
-						? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
-						: SESSION_CANDIDATE,
-				];
+				const candidates: unknown[] = pass?.submits ??
+					script?.submits ?? [
+						hasText(process.env.PI_HOST_SESSION_CANDIDATE)
+							? parseJson(process.env.PI_HOST_SESSION_CANDIDATE)
+							: SESSION_CANDIDATE,
+					];
 				const [candidate] = candidates;
 				if (script?.drafts === true) {
 					assert.ok(typeof candidate === "object" && candidate !== null);
@@ -1252,6 +1277,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 			}
 
 			let sessionSlug: string | undefined;
+			let pass: ReturnType<typeof nextPassOf> | undefined;
 			let aborted = false;
 			const isAborted = () => aborted;
 			let requestedOutput = 100;
@@ -1324,7 +1350,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 						)?.groups?.slug;
 						const slug = sessionSlug;
 						assert.ok(slug !== undefined, "the session's first turn names its practice");
-						const behaviour = behaviourOf(slug);
+						pass ??= nextPassOf(slug);
+						const behaviour = pass.does;
 						const delays = parseJson(process.env.PI_HOST_DELAYS ?? "{}");
 						const delay = field(delays, slug);
 						capture("model-start", { slug, at: Date.now() });
@@ -1412,7 +1439,7 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 							await Promise.withResolvers<never>().promise;
 						}
 						await inspectShell(slug);
-						const readPath = readPathOf(slug);
+						const readPath = pass.reads;
 						capture("reads", { slug, path: readPath });
 						emit({
 							type: "tool_execution_start",

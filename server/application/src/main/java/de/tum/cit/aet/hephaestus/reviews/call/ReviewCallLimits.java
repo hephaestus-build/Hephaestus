@@ -33,6 +33,9 @@ class ReviewCallLimits implements AttemptCallLimits {
     /** How many times the loop's own budget an attempt's review calls may take before the proxy refuses them. */
     static final int WORK_MARGIN = 2;
 
+    /** How many budgets one practice of a team's work may take: `pi-review-passes.ts` reviews it up to this often. */
+    static final int TEAM_PASSES = 3;
+
     /** How long a call waits before it asks again for the lease that its attempt's previous call holds. */
     static final Duration LEASE_POLL = Duration.ofMillis(200);
 
@@ -56,7 +59,7 @@ class ReviewCallLimits implements AttemptCallLimits {
         var job = jobs.findCall(attempt.id(), workspace).orElseThrow(ReviewCallLimits::refused);
         var review = reviews.find(workspace, job.reviewId()).orElseThrow(ReviewCallLimits::refused);
         if (review.kind() != ReviewKind.SCAN) {
-            requireWithinAttemptWork(job, attempt);
+            requireWithinAttemptWork(job, attempt, review.item().kind().isTeamWork() ? TEAM_PASSES : 1);
             return Hold.NONE;
         }
         // The attempt's previous call holds the lease, on this replica or another; waiting for it counts against the
@@ -114,19 +117,19 @@ class ReviewCallLimits implements AttemptCallLimits {
 
     /**
      * An ordinary review's own calls take at most {@link #WORK_MARGIN} times the work that its loop may spend: the model
-     * calls, output tokens and input tokens of each assigned practice. The loop holds itself to its budget; this bound
+     * calls, output tokens and input tokens of each pass over each assigned practice. The loop holds itself to its budget; this bound
      * holds a caller that does not, so an attempt's cost never rests on its runner alone. Each call already in flight
      * may pass it once.
      */
-    private void requireWithinAttemptWork(ReviewJobCall job, CallAttempt attempt) {
+    private void requireWithinAttemptWork(ReviewJobCall job, CallAttempt attempt, int passes) {
         // This attempt no longer holds the job: the lease refuses its call.
         UUID runId = attempt.runId();
         if (runId == null || !job.isHeldBy(runId, attempt.number())) return;
-        long practices = job.input().assignments().size();
+        long budgets = (long) passes * job.input().assignments().size();
         var used = usage.reviewAttemptWork(job.workspaceId(), job.id(), attempt.number());
-        if (used.calls() >= WORK_MARGIN * practices * practiceReview.practiceModelCalls()
-                || used.outputTokens() >= WORK_MARGIN * practices * practiceReview.practiceOutputTokens()
-                || used.inputTokens() >= WORK_MARGIN * practices * practiceReview.practiceInputTokens())
+        if (used.calls() >= WORK_MARGIN * budgets * practiceReview.practiceModelCalls()
+                || used.outputTokens() >= WORK_MARGIN * budgets * practiceReview.practiceOutputTokens()
+                || used.inputTokens() >= WORK_MARGIN * budgets * practiceReview.practiceInputTokens())
             throw new Refused(Reason.WORK_SPENT);
     }
 

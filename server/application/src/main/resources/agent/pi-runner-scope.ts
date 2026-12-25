@@ -31,6 +31,15 @@ import {
 import { validateChangeBasis } from "./pi-result-normalize.ts";
 import { RESULT_TOOL_NAMES } from "./pi-result-tools.ts";
 import type { BriefSource, buildBrief } from "./pi-review-brief.ts";
+import {
+	type AcceptedPass,
+	type ReviewPassesTrace,
+	TEAM_PASSES,
+	agreedPass,
+	failedEnd,
+	isTeamWork,
+	unsettledPass,
+} from "./pi-review-passes.ts";
 import { type Work, canReadBeforeSubmitting, spent, workOf } from "./pi-review-turns.ts";
 import { addAssistantUsage, type UsageLedger } from "./pi-runner-usage.ts";
 import type {
@@ -165,6 +174,8 @@ export interface ScopeRecords {
 	practiceSources: Record<string, RequiredSourceTrace[]>;
 	/** The answers to a practice's questions, staged beside its result for a trial. */
 	questionAnswers: Map<string, StoredAnswer[]>;
+	/** runner-debug.json's account of each practice that was reviewed in passes. */
+	reviewPasses: ReviewPassesTrace[];
 }
 
 /** Writes the records to the output directory, and stages a practice that ended. */
@@ -185,6 +196,8 @@ export interface ScopeTurns {
 	owedPractices: (slugs?: readonly string[]) => string[];
 	sessionFacts: (slug: string) => { usage: UsageLedger };
 	countRefusal: (slug: string) => void;
+	/** Forgets the refusals and corrections of a practice, so its next pass starts with none. */
+	forgetRefusals: (slug: string) => void;
 }
 
 export interface OpenedSession {
@@ -347,6 +360,7 @@ export async function runScope(
 		skippedPractices,
 		practiceSources,
 		questionAnswers,
+		reviewPasses,
 	} = context.records;
 	const {
 		persistReviewState,
@@ -363,6 +377,7 @@ export async function runScope(
 		owedPractices,
 		sessionFacts,
 		countRefusal,
+		forgetRefusals,
 	} = context.turns;
 	const { sessionState, openSession, closeSession, settleSession, stopFailure } = context.sessions;
 	const safetyMs = measureEnd - Date.now();
@@ -399,21 +414,26 @@ export async function runScope(
 		return null;
 	}
 	const budget = perPracticeWork;
-	diagnose("turn.started", {
-		...placeOf(label),
-		practices: slugs.length,
-		call_budget: budget.modelCalls,
-		output_token_budget: budget.outputTokens,
-		input_token_budget: budget.inputTokens,
-		tokens_per_result: sessionState().tokensPerProblem,
-	});
-	const trace = openTurnTrace(label, budget, {
-		owed: () => owedPractices(slugs).length,
-		nudge: recordNudge,
-	});
-	if (slugs.length === 1) {
-		trace.practiceSlug = slugs[0];
-	}
+	const startTrace = () => {
+		diagnose("turn.started", {
+			...placeOf(label),
+			practices: slugs.length,
+			call_budget: budget.modelCalls,
+			output_token_budget: budget.outputTokens,
+			input_token_budget: budget.inputTokens,
+			tokens_per_result: sessionState().tokensPerProblem,
+		});
+		const started = openTurnTrace(label, budget, {
+			owed: () => owedPractices(slugs).length,
+			nudge: recordNudge,
+		});
+		if (slugs.length === 1) {
+			started.practiceSlug = slugs[0];
+		}
+		return started;
+	};
+	// Each pass of a team's work has its own trace, so its own budget, stop and model errors.
+	let trace = startTrace();
 	const safety = scheduleDeadline(safetyMs, () => stopTurn("safety"));
 	// Native events may stop a turn while awaited work settles or another session opens.
 	const programStop = { stalled: false };
@@ -938,6 +958,91 @@ export async function runScope(
 			`the review session of ${slug} ended without a result`,
 		);
 	}
+	/** Ends the trace of one pass and opens the next: the program that runs both goes on in the new one. */
+	function startNextPass(slug: string): void {
+		const { abortProgram, programStep } = trace;
+		delete trace.abortProgram;
+		closeTurnTrace(trace);
+		trace = startTrace();
+		trace.step = "practice_program";
+		if (abortProgram !== undefined) {
+			trace.abortProgram = abortProgram;
+		}
+		if (programStep !== undefined) {
+			trace.programStep = programStep;
+		}
+		forgetRefusals(slug);
+		forgetPass(slug);
+		// The notes show an open review's draft, and the next pass must not read the last one's.
+		persistRecordedNotes();
+	}
+	function forgetPass(slug: string): void {
+		Reflect.deleteProperty(practiceSources, slug);
+		questionAnswers.delete(slug);
+	}
+	/**
+	 * Reviews a practice of a team's work twice, and a third time when the two outcomes differ. The first pass with the
+	 * outcome of most is the result, whole: nothing of two passes is merged. A first or second pass without a result
+	 * ends the practice without one, for that pass's reason.
+	 */
+	async function reviewInPasses(
+		slug: string,
+		practiceHeading: string,
+		options: ReviewOptions,
+		signal: AbortSignal,
+		reads: Receipts,
+	): Promise<Candidate> {
+		const accepted: AcceptedPass[] = [];
+		const passes: ReviewPassesTrace["passes"] = [];
+		const finish = (kept: ReviewPassesTrace["kept"], end: ReviewPassesTrace["end"]) => {
+			reviewPasses.push({ practice: slug, passes, kept, end });
+		};
+		const keep = (pass: AcceptedPass): Candidate => {
+			forgetPass(slug);
+			if (pass.sources !== undefined) {
+				practiceSources[slug] = pass.sources;
+			}
+			if (pass.answers !== undefined) {
+				questionAnswers.set(slug, pass.answers);
+			}
+			Object.assign(reads, pass.reads);
+			return pass.candidate;
+		};
+		for (let number = 1; number <= TEAM_PASSES; number += 1) {
+			if (number > 1) {
+				startNextPass(slug);
+			}
+			const passReads = noReceipts();
+			try {
+				const candidate = await reviewPractice(slug, practiceHeading, options, signal, passReads);
+				passes.push({ outcome: candidate.outcome });
+				accepted.push({
+					number,
+					candidate,
+					reads: passReads,
+					sources: practiceSources[slug],
+					answers: questionAnswers.get(slug),
+				});
+			} catch (error) {
+				const unrated = signal.aborted ? abortReasonOf(signal) : "error";
+				passes.push({ noResult: error instanceof UnratedError ? error.reason : unrated });
+				// A session that did not stop fails the run, and an aborted program takes no result.
+				if (number < TEAM_PASSES || stopFailure.error !== null || signal.aborted) {
+					Object.assign(reads, passReads);
+					finish(null, failedEnd(number));
+					throw error;
+				}
+			}
+			const agreed = agreedPass(accepted);
+			if (agreed !== undefined) {
+				finish(agreed.number, number === 2 ? "same_outcome" : "majority");
+				return keep(agreed);
+			}
+		}
+		const { pass, kept } = unsettledPass(accepted);
+		finish(kept, accepted.length === TEAM_PASSES ? "three_outcomes" : failedEnd(TEAM_PASSES));
+		return keep(pass);
+	}
 	async function measureProgram(slug: string, practiceHeading: string): Promise<void> {
 		const program = programOf(slug);
 		trace.step = "input_read";
@@ -968,6 +1073,7 @@ export async function runScope(
 			});
 			return;
 		}
+		const review = isTeamWork(read.inputs.kind) ? reviewInPasses : reviewPractice;
 		const programReads = noReceipts();
 		const sessionReads = noReceipts();
 		const stopped = new AbortController();
@@ -1002,7 +1108,7 @@ export async function runScope(
 				reader: new EvidenceReader(sources, programReads),
 				start: forkedProgram,
 				review: async (options, signal) =>
-					reviewPractice(slug, practiceHeading, options, signal, sessionReads),
+					review(slug, practiceHeading, options, signal, sessionReads),
 				signal: AbortSignal.any([stopped.signal, measuringEnded]),
 				step: (step) => {
 					if (step === trace.programStep) {

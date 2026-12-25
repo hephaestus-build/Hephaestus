@@ -53,11 +53,14 @@ Each one explains a review that starts late, is refused, or stops early.
 | Maximum model calls for each practice | 36 |
 | Output tokens for each practice | 48,000 |
 | Input tokens for each practice | 342,000 |
-| Model use of one review attempt | Twice the sum of its practices' budgets. Past it, the model proxy refuses the next call with `403`. |
+| Model use of one review attempt | Twice the sum of its practices' budgets. For a team's work, it counts three budgets for each practice. Past it, the model proxy refuses the next call with `403`. |
 | Attempts of a review after a retryable failure | 5 |
 | Time from submission that a review waits through a provider outage or rate limit, without spending a retry | 2 hours (`hephaestus.agent.capacity.model-outage-window`). After it, the review closes as Partial with Provider unavailable. |
 
 Every practice keeps the same model call limit.
+Hephaestus reviews each practice of a team's work twice, and a third time if the two outcomes differ.
+Each of these passes has its own budget.
+So the review of a team's work can cost up to three times as much as one pass.
 If the runner estimates that a full diff needs more calls, the session selects the files or hunks that the practice concerns.
 The [coverage rules](../contributor/practice-review-pipeline.mdx#scripts-and-coverage) give the calculation.
 
