@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.operations.evaluation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationProperties;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.platform.time.TimeConfig;
@@ -78,6 +80,21 @@ class EvaluationClockConfigurationTest {
                         .hasFailed()
                         .getFailure()
                         .hasRootCauseMessage("Controlled clock cannot run with a provider credential: " + key));
+    }
+
+    @Test
+    void shouldRefuseToStartWhenALoginProviderIsStored() {
+        var loginProviders = mock(LoginProviderQuery.class);
+        when(loginProviders.hasStoredProvider()).thenReturn(true);
+        new ApplicationContextRunner()
+                .withUserConfiguration(TimeConfig.class, EvaluationConfiguration.class)
+                .withBean(AuthProperties.class, () -> mock(AuthProperties.class))
+                .withBean(LoginProviderQuery.class, () -> loginProviders)
+                .withPropertyValues(ENABLED)
+                .run(context -> assertThat(context)
+                        .hasFailed()
+                        .getFailure()
+                        .hasRootCauseMessage("Controlled clock cannot run with stored login credentials"));
     }
 
     @Test

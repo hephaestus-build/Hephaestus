@@ -17,7 +17,10 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -26,6 +29,22 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
 
     @Autowired
     private PracticePageSupportReader support;
+
+    @ParameterizedTest
+    @CsvSource({"NO_AI, true, true", "CLOUD, false, false", ", true, false"})
+    void shouldReadWhatTheDeveloperChoseForTheirFeedback(
+            @Nullable String aiChoice, boolean deliveryEnabled, boolean refusesAi) {
+        jdbc.update(
+                "UPDATE account SET ai_choice = ?, feedback_delivery_enabled = ? WHERE id = ?",
+                aiChoice,
+                deliveryEnabled,
+                developerId);
+
+        assertThat(basis.policy(workspace.getId(), developerId)).hasValueSatisfying(policy -> {
+            assertThat(policy.getRefusesAi()).isEqualTo(refusesAi);
+            assertThat(policy.getDeliveryEnabled()).isEqualTo(deliveryEnabled);
+        });
+    }
 
     @Test
     void shouldReadOnlyThisWorkspacesBasisInItsStoredOrder() {
