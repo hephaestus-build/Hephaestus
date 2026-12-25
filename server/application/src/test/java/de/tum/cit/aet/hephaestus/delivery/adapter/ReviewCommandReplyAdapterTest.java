@@ -97,11 +97,12 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         when(sink.read(2L, ConnectionPurpose.STARTED_WRITE, "repo#4", "45", marker))
                 .thenReturn(new Target("pr", null, true, "comment"));
         when(fence.beginWrite()).thenReturn(true);
-        when(sink.reply(2L, target, body(marker))).thenThrow(new IllegalStateException("lost receipt"));
+        var body = body(marker);
+        when(sink.reply(2L, target, body)).thenThrow(new IllegalStateException("lost receipt"));
         assertThatThrownBy(() -> adapter.execute(attempt(request, false))).isInstanceOf(IllegalStateException.class);
         assertThat(adapter.execute(attempt(request, true))).isEqualTo(new ActionResult.Done("comment"));
         verify(fence).beginWrite();
-        verify(sink).reply(2L, target, body(marker));
+        verify(sink).reply(2L, target, body);
     }
 
     @Test
