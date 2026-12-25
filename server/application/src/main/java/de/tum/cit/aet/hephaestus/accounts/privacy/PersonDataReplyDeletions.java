@@ -130,11 +130,34 @@ class PersonDataReplyDeletions implements ErasureReplyRecord {
                                     rs.getTimestamp(4).toInstant()));
                 },
                 request);
-        open.forEach((workspace, replies) -> slack.remove(workspace, replies, LIMIT)
-                .forEach((reply, outcome) -> jdbc.update(
+        var deleted = new LinkedHashSet<ExternalDelivery>();
+        open.forEach((workspace, replies) -> {
+            var outcomes = slack.remove(workspace, replies, LIMIT);
+            for (var reply : replies) {
+                var outcome = outcomes.get(reply.id());
+                if (outcome == null) continue;
+                if (outcome == ErasureReplyOutcome.DELETED)
+                    deleted.add(message(new ExternalDelivery(workspace, reply.locator())));
+                jdbc.update(
                         "UPDATE person_data_reply_deletion SET outcome=? WHERE id=? AND outcome IS NULL",
                         outcome.name(),
-                        reply)));
+                        reply.id());
+            }
+        });
+        // A reply with no recorded DM can have two locators. Only a confirmed delete answers an earlier miss.
+        if (deleted.isEmpty()) return;
+        for (var earlier : recorded(request).values()) {
+            if (earlier.outcome() != ErasureReplyOutcome.NOT_CONFIRMED_GONE
+                    || !earlier.locator().endsWith(SlackReplyDeletion.DM_UNRECORDED)
+                    || !deleted.contains(message(new ExternalDelivery(earlier.workspaceId(), earlier.locator()))))
+                continue;
+            jdbc.update(
+                    "UPDATE person_data_reply_deletion SET outcome='DELETED' WHERE request_id=? AND workspace_id=?"
+                            + " AND locator=? AND outcome='NOT_CONFIRMED_GONE'",
+                    request,
+                    earlier.workspaceId(),
+                    earlier.locator());
+        }
     }
 
     private void recordFrozen(UUID request, PersonDataSelection frozen) {

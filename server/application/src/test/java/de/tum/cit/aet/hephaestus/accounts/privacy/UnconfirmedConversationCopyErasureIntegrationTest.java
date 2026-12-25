@@ -1694,9 +1694,11 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
      * #5842: the person moved to another DM between the admission and the first pass, so the request names one reply in
      * both DMs. An answer for the first DM says nothing about the second one, which the next pass asks for.
      */
-    @Test
-    void shouldAskInTheDmOfNowAfterSlackDidNotFindTheReplyInTheDmOfTheAdmission() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskInTheDmOfNowAfterSlackDidNotFindTheReplyInTheDmOfTheAdmission(boolean confirmed) {
         slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
+        if (!confirmed) slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
         Asked plain = answered(main, null);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
@@ -1706,15 +1708,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         String atAdmission = postedReply(CHANNEL, plain) + SlackReplyDeletion.DM_UNRECORDED;
         String now = postedReply("D0RELINKED", plain) + SlackReplyDeletion.DM_UNRECORDED;
         assertThat(deleted).containsExactly(atAdmission, now);
-        assertThat(jdbc.queryForList(
-                        "SELECT locator||' '||outcome FROM person_data_reply_deletion WHERE request_id=?",
-                        String.class,
-                        request))
-                .containsExactlyInAnyOrder(atAdmission + " NOT_CONFIRMED_GONE", now + " DELETED");
+        if (confirmed) {
+            assertComplete(request);
+            return;
+        }
         assertThat(personData.get(request).copies())
                 .containsExactlyInAnyOrder(
                         new ListedCopy(workspace.getId(), atAdmission, CopyHandler.DELETE_FAILED),
-                        new ListedCopy(workspace.getId(), now, CopyHandler.HEPHAESTUS));
+                        new ListedCopy(workspace.getId(), now, CopyHandler.DELETE_FAILED));
     }
 
     /** The request names one reply in two DMs. Slack deleted it by the first locator, so the second one needs no delete. */
