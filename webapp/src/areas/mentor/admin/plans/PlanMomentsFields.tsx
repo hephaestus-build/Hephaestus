@@ -262,7 +262,11 @@ function AroundMilestoneFields({
 			{moment.side !== "ON" && (
 				<Field invalid={daysProblem !== undefined}>
 					<FieldLabel>Number of days</FieldLabel>
-					<NumberInput value={moment.days} onValueChange={(days) => onChange({ ...moment, days })}>
+					<NumberInput
+						min={0}
+						value={moment.days}
+						onValueChange={(days) => onChange({ ...moment, days })}
+					>
 						<NumberInputControl id={`${id}.days`} />
 					</NumberInput>
 					<PlanFieldProblem>{daysProblem}</PlanFieldProblem>

@@ -73,8 +73,8 @@ function idsOf(keys: readonly string[]): string[] {
 }
 
 /**
- * The saved draft as a form. A draft can miss any field, and the server writes a missing one as `null`,
- * also a whole milestone or moment.
+ * The saved draft as a form. A draft can miss any field, and a whole milestone or moment can
+ * be `null`.
  */
 export function toPlanForm(plan: MentoringPlanDocument): PlanForm {
 	const milestones: readonly (PlanMilestone | null)[] = plan.milestones ?? [];

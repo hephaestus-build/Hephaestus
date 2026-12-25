@@ -46,7 +46,9 @@ function MentoringPlanRoute() {
 	const path = { workspaceSlug, planId };
 	const navigate = useNavigate();
 	const queryClient = useQueryClient();
-	const [choosingPeople, setChoosingPeople] = useState(false);
+	/** The revision whose people the open dialog shows, so a later change by somebody else is refused. */
+	const [peopleRevision, setPeopleRevision] = useState<number | null>(null);
+	const choosingPeople = peopleRevision !== null;
 	const [version, setVersion] = useState<number | null>(null);
 
 	const read = useQuery(getMentoringPlanOptions({ path }));
@@ -63,7 +65,9 @@ function MentoringPlanRoute() {
 	const listKey = listMentoringPlansQueryKey({ path: { workspaceSlug } });
 	const planKey = getMentoringPlanQueryKey({ path });
 	const write = {
-		onSuccess: (changed: MentoringPlan) => {
+		onSuccess: async (changed: MentoringPlan) => {
+			// A read that started before this answer would put the old plan back.
+			await queryClient.cancelQueries({ queryKey: planKey });
 			queryClient.setQueryData(planKey, changed);
 			void queryClient.invalidateQueries({ queryKey: listKey });
 		},
@@ -91,16 +95,22 @@ function MentoringPlanRoute() {
 	const setAudience = useMutation({
 		...setMentoringPlanAudienceMutation(),
 		...write,
-		onSuccess: (changed) => {
-			write.onSuccess(changed);
-			setChoosingPeople(false);
+		onSuccess: async (changed) => {
+			await write.onSuccess(changed);
+			setPeopleRevision(null);
 			toast.success("People saved");
+		},
+		onError: async (error) => {
+			await write.onError(error);
+			if (planHadChanged(error)) {
+				setPeopleRevision(queryClient.getQueryData<MentoringPlan>(planKey)?.revision ?? null);
+			}
 		},
 	});
 	const setStatus = useMutation({
 		...setMentoringPlanStatusMutation(),
-		onSuccess: (changed, { body }) => {
-			write.onSuccess(changed);
+		onSuccess: async (changed, { body }) => {
+			await write.onSuccess(changed);
 			void queryClient.invalidateQueries({
 				queryKey: listMentoringPlanVersionsQueryKey({ path }),
 			});
@@ -149,14 +159,15 @@ function MentoringPlanRoute() {
 					saveWasStale: planHadChanged(save.error),
 					saveError: planHadChanged(save.error) ? undefined : save.error,
 					onSave: (draft) => save.mutate({ path, body: { revision: plan.revision, draft } }),
+					onDiscard: () => save.reset(),
 					onPublish: () =>
 						setStatus.mutate({ path, body: { revision: plan.revision, status: "PUBLISHED" } }),
 					onWithdraw: () =>
 						setStatus.mutate({ path, body: { revision: plan.revision, status: "WITHDRAWN" } }),
-					onDelete: async () => remove.mutateAsync({ path, query: { revision: plan.revision } }),
+					onDelete: async (revision) => remove.mutateAsync({ path, query: { revision } }),
 					onChangeAudience: () => {
 						setAudience.reset();
-						setChoosingPeople(true);
+						setPeopleRevision(plan.revision);
 					},
 					onReadVersion: setVersion,
 				};
@@ -181,14 +192,14 @@ function MentoringPlanRoute() {
 				changedElsewhere={planHadChanged(setAudience.error)}
 				error={planHadChanged(setAudience.error) ? undefined : setAudience.error}
 				onSave={(audience, accountIds) => {
-					if (plan !== undefined) {
+					if (peopleRevision !== null) {
 						setAudience.mutate({
 							path,
-							body: { revision: plan.revision, audience, accountIds },
+							body: { revision: peopleRevision, audience, accountIds },
 						});
 					}
 				}}
-				onClose={() => setChoosingPeople(false)}
+				onClose={() => setPeopleRevision(null)}
 			/>
 			<PlanVersionDialog
 				version={version}

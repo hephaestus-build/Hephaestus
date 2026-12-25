@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -219,6 +219,12 @@ describe("an admin prepares a Mentoring Plan", () => {
 		await tabTo(user, () => screen.getByRole("button", { name: "Publish plan" }));
 		await user.keyboard("{Enter}");
 		await byRole("button", { name: "Withdraw plan" });
+		// The button left with its focus, and the section keeps the reader's place.
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole("region", { name: "Publish or withdraw" }),
+			),
+		);
 
 		expect(held.writes.map(([name]) => name)).toStrictEqual(["create", "draft", "status"]);
 		expect(held.plan).toMatchObject({
@@ -291,6 +297,21 @@ describe("an admin prepares a Mentoring Plan", () => {
 		);
 	});
 
+	it("forgets a refused save once the admin discards the changes", async () => {
+		const held = serve(DRAFT_PLAN);
+		const user = userEvent.setup();
+		renderRouteAt(PLAN);
+		await user.type(await byRole("textbox", { name: "Name" }), " 2027");
+		held.plan = { ...held.plan, revision: 8 };
+		await user.click(screen.getByRole("button", { name: "Save draft" }));
+		await screen.findByText("Somebody changed this plan while you edited it");
+
+		await user.click(screen.getByRole("button", { name: "Discard changes" }));
+		await user.type(screen.getByRole("textbox", { name: "Name" }), " 2028");
+		screen.getByText(/You have unsaved changes/u);
+		expect(screen.queryByText("Somebody changed this plan while you edited it")).toBeNull();
+	});
+
 	it("shows the new state when a plan changed before it was withdrawn", async () => {
 		const held = serve(PUBLISHED_PLAN);
 		const user = userEvent.setup();
@@ -305,6 +326,9 @@ describe("an admin prepares a Mentoring Plan", () => {
 
 		await user.click(screen.getByRole("button", { name: "Withdraw plan" }));
 		await byRole("button", { name: "Publish again" });
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole("region", { name: "Publish" })),
+		);
 	});
 
 	it("names the people of a plan at once, and leaves unsaved changes of the draft alone", async () => {
@@ -325,6 +349,34 @@ describe("an admin prepares a Mentoring Plan", () => {
 			["audience", { revision: 4, audience: "NAMED_PEOPLE", accountIds: ["2"] }],
 		]);
 		expect(valueOf("Name")).toBe("Final project plan 2027");
+	});
+
+	it("does not undo a change of the people that arrived while the dialog was open", async () => {
+		const held = serve(PUBLISHED_PLAN);
+		const user = userEvent.setup();
+		const queryClient = renderRouteAt(PLAN);
+		await user.click(await byRole("button", { name: "Change people" }));
+		const dialog = within(await byRole("dialog", { name: "Change who the plan is for" }));
+		const { revision } = held.plan;
+		held.plan = {
+			...held.plan,
+			revision: revision + 1,
+			audience: "NAMED_PEOPLE",
+			people: [{ accountId: "1", name: "Ada Lovelace" }],
+		};
+		await act(async () => queryClient.invalidateQueries());
+		await screen.findByText("1 named person:");
+		await user.click(dialog.getByRole("button", { name: "Save people" }));
+
+		await dialog.findByText("Somebody changed this plan while you chose");
+		expect(held.plan.people).toHaveLength(1);
+		await user.click(dialog.getByRole("button", { name: "Save people" }));
+		await waitFor(() =>
+			expect(held.writes).toMatchObject([
+				["audience", { revision }],
+				["audience", { revision: revision + 1 }],
+			]),
+		);
 	});
 
 	it("deletes a plan after a warning, and goes back to the list", async () => {

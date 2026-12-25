@@ -12,6 +12,7 @@ import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
@@ -41,10 +42,12 @@ export interface MentoringPlanReady {
 	/** Why the last save did not go through, for any other reason. */
 	saveError?: unknown;
 	onSave: (draft: MentoringPlanDocument) => void;
+	/** The admin gave up the unsaved changes, and with them how the last save ended. */
+	onDiscard: () => void;
 	onPublish: () => void;
 	onWithdraw: () => void;
-	/** Settles once the plan is gone and the page left, or with the refusal. */
-	onDelete: () => Promise<unknown>;
+	/** Deletes the plan as the confirmation showed it. Settles once the plan is gone and the page left, or with the refusal. */
+	onDelete: (revision: number) => Promise<unknown>;
 	onChangeAudience: () => void;
 	onReadVersion: (version: number) => void;
 }
@@ -90,6 +93,7 @@ function PlanEditor({
 	saveWasStale,
 	saveError,
 	onSave,
+	onDiscard,
 	onPublish,
 	onWithdraw,
 	onDelete,
@@ -122,7 +126,10 @@ function PlanEditor({
 				saveError={saveError}
 				onEdit={draft.edit}
 				onSave={() => onSave(draft.send())}
-				onDiscard={draft.discard}
+				onDiscard={() => {
+					draft.discard();
+					onDiscard();
+				}}
 			/>
 			<Section title="Preview">
 				<PlanPreview saved={draft.saved} state={preview} outdated={draft.changed} />
@@ -176,7 +183,7 @@ function PlanEditor({
 						: "Its draft, its published versions and its list of people are deleted. You cannot undo this."
 				}
 				confirmLabel="Delete plan"
-				onConfirm={() => guard.track(onDelete())}
+				onConfirm={({ revision }) => guard.track(onDelete(revision))}
 				onClose={() => setDeleting(null)}
 			/>
 		</PageLayout>
@@ -255,13 +262,21 @@ function PublishSection({
 	const { status, unpublishedChanges } = plan;
 	const published = status === "PUBLISHED";
 	const block = publishBlock(plan, changed);
+	const sectionId = `${id}-publish`;
+	const publishRef = useFocusOnLeave(sectionId);
+	const withdrawRef = useFocusOnLeave(sectionId);
 	const label = {
 		DRAFT: "Publish plan",
 		PUBLISHED: "Publish changes",
 		WITHDRAWN: "Publish again",
 	}[status];
 	return (
-		<Section title={published ? "Publish or withdraw" : "Publish"}>
+		<Section
+			id={sectionId}
+			tabIndex={-1}
+			className="focus-visible:outline-hidden"
+			title={published ? "Publish or withdraw" : "Publish"}
+		>
 			<FormErrorSummary
 				errors={[...problems.fields].map(([field, message]) => ({
 					fieldId: `${id}-${field}`,
@@ -294,6 +309,7 @@ function PublishSection({
 			<div className="flex flex-wrap items-center gap-3">
 				{(!published || unpublishedChanges || changed) && (
 					<Button
+						ref={publishRef}
 						pending={pendingWrite === "publish"}
 						disabled={block !== undefined || pendingWrite !== undefined}
 						focusableWhenDisabled
@@ -306,6 +322,7 @@ function PublishSection({
 				)}
 				{published && (
 					<Button
+						ref={withdrawRef}
 						variant="outline"
 						pending={pendingWrite === "withdraw"}
 						disabled={pendingWrite !== undefined}

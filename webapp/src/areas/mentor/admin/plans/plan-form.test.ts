@@ -47,7 +47,7 @@ describe("a plan as a form", () => {
 		expect(toPlanDocument(form).moments).toMatchObject(days.map((each) => ({ days: each })));
 	});
 
-	it("reads a draft whose fields and rows the server wrote as null", () => {
+	it("reads a draft with missing fields and rows that are null", () => {
 		const wire = `{"name":null,"goal":null,"startsOn":null,"endsOn":null,"timeZone":null,
 			"milestones":[null,{"key":null,"name":null,"date":null,"daysAfterJoining":null}],
 			"moments":[null,{"type":"WEEKLY","key":"weekly","day":null,"time":null,"help":null}]}`;
@@ -94,8 +94,9 @@ describe("a plan that somebody else changed", () => {
 		expect(merged.milestones.map(({ name }) => name)).toStrictEqual(["My talk", "Added here"]);
 	});
 
-	it("changes nothing when their plan is the one that was open here", () => {
-		expect(samePlan(mergePlans(saved, saved, saved), saved)).toBe(true);
+	it("takes their plan whole when nothing was typed here", () => {
+		const theirs = { ...renamed(saved, "first-demo", "Their demo"), goal: "", moments: [] };
+		expect(samePlan(mergePlans(saved, saved, theirs), theirs)).toBe(true);
 	});
 });
 

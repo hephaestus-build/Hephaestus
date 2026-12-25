@@ -191,6 +191,7 @@ export function PlanDraftForm({
 						type="button"
 						variant="outline"
 						disabled={!changed || pending}
+						focusableWhenDisabled
 						onClick={onDiscard}
 					>
 						Discard changes

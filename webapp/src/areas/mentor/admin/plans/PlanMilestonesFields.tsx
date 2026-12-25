@@ -4,7 +4,14 @@ import { useState } from "react";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import {
+	Field,
+	FieldDescription,
+	FieldGroup,
+	FieldLabel,
+	FieldLegend,
+	FieldSet,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import {
@@ -176,6 +183,9 @@ function MilestoneFields({
 							>
 								<NumberInputControl id={`${id}.when`} />
 							</NumberInput>
+							<FieldDescription>
+								For a person who joined before the first day of the plan, it counts from that day.
+							</FieldDescription>
 							<PlanFieldProblem>{whenProblem}</PlanFieldProblem>
 						</Field>
 					)}

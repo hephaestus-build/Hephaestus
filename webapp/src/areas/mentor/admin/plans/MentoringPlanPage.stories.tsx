@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { PageBack } from "@/components/layout/PageBack";
 
@@ -20,6 +20,7 @@ const READY: MentoringPlanReady & { status: "ready" } = {
 	versions: { status: "ready", versions: [] },
 	saveWasStale: false,
 	onSave: fn(),
+	onDiscard: fn(),
 	onPublish: fn(),
 	onWithdraw: fn(),
 	onDelete: fn().mockResolvedValue(undefined),
@@ -66,6 +67,11 @@ export const Problems = meta.story({
 		await expect(canvas.getByText("This version of the plan needs one more thing.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("link", { name: "Choose a day of the week." }));
 		await expect(canvas.getByRole("combobox", { name: "Day" })).toHaveFocus();
+		// A date input is a group of parts, and its first part takes the focus.
+		await userEvent.click(
+			canvas.getByRole("link", { name: /must be between the start and the end/u }),
+		);
+		await waitFor(async () => expect(demo.getAllByRole("spinbutton")[0]).toHaveFocus());
 	},
 });
 
