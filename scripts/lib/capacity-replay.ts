@@ -148,6 +148,12 @@ export const ROLL_CALL_LIMIT = 28;
 /** The output that the turn-roll command of call `ordinal` prints. */
 export const rollOutput = (ordinal: number) => `rolled-${ordinal}`;
 
+/** How long a command runs: for a question of the roll drill, and for one that starts with `ROLL_BRIEF`. */
+export const ROLL_SECONDS = { roll: 30, brief: 12 };
+
+/** A question that starts with this gets shorter commands, for a drill that no rollout must fit in. */
+export const ROLL_BRIEF = "Brief: ";
+
 /** A released question that starts with this gets the rest of its text back as the answer. */
 export const ROLL_ECHO = "Echo: ";
 
@@ -183,7 +189,7 @@ function messageText(content: unknown): string {
 }
 
 /**
- * The turn-roll script for one model call: a `bash` command that runs for 30 s, again after each
+ * The turn-roll script for one model call: a `bash` command that runs for `ROLL_SECONDS`, again after each
  * result, until the drill releases the turn. Then a text that repeats each output the commands
  * printed, so the answer shows which `bash` calls succeeded.
  */
@@ -204,7 +210,8 @@ export function rollStep(
 		const note = asked.slice(hold + ROLL_HOLD.length).replaceAll("'", String.raw`'\''`);
 		const write = hold === -1 ? "" : `echo '${note}' > note.txt; `;
 		// Below the 60 s that one command may run (`MAX_COMMAND_MS` in `heph-tools.ts`).
-		return { command: `${write}sleep 30; echo ${rollOutput(results.length + 1)}` };
+		const seconds = asked.includes(ROLL_BRIEF) ? ROLL_SECONDS.brief : ROLL_SECONDS.roll;
+		return { command: `${write}sleep ${seconds}; echo ${rollOutput(results.length + 1)}` };
 	}
 	// The turn-removal drill needs an answer that quotes its question, as a model's answer can.
 	const echo = asked.indexOf(ROLL_ECHO);

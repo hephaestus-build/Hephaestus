@@ -67,7 +67,7 @@ import { readInventory } from "./commit-image-lock.ts";
 import { clusterSandboxIcmpTable, sandboxIcmpScript } from "./host-firewall.ts";
 import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
-import { ROLL_ECHO, ROLL_HOLD, rollOutput } from "./lib/capacity-replay.ts";
+import { ROLL_BRIEF, ROLL_ECHO, ROLL_HOLD, rollOutput } from "./lib/capacity-replay.ts";
 import {
 	bindLiveModel,
 	bindReplayModel,
@@ -3390,7 +3390,7 @@ async function drillTurnState(turnId: string): Promise<TurnState> {
 	);
 }
 
-/** Whether the conversation sandbox runs the fake's 30 s command. */
+/** Whether the conversation sandbox runs a command of the fake. */
 async function bashRunning(claim: string): Promise<boolean> {
 	const observed = await kubectl([
 		"-n",
@@ -3400,12 +3400,12 @@ async function bashRunning(claim: string): Promise<boolean> {
 		"--",
 		"node",
 		"-e",
-		String.raw`const fs=require('node:fs');const running=fs.readdirSync('/proc').filter((p)=>/^\d+$/.test(p)).some((p)=>{try{const [name,seconds]=fs.readFileSync('/proc/'+p+'/cmdline','utf8').split('\0');return /(?:^|\/)sleep$/.test(name)&&seconds==='30';}catch{return false;}});process.stdout.write(running?'running':'waiting');`,
+		String.raw`const fs=require('node:fs');const running=fs.readdirSync('/proc').filter((p)=>/^\d+$/.test(p)).some((p)=>{try{const [name,seconds]=fs.readFileSync('/proc/'+p+'/cmdline','utf8').split('\0');return /(?:^|\/)sleep$/.test(name)&&['30','12'].includes(seconds);}catch{return false;}});process.stdout.write(running?'running':'waiting');`,
 	]);
 	return observed.trim() === "running";
 }
 
-/** Whether the fake's 30 s command has ended in the conversation sandbox, by itself or with its Pod. */
+/** Whether the fake's command has ended in the conversation sandbox, by itself or with its Pod. */
 async function bashEnded(claim: string): Promise<boolean> {
 	const pod = await kubectl([
 		"-n",
@@ -4021,8 +4021,8 @@ export async function turnRemoval(
 			"turn removal",
 		);
 
-		// The fake keeps each turn in its 30 s command until the release. Three people wait for an answer. One of them
-		// leaves the workspace, and then another one chooses "No AI".
+		// Until the release, the fake gives each turn one short command after the other. Three people wait for an answer.
+		// One of them leaves the workspace, and then another one chooses "No AI".
 		// A fourth person deletes their account later.
 		const [chooser, keeper, leaver, deleter] = await Promise.all([
 			syntheticSession(base, "capacity-bench-001", false),
@@ -4036,7 +4036,11 @@ export async function turnRemoval(
 		);
 		const hold = async (person: string) => {
 			const marker = `held-drill-${randomUUID().slice(0, 8)}`;
-			const { id } = await ask(conversation, person, `Run the turn-roll command. ${marker}`);
+			const { id } = await ask(
+				conversation,
+				person,
+				`${ROLL_BRIEF}Run the turn-roll command. ${marker}`,
+			);
 			await holdsItsCommand(id);
 			return { id, marker };
 		};
@@ -4076,7 +4080,7 @@ export async function turnRemoval(
 
 		// A removal overtakes a running reply. Its turn starts after the choice, which ends the sandboxes of the
 		// workspace: only the removal stops this one.
-		const held = await ask(conversation, token, "Run the turn-roll command.");
+		const held = await ask(conversation, token, `${ROLL_BRIEF}Run the turn-roll command.`);
 		const claim = await holdsItsCommand(held.id);
 		await deleteEntry(conversation, token, held.questionId);
 		const atRemoval = await removedTurnState(held.id);
@@ -4177,7 +4181,7 @@ export async function turnRemoval(
 		// The deletion also erases the answers of other people that read the workspace's data, but never their questions
 		// (docs/admin/dsms/personal-data-map.mdx § Shared source content and Hephaestus tool results).
 		const question = await psql(
-			`SELECT count(*) FROM conversation_entry WHERE turn_id = '${kept.id}' AND kind = 'QUESTION' AND text LIKE '%${kept.marker}%'`,
+			`SELECT count(*) FROM conversation_entry WHERE turn_id = '${kept.id}' AND kind = 'USER' AND text LIKE '%${kept.marker}%'`,
 		);
 		report(
 			[
