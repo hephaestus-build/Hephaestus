@@ -59,7 +59,8 @@ A valid release signature does not upgrade the Build assessment of that chart or
 
 ## Owning implementation
 
-- `.github/workflows/reusable-docker-build.yml` builds, signs, and attests first-party image indexes.
+- `.github/workflows/ci-images.yml` builds the first-party images of each platform.
+- `.github/workflows/reusable-docker-build.yml` scans them, and merges, signs, and attests their indexes.
 - `.github/workflows/release.yml` promotes images and packages the chart, lock, k3s bundle, and evidence.
 - `scripts/verify-release-evidence.ts` verifies image provenance and the per-platform evidence contract.
 - [Supply-chain evidence](./release-management#supply-chain-evidence) owns the release evidence requirements.

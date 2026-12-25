@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop;
@@ -42,6 +43,8 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -118,6 +121,7 @@ public class CommitAuthorEnrichmentService {
     private final CommitContributorRepository contributorRepository;
     private final CommitIdentityResolutionRepository identityResolutions;
     private final CommitAuthorResolver authorResolver;
+    private final CommitErasure erasure;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubGraphQlSyncCoordinator graphQlSyncCoordinator;
     private final GitHubExceptionClassifier exceptionClassifier;
@@ -155,12 +159,18 @@ public class CommitAuthorEnrichmentService {
         List<String> unresolvedCommitterEmails =
                 commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(repositoryId);
 
+        // A noreply address can name an erased person without GitHub's answer. Their email leaves every commit.
+        Set<String> erasedEmails = Stream.concat(unresolvedAuthorEmails.stream(), unresolvedCommitterEmails.stream())
+                .distinct()
+                .filter(email -> erasure.removeIfErased(providerId, null, email))
+                .collect(Collectors.toSet());
+
         // Filter out known-unresolvable emails (e.g., GitHub web-flow bot)
         unresolvedAuthorEmails = unresolvedAuthorEmails.stream()
-                .filter(e -> !UNRESOLVABLE_EMAILS.contains(e))
+                .filter(e -> !UNRESOLVABLE_EMAILS.contains(e) && !erasedEmails.contains(e))
                 .toList();
         unresolvedCommitterEmails = unresolvedCommitterEmails.stream()
-                .filter(e -> !UNRESOLVABLE_EMAILS.contains(e))
+                .filter(e -> !UNRESOLVABLE_EMAILS.contains(e) && !erasedEmails.contains(e))
                 .toList();
 
         if (unresolvedAuthorEmails.isEmpty() && unresolvedCommitterEmails.isEmpty()) {
@@ -247,7 +257,10 @@ public class CommitAuthorEnrichmentService {
      * commit, so a person who adds the address to their account later is linked here. A review waits for that link.
      */
     private int enrichCoAuthors(Long repositoryId, String nameWithOwner, long scopeId, Long providerId) {
-        var unlinked = contributorRepository.findUnlinkedCoAuthors(repositoryId);
+        // A noreply address can name an erased person without GitHub's answer. Their email leaves every commit.
+        var unlinked = contributorRepository.findUnlinkedCoAuthors(repositoryId).stream()
+                .filter(coAuthor -> !erasure.removeIfErased(providerId, null, coAuthor.email()))
+                .toList();
         List<String> shas = unlinked.stream()
                 .map(CommitContributorRepository.UnlinkedCoAuthor::sha)
                 .distinct()
@@ -276,6 +289,7 @@ public class CommitAuthorEnrichmentService {
             ClientGraphQlResponse response,
             List<String> batch,
             Map<String, String> emailToLogin,
+            Map<String, Long> emailToAccount,
             Map<Long, GitHubUserDTO> usersToUpsert) {
         for (int i = 0; i < batch.size(); i++) {
             if (!(response.field("repository.commit" + i).getValue() instanceof Map<?, ?> commit)
@@ -286,8 +300,10 @@ public class CommitAuthorEnrichmentService {
                 if (snapshot == null || !(node instanceof Map<?, ?> actor)) continue;
                 if (!(actor.get("email") instanceof String email)) continue;
                 emailToLogin.putIfAbsent(email, snapshot.login());
-                if (snapshot.user() != null)
+                if (snapshot.user() != null) {
                     usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
+                    emailToAccount.putIfAbsent(email, snapshot.user().getDatabaseId());
+                }
             }
         }
     }
@@ -390,8 +406,8 @@ public class CommitAuthorEnrichmentService {
                 scopeId,
                 validShas,
                 "",
-                (response, batch, logins, users) ->
-                        extractLoginsFromResponse(response, batch, shaToEmail, logins, users),
+                (response, batch, logins, accounts, users) ->
+                        extractLoginsFromResponse(response, batch, shaToEmail, logins, accounts, users),
                 providerId);
 
         // Bulk update: for each email → login, resolve login → user_id,
@@ -453,7 +469,7 @@ public class CommitAuthorEnrichmentService {
      * }</pre>
      *
      * @param extraCommitField a field of each commit to read besides its author and its committer, or ""
-     * @param reader adds the logins and the users of one answered batch
+     * @param reader adds the logins, the accounts and the users of one answered batch
      * @return map from email to GitHub login
      */
     private Map<String, String> fetchCommitAuthorsBatched(
@@ -465,6 +481,7 @@ public class CommitAuthorEnrichmentService {
             LoginReader reader,
             Long providerId) {
         Map<String, String> emailToLogin = new HashMap<>();
+        Map<String, Long> emailToAccount = new HashMap<>();
         Map<Long, GitHubUserDTO> usersToUpsert = new HashMap<>();
         String[] parts = nameWithOwner.split("/", 2);
         if (parts.length != 2) {
@@ -496,8 +513,12 @@ public class CommitAuthorEnrichmentService {
                     buildBatchQuery(owner, repoName, batch, extraCommitField),
                     scopeId,
                     nameWithOwner,
-                    response -> reader.read(response, batch, emailToLogin, usersToUpsert));
+                    response -> reader.read(response, batch, emailToLogin, emailToAccount, usersToUpsert));
         }
+
+        emailToAccount.forEach((email, account) -> {
+            if (erasure.removeIfErased(providerId, account, email)) emailToLogin.remove(email);
+        });
 
         upsertUsers(grant, usersToUpsert, nameWithOwner, providerId);
 
@@ -761,6 +782,7 @@ public class CommitAuthorEnrichmentService {
             List<String> batch,
             Map<String, String> shaToEmail,
             Map<String, String> emailToLogin,
+            Map<String, Long> emailToAccount,
             Map<Long, GitHubUserDTO> usersToUpsert) {
         for (int i = 0; i < batch.size(); i++) {
             String sha = batch.get(i);
@@ -792,6 +814,7 @@ public class CommitAuthorEnrichmentService {
                         emailToLogin.putIfAbsent(email, snapshot.login());
                         if (snapshot.user() != null) {
                             usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
+                            emailToAccount.putIfAbsent(email, snapshot.user().getDatabaseId());
                         }
                         break;
                     }
@@ -916,6 +939,7 @@ public class CommitAuthorEnrichmentService {
                 ClientGraphQlResponse response,
                 List<String> batch,
                 Map<String, String> emailToLogin,
+                Map<String, Long> emailToAccount,
                 Map<Long, GitHubUserDTO> usersToUpsert);
     }
 

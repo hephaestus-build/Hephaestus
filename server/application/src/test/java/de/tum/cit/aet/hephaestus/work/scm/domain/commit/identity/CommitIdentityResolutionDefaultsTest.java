@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -24,6 +26,8 @@ class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
             .withBean(ProviderCredentialPauseRepository.class, () -> mock(ProviderCredentialPauseRepository.class))
             .withBean(SourceConnections.class, () -> mock(SourceConnections.class))
             .withBean(CommitIdentityResolutionService.class, () -> mock(CommitIdentityResolutionService.class))
+            .withBean(CommitErasure.class, () -> mock(CommitErasure.class))
+            .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
             .withBean(RepositoryScopeProvider.class, () -> mock(RepositoryScopeProvider.class))
             .withBean(MeterRegistry.class, SimpleMeterRegistry::new);
 

@@ -881,13 +881,6 @@ export type CatalogPracticeUpdate = {
 };
 
 /**
- * Where the practice is edited from now on: Move to repository, or Edit in Hephaestus.
- */
-export type ChangePracticeEditedInRequest = {
-	editedIn: PracticeEditedIn;
-};
-
-/**
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
  */
 export type ChangePracticeStateRequest = {
@@ -5753,10 +5746,6 @@ export type Practice = {
 	catalogOrigin: CatalogOrigin;
 	createdAt: string;
 	currentVersion: PracticeVersion;
-	/**
-	 * Where the practice is edited. A practice edited in the practice repository is read-only here, except for its feedback mode and position
-	 */
-	editedIn: PracticeEditedIn;
 	feedbackMode: FeedbackModeAssignment;
 	groupSlug: string | null;
 	id: string;
@@ -5846,8 +5835,6 @@ export type PracticeDraft = {
 	 */
 	warnings: Array<PracticeFileProblem>;
 };
-
-export type PracticeEditedIn = "HEPHAESTUS" | "REPOSITORY";
 
 /**
  * The result of checking a practice folder. Nothing was saved, and no model was called.
@@ -6163,45 +6150,6 @@ export type PracticeReleaseProposal = {
 	practiceSlug: string;
 };
 
-/**
- * The workspace's practice repository (ADR 0118).
- */
-export type PracticeRepository = {
-	/**
-	 * the branch whose head holds the practices; null until the provider has named it
-	 */
-	defaultBranch?: string;
-	directory: string;
-	/**
-	 * the report of the last sync; null until a sync of this repository and directory ran
-	 */
-	lastSync?: PracticeRepositorySync;
-	/**
-	 * the repository's provider path; null when it is no longer monitored
-	 */
-	nameWithOwner?: string;
-	repositoryItemId: string;
-};
-
-/**
- * The report of a sync of the practice repository from its default branch (ADR 0118).
- */
-export type PracticeRepositorySync = {
-	/**
-	 * the commit at the head of the default branch that the sync read
-	 */
-	commit: string;
-	/**
-	 * each folder, and each practice edited in the repository whose folder is gone, by slug
-	 */
-	practices: Array<PracticeSyncResult>;
-	/**
-	 * why the directory of the practice folders could not be read. The sync then changed nothing.
-	 */
-	problems: Array<PracticeFileProblem>;
-	syncedAt: string;
-};
-
 export type PracticeReviewField =
 	| "DELIVER_TO_MERGED"
 	| "COOLDOWN_MINUTES"
@@ -6355,31 +6303,6 @@ export type PracticeStandingResult = {
 
 export type PracticeState = "ACTIVE" | "DRAFT";
 
-/**
- * What a sync of the practice repository did with one folder, or with a practice whose folder is gone.
- */
-export type PracticeSyncResult = {
-	/**
-	 * why the folder is not valid, or why its practice cannot be retired; empty for every other status
-	 */
-	problems: Array<PracticeFileProblem>;
-	/**
-	 * the folder's name, which is the practice's slug
-	 */
-	slug: string;
-	status: PracticeSyncStatus;
-	/**
-	 * whether the sync made a new current version whose review digest no trial of the practice ran to the
-	 * end. Only a created, taken-over or updated practice can be untried.
-	 */
-	untried: boolean;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type PracticeSyncStatus = string;
-
 export type PracticeTraceEntry = {
 	about: AboutRole | null;
 	feedbackMode: FeedbackMode;
@@ -6404,7 +6327,7 @@ export type PracticeVersion = {
 	reviewChanged: boolean;
 	reviewDigest: string;
 	/**
-	 * The commit of the practice repository that this version was read at; null for a version edited in Hephaestus
+	 * The commit that this version was read at when it came from a repository; null for every other version and for every new one
 	 */
 	sourceCommit: string | null;
 };
@@ -8311,10 +8234,6 @@ export type ReviewPerson = {
 };
 
 export type ReviewPractice = {
-	/**
-	 * Where the practice is edited now, which decides whether Practice setup can edit it
-	 */
-	editedIn: PracticeEditedIn;
 	itemCounts: ReviewItemCounts;
 	level: PracticeLevel;
 	number: null | number;
@@ -9214,17 +9133,6 @@ export type SetFeedbackModeRequest = {
 
 export type SetMemberHiddenRequest = {
 	hidden: boolean;
-};
-
-/**
- * The monitored repository that holds the workspace's practices, and the directory of their folders in it.
- */
-export type SetPracticeRepositoryRequest = {
-	/**
-	 * A path relative to the repository root; .hephaestus/practices when absent
-	 */
-	directory?: string;
-	repositoryItemId: string;
 };
 
 export type SetReviewScheduleEnabledRequest = {
@@ -25355,211 +25263,6 @@ export type GetOwnReviewResponses = {
 };
 
 export type GetOwnReviewResponse = GetOwnReviewResponses[keyof GetOwnReviewResponses];
-
-export type UnsetPracticeRepositoryData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-repository";
-};
-
-export type UnsetPracticeRepositoryErrors = {
-	/**
-	 * The workspace has no practice repository to unset
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UnsetPracticeRepositoryError =
-	UnsetPracticeRepositoryErrors[keyof UnsetPracticeRepositoryErrors];
-
-export type UnsetPracticeRepositoryResponses = {
-	/**
-	 * The workspace has no practice repository
-	 */
-	204: void;
-};
-
-export type UnsetPracticeRepositoryResponse =
-	UnsetPracticeRepositoryResponses[keyof UnsetPracticeRepositoryResponses];
-
-export type GetPracticeRepositoryData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-repository";
-};
-
-export type GetPracticeRepositoryErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPracticeRepositoryError =
-	GetPracticeRepositoryErrors[keyof GetPracticeRepositoryErrors];
-
-export type GetPracticeRepositoryResponses = {
-	/**
-	 * The practice repository
-	 */
-	200: PracticeRepository;
-	/**
-	 * The workspace has no practice repository
-	 */
-	204: void;
-};
-
-export type GetPracticeRepositoryResponse =
-	GetPracticeRepositoryResponses[keyof GetPracticeRepositoryResponses];
-
-export type SetPracticeRepositoryData = {
-	body: SetPracticeRepositoryRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-repository";
-};
-
-export type SetPracticeRepositoryErrors = {
-	/**
-	 * The repository is not one that the workspace monitors, or the directory is not a relative path
-	 */
-	400: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SetPracticeRepositoryError =
-	SetPracticeRepositoryErrors[keyof SetPracticeRepositoryErrors];
-
-export type SetPracticeRepositoryResponses = {
-	/**
-	 * The practice repository
-	 */
-	200: PracticeRepository;
-};
-
-export type SetPracticeRepositoryResponse =
-	SetPracticeRepositoryResponses[keyof SetPracticeRepositoryResponses];
-
-export type ChangePracticeEditedInData = {
-	body: ChangePracticeEditedInRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		practiceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-repository/practices/{practiceSlug}/edited-in";
-};
-
-export type ChangePracticeEditedInErrors = {
-	/**
-	 * No practice repository, it cannot be read now, its default branch has no folder for this practice, or the setting changed meanwhile
-	 */
-	409: ProblemDetail;
-	/**
-	 * The practice folder is not valid: problems lists each problem
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ChangePracticeEditedInError =
-	ChangePracticeEditedInErrors[keyof ChangePracticeEditedInErrors];
-
-export type ChangePracticeEditedInResponses = {
-	/**
-	 * The practice is edited where the request named
-	 */
-	204: void;
-};
-
-export type ChangePracticeEditedInResponse =
-	ChangePracticeEditedInResponses[keyof ChangePracticeEditedInResponses];
-
-export type SyncPracticeRepositoryData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-repository/sync";
-};
-
-export type SyncPracticeRepositoryErrors = {
-	/**
-	 * No practice repository, it cannot be read now, or the setting changed while its folders were read
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SyncPracticeRepositoryError =
-	SyncPracticeRepositoryErrors[keyof SyncPracticeRepositoryErrors];
-
-export type SyncPracticeRepositoryResponses = {
-	/**
-	 * The report of the sync
-	 */
-	200: PracticeRepositorySync;
-};
-
-export type SyncPracticeRepositoryResponse =
-	SyncPracticeRepositoryResponses[keyof SyncPracticeRepositoryResponses];
 
 export type StartPracticeTrialData = {
 	body: StartTrialRequest;

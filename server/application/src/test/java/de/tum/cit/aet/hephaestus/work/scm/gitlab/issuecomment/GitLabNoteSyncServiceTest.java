@@ -239,6 +239,9 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         issue.setNativeId(88L);
         issue.setNumber(3);
         issue.setCommentsCount(2);
+        var repository = new Repository();
+        repository.setId(7L);
+        issue.setRepository(repository);
         return issue;
     }
 

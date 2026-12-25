@@ -461,7 +461,7 @@ Two sources name them: the copy record of the result, and the commits that are s
 - **One question.** The stored commits and the record answer the same question, and one rule applies to each read that asks the source check.
 - **Earlier results.** An earlier record does not tell who made the change, and no upgrade fills it.
   If such a result could read the change, it closes when a stored commit of its pull request has the mark that an erasure removed its text.
-  A commit whose text was erased before that mark existed does not have it, unless a later sync sets it.
+  A commit whose text was erased before that mark existed has it only if the upgrade recognized the commit or a later sync set it.
   An erasure also removes such a result when the person is an author or a co-author of a stored commit of the pull request.
   Besides the copy record, it looks only at commits that are linked to the pull request and to a profile of the person, so it can miss an earlier result.
   A result that could not read the change stays.

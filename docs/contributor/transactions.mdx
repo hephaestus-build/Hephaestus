@@ -183,6 +183,10 @@ Add it when a transaction takes it together with a lock that is.
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
 
+The lock of the ID of a deleted item (`DeletedItems`) comes after the connection row and before the row of that item.
+A write that stores the item shares it, and a deletion takes it exclusively.
+A GitLab note webhook, and a read of the threads of a merge request, also hold the row of the parent when they ask for a note.
+
 To prove a pair of transactions, use `MeetingTransactions` in a test that extends `BaseIntegrationTest`.
 It stops the first one after a statement that you name, lets the second one meet it, and fails when PostgreSQL finds a deadlock.
 `MentorEraserLockOrderIntegrationTest` shows it with a workspace purge and a mentor run.

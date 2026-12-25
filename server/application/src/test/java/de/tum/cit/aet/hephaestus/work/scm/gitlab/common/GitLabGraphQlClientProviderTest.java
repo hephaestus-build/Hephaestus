@@ -6,12 +6,21 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import reactor.core.publisher.Mono;
 
 /** How a job paces its pages by what GitLab last said about the token. */
 class GitLabGraphQlClientProviderTest extends BaseUnitTest {
@@ -51,6 +60,31 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
         said(null, null);
 
         assertThat(provider.getRateLimitRemaining(WORKSPACE)).isEqualTo(2000);
+    }
+
+    @Test
+    void shouldGiveTheTimeOfAnAnswerByTheClockOfGitLab() {
+        var dates = new ArrayDeque<>(List.of("Thu, 01 Jan 2026 12:00:00 GMT", "", "yesterday"));
+        var calls = GitLabCallsFixture.answeredBy(
+                WORKSPACE,
+                "https://gitlab.example.test",
+                "synthetic-token",
+                request -> Mono.fromSupplier(() -> {
+                    var answer = ClientResponse.create(HttpStatus.OK)
+                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                            .body("{\"data\":{\"project\":null}}");
+                    String date = dates.remove();
+                    return (date.isEmpty() ? answer : answer.header(HttpHeaders.DATE, date)).build();
+                }));
+        var answeredAt = new ArrayList<Instant>();
+        var client = new GitLabGraphQlClientProvider(calls).forScope(WORKSPACE, Duration.ofSeconds(5), answeredAt::add);
+
+        for (int read = 0; read < 3; read++)
+            client.document("query Synthetic { project { id } }").execute().block();
+
+        assertThat(answeredAt)
+                .as("an answer without a readable time gives none")
+                .containsExactly(Instant.parse("2026-01-01T12:00:00Z"));
     }
 
     private void said(@Nullable Integer remaining, @Nullable Instant reset) {

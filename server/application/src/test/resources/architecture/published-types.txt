@@ -156,7 +156,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns is a stored 
 
 # An HTTP endpoint that no other module calls. Move it to a subpackage without @NamedInterface.
 de.tum.cit.aet.hephaestus.accounts.AccountController is a controller
-de.tum.cit.aet.hephaestus.accounts.PersonalGoalController is a controller
 de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController is a controller
 de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController is a controller
 de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController is a controller
@@ -191,7 +190,6 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceSupportResourcesController is a co
 # An implementation. Publish the interface that the other modules call, and move the bean to a subpackage without @NamedInterface.
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesQueryAdapter is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService is a Spring bean
-de.tum.cit.aet.hephaestus.accounts.PersonalGoals is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger is a Spring bean

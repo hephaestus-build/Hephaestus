@@ -1,7 +1,7 @@
 /**
  * Downloads the databases that an image scan reads beside Trivy's advisories: Grype's database, which
- * `ADVISORY_DATABASE` selects, and Trivy's Java index. The image build runs it in the background, so the
- * downloads overlap the builds. `setup-release-security-tools` installs both tools first, with
+ * `ADVISORY_DATABASE` selects, and Trivy's Java index. The scan of the built images runs it in the background, so the
+ * downloads overlap. `setup-release-security-tools` installs both tools first, with
  * `grype-database: separate`.
  */
 import { requiredEnv } from "./lib/env.ts";

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
@@ -84,6 +85,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
     private CommitAuthorResolver authorResolver;
 
     @Mock
+    private CommitErasure erasure;
+
+    @Mock
     private GitHubGraphQlClientProvider graphQlClientProvider;
 
     @Mock
@@ -107,6 +111,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                 contributorRepository,
                 identityResolutions,
                 authorResolver,
+                erasure,
                 graphQlClientProvider,
                 graphQlSyncCoordinator,
                 exceptionClassifier,
@@ -132,6 +137,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     contributorRepository,
                     identityResolutions,
                     authorResolver,
+                    erasure,
                     graphQlClientProvider,
                     graphQlSyncCoordinator,
                     new GitHubExceptionClassifier(new SimpleMeterRegistry()),
@@ -462,6 +468,23 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
     }
 
     @Nested
+    class ErasedPeople {
+
+        @Test
+        void shouldRemoveANoreplyAddressOfAnErasedPersonWithoutAskingGitHub() {
+            String erased = "5+erased@users.noreply.github.com";
+            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
+                    .thenReturn(List.of(erased));
+            when(erasure.removeIfErased(2L, null, erased)).thenReturn(true);
+
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+                    .isZero();
+
+            verify(authorResolver, never()).resolveByEmail(any(), any(), any());
+        }
+    }
+
+    @Nested
     class SkipConditions {
 
         @Test
@@ -639,6 +662,67 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
 
             verify(client).document(contains("authors(first: 100)"));
             verify(contributorRepository).backfillUserIdByEmail(coAuthor, 1L, 9L);
+        }
+
+        @Test
+        void shouldRemoveTheEmailOfACoAuthorInsteadOfALinkWhenGitHubNamesAnErasedAccount() {
+            String coAuthor = "co-author@example.com";
+            when(contributorRepository.findUnlinkedCoAuthors(1L))
+                    .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
+            gitHubAnswers(Map.of(
+                    "author",
+                    actor(EMAIL, "author"),
+                    "authors",
+                    Map.of("nodes", List.of(actor(coAuthor, "co-author")))));
+            when(authorResolver.resolveByLogin(null, 2L)).thenReturn(null);
+            lenient().when(authorResolver.resolveByLogin("co-author", 2L)).thenReturn(9L);
+            lenient()
+                    .when(contributorRepository.backfillUserIdByEmail(coAuthor, 1L, 9L))
+                    .thenReturn(1);
+            when(erasure.removeIfErased(eq(2L), any(), eq(coAuthor)))
+                    .thenAnswer(call -> Objects.equals(call.getArgument(1), 5L));
+
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+                    .as("linked rows")
+                    .isZero();
+
+            verify(erasure).removeIfErased(2L, 5L, coAuthor);
+            verify(contributorRepository, never()).backfillUserIdByEmail(anyString(), anyLong(), any());
+        }
+
+        /** The account can be gone at GitHub, so GitHub would name nobody. */
+        @Test
+        void shouldAskNothingAboutACoAuthorWhoseNoreplyAddressNamesAnErasedAccount() {
+            String coAuthor = "5+co-author@users.noreply.github.com";
+            when(contributorRepository.findUnlinkedCoAuthors(1L))
+                    .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
+            when(erasure.removeIfErased(2L, null, coAuthor)).thenReturn(true);
+
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+                    .as("linked rows")
+                    .isZero();
+
+            verify(graphQlClientProvider, never()).forScope(anyLong(), any());
+        }
+
+        @Test
+        void shouldRemoveTheEmailInsteadOfALinkWhenGitHubNamesAnErasedAccount() {
+            when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(1L))
+                    .thenReturn(List.of(EMAIL));
+            gitHubReturns(
+                    Map.of("author", actor(EMAIL, "author"), "committer", actor("committer@example.com", "committer")));
+            lenient()
+                    .when(commitRepository.bulkUpdateAuthorIdByEmail(EMAIL, 1L, 7L))
+                    .thenReturn(1);
+            when(erasure.removeIfErased(eq(2L), any(), eq(EMAIL)))
+                    .thenAnswer(call -> Objects.equals(call.getArgument(1), 5L));
+
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+                    .as("linked commits")
+                    .isZero();
+
+            verify(erasure).removeIfErased(2L, 5L, EMAIL);
+            verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), any());
         }
 
         @Test

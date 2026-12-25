@@ -2,7 +2,8 @@
  * THE PART THAT A REWRITE OF THE SERVER REPLACES. Everything else in this tree knows HTTP only.
  *
  * It writes the states that no request can prepare: a team workspace with members and synchronized work, and the output
- * of a finished practice review, which a sandbox and a model make. `pg` reads the address and the administrator from the
+ * of a finished practice review, which a sandbox and a model make. It also searches the database for a text, because a
+ * copy that no answer shows is still a copy. `pg` reads the address and the administrator from the
  * `PG*` variables.
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -37,6 +38,37 @@ export async function accountOf(person: Person): Promise<string> {
 	return String(row.id);
 }
 
+/**
+ * The names of the texts that stand in the database, each with its table. It looks at every column of every table, also
+ * at bytes. It does not find a text that is encrypted or compressed.
+ */
+export async function stored(texts: Readonly<Record<string, string>>): Promise<string[]> {
+	const tables = await query(
+		`SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
+		WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
+	);
+	const names = Object.keys(texts);
+	const patterns = Object.values(texts).map((text) => [
+		`%${text}%`,
+		`%${Buffer.from(text).toString("hex")}%`,
+	]);
+	const search = tables
+		.map(
+			({
+				name,
+			}) => `SELECT DISTINCT '${String(name)}' AS place, text.name FROM ${String(name)} AS record
+				JOIN unnest($1::text[], $2::text[], $3::text[]) AS text(name, plain, bytes)
+				ON record::text LIKE text.plain OR record::text LIKE text.bytes`,
+		)
+		.join(" UNION ALL ");
+	const found = await query(`${search} ORDER BY 1, 2`, [
+		names,
+		patterns.map(([plain]) => plain),
+		patterns.map(([, bytes]) => bytes),
+	]);
+	return found.map(({ place, name }) => `${String(name)}: ${String(place)}`);
+}
+
 export interface TeamWorkspace {
 	id: string;
 	slug: string;
@@ -46,6 +78,8 @@ export interface TeamWorkspace {
 	project: string;
 	projectId: string;
 	providerId: string;
+	/** The members as the provider knows them. */
+	people: { id: string; username: string }[];
 }
 
 /** An active workspace that follows one GitLab project, with these people in it. */
@@ -99,6 +133,7 @@ export async function teamWorkspace(
 		"INSERT INTO item (workspace_id, kind, source_id) VALUES ($1, 'scm.repository', $2)",
 		[id, mirrored],
 	);
+	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
 		const account = await accountOf(person);
 		await query(
@@ -116,8 +151,19 @@ export async function teamWorkspace(
 			VALUES ($1, $2, $3, 'SIGN_IN', now())`,
 			[account, providerId, nativeUser],
 		);
+		people.push({ id: nativeUser, username: person.name });
 	}
-	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId };
+	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+}
+
+/** GitLab refused the webhook of the workspace before, so a new token makes the server ask for it again. */
+export async function missesItsWebhook(workspace: TeamWorkspace): Promise<void> {
+	await query(
+		`UPDATE connection SET problems_revision = 1, problems =
+			'{"WEBHOOK_UNAVAILABLE":{"since":"2026-01-01T00:00:00Z","revision":1,"projectIds":[],"announced":true}}'::jsonb
+		WHERE id = $1`,
+		[workspace.connectionId],
+	);
 }
 
 export interface ReviewTexts {
@@ -281,7 +327,13 @@ export async function finishTeamReview(
 export async function teamAtProvider(
 	workspace: TeamWorkspace,
 	member: Person,
-): Promise<{ id: string; name: string; labelId: string; repositoryId: string }> {
+): Promise<{
+	id: string;
+	name: string;
+	labelId: string;
+	repositoryId: string;
+	provider: { id: string; path: string };
+}> {
 	const name = `team-${workspace.id}`;
 	const native = String(400_000_000 + Number(workspace.id));
 	const id = await insert(
@@ -307,7 +359,8 @@ export async function teamAtProvider(
 		VALUES ($1, 'ffffff', $2, $3, $4, now(), now())`,
 		[name, repositoryId, native, workspace.providerId],
 	);
-	return { id, name, labelId, repositoryId };
+	const provider = { id: native, path: `${workspace.slug}/${name}` };
+	return { id, name, labelId, repositoryId, provider };
 }
 
 /**

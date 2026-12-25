@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +43,11 @@ public class GitLabGraphQlClientProvider {
      */
     public HttpGraphQlClient forScope(Long workspaceId, Duration longest) {
         return gitlab.ofWorkspace(workspaceId).graphQl(longest);
+    }
+
+    /** As {@link #forScope(Long, Duration)}, with the time of each answer: {@link GitLabCalls.Access#datedGraphQl}. */
+    public HttpGraphQlClient forScope(Long workspaceId, Duration longest, Consumer<Instant> answeredAt) {
+        return gitlab.ofWorkspace(workspaceId).datedGraphQl(longest, answeredAt);
     }
 
     /** Before the next page of a job: waits for the new window when the count of the token is nearly spent. */

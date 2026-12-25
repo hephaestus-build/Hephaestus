@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -307,8 +308,8 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE issue SET issue_type_id = (SELECT id FROM issue_type WHERE native_id = 'IT_1')");
 
         var found = deletedIssues.findIssues(repositoryId, Set.of(), tool(true), () -> false);
-        transactions.executeWithoutResult(
-                status -> deletedIssues.erase(workspaceId, repository(), IdentityProviderType.GITHUB, found));
+        transactions.executeWithoutResult(status -> deletedIssues.erase(
+                workspaceId, repository(), IdentityProviderType.GITHUB, DeletedItemKind.ISSUE, found));
 
         assertThat(found.numbers()).containsExactly(number);
         var sent = change(Item.ISSUE_COMMENT, "created", WORDS).path("issue");
@@ -321,6 +322,21 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         assertThat(storedWords()).isZero();
         assertThat(count("SELECT count(*) FROM issue")).isZero();
         assertThat(count("SELECT count(*) FROM issue_comment")).isZero();
+        assertThat(liveItems()).isZero();
+
+        // An event of the time before the deletion can arrive after it.
+        var late = change(Item.ISSUE, "edited", WORDS);
+        ((ObjectNode) late.path("issue")).put("id", sent.path("id").asLong()).put("number", number);
+        receive("issues", late);
+        var lateComment = change(Item.ISSUE_COMMENT, "created", WORDS);
+        ((ObjectNode) lateComment.path("comment")).put("id", 4712L);
+        receive("issue_comment", lateComment);
+        handleAll();
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM issue WHERE repository_id = ?", Long.class, repositoryId))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM issue_comment WHERE native_id = 4712"))
+                .isZero();
         assertThat(liveItems()).isZero();
     }
 

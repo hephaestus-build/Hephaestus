@@ -1091,11 +1091,8 @@ void describe("ci-contract: server", () => {
 			);
 		}
 		// The server image is built from this run's packaged JAR, never recompiled.
-		const image = job(orchestrator, "Docker");
-		assert.match(
-			image,
-			/needs: \[detect-changes, vulnerability-database, server-package, Security\]/u,
-		);
+		const image = job(orchestrator, "Image-build");
+		assert.match(image, /needs: \[detect-changes, server-package, Security\]/u);
 		assert.match(image, /application-artifact: server-build-\$\{\{ github\.run_id \}\}/u);
 		assert.match(image, /needs\.server-package\.result == 'success'/u);
 
@@ -1133,7 +1130,7 @@ void describe("ci-contract: server", () => {
 			/needs\.detect-changes\.outputs\.server-tests == 'true'/u,
 		);
 
-		const reusable = await readFile(".github/workflows/reusable-docker-build.yml", "utf8");
+		const reusable = await readFile(".github/workflows/ci-images.yml", "utf8");
 		const packBuilds = [
 			...reusable.replaceAll(/\\\n\s*/gu, " ").matchAll(/^\s+pack build .*$/gmu),
 		].map((match) => match[0]);

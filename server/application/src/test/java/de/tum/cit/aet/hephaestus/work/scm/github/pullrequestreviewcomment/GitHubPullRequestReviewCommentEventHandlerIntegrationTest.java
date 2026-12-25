@@ -29,6 +29,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -248,6 +250,35 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
         // The redelivered delete finds no comment and announces nothing.
         assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentDeleted.class, testRepository.getId()))
                 .hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotStoreADeletedReviewCommentAgainWhenItsCreatedEventComesLater(boolean storedBefore) throws Exception {
+        GitHubPullRequestReviewCommentEventDTO createEvent = loadPayload("pull_request_review_comment.created");
+        createTestPullRequest(
+                required(createEvent.pullRequest().getDatabaseId()),
+                createEvent.pullRequest().number());
+        if (storedBefore) handle(handler, createEvent);
+        handle(handler, loadPayload("pull_request_review_comment.created", "deleted"));
+        long threads = storedThreads();
+
+        handle(handler, createEvent);
+
+        assertThat(commentRepository.findByNativeIdAndProviderId(
+                        createEvent.comment().id(), gitProviderId()))
+                .isEmpty();
+        assertThat(storedThreads()).isEqualTo(threads);
+        assertThat(publications.inRepository(ScmDomainEvent.ReviewCommentCreated.class, testRepository.getId()))
+                .hasSize(storedBefore ? 1 : 0);
+    }
+
+    private long storedThreads() {
+        return required(jdbc.queryForObject(
+                "SELECT count(*) FROM pull_request_review_thread t JOIN issue i ON i.id = t.pull_request_id"
+                        + " WHERE i.repository_id = ?",
+                Long.class,
+                testRepository.getId()));
     }
 
     @Test

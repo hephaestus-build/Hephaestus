@@ -10,7 +10,7 @@ The client signs in with OAuth through Hephaestus, and the admin approves it onc
 
 The client reads practice settings, review settings, the members' provider logins, and review status and timing.
 With the scope to change, it also adds, changes and removes practices, sets feedback modes, chooses the repositories and people that Hephaestus reviews, and pauses feedback.
-It can also export a practice as [practice files](/user/practice-files), check a practice folder, read the practice repository with its last sync report, and sync practices from it.
+It can also export a practice as [practice files](/user/practice-files) and check a practice folder.
 A new practice starts as a draft.
 Try the draft with `try_practice` before the client puts it in use.
 Without a finished trial of the current version, `put_practice_in_use` still puts it in use, and its answer has a warning.
@@ -71,7 +71,6 @@ MCP clients find the sign-in endpoints there.
 If a proxy sits in front of the Gateway, it must pass both paths through unchanged.
 
 The endpoint uses the instance host that `hephaestus.auth.issuer` names.
-A [public workspace host](./workspace-subdomains.mdx) does not serve it.
 
 ## Connect a client to a workspace
 

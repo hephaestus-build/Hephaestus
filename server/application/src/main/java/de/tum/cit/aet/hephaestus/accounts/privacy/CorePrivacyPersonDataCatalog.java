@@ -69,7 +69,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
 
     private List<PersonDataRecovery.NativeIdentity> nativeTargets(PersonScope scope) {
         if (scope.identities().isEmpty()) return List.of();
-        var providers = identities.providers();
+        var providers = identities.providersOf(scope);
         return scope.identities().stream()
                 .flatMap(identity -> providers.stream()
                         .filter(provider -> provider.id() == identity.providerId())

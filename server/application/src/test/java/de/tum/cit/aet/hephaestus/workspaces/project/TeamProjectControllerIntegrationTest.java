@@ -621,7 +621,6 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                         0,
                         admin,
                         PracticeState.ACTIVE,
-                        null,
                         null))
                 .getId()));
     }

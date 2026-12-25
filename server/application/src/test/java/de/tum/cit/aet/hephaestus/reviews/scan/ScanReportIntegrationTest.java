@@ -1035,8 +1035,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(store.pending(scan.getWorkspaceId(), scan.getId(), 10))
                 .extracting(s -> s.id().itemId())
                 .containsExactly(other.getId());
-        when(people.providers())
-                .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
+        signInProvider(8, "GITHUB", "https://github.com");
         jdbc.sql("UPDATE review_item SET job_id=NULL WHERE workspace_id=:ws AND job_id=:job")
                 .param("ws", scan.getWorkspaceId())
                 .param("job", job)
@@ -1620,8 +1619,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 List.of(Objects.requireNonNull(member.getJobId())))));
         member.setDetail(detail);
         membership.saveAndFlush(member);
-        when(people.providers())
-                .thenReturn(List.of(new PersonIdentityResolver.Provider(8, "GITHUB", "https://github.com")));
+        signInProvider(8, "GITHUB", "https://github.com");
         var person = new PersonScope(null, List.of(new PersonIdentity(8, "copied-person", null)), List.of());
         var store = personData.contributors().stream()
                 .filter(c -> c.store().equals("result"))
@@ -1664,8 +1662,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                                 List.of(Objects.requireNonNull(member.getJobId())))));
         member.setDetail(detail);
         membership.saveAndFlush(member);
-        when(people.providers())
-                .thenReturn(List.of(new PersonIdentityResolver.Provider(9, "OUTLINE", "https://outline.example")));
+        signInProvider(9, "OUTLINE", "https://outline.example");
         var person = new PersonScope(null, List.of(new PersonIdentity(9, "outline-person", null)), List.of());
         var copies = personData.contributors().stream()
                 .filter(c -> c.store().equals("review_item_copied_identity"))
@@ -1720,6 +1717,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         member.setDetail(detail);
         membership.saveAndFlush(member);
         var identities = List.of(new PersonIdentity(provider, "outline-person", null));
+        signInProvider(provider, "OUTLINE", origin);
+        // The privacy journal looks for the provider among all of them.
         when(people.providers()).thenReturn(List.of(new PersonIdentityResolver.Provider(provider, "OUTLINE", origin)));
         when(people.resolve(isNull(), anyList()))
                 .thenReturn(new PersonScope(null, identities, List.of(), List.of(), List.of(), List.of(), List.of()));
@@ -1784,7 +1783,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         member.setDetail(detail);
         membership.saveAndFlush(member);
         var identities = List.of(new PersonIdentity(provider, "outline-person", null));
-        when(people.providers()).thenReturn(List.of(new PersonIdentityResolver.Provider(provider, "OUTLINE", origin)));
+        signInProvider(provider, "OUTLINE", origin);
         when(people.resolve(isNull(), anyList()))
                 .thenReturn(new PersonScope(null, identities, List.of(), List.of(), List.of(), List.of(), List.of()));
         var administrator = new Account("Upgrade erasure administrator");
@@ -1848,6 +1847,16 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("b-y");
         assertThat(custodies.custodies(scanA.getWorkspaceId(), List.of(aY, bX)))
                 .containsOnlyKeys(ReviewItemCustody.id(aY), ReviewItemCustody.id(bX));
+    }
+
+    /** The provider of each person who has an identity there, and of nobody else. */
+    private void signInProvider(long id, String type, String serverUrl) {
+        when(people.providersOf(any())).thenAnswer(call -> {
+            PersonScope person = call.getArgument(0);
+            return person.identities().stream().anyMatch(identity -> identity.providerId() == id)
+                    ? List.of(new PersonIdentityResolver.Provider(id, type, serverUrl))
+                    : List.of();
+        });
     }
 
     /** The scan's member for {@code itemId}, created when the scan has none yet. */
