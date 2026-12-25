@@ -28,7 +28,7 @@ class EarlierWithdrawalIntegrationTest extends AbstractFeedbackCardIntegrationTe
 
         run();
 
-        assertThat(provider.physical).isEmpty();
+        assertThat(provider.physical.values()).containsExactly("This feedback was withdrawn.");
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
         assertThat(card(page).path("copyState").asString()).isEqualTo("WITHDRAWN");
     }
@@ -49,7 +49,10 @@ class EarlierWithdrawalIntegrationTest extends AbstractFeedbackCardIntegrationTe
         assertThat(card(page).path("copyState").asString()).isEqualTo("POSTED");
     }
 
-    /** Nothing asks again for a restore that could not finish, so its card says that the comments stay withdrawn. */
+    /**
+     * The words of a restore without an answer can be on the work, so its send tries until its last attempt. Nothing
+     * asks again after that, so the card then says that the comments stay withdrawn.
+     */
     @Test
     void shouldSayWithdrawnAgainWhenARestoreThatStillWaitedCannotFinish() {
         provider.retraction = CopyUpdateKind.EDITED;
@@ -72,6 +75,10 @@ class EarlierWithdrawalIntegrationTest extends AbstractFeedbackCardIntegrationTe
                 .when(gate)
                 .evaluate(any(), eq(FeedbackCheckStage.EGRESS));
 
+        for (int attempt = 1; attempt < FeedbackSendQueue.MAX_ATTEMPTS; attempt++) {
+            run();
+            assertThat(card(page).path("copyState").asString()).isEqualTo("POSTING");
+        }
         run();
 
         assertThat(children()).allSatisfy(copy -> {

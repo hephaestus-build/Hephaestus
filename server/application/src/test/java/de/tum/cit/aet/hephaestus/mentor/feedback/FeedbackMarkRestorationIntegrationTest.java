@@ -535,18 +535,22 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldTakeTheCommentsOfAMarkedResultBackWhenTheProviderAnswersOnlyTheSecondTime() {
         prepare(true);
         sender.send(workspace.getId(), feedbackId);
+        provider.updateFailure = Failure.LIMITED;
         provider.retraction = CopyUpdateKind.TRANSIENT;
 
         mark(supportingResult.getId());
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
-        assertThat(provider.physical).hasSize(2);
+        assertThat(provider.physical.values())
+                .doesNotContain("This feedback was withdrawn.")
+                .hasSize(2);
 
+        provider.updateFailure = Failure.NONE;
         provider.retraction = CopyUpdateKind.GONE;
         due();
         newSender().send(workspace.getId(), feedbackId);
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
-        assertThat(provider.physical).isEmpty();
+        assertThat(provider.physical.values()).containsExactly("This feedback was withdrawn.");
     }
 
     @Test
