@@ -542,6 +542,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedChannel(ws, "C1", "ACTIVE");
         long member = slackMember(ws, "U2");
         jdbc.update("UPDATE account SET display_name = 'Grace' WHERE id = ?", member);
+        jdbc.update("INSERT INTO membership (workspace_id, account_id, role) VALUES (?, ?, 'MEMBER')", ws, member);
         seedMessage(ws, "C1", "100.1", null, "Is the release out?");
         seedTurnOf(ws, "U2", member, "100.2", "Tomorrow");
         messageRepository.applyEdit(ws, "C1", "100.2", "Tomorrow morning.", Instant.now());

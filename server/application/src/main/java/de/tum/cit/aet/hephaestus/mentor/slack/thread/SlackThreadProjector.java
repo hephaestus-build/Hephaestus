@@ -376,7 +376,7 @@ public class SlackThreadProjector implements ThreadProjection {
     }
 
     private void append(List<SlackThreadMessageRow> turns, ArrayNode messages) {
-        // Only the turns that show their author: nothing about an author who chose No AI is read.
+        // Only the turns that show their author: Accounts is not asked for the name of an author who chose No AI.
         var authors = accounts.findAll(turns.stream()
                 .filter(row -> row.text() != null)
                 .map(SlackThreadMessageRow::authorAccountId)
