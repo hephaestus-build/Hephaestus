@@ -1535,6 +1535,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         sendUntilItEnds();
         providerRefuses(false);
         provider.corrected.clear();
+        provider.deleted.clear();
         return card;
     }
 
@@ -1542,10 +1543,10 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     @Test
     void shouldTouchOnlyTheMarkedCommentWhenAnAdminRetries() {
         markedAndAskedNotesThatStayed();
-        // The words of a comment that came back and lost its answer: a correction of all copies would write them again.
+        // The try to put this comment back lost its answer: a correction of all copies would write its words again.
         jdbc.update(
                 "UPDATE feedback_copy SET state = 'RETRACTED', readback = 'TRANSIENT', removal_asked_at = NULL,"
-                        + " last_error = NULL, stop_reason = NULL WHERE feedback_id = ? AND position = 0",
+                        + " last_error = 'No answer.', stop_reason = NULL WHERE feedback_id = ? AND position = 0",
                 feedbackId);
 
         store.retry(workspace.getId(), feedbackId, developerId);
