@@ -133,7 +133,7 @@ A change needs it when it grants the owner role, or when it demotes or removes a
 The current role is known only under the workspace lock.
 
 Thus, those handlers declare `@RequiresRecentSignIn(OWNER_CHANGE)`, and the method interceptor does not ask.
-`MembershipRequest` says if the change needs it, and `MembershipService` then asks under the workspace lock, with the same policy.
+`MembershipRequest` says if the change needs it, and `MembershipDecisions` then asks under the workspace lock, with the same policy.
 Every HTTP path that those handlers serve does this.
 Provider role sync (`syncWorkspaceMembers`, `applyProviderGrant`) never asks.
 

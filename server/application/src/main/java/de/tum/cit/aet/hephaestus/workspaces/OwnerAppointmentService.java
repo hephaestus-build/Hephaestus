@@ -41,7 +41,8 @@ public class OwnerAppointmentService {
         var place = member == null ? null : member.place();
         var change = switch (new MembershipRequest(accountId, place, wish).answer()) {
             case MembershipRequest.Change made -> made;
-            case MembershipRequest.Refused(var reason) -> throw MembershipService.refusal(reason, workspace, accountId);
+            case MembershipRequest.Refused(var reason) ->
+                throw MembershipDecisions.refusal(reason, workspace, accountId);
             case MembershipRequest.Stays _ -> throw new IllegalStateException("An owner is appointed or refused");
         };
         if (member == null) throw new IllegalStateException("Only a member is appointed");
