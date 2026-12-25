@@ -295,7 +295,6 @@ de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService
 de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementService
 de.tum.cit.aet.hephaestus.operations.settings.ProviderChangesAdapter
-de.tum.cit.aet.hephaestus.operations.settings.PublicActivityPolicyService
 de.tum.cit.aet.hephaestus.operations.settings.PublicAddressService
 de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService
 de.tum.cit.aet.hephaestus.operations.settings.RestoreNoticeController
@@ -747,5 +746,6 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceService
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository
 de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservationRepository
 de.tum.cit.aet.hephaestus.workspaces.adapter.RepositoryMonitorQueryAdapter.workspacesMonitoring(long)
+de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityChoiceRepository
 de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingService
 de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository

@@ -35,7 +35,6 @@
             "connections::spi",
             "delivery::spi",
             "operations::research-spi",
-            "operations::settings-spi",
             "operations::usage-spi",
             "platform::cache",
             "platform::counts",

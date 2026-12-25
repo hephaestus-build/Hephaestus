@@ -12,10 +12,7 @@ public final class ReviewHistoryStartRows {
 
     /** Null restores an instance whose every review is context. */
     public static void set(JdbcTemplate jdbc, @Nullable Instant since) {
-        jdbc.update(
-                "INSERT INTO instance_settings(id, silent_mode_engaged, review_history_since, version)"
-                        + " VALUES (1, TRUE, ?, 0)"
-                        + " ON CONFLICT (id) DO UPDATE SET review_history_since = EXCLUDED.review_history_since",
-                since == null ? null : Timestamp.from(since));
+        jdbc.update("DELETE FROM review_history WHERE id = 1");
+        if (since != null) jdbc.update("INSERT INTO review_history (id, since) VALUES (1, ?)", Timestamp.from(since));
     }
 }

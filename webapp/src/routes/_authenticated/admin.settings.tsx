@@ -24,7 +24,6 @@ import {
 	getEmailStatusQueryKey,
 	getOperatorStatementQueryKey,
 	getPublicActivityPolicyOptions,
-	getPublicActivityPolicyQueryKey,
 	getPublicUsagePolicyOptions,
 	getPublicUsagePolicyQueryKey,
 	getPublicUsageQueryKey,
@@ -113,14 +112,13 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
-	// The statement, silent mode, the public address and the two public switches are one settings row. Its version is the
+	// The statement, silent mode, the public address and the public usage switch are one settings row. Its version is the
 	// revision of each write except public usage. A change to one makes the revision that the others hold stale.
 	const refreshRevisions = async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() }),
 		]);
 	};
 
@@ -187,6 +185,9 @@ function WorkspaceSettingsPage() {
 	const policyQuery = useQuery(policyOptions);
 	const policyLoad = queryLoadState(policyQuery);
 	useQueryReadRefusal(policyOptions.queryKey, policyQuery.isError, policyQuery.error);
+	// The choice has a revision of its own, so no other setting makes it stale.
+	const refreshPolicy = async () =>
+		queryClient.invalidateQueries({ queryKey: policyOptions.queryKey });
 	const policyMutation = useMutation({
 		...updatePublicActivityPolicyMutation(),
 		onSuccess: async (data) => {
@@ -204,7 +205,7 @@ function WorkspaceSettingsPage() {
 			);
 			// The saved setting reaches the card only through a fresh read, so a read that is refused
 			// by the time the change returns stays refused.
-			await refreshRevisions();
+			await refreshPolicy();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -212,10 +213,10 @@ function WorkspaceSettingsPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			void refreshRevisions();
+			void refreshPolicy();
 			toast.error(
 				problemStatusOf(error) === 412
-					? "The instance settings changed. Check the current state, then try again."
+					? "The public activity setting changed. Check the current state, then try again."
 					: problemDetailOf(error, "We could not change public activity pages. Try again."),
 			);
 		},
@@ -251,7 +252,6 @@ function WorkspaceSettingsPage() {
 			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
 			toast.success("Statement saved. People read it in their settings.");
 		},
 		onError: async (error) => {

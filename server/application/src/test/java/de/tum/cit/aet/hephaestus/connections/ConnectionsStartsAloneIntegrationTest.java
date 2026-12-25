@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.CitedTeamVersions;
@@ -142,7 +141,6 @@ class ConnectionsStartsAloneIntegrationTest {
             MembershipSearch.class,
             NewWorkspaceBudgets.class,
             OperatorStatementQuery.class,
-            PublicActivityPolicy.class,
             RepositoryReadersProvider.Observations.class,
             ReviewRepositoryScope.class,
             TeamDecisionReferences.class,

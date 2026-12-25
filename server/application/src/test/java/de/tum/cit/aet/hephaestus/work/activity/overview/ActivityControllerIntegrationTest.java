@@ -314,9 +314,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
                     workspace.getId());
-            jdbc.update(
-                    "INSERT INTO instance_settings (id, silent_mode_engaged, version, public_activity_allowed) VALUES"
-                            + " (1,true,0,true) ON CONFLICT (id) DO UPDATE SET public_activity_allowed=true");
+            jdbc.update("INSERT INTO public_activity_policy (id, allowed, version) VALUES (1,true,0)"
+                    + " ON CONFLICT (id) DO UPDATE SET allowed=true");
             // A member is hidden until they answer: Ada and Zoe chose to show.
             publicationChoice.setVisible(accountId(ada), true);
             publicationChoice.setVisible(accountId(zoe), true);
@@ -1653,7 +1652,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectHeader()
                     .value("Cache-Control", value -> assertThat(value).doesNotContain("public"))
                     .expectBody(Void.class);
-            jdbc.update("UPDATE instance_settings SET public_activity_allowed=false WHERE id=1");
+            jdbc.update("UPDATE public_activity_policy SET allowed=false WHERE id=1");
             error(workspace.getWorkspaceSlug());
         }
 
@@ -1698,9 +1697,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .expectBody(Void.class);
             }
             for (String policy : List.of("instance", "workspace", "inactive")) {
-                jdbc.update(
-                        "UPDATE instance_settings SET public_activity_allowed=? WHERE id=1",
-                        !policy.equals("instance"));
+                jdbc.update("UPDATE public_activity_policy SET allowed=? WHERE id=1", !policy.equals("instance"));
                 workspace.setPublicActivityEnabled(!policy.equals("workspace"));
                 if (policy.equals("inactive")) workspace.suspend();
                 else workspace.resume();

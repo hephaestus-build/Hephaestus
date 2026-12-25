@@ -15985,7 +15985,7 @@ export type UpdatePublicActivityPolicyData = {
 
 export type UpdatePublicActivityPolicyErrors = {
 	/**
-	 * The instance settings changed after the policy was loaded
+	 * The policy changed after it was loaded
 	 */
 	412: ProblemDetail;
 	/**
