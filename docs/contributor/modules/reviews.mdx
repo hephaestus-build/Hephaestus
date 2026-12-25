@@ -1,0 +1,111 @@
+---
+title: Reviews
+description: The target for the Reviews module. Its four parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has the module `reviews`. Its packages `review` and `result` have the names of two parts, but not yet their full content. The other two packages are not on main. The work is in [#7488](https://github.com/hephaestus-build/Hephaestus/issues/7488).
+[Practice review pipeline](../practice-review-pipeline.mdx) describes a review on main.
+
+- Reviews finds out what the work of a team shows about its practices, with evidence.
+- It decides when a review starts, which answer of the model is accepted, and if a result is still true.
+- The Mentor decides what a person hears about it. Work keeps what the work said at that moment. AI decides how a model is called.
+
+## The four parts
+
+The two border interfaces of Check are at the right: this is what a check needs to run. All other interfaces are at the left border.
+
+<SystemDiagram name="module-reviews" title="Component view: Reviews, the target" alt="Component diagram of the target for Reviews: Review, Check, Result and Standing, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Reviews API | Review, Result, Standing | The web app |
+| Reviews | Review | Mentor, Instance |
+| Review Ended | Mentor | Review |
+| Work Items | Work | Review, Result |
+| Work Item Changed | Work | Review |
+| Connection Events | Connections | Review |
+| Practice Versions | Practices | Review, Result, Standing |
+| Item Erasure | Review | Work |
+| Draft Erasure | Review | Practices |
+| Data Erasure | Review | Connections |
+| Results | Result | Mentor, Instance, Standing |
+| Standings | Standing | Mentor |
+| Results Changed | Mentor | Result |
+| Feedback Of Results | Mentor | Review, Result |
+| Evidence | Work | Result, Check |
+| Runs | AI | Check |
+| Checks | Check | Review |
+| Result Store | Result | Review |
+| Successors | Review | Result |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Review** | `reviews.review` | When a review starts, waits and ends, of which work, and with which practices. Scans, schedules and trials are folders in it, because each is a way to start a review. |
+| **Check** | `reviews.check` | If an answer of the model is accepted: a practice that was asked, an outcome that is allowed, a quote that is in the version. |
+| **Result** | `reviews.result` | What is true now, and if not, why not. A result lives longer than its review. |
+| **Standing** | `reviews.standing` | What many results say about one practice, for a person, for a group and over time. It only reads. |
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| Reviews API | An admin starts a review. Ada reads what it found, with the evidence. | **Yes** |
+| Reviews | Ada asks Hephaestus to look at a pull request. The Mentor asks for the review, and later says where it stands. | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562), [#7531](https://github.com/hephaestus-build/Hephaestus/issues/7531)) |
+| Review Ended | A review ends with two results and one practice without an answer. The Mentor hears it in the same transaction. | **Yes.** A request that started no review: **not built yet** ([#7531](https://github.com/hephaestus-build/Hephaestus/issues/7531)) |
+| Work Items | Review asks in which state the work is and who may see it. | **Changes** ([#7521](https://github.com/hephaestus-build/Hephaestus/issues/7521), [#7515](https://github.com/hephaestus-build/Hephaestus/issues/7515)) |
+| Work Item Changed | Ada pushes ten times in five minutes. Review hears it and decides when to start. | **Changes** ([#7531](https://github.com/hephaestus-build/Hephaestus/issues/7531)) |
+| Connection Events | An admin disconnects GitHub. Reviews of its work stop. | **Changes** ([#7519](https://github.com/hephaestus-build/Hephaestus/issues/7519)) |
+| Practice Versions | Review leaves out a practice that an admin stopped. Result asks if the question has changed. | **Changes** ([#7522](https://github.com/hephaestus-build/Hephaestus/issues/7522)) |
+| Item Erasure | An admin removes an Outline collection. The reviews of its documents stop, and their results go. | **Yes** |
+| Draft Erasure | An admin deletes a draft of a practice that was tried. Review deletes its trials, and then the draft goes. | **Changes** ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)). `calibration` does it today |
+| Data Erasure | An admin removes GitLab. The results go first, then the work. | **Yes** |
+| Results | The Mentor wants to post a text about three results. It asks if they still stand, and holds them until its row is stored. | **Changes** ([#7534](https://github.com/hephaestus-build/Hephaestus/issues/7534), [#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
+| Standings | Somebody asks Hephaestus how they are doing with tests. | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
+| Results Changed | Ada marks a result as wrong. The Mentor hears it in the same transaction. | **Changes** ([#7541](https://github.com/hephaestus-build/Hephaestus/issues/7541)) |
+| Feedback Of Results | The page of a review shows its results with the texts about them. | **Yes** |
+| Evidence | Check reads the pull request as it was at one commit. Two weeks later Result still shows line 12 of it. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
+| Runs | Check starts a run. AI asks before each paid call if it may go on. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
+| Checks | Review hands over eight questions and one version. It gets eight answers back, each accepted or refused with a reason. | **Changes** ([#7530](https://github.com/hephaestus-build/Hephaestus/issues/7530)) |
+| Result Store | A new review ends, and its results replace the old ones in one transaction. | **Yes** |
+| Successors | A practice got a new question while its text waited. Review plans one new check, once. | **Not built yet** ([#7535](https://github.com/hephaestus-build/Hephaestus/issues/7535)) |
+
+Standing also uses *Results*, so it stores nothing twice.
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**A push, a review, a comment.**
+
+1. Ada pushes. Work stores the change and tells it (*Work Item Changed*). Review waits until it is quiet. Nine more pushes make no second review.
+2. Review asks in which state the work is (*Work Items*) and takes the practices in use (*Practice Versions*). It starts one review.
+3. Check starts one run (*Checks*, *Runs*). The model reads only the stored version (*Evidence*).
+4. Check refuses one answer, because its quote is not in the version. The practice stays without an answer, with this reason. This is no claim about Ada's work.
+5. The review ends in one transaction. The results replace the old ones (*Result Store*). The Mentor hears which results changed (*Results Changed*), and then that the review ended (*Review Ended*).
+6. Later the Mentor wants to post, and asks if the results still stand (*Results*). An admin has changed the question of one practice. The answer is no, with this reason, and Review plans one new check (*Successors*).
+
+**GitHub is disconnected.**
+
+1. An admin disconnects GitHub. Review stops each review of its work in the same transaction (*Connection Events*).
+2. The erasure can come much later (*Data Erasure*). Review stops what is left, then has the results erased (*Result Store*).
+3. Result tells the Mentor in the same transaction (*Results Changed*), and the texts about these results go too.
+4. If a step fails, it is rolled back and tried again. Work erases its copy only when Reviews and the Mentor have nothing left.
+
+A trial goes the same way as a review up to the accepted answer. It stores no result, and the Mentor hears nothing.
+
+## What still changes
+
+- Trials are in the module `calibration`. They go to Review ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)).
+- Reviews keeps the version of the work and the state of each run. The first goes to Work ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)), the second to AI ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558)).
+- Reviews has classes about feedback. They go to the Mentor ([#4939](https://github.com/hephaestus-build/Hephaestus/issues/4939)).
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

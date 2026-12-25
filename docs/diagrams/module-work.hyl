@@ -1,0 +1,251 @@
+// The target for Work: its five parts.
+// Left border: the other modules and the web app. Right border: where the tools come in.
+// The page docs/contributor/modules/work.mdx says what main has today.
+umlDiagram(showComponentKeyword = false) {
+    // @shared-style
+    // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
+    styles {
+        vars {
+            providedInterfaceSize = 21
+            requiredInterfaceSize = 41
+            strokeWidth = 1.5
+            componentIconSize = 13
+        }
+        type("span") {
+            fontSize = 17
+        }
+        cls("label-element") {
+            vAlign = "center"
+            hAlign = "center"
+        }
+        cls("provided-interface") {
+            width = 21
+            height = 21
+        }
+        cls("required-interface") {
+            width = 41
+            height = 41
+        }
+        cls("port-element") {
+            width = 12
+            height = 12
+        }
+        cls("component-icon") {
+            vAlign = "top"
+            height = 13
+        }
+        cls("frame") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 7
+                }
+            }
+        }
+        // The top margin puts the name in the middle of its box.
+        cls("b0Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 52
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b1Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 82
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b2Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 22
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b3Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 220
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b4Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 499
+                    marginBottom = 0
+                }
+            }
+        }
+    }
+
+    module = component("Work") styles {
+        class += "frame"
+    } layout {
+        pos = apos(535, 562)
+        width = 790
+        height = 1124
+    }
+    apos(140, 36) -- apos(930, 36)
+    b0 = component("Version") styles {
+        class += "b0Box"
+    } layout {
+        pos = apos(350, 125)
+        width = 340
+        height = 130
+    }
+    b1 = component("Item") styles {
+        class += "b1Box"
+    } layout {
+        pos = apos(350, 357)
+        width = 340
+        height = 190
+    }
+    b2 = component("Activity") styles {
+        class += "b2Box"
+    } layout {
+        pos = apos(250, 559)
+        width = 140
+        height = 70
+    }
+    b3 = component("Source") styles {
+        class += "b3Box"
+    } layout {
+        pos = apos(350, 851)
+        width = 340
+        height = 466
+    }
+    b4 = component("Tool Reader") styles {
+        class += "b4Box"
+    } layout {
+        pos = apos(820, 572)
+        width = 140
+        height = 1024
+    }
+    p0 = module.port(0.604537)
+    module.provides("Evidence", 0.604537, dist = 32, namePos = [-54, 0])
+    p0 -- b0 with {
+        over = start(0).line(end(0.563462))
+    }
+    p1 = module.port(0.589858)
+    module.requires("Messages", 0.589858, dist = 32, namePos = [-59, 0])
+    p1 -- b0 with {
+        over = start(0).line(end(0.436538))
+    }
+    p2 = module.port(0.560053)
+    module.provides("Work\nItems", 0.560053, dist = 32, namePos = [-44, 0])
+    p2 -- b1 with {
+        over = start(0).line(end(0.585526))
+    }
+    p3 = module.port(0.545596)
+    module.provides("Work Item\nChanged", 0.545596, dist = 32, namePos = [-59, 0])
+    p3 -- b1 with {
+        over = start(0).line(end(0.5))
+    }
+    p4 = module.port(0.531139)
+    module.requires("Item\nErasure", 0.531139, dist = 32, namePos = [-51, 0])
+    p4 -- b1 with {
+        over = start(0).line(end(0.414474))
+    }
+    p5 = module.port(0.500667)
+    module.provides("Activity\nAPI", 0.500667, dist = 32, namePos = [-49, 0])
+    p5 -- b2 with {
+        over = start(0).line(end(0.5))
+    }
+    p6 = module.port(0.480872)
+    module.provides("Sources\nAPI", 0.480872, dist = 32, namePos = [-50, 0])
+    p6 -- b3 with {
+        over = start(0).line(end(0.608906))
+    }
+    p7 = module.port(0.467972)
+    module.provides("Followed\nRepositories", 0.467972, dist = 32, namePos = [-67, 0])
+    p7 -- b3 with {
+        over = start(0).line(end(0.57779))
+    }
+    p8 = module.port(0.455071)
+    module.provides("Data\nErasure", 0.455071, dist = 32, namePos = [-49, 0])
+    p8 -- b3 with {
+        over = start(0).line(end(0.546674))
+    }
+    p9 = module.port(0.442171)
+    module.requires("Active\nConnections", 0.442171, dist = 32, namePos = [-68, 0])
+    p9 -- b3 with {
+        over = start(0).line(end(0.515558))
+    }
+    p10 = module.port(0.42927)
+    module.requires("Connection\nEvents", 0.42927, dist = 32, namePos = [-64, 0])
+    p10 -- b3 with {
+        over = start(0).line(end(0.484442))
+    }
+    p11 = module.port(0.41637)
+    module.requires("Stored\nEvents", 0.41637, dist = 32, namePos = [-48, 0])
+    p11 -- b3 with {
+        over = start(0).line(end(0.453326))
+    }
+    p12 = module.port(0.40347)
+    module.requires("Provider\nMembers", 0.40347, dist = 32, namePos = [-55, 0])
+    p12 -- b3 with {
+        over = start(0).line(end(0.42221))
+    }
+    p13 = module.port(0.390569)
+    module.requires("Messages", 0.390569, dist = 32, namePos = [-59, 0])
+    p13 -- b3 with {
+        over = start(0).line(end(0.391094))
+    }
+    i14 = b0.provides("Item\nContent", 0.330882, dist = 36, namePos = [57, 0])
+    i14Use = b1.requires(0.669118, i14) with {
+        over = start(0).line(end(0))
+    }
+    i15 = b1.provides("Work\nItems", 0.786765, dist = 36, namePos = [52, 0])
+    i15Use = b0.requires(0.213235, i15) with {
+        over = start(0).line(end(0))
+    }
+    i16 = b1.provides("Work\nItems", 0.341912, dist = 36, namePos = [52, 0])
+    i16Use = b2.requires(0.705357, i16) with {
+        over = start(0).line(end(0))
+    }
+    i17 = b3.provides("Source\nAccess", 0.75, dist = 36, namePos = [55, 0])
+    i17Use = b1.requires(0.25, i17) with {
+        over = start(0).line(end(0))
+    }
+    i18 = b1.provides("Source\nChanged", 0.161765, dist = 130, namePos = [60, 0])
+    i18Use = b3.requires(0.838235, i18) with {
+        over = start(0).line(end(0))
+    }
+    i19 = b4.provides("Tool Content", 0.609131, dist = 115, namePos = [0, -31])
+    i19Use = b0.requires(0.0, i19) with {
+        over = start(0).line(end(0))
+    }
+    i20 = b1.provides("Observed Work", 0.0, dist = 115, namePos = [0, -31])
+    i20Use = b4.requires(0.55249, i20) with {
+        over = start(0).line(end(0))
+    }
+    i21 = b3.provides("Observed Source", 0.953326, dist = 115, namePos = [0, -31])
+    i21Use = b4.requires(0.453125, i21) with {
+        over = start(0).line(end(0))
+    }
+    i22 = b4.provides("Tool Content", 0.410645, dist = 115, namePos = [0, -31])
+    i22Use = b3.requires(0.046674, i22) with {
+        over = start(0).line(end(0))
+    }
+    p23 = module.port(0.939947)
+    module.provides("Capture\nAPI", 0.939947, dist = 32, namePos = [49, 0])
+    p23 -- b4 with {
+        over = start(0.5).line(end(0.931641))
+    }
+    p24 = module.port(0.992883)
+    module.requires("Provider\nCalls", 0.992883, dist = 32, namePos = [53, 0])
+    p24 -- b4 with {
+        over = start(0.5).line(end(0.989746))
+    }
+    p25 = module.port(0.054938)
+    module.provides("Event\nHandling", 0.054938, dist = 32, namePos = [52, 0])
+    p25 -- b4 with {
+        over = start(0.5).line(end(0.057861))
+    }
+}

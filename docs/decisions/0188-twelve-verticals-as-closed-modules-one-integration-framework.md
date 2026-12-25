@@ -1,6 +1,6 @@
 # ADR 0188: Twelve verticals as closed modules, one integration framework
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md)
 **Date:** 2026-12-18 (amended 2026-12-20)
 **Authors:** Hephaestus maintainers
 **Accepted by:** a coordinator decision of 2026-12-20.

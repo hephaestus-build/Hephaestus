@@ -1,0 +1,208 @@
+// The target for AI: its five parts.
+// Left border: the other modules, the web app, and the agent that asks for its run. Right border: a call to a model, and the sandboxes.
+// The page docs/contributor/modules/ai.mdx says what main has today.
+umlDiagram(showComponentKeyword = false) {
+    // @shared-style
+    // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at the width of the page.
+    styles {
+        vars {
+            providedInterfaceSize = 21
+            requiredInterfaceSize = 41
+            strokeWidth = 1.5
+            componentIconSize = 13
+        }
+        type("span") {
+            fontSize = 17
+        }
+        cls("label-element") {
+            vAlign = "center"
+            hAlign = "center"
+        }
+        cls("provided-interface") {
+            width = 21
+            height = 21
+        }
+        cls("required-interface") {
+            width = 41
+            height = 41
+        }
+        cls("port-element") {
+            width = 12
+            height = 12
+        }
+        cls("component-icon") {
+            vAlign = "top"
+            height = 13
+        }
+        cls("frame") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 7
+                }
+            }
+        }
+        // The top margin puts the name in the middle of its box.
+        cls("b0Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 81
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b1Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 89
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b2Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 37
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b3Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 305
+                    marginBottom = 0
+                }
+            }
+        }
+        cls("b4Box") {
+            cls("component-title-container") {
+                cls("title-container") {
+                    marginTop = 49
+                    marginBottom = 0
+                }
+            }
+        }
+    }
+
+    module = component("AI") styles {
+        class += "frame"
+    } layout {
+        pos = apos(535, 464)
+        width = 790
+        height = 928
+    }
+    apos(140, 36) -- apos(930, 36)
+    b0 = component("Budgets") styles {
+        class += "b0Box"
+    } layout {
+        pos = apos(350, 154)
+        width = 340
+        height = 188
+    }
+    b1 = component("Models") styles {
+        class += "b1Box"
+    } layout {
+        pos = apos(350, 422)
+        width = 340
+        height = 204
+    }
+    b2 = component("Runs") styles {
+        class += "b2Box"
+    } layout {
+        pos = apos(350, 646)
+        width = 340
+        height = 100
+    }
+    b3 = component("Model Calls") styles {
+        class += "b3Box"
+    } layout {
+        pos = apos(820, 378)
+        width = 140
+        height = 636
+    }
+    b4 = component("Sandboxes") styles {
+        class += "b4Box"
+    } layout {
+        pos = apos(535, 830)
+        width = 710
+        height = 124
+    }
+    p0 = module.port(0.599138)
+    module.provides("AI\nAPI", 0.599138, dist = 32, namePos = [-35, 0])
+    p0 -- b0 with {
+        over = start(0).line(end(0.577128))
+    }
+    p1 = module.port(0.583513)
+    module.requires("Workspace\nEvents", 0.583513, dist = 32, namePos = [-62, 0])
+    p1 -- b0 with {
+        over = start(0).line(end(0.5))
+    }
+    p2 = module.port(0.567888)
+    module.requires("Notices", 0.567888, dist = 32, namePos = [-50, 0])
+    p2 -- b0 with {
+        over = start(0).line(end(0.422872))
+    }
+    p3 = module.port(0.522629)
+    module.provides("AI\nAPI", 0.522629, dist = 32, namePos = [-35, 0])
+    p3 -- b1 with {
+        over = start(0).line(end(0.551471))
+    }
+    p4 = module.port(0.5)
+    module.requires("Notices", 0.5, dist = 32, namePos = [-50, 0])
+    p4 -- b1 with {
+        over = start(0).line(end(0.448529))
+    }
+    p5 = module.port(0.45097)
+    module.provides("Runs", 0.45097, dist = 32, namePos = [-38, 0])
+    p5 -- b2 with {
+        over = start(0).line(end(0.5))
+    }
+    p6 = module.port(0.401401)
+    module.provides("Run\nAPI", 0.401401, dist = 32, namePos = [-35, 0])
+    p6 -- b4 with {
+        over = start(0).line(end(0.5))
+    }
+    p7 = module.port(0.939655)
+    module.requires("AI Provider\nAPI", 0.939655, dist = 32, namePos = [66, 0])
+    p7 -- b3 with {
+        over = start(0.5).line(end(0.945755))
+    }
+    p8 = module.port(0.015086)
+    module.provides("Model\nAPI", 0.015086, dist = 32, namePos = [40, 0])
+    p8 -- b3 with {
+        over = start(0.5).line(end(0.055818))
+    }
+    p9 = module.port(0.098599)
+    module.requires("Sandbox\nRuntime", 0.098599, dist = 32, namePos = [54, 0])
+    p9 -- b4 with {
+        over = start(0.5).line(end(0.0))
+    }
+    i10 = b0.provides("Budget\nRoom", 0.330882, dist = 36, namePos = [54, 0])
+    i10Use = b1.requires(0.669118, i10) with {
+        over = start(0).line(end(0))
+    }
+    i11 = b1.provides("Model\nChoice", 0.330882, dist = 36, namePos = [53, 0])
+    i11Use = b2.requires(0.669118, i11) with {
+        over = start(0).line(end(0))
+    }
+    i12 = b2.provides("Run\nClaims", 0.330882, dist = 36, namePos = [53, 0])
+    i12Use = b4.requires(0.646127, i12) with {
+        over = start(0).line(end(0))
+    }
+    i13 = b0.provides("Call Budget", 0.0, dist = 115, namePos = [0, -31])
+    i13Use = b3.requires(0.58805, i13) with {
+        over = start(0).line(end(0))
+    }
+    i14 = b1.provides("Provider Access", 0.948529, dist = 115, namePos = [0, -31])
+    i14Use = b3.requires(0.499214, i14) with {
+        over = start(0).line(end(0))
+    }
+    i15 = b3.provides("Provider Check", 0.466195, dist = 115, namePos = [0, -31])
+    i15Use = b1.requires(0.051471, i15) with {
+        over = start(0).line(end(0))
+    }
+    i16 = b2.provides("Call Permission", 0.0, dist = 115, namePos = [0, -31])
+    i16Use = b3.requires(0.394654, i16) with {
+        over = start(0).line(end(0))
+    }
+}

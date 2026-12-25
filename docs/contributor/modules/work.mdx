@@ -1,0 +1,117 @@
+---
+title: Work
+description: The target for the Work module. Its five parts, the interfaces of each part, and what main has today.
+page_type: explanation
+---
+
+This page shows the target for the module, not the code on main today.
+Main has the module `work`. Its packages `item` and `activity` have the names of two parts, but not yet their full content. The other three packages are not on main. The work is in [#7486](https://github.com/hephaestus-build/Hephaestus/issues/7486).
+
+- Work keeps a copy of what a team does in its tools: pull requests, issues, documents and channel messages. It also keeps boards that a person sends.
+- It says which version somebody saw, who may see it, and what could not be read.
+- Reviews decides if the work follows a practice. The Mentor decides what a person hears. Connections decides which credential opens a tool.
+
+Each part owns one kind of decision, not one tool and not one kind of work. The tools are folders in Tool Reader, and the kinds of work are folders in Version.
+
+## The five parts
+
+The three border interfaces of the Tool Reader are at the right, where the tools come in. All other interfaces are at the left border.
+
+<SystemDiagram name="module-work" title="Component view: Work, the target" alt="Component diagram of the target for Work: Item, Version, Source, Activity and Tool Reader, joined by their interfaces.">
+
+| Interface | Offered by | Used by |
+| --- | --- | --- |
+| Activity API | Activity | The web app |
+| Work Items | Item | Reviews, Mentor, Instance, Version, Activity |
+| Work Item Changed | Item | Reviews, Mentor |
+| Item Erasure | Reviews, Mentor | Item |
+| Evidence | Version | Practices, Reviews, Mentor |
+| Capture API | Tool Reader | The Figma plugin |
+| Sources API | Source | The web app |
+| Followed Repositories | Source | Connections, Instance |
+| Data Erasure | Source | Connections |
+| Active Connections | Connections | Source |
+| Connection Events | Connections | Source |
+| Provider Members | Workspaces | Source |
+| Messages | Delivery | Source, Version |
+| Provider Calls | Connections | Tool Reader |
+| Event Handling | Tool Reader | Connections |
+| Stored Events | Connections | Source |
+| Observed Work | Item | Tool Reader |
+| Observed Source | Source | Tool Reader |
+| Tool Content | Tool Reader | Source, Version |
+| Source Access | Source | Item |
+| Source Changed | Item | Source |
+| Item Content | Version | Item |
+
+</SystemDiagram>
+
+| Part | Package | What it decides |
+| --- | --- | --- |
+| **Item** | `work.item` | Which item an event means, if it still exists, what happened to it, and who may see it. |
+| **Version** | `work.version` | What makes a new version, whose words are in it, the exact place, what is missing, and how long it is kept. |
+| **Source** | `work.source` | Which repository, channel or collection is read, who can open it, and how far it was read. |
+| **Activity** | `work.activity` | What of the history is shown as activity, to whom, and what is public. |
+| **Tool Reader** | `work.tool` | What the words, ids and pages of one tool mean, and if a list was read to its end. It has no table, and it never writes at a tool. |
+
+## Why each interface exists
+
+[How to read this table](./index.mdx#how-to-read-the-page-of-a-module).
+
+| Interface | A case that needs it | On main |
+| --- | --- | --- |
+| Activity API | A member opens the activity of the workspace. | **Yes** ([#7520](https://github.com/hephaestus-build/Hephaestus/issues/7520)) |
+| Work Items | Somebody asks Hephaestus for their open pull requests. | **Changes** ([#7521](https://github.com/hephaestus-build/Hephaestus/issues/7521), [#7515](https://github.com/hephaestus-build/Hephaestus/issues/7515)) |
+| Work Item Changed | A colleague pushes. Reviews hears it and decides itself when to review. | **Changes** ([#7531](https://github.com/hephaestus-build/Hephaestus/issues/7531)) |
+| Item Erasure | An admin removes an Outline collection. What rests on its documents goes too. | **Changes** ([#7516](https://github.com/hephaestus-build/Hephaestus/issues/7516)) |
+| Evidence | The author pushes again, and the result still shows line 12 as it was. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
+| Capture API | A person sends a FigJam board. | **Yes**, for team projects only. The private way: **not built yet** ([#5406](https://github.com/hephaestus-build/Hephaestus/issues/5406)) |
+| Sources API | An admin selects what is read, and sees how far that is. | **Yes.** The channels come from the Mentor ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)) |
+| Followed Repositories | An admin replaces a GitLab token. Connections asks which projects the new token must reach. | **Changes** ([#7512](https://github.com/hephaestus-build/Hephaestus/issues/7512)). Workspaces answers today |
+| Data Erasure | An admin disconnects Outline, and every document goes. | **Yes** ([#7517](https://github.com/hephaestus-build/Hephaestus/issues/7517)) |
+| Active Connections | GitHub refuses our credential. The sync waits, and the page says since when. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
+| Connection Events | An admin connects GitLab again, and the sync starts. | **Changes** ([#7519](https://github.com/hephaestus-build/Hephaestus/issues/7519), [#7518](https://github.com/hephaestus-build/Hephaestus/issues/7518)) |
+| Stored Events | An admin removes a channel. The inbox erases what it still holds of it. | **Yes.** The Mentor asks today ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)) |
+| Provider Members | Somebody leaves the organization at GitHub, and Work tells Workspaces. | **Changes** ([#7495](https://github.com/hephaestus-build/Hephaestus/issues/7495)) |
+| Messages | Our own comment on a pull request makes no new version. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7503](https://github.com/hephaestus-build/Hephaestus/issues/7503)). Delivery reads this from Work today |
+| Provider Calls | The reader asks GitHub for the files of a pull request. | **Yes** ([#7500](https://github.com/hephaestus-build/Hephaestus/issues/7500)) |
+| Event Handling | Somebody merges a pull request, and the inbox hands over the event. | **Yes.** The events of channels come from the Mentor ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)) |
+| Observed Work | GitHub says that issue 7 is gone. Item finds out which item that is. | **Changes.** Each tool has its own way today |
+| Observed Source | The sync read the complete list of readers of a repository, and Source stores it. | **Changes.** Each tool has its own way today |
+| Tool Content | A first sync goes on at page 40. A review needs a file as it was at one commit. | **Changes** ([#7518](https://github.com/hephaestus-build/Hephaestus/issues/7518)) |
+| Source Access | A repository is private. Item asks who can open it. | **Changes** ([#7521](https://github.com/hephaestus-build/Hephaestus/issues/7521)) |
+| Source Changed | An admin stops the reading of a channel, and its messages go in the same transaction. | **Changes** ([#7516](https://github.com/hephaestus-build/Hephaestus/issues/7516)) |
+| Item Content | A label changes, but no word and no line. This is not a new version. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
+
+Version and Activity also use *Work Items*. Both show work to a named person, so both ask the same rule.
+Source also uses *Notices* of [Delivery](./delivery.mdx). The view leaves it out.
+
+## Two cases, step by step
+
+These steps describe the target.
+
+**A private repository opens for one member only.**
+
+1. An admin at GitHub adds Ada to a private repository. The inbox hands the event to the Tool Reader (*Event Handling*).
+2. The Tool Reader asks GitHub what Ada may do now (*Provider Calls*), because an event can be old. It tells Source (*Observed Source*).
+3. Source reads the complete list of readers (*Tool Content*) and stores it with its time.
+4. Ada asks Hephaestus about this repository. Item asks Members if Ada belongs to the workspace, and Source if Ada can open the repository (*Source Access*). Both say yes.
+5. For Ben the second answer is no, so Item gives nothing about the repository. A quoted line and the activity follow the same answer.
+
+**A watched Slack channel is removed.**
+
+1. An admin removes the channel (*Sources API*). Source locks its row and closes it.
+2. In the same transaction, Source tells Item that the channel has ended (*Source Changed*).
+3. Item has everything erased that rests on its threads (*Item Erasure*). Then Version erases the words (*Item Content*).
+4. Source withdraws our announcement if it still waits (*Messages*). It has the inbox erase what it still holds of the channel (*Stored Events*).
+5. If one of these steps fails, all of them are rolled back. The admin sees that the channel is still there.
+
+## What still changes
+
+- The channels are in the Mentor ([#7578](https://github.com/hephaestus-build/Hephaestus/issues/7578)), and the followed repositories are in Workspaces ([#7512](https://github.com/hephaestus-build/Hephaestus/issues/7512)). Both go to Source.
+- Reviews keeps the version of the work that a review reads. It goes to Version ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)).
+
+## Next steps
+
+- [The ten modules](./index.mdx) shows how this module fits into the server.
+- [ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the rules for the borders.

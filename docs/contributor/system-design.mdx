@@ -183,7 +183,10 @@ All twelve modules are closed. The architecture tests check their declared depen
 
 ### Module borders
 
-The server moves from twelve modules to ten. `server/application/src/test/resources/architecture/target-modules.tsv` lists them from low to high, and gives each package its module.
+The server moves from twelve modules to ten. [The ten modules](./modules/index.mdx) shows each of them, and what main has of it today.
+[ADR 0198](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) gives the reasons and the rules for the borders. It supersedes ADR 0188 and ADR 0192, which the tests of the twelve modules still name.
+
+`server/application/src/test/resources/architecture/target-modules.tsv` lists the ten modules from low to high, and gives each package its module.
 This order is where the server goes ([#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479)), and not yet how it is packaged: `ModulithVerificationTest` still checks the twelve modules.
 `ModuleBordersArchTest` refuses each new use of a class of a higher module. The files in `borders/` beside the map list the uses that remain.
 
@@ -279,7 +282,7 @@ The ArchUnit rule freezes each pair of a caller and a nested type once.
 The list `private-scm-review-members.txt` tracks four links to `RequestedReviewer.ReviewState` and one to `PullRequestReviewComment.Side`.
 The list `legacy-scm-members.txt` tracks the other existing pairs.
 Remove an entry when you remove its last use. Do not add or replace an entry in either list.
-See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the proposed modules and the limits of the bytecode check.
+See [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) for the limits of the bytecode check.
 
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.
@@ -654,6 +657,8 @@ A structural view has a legend, or the text before it explains the lines. [Docum
 | Where does each part run on a cluster, and who deploys and runs it? | Deployment | [Helm chart reference](/admin/helm-chart#where-each-part-runs-on-a-managed-cluster) |
 | Which part of the server owns which work? | Components of the server | [Components of the server](#components-of-the-server) |
 | Which part of Connections has which responsibility? | Components of Connections | [Connections](./connections.mdx#the-five-parts) |
+| Which modules does the server get, and which uses which? | Components of the server, the target | [The ten modules](./modules/index.mdx) |
+| Which parts does one module get, and which interfaces? | Components of one module, the target | The page of the module in [The ten modules](./modules/index.mdx) |
 | Where can a review stop, and why? | Review stages | [Practice review pipeline](./practice-review-pipeline.mdx) |
 | Who calls whom during one review? | Review sequence | [Practice review pipeline](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) |
 | How does one answer reach the app or Slack? | Turn sequence | [Conversation](#conversation) |
