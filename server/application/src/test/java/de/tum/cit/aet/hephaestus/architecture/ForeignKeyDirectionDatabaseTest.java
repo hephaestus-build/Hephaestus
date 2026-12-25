@@ -85,6 +85,12 @@ class ForeignKeyDirectionDatabaseTest {
                 while (rows.next()) keys.add(new Borders.Use(rows.getString(2), rows.getString(3)));
             }
         }
+        assertThat(TableUses.written(bodies.getOrDefault(TableUses.SHARED_ERASURE, ""), schema))
+                .as(
+                        "%s writes the tables of TableUses.SHARED_ERASURE_WRITES. Add a new table there. If one is missing"
+                                + " here, a migration lost it, or removed it on purpose: then remove its name",
+                        TableUses.SHARED_ERASURE)
+                .containsExactlyInAnyOrderElementsOf(TableUses.SHARED_ERASURE_WRITES);
         var uses = new TreeMap<String, Set<Borders.Use>>(
                 TableUses.inFunctions(triggers, bodies, TableUses.statements(production), schema));
         uses.put(TableUses.KEY, keys);

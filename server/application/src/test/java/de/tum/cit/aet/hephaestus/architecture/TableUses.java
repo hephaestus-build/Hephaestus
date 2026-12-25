@@ -27,7 +27,8 @@ import org.springframework.modulith.core.ApplicationModules;
 /**
  * Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link Borders}. A use
  * names a table and its place: a class, or the table whose trigger runs the SQL. A further statement in the same place
- * adds none.
+ * adds none. A function counts whole for each place that calls it, also the branches that the place does not reach. Only
+ * {@link #SHARED_ERASURE} counts once, in a list of its own.
  *
  * <p>It does not see:
  *
@@ -37,6 +38,7 @@ import org.springframework.modulith.core.ApplicationModules;
  *   <li>a table after a subquery or a function in a comma list, or in a join in parentheses
  *   <li>SQL without a keyword in capitals, outside a query annotation
  *   <li>SQL that a function builds as text, a view, and a function that only a constraint, a policy or a default calls
+ *   <li>a function that {@link #SHARED_ERASURE} calls
  *   <li>a path in JPQL that joins without the name of the entity
  *   <li>a trigger that only the {@code prod} context of Liquibase creates, because the tests migrate without it
  * </ul>
@@ -49,6 +51,25 @@ final class TableUses {
 
     static final String DATABASE_WRITES = "database-writes";
     static final String KEY = "key";
+
+    /** Changes or deletes rows of several modules for callers in several modules. */
+    static final String SHARED_ERASURE = "person_row_sweep";
+    /**
+     * Each table with an owner that {@link #SHARED_ERASURE} writes. No test lists what it reads. A border must not stop an
+     * erasure, so a new table there needs only its name here, until each module erases its own rows (#7575). Each migration
+     * replaces the whole function, so it can lose a table without intent.
+     */
+    static final Set<String> SHARED_ERASURE_WRITES = Set.of(
+            "account_export",
+            "captured_version",
+            "captured_work",
+            "conversation",
+            "conversation_entry",
+            "conversation_turn",
+            "feedback_copy_location",
+            "mentoring_plan",
+            "mentoring_plan_person",
+            "review_feedback");
 
     private static final Pattern KEYWORD = Pattern.compile(
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
@@ -193,6 +214,7 @@ final class TableUses {
             Schema schema) {
         var normalized = new TreeMap<String, String>();
         bodies.forEach((name, body) -> normalized.put(name, SourceSql.normalized(body)));
+        normalized.remove(SHARED_ERASURE);
         var roots = new TreeMap<String, Set<String>>(triggers);
         statements.forEach((type, texts) -> {
             var called = new TreeSet<String>();
@@ -212,6 +234,14 @@ final class TableUses {
             }
         });
         return Map.of(DATABASE_READS, reads, DATABASE_WRITES, writes);
+    }
+
+    /** The tables that a function writes itself. */
+    static Set<String> written(String body, Schema schema) {
+        var written = new TreeSet<String>();
+        for (Named table : tables(SourceSql.normalized(body), schema.tables().keySet()))
+            if (table.written()) written.add(table.table());
+        return written;
     }
 
     private static Set<String> calls(String sql, Set<String> functions) {

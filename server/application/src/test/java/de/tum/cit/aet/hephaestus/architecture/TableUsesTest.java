@@ -41,7 +41,10 @@ class TableUsesTest {
                 .containsExactlyInAnyOrder(written("account"), read("practice"), read("feedback"));
         assertThat(tables("DELETE FROM \"public\".\"account\" USING practice"))
                 .containsExactlyInAnyOrder(written("account"), read("practice"));
-        assertThat(Stream.of("UPDATE ONLY account SET x = 1", "MERGE INTO account a", "TRUNCATE TABLE account")
+        assertThat(Stream.of(
+                                "UPDATE ONLY account SET x = 1",
+                                "MERGE INTO account a",
+                                "BEGIN TRUNCATE TABLE account; END")
                         .flatMap(sql -> tables(sql).stream()))
                 .hasSize(3)
                 .containsOnly(written("account"));
@@ -63,7 +66,7 @@ class TableUsesTest {
         assertThat(source("mentor.A", "UPDATE account SET x = 1", "SELECT a FROM Account a"))
                 .as("a read in the order is free while the module is open")
                 .isEqualTo(Map.of("Mentor", Map.of("Accounts account writes", 1)));
-        assertThat(source("accounts.A", "DELETE FROM feedback", "SELECT f FROM Feedback f"))
+        assertThat(source("accounts.A", "DELETE FROM feedback WHERE id = 1", "SELECT f FROM Feedback f"))
                 .isEqualTo(Map.of("Accounts", Map.of("Mentor feedback writes", 1, "Mentor feedback reads", 1)));
         assertThat(source("mentor.A", "SELECT * FROM practice"))
                 .as("a closed module")
@@ -83,9 +86,14 @@ class TableUsesTest {
     @Test
     void shouldFindTheTablesOfATriggerAndOfACalledFunction() {
         var bodies = Map.of(
-                "erase", "BEGIN PERFORM forget(OLD.id); END",
-                "forget", "DELETE FROM feedback; -- FROM answer",
-                "answers", "SELECT count(*) FROM answer");
+                "erase",
+                "BEGIN PERFORM forget(OLD.id); PERFORM person_row_sweep(OLD.id); END",
+                "forget",
+                "DELETE FROM feedback; -- FROM answer",
+                "answers",
+                "SELECT count(*) FROM answer WHERE id = 1",
+                TableUses.SHARED_ERASURE,
+                "DELETE FROM practice WHERE id = 1");
         assertThat(sizes(TableUses.refused(
                         TableUses.inFunctions(
                                 Map.of("account", Set.of("erase")),

@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 /**
  * The uses across the borders of {@link TargetModules} that must go, one file for each module below
  * {@code architecture/borders}. A line names the other module, the class, and the number of classes that use it. The line
- * of a table also names the kind of use ({@link TableUses}). A line names no package, so a class can move inside its
+ * of a table also names the kind of use, and its number counts the places ({@link TableUses}). A line names no package, so a class can move inside its
  * module. A test compares only the lines of its kinds. {@code scripts/check-module-borders.ts} compares the files
  * with the base of a pull request.
  */

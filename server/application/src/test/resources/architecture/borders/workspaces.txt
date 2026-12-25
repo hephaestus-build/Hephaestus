@@ -2,6 +2,7 @@
 Accounts account database-writes x1
 Connections connection database-writes x1
 Mentor TeamDecisionRepository x1
+Mentor mentoring_plan_person database-writes x1
 Mentor team_decision writes x1
 Reviews OfferTeamReviewSetupRequestDTO x1
 Reviews PracticeReviewPolicy x3
