@@ -11,6 +11,16 @@
 			]
 		},
 		{
+			"module": "Practices",
+			"contract": "ResearchPractices",
+			"kind": "call",
+			"calls": [
+				"practices(workspaceId: long, practiceIds: Set<Long>): List<ResearchPractices.ResearchPractice>",
+				"shipped(): Map<String, ResearchPractices.ShippedDefinition>",
+				"versions(workspaceId: long, versionIds: Set<Long>): List<ResearchPractices.ResearchVersion>"
+			]
+		},
+		{
 			"module": "Work",
 			"contract": "Evidence",
 			"kind": "call",
@@ -38,6 +48,21 @@
 			"module": "Practices",
 			"value": "PresentPractice.Group",
 			"parts": ["slug: String", "name: String", "position: int"]
+		},
+		{
+			"module": "Practices",
+			"value": "ResearchPractices.ResearchPractice",
+			"parts": ["id: long", "catalogSlug: String?"]
+		},
+		{
+			"module": "Practices",
+			"value": "ResearchPractices.ResearchVersion",
+			"parts": ["id: long", "practiceId: long", "reviewDigest: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "ResearchPractices.ShippedDefinition",
+			"parts": ["reviewDigest: String", "criteria: String"]
 		},
 		{
 			"module": "Practices",
