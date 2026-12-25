@@ -19,12 +19,14 @@ class SlackConsentBlocksTest extends BaseUnitTest {
     @Test
     void newlyRenderedChannelNoticesUseTheProductName() {
         assertThat(SlackConsentBlocks.activationNotice().toString())
-                .contains("answer them in the app")
+                .contains("answer that person in the app")
                 .doesNotContainPattern("\\bConversation\\b");
         assertThat(SlackConsentBlocks.lateJoinNotice().toString())
                 .contains("answer you in the app")
                 .doesNotContainPattern("\\bConversation\\b");
+        // Slack refuses a message whose confirm dialog has a longer text.
         assertThat(SlackConsentBlocks.channelMessageOptOutConfirm().getText().getText())
+                .hasSizeLessThanOrEqualTo(300)
                 .contains("Your direct messages with Hephaestus stay as they are.")
                 .doesNotContainPattern("\\bConversation\\b");
     }
@@ -58,9 +60,11 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .contains(
                         "may use the messages and thread replies",
                         "including recent ones from before this notice",
-                        "record observations about software practices on each person's private Practice profile",
+                        "record observations about software practices, such as code reviews, tests, issues, questions,"
+                                + " and collaboration, on each person's private Practice profile",
                         "Hephaestus will not reply in this channel",
-                        "deletes the channel-message data that Hephaestus already collected from you",
+                        "deletes the messages that Hephaestus already collected from you,"
+                                + " and the observations and feedback about you that came from them",
                         "Do not use my channel messages")
                 .doesNotContain("AI-powered", "Opt me out", "Exclude my channel messages", "—", ";")
                 .doesNotContainPattern("\\bConversation\\b");
@@ -83,6 +87,18 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "You can manage this at any time in App Home")
                 .doesNotContain("Starting now")
                 .doesNotContainPattern("\\bConversation\\b");
+    }
+
+    @Test
+    void shouldSayInEveryNoticeThatMessagesAreAlsoUsedForOtherPeopleOfTheThread() {
+        assertThat(List.of(
+                        SlackConsentBlocks.activationNotice().toString(),
+                        SlackConsentBlocks.activationFallbackText(),
+                        SlackConsentBlocks.lateJoinNotice().toString(),
+                        SlackConsentBlocks.lateJoinFallbackText()))
+                .allSatisfy(notice -> assertThat(notice)
+                        .contains("It also uses them in its reviews and answers"
+                                + " for other people who wrote in the same thread."));
     }
 
     @Test

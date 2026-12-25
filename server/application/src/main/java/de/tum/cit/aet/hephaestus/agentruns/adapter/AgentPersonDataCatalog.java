@@ -107,7 +107,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                                 + " mc.account_id=:account)) OR (t.source_type='PRODUCT_FEEDBACK_DRAFT'"
                                 + " AND t.workspace_id IS NULL AND t.source_id IN"
                                 + " (SELECT p.id FROM product_feedback p WHERE p.account_id=:account)))",
-                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,run_id,lease_epoch,action_id,settle_after,call_state,model_kind,practice_id,payer_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,occurred_at,usage_provenance",
+                        "id,workspace_id,job_type,source_type,source_id,source_attempt,review_id,run_id,lease_epoch,action_id,settle_after,call_state,model_kind,practice_id,payer_account_id,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,search_units,total_calls,unreported_calls,cost_usd,pricing_state,funding_source,applied_price_id,applied_workspace_model_id,applied_per_1m_input_usd,applied_per_1m_output_usd,applied_per_1m_cache_read_usd,applied_per_1m_cache_write_usd,started_at,ended_at,occurred_at,usage_provenance",
                         "source_id,workspace_id",
                         "review_id=NULL, payer_account_id=NULL",
                         -85),
@@ -142,8 +142,10 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                     mapper,
                     "composer_transcript_part",
                     "composer_transcript_part",
-                    "EXISTS(SELECT 1 FROM review_job j WHERE j.workspace_id=t.workspace_id"
-                            + " AND t.run_id IN (j.run_id,j.handed_off_run_id) AND j.id IN (" + SELECTED_JOBS + "))",
+                    // The subquery reads nothing of the part, so PostgreSQL can select the jobs once for all parts.
+                    "(t.run_id,t.workspace_id) IN (SELECT run.id,j.workspace_id FROM review_job j"
+                            + " CROSS JOIN LATERAL (VALUES (j.run_id),(j.handed_off_run_id)) run(id)"
+                            + " WHERE run.id IS NOT NULL AND j.id IN (" + SELECTED_JOBS + "))",
                     "id",
                     "id,workspace_id",
                     "",

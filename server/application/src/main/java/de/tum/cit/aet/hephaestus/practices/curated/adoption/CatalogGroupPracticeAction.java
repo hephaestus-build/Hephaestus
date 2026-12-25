@@ -13,8 +13,8 @@ public enum CatalogGroupPracticeAction {
     /** Already here in this group: adoption leaves it exactly as it is. */
     KEEP,
     /**
-     * Cannot be added or moved: a slug conflict ({@link CatalogAdoptionAvailability#SLUG_CONFLICT}), or a practice
-     * whose folder in the practice repository owns its group.
+     * Cannot be added or moved: a slug conflict ({@link CatalogAdoptionAvailability#SLUG_CONFLICT}), or a practice that
+     * is in another group.
      */
     BLOCKED,
 }

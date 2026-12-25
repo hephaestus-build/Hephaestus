@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -37,7 +39,6 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -111,6 +112,12 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     @Autowired
     private RepositoryToMonitorRepository monitors;
 
+    @Autowired
+    private DeletedItems deletedItems;
+
+    @Autowired
+    private GitLabIssueCommentProcessor noteWriter;
+
     private long workspaceId;
     private Repository repository;
     private Issue issue;
@@ -163,6 +170,60 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         // The live-content query used by Hephaestus and evidence reads has no deleted body left to capture.
         assertThat(comments.findRecentByIssueIdWithAuthor(issue.getId(), PageRequest.of(0, 10)))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldNotStoreADeletedNoteAgainWhenASyncReadItBeforeTheDeletion() {
+        comment(issue, 5003);
+        diffNote(thread(5004), 5005);
+        var service = service(request -> Mono.just(page("[]", 0, 1, "")));
+        assertThat(service.reconcileRepository(workspaceId, repository, null).removed())
+                .isEqualTo(2);
+
+        assertThat(noteWriter.processFromSync(syncNote(5003), issue, repository.getProviderId(), workspaceId))
+                .isNull();
+        assertThat(noteWriter.processFromSync(syncNote(5005), mr, repository.getProviderId(), workspaceId))
+                .isNull();
+
+        assertThat(comments.findNoteIdsByParentId(issue.getId(), Instant.now().plusSeconds(60)))
+                .isEmpty();
+        assertThat(comments.findNoteIdsByParentId(mr.getId(), Instant.now().plusSeconds(60)))
+                .isEmpty();
+        assertThat(noteWriter.processFromSync(syncNote(5006), issue, repository.getProviderId(), workspaceId))
+                .isNotNull();
+    }
+
+    private static GitLabIssueCommentProcessor.SyncNoteData syncNote(long id) {
+        return new GitLabIssueCommentProcessor.SyncNoteData(
+                id,
+                "Words",
+                "https://gitlab.com/note/" + id,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "2026-01-31T18:27:14Z",
+                "2026-01-31T18:27:14Z");
+    }
+
+    /** A GitLab replica that is behind neither lists the new note nor finds it. */
+    @Test
+    void shouldLeaveANewNoteForALaterPass() {
+        var note = comment(issue, 5007);
+        note.setCreatedAt(Instant.now());
+        comments.save(note);
+        var diffNote = diffNote(thread(5008), 5009);
+        diffNote.setCreatedAt(Instant.now());
+        diffComments.save(diffNote);
+        var service = service(request -> Mono.just(page("[]", 0, 1, "")));
+
+        assertThat(service.reconcileRepository(workspaceId, repository, null).removed())
+                .isZero();
+
+        assertThat(comments.findById(note.getId())).isPresent();
+        assertThat(diffComments.findById(diffNote.getId())).isPresent();
     }
 
     @Test
@@ -311,6 +372,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 .isTrue();
         assertThat(comments.findById(missing.getId())).isPresent();
         assertThat(comments.findById(stillPresent.getId())).isPresent();
+        // Nothing was deleted, so nothing is remembered as deleted.
+        assertThat(noteWriter.processFromSync(syncNote(5400), issue, repository.getProviderId(), workspaceId))
+                .isNotNull();
         assertThat(service(
                                 complete,
                                 request -> Mono.just(ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE)
@@ -606,8 +670,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 transactions,
                 links,
                 events,
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                projectAdmission);
+                Clock.systemUTC(),
+                projectAdmission,
+                deletedItems);
     }
 
     private static ClientResponse parent(String body) {
@@ -635,7 +700,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         comment.setBody("Note " + id);
         comment.setHtmlUrl("https://gitlab.com/note/" + id);
         comment.setAuthorAssociation(AuthorAssociation.NONE);
-        comment.setCreatedAt(Instant.now());
+        comment.setCreatedAt(Instant.now().minus(Duration.ofHours(1)));
         return comments.save(comment);
     }
 
@@ -658,7 +723,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         comment.setHtmlUrl("https://gitlab.com/note/" + id);
         comment.setPullRequest(mr);
         comment.setThread(thread);
-        comment.setCreatedAt(Instant.now());
+        comment.setCreatedAt(Instant.now().minus(Duration.ofHours(1)));
         return diffComments.save(comment);
     }
 }

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
@@ -103,7 +105,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 gitLabUserService,
                 issueRepository,
                 new IssueWriter(issueRepository),
-                milestoneRepository,
                 new GitLabMilestoneProcessor(
                         gitLabUserService,
                         userRepository,
@@ -116,7 +117,8 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 userRepository,
                 labelRepository,
                 eventPublisher,
-                new GitLabItemIdentity(new SimpleMeterRegistry()));
+                new GitLabItemIdentity(new SimpleMeterRegistry()),
+                mock(DeletedItems.class));
 
         gitLabProvider = new IdentityProvider();
         gitLabProvider.setId(PROVIDER_ID);

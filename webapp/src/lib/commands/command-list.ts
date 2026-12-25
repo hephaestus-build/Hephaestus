@@ -242,6 +242,13 @@ export function commandList({
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params }),
 			);
+			page(
+				"mentoring-plans",
+				"Mentoring Plans",
+				"Administration",
+				linkOptions({ to: "/w/$workspaceSlug/admin/mentoring-plans", params }),
+				["plan", "milestones"],
+			);
 			if (isOwner) {
 				page(
 					"member-onboarding",
@@ -304,12 +311,6 @@ export function commandList({
 			"erasure",
 			"access requests",
 		]);
-		page(
-			"support-shares",
-			"Support shares",
-			group,
-			linkOptions({ to: "/admin/support-shares", search }),
-		);
 		page(
 			"research-datasets",
 			"Research datasets",

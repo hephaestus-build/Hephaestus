@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ACCOUNT_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ACCOUNT_SUSPENDED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.AI_CHOICE_NARROWED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONNECTION_KEPT;
@@ -9,7 +10,9 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.LOGIN_PROVIDER_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.NAMESPACE_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.RECORD_DELETED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.REPOSITORY_REMOVED;
@@ -26,6 +29,7 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_REMOVED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_VERSION_WITHDRAWN;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.TEAM_WORK_END_CHANGED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.WORKSPACE_PURGED;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
@@ -39,6 +43,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -58,6 +63,7 @@ final class RecoveryOrder {
             CONNECTION_KEPT,
             CONNECTION_ERASED,
             WORKSPACE_PURGED,
+            WORKSPACE_DELETION_REQUESTED,
             COLLECTION_ERASED,
             ENTRY_DELETED,
             CONVERSATION_DELETED,
@@ -75,9 +81,13 @@ final class RecoveryOrder {
             SLACK_REPLIES_SETTLED,
             PERSON_ERASED,
             ACCOUNT_ERASED,
+            // After the people, who find their own workspaces by the login that this step removes.
+            NAMESPACE_ERASED,
             ACCOUNT_SUSPENDED,
             SESSION_REVOKED,
+            LOGIN_PROVIDER_DELETED,
             CONSENT_WITHDRAWN,
+            AI_CHOICE_NARROWED,
             RESEARCH_REMOVAL_OWED,
             RESEARCH_REMOVAL_RECORDED,
             RESEARCH_MAPPING_ERASED,
@@ -144,6 +154,11 @@ final class RecoveryOrder {
         return List.of(text(withdrawal, "slackUserId"));
     }
 
+    static List<Long> connectionIds(Replay namespace) {
+        return ((List<?>) Objects.requireNonNull(namespace.refs().get("connectionIds")))
+                .stream().map(Long.class::cast).toList();
+    }
+
     static Instant instant(Replay fact, String name) {
         return (Instant) Objects.requireNonNull(fact.refs().get(name));
     }
@@ -155,6 +170,33 @@ final class RecoveryOrder {
     static List<PersonDataRecovery.NativeIdentity> identities(Replay person) {
         return ((List<?>) Objects.requireNonNull(person.refs().get("identities")))
                 .stream().map(PersonDataRecovery.NativeIdentity.class::cast).toList();
+    }
+
+    /** The identities of the person whom a fact about an account names. A fact of an earlier release names none. */
+    static List<PersonDataRecovery.NativeIdentity> linkedIdentities(Replay fact) {
+        return PrivacyJournalReferences.namesPerson(fact.kind(), fact.refs())
+                        && fact.refs().get("identities") instanceof List<?> linked
+                ? linked.stream()
+                        .map(PersonDataRecovery.NativeIdentity.class::cast)
+                        .toList()
+                : List.of();
+    }
+
+    /** The accounts that a fact erases. */
+    static Set<Long> erasedAccounts(List<Replay> replays) {
+        return replays.stream()
+                .filter(fact -> fact.kind() == PERSON_ERASED || fact.kind() == ACCOUNT_ERASED)
+                .map(fact -> (Long) fact.refs().get("accountId"))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** The later choice of a person wins over an earlier one, so it is made first. */
+    static List<Replay> aiChoicesNewestFirst(List<Replay> replays) {
+        return of(replays, AI_CHOICE_NARROWED).stream()
+                .sorted(Comparator.comparing((Replay fact) -> instant(fact, "decidedAt"))
+                        .reversed())
+                .toList();
     }
 
     static List<PersonDataRecovery.MessageDeletion> messageDeletions(List<Replay> replays) {

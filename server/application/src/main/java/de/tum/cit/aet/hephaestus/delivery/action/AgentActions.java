@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -59,12 +60,13 @@ public class AgentActions {
     }
 
     /**
-     * Removes terminal outcomes after their domain source has been erased, or before the same effect is enqueued again.
-     * Live actions still settle.
+     * Removes terminal outcomes after their domain source has been erased. Live actions still settle.
+     *
+     * @return the provider's name for each removed effect that the provider confirmed, by key
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void forgetEnded(long workspaceId, Collection<String> keys) {
-        store.forgetEnded(workspaceId, keys);
+    public Map<String, String> forgetEnded(long workspaceId, Collection<String> keys) {
+        return store.forgetEnded(workspaceId, keys);
     }
 
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
@@ -103,6 +105,12 @@ public class AgentActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return store.newestWithKeyPrefix(workspaceId, prefix);
+    }
+
+    /** {@link #newestWithKeyPrefix} among the actions that were created before this time of the database's clock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<LaneAction> newestWithKeyPrefixBefore(long workspaceId, String prefix, Instant before) {
+        return store.newestWithKeyPrefixBefore(workspaceId, prefix, before);
     }
 
     /** {@link #newestWithKeyPrefix} of many owners in one read. */

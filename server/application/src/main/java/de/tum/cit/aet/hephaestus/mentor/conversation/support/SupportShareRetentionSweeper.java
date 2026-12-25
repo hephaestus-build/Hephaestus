@@ -18,8 +18,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Deletes a support share {@link #RETENTION} after it ended (#5275). Until then it stays in the person's list as their
- * record of who read it. Each batch commits on its own, so a failure keeps the batches before it.
+ * Deletes a support share {@link #RETENTION} after it ended (#5275). Until then the person's export shows who read it
+ * and when. Each batch commits on its own, so a failure keeps the batches before it.
  */
 @Component
 @ConditionalOnServerRole
@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SupportShareRetentionSweeper {
     private static final Logger log = LoggerFactory.getLogger(SupportShareRetentionSweeper.class);
 
-    /** How long an ended share stays in its person's list. */
+    /** How long an ended share stays stored. */
     static final Duration RETENTION = Duration.ofDays(90);
 
     /** The shares that one batch deletes at most. */

@@ -52,16 +52,8 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
-    public List<TriedVersion> finished(long workspaceId, Set<Long> versionIds, long requesterId) {
-        if (versionIds.isEmpty()) return List.of();
-        return reviews.versionsWithFinishedTrial(workspaceId, versionIds, requesterId).stream()
-                .map(row -> new TriedVersion(row.getVersionId(), row.getRequesterTrialId()))
-                .toList();
-    }
-
-    @Override
-    public boolean ranToTheEnd(long workspaceId, Set<Long> versionIds) {
-        return !versionIds.isEmpty() && reviews.existsTrialRunToTheEnd(workspaceId, versionIds);
+    public List<TrialRun> runs(long workspaceId, Set<Long> versionIds) {
+        return versionIds.isEmpty() ? List.of() : reviews.findTrialRuns(workspaceId, versionIds);
     }
 
     @Override

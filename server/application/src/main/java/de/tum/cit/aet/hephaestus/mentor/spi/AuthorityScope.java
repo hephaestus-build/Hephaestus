@@ -5,7 +5,10 @@ public sealed interface AuthorityScope {
     /** The person's own space, with no workspace. */
     record Personal() implements AuthorityScope {}
 
-    /** A workspace the person belongs to. */
+    /**
+     * A workspace the person belongs to. The generation is what the capture read. The recheck does not compare it,
+     * because one member's narrowing raises it for everybody ({@link Slack}).
+     */
     record Workspace(long workspaceId, long workspaceGeneration) implements AuthorityScope {}
 
     /**

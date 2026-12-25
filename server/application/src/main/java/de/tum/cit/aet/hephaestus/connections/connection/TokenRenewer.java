@@ -256,7 +256,7 @@ public class TokenRenewer {
 
     private void storeLook(Check check, Look.Accepted found, boolean expiring) {
         current(check, true).ifPresent(connection -> {
-            storeExpiry(connection, found.expiresAt());
+            storeMetadata(connection, found.expiresAt(), found.issuedToBot());
             problems.observeCredential(
                     connection.getKind(), check.workspaceId(), check.token().value(), false);
             reportExpiring(connection, expiring);
@@ -283,7 +283,8 @@ public class TokenRenewer {
             return;
         }
         var connection = replaced.get().connection();
-        storeExpiry(connection, renewed.expiresAt());
+        // The provider renews a token for the same user.
+        storeMetadata(connection, renewed.expiresAt(), found.issuedToBot());
         reportExpiring(connection, false);
     }
 
@@ -301,7 +302,7 @@ public class TokenRenewer {
                     || connection.getCredentialsGeneration() != check.fence().credentialGeneration()) return;
             if (found != null
                     && connection.getLifecycleGeneration() == check.fence().lifecycleGeneration())
-                storeExpiry(connection, found.expiresAt());
+                storeMetadata(connection, found.expiresAt(), found.issuedToBot());
             if (none.refused()) {
                 problems.observeCredential(
                         connection.getKind(), check.workspaceId(), check.token().value(), true);
@@ -311,8 +312,9 @@ public class TokenRenewer {
         });
     }
 
-    private void storeExpiry(Connection connection, @Nullable LocalDate expiresAt) {
-        connection.setConfig(connection.getConfig().withTokenMetadata(new TokenMetadata(expiresAt, clock.instant())));
+    private void storeMetadata(Connection connection, @Nullable LocalDate expiresAt, @Nullable Boolean issuedToBot) {
+        connection.setConfig(
+                connection.getConfig().withTokenMetadata(new TokenMetadata(expiresAt, clock.instant(), issuedToBot)));
     }
 
     private void reportExpiring(Connection connection, boolean expiring) {

@@ -22,6 +22,20 @@ const activeSlack = {
 	connectionState: "ACTIVE",
 } satisfies IntegrationCatalogEntry;
 
+function mountSlack() {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const { result, unmount } = renderHook(() => useSlackIntegration("acme"), {
+		wrapper: ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+		),
+	});
+	onTestFinished(() => {
+		unmount();
+		client.clear();
+	});
+	return { result };
+}
+
 it("disconnects only the state of the connection that the page shows", async () => {
 	const sent: (string | null)[] = [];
 	server.use(
@@ -36,24 +50,57 @@ it("disconnects only the state of the connection that the page shows", async () 
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
-	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const { result, unmount } = renderHook(() => useSlackIntegration("acme"), {
-		wrapper: ({ children }: { children: ReactNode }) => (
-			<QueryClientProvider client={client}>{children}</QueryClientProvider>
+	const { result } = mountSlack();
+	await waitFor(() => expect(result.current.connectionSettingsProps.state).toBe("connected"));
+	const settings = result.current.connectionSettingsProps;
+	assert(settings.state === "connected");
+	const target = settings.disconnectTarget;
+	assert(target !== undefined);
+	await act(async () => settings.onDisconnect(target));
+	expect(sent).toStrictEqual(['"5"']);
+});
+
+it("offers to connect Slack when the active connection has no stored token", async () => {
+	server.use(
+		http.get("*/workspaces/acme/connections/catalog", () =>
+			HttpResponse.json([{ ...activeSlack, credentialsStored: false }]),
 		),
-	});
-	try {
-		await waitFor(() => expect(result.current.connectionSettingsProps.state).toBe("connected"));
-		const settings = result.current.connectionSettingsProps;
-		assert(settings.state === "connected");
-		const target = settings.disconnectTarget;
-		assert(target !== undefined);
-		await act(async () => settings.onDisconnect(target));
-		expect(sent).toStrictEqual(['"5"']);
-	} finally {
-		unmount();
-		client.clear();
-	}
+		http.get("*/workspaces/acme/connections/7/sync", missing),
+		http.get("*/workspaces/acme/connections/7/sync/*", missing),
+	);
+	const { result } = mountSlack();
+	await waitFor(() => expect(result.current.connectionSettingsProps.state).toBe("disconnected"));
+	expect(result.current.channelsSettingsProps.hasSlackConnection).toBe(false);
+});
+
+it("sends the consent that the admin chose for the channel, with its reason", async () => {
+	const sent: unknown[] = [];
+	server.use(
+		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([activeSlack])),
+		http.get("*/workspaces/acme/connections/7/sync", missing),
+		http.get("*/workspaces/acme/connections/7/sync/*", missing),
+		http.get("*/workspaces/acme/slack/*", missing),
+		http.patch("*/workspaces/acme/slack/channels/:channelId", async ({ params, request }) => {
+			const body = await request.json();
+			sent.push([params.channelId, body]);
+			return HttpResponse.json({
+				slackChannelId: params.channelId,
+				consentState: "PAUSED",
+				createdAt: "2026-12-01T10:00:00Z",
+			});
+		}),
+	);
+	const { result } = mountSlack();
+	await waitFor(() => expect(result.current.connectionSettingsProps.state).toBe("connected"));
+	const { onUpdateConsent } = result.current.channelsSettingsProps;
+	await act(async () =>
+		onUpdateConsent({ slackChannelId: "C1", consentState: "PAUSED", reason: "Exam week" }),
+	);
+	await act(async () => onUpdateConsent({ slackChannelId: "C2", consentState: "ACTIVE" }));
+	expect(sent).toStrictEqual([
+		["C1", { consentState: "PAUSED", reason: "Exam week" }],
+		["C2", { consentState: "ACTIVE" }],
+	]);
 });
 
 const shownSlack: () => Response | Promise<Response> = () =>
@@ -82,15 +129,8 @@ async function refuseOnce(readAfter: () => Response) {
 			return HttpResponse.json({ detail: "The connection changed." }, { status: 412 });
 		}),
 	);
-	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const { result, unmount } = renderHook(() => useSlackIntegration("acme"), {
-		wrapper: ({ children }: { children: ReactNode }) => (
-			<QueryClientProvider client={client}>{children}</QueryClientProvider>
-		),
-	});
+	const { result } = mountSlack();
 	onTestFinished(() => {
-		unmount();
-		client.clear();
 		vi.restoreAllMocks();
 	});
 	const connected = () => {

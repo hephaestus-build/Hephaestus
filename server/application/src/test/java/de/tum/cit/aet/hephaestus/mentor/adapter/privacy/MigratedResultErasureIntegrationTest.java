@@ -346,7 +346,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(checks(feedback)).as("the check still waits").isOne();
 
         asOwnerOfHistory(() -> jdbc.update(
-                "UPDATE agent_action SET state='UNCERTAIN',payload=NULL,leased_until=NULL,ended_at=clock_timestamp(),"
+                "UPDATE agent_action SET state='UNCERTAIN',seen='UNKNOWN',payload=NULL,leased_until=NULL,ended_at=clock_timestamp(),"
                         + "stop_reason='WRITE_UNCONFIRMED' WHERE starts_with(idempotency_key,?)",
                 "feedback:" + feedback + ":"));
 

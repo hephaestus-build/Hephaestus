@@ -1,21 +1,10 @@
 # debt: shrink-only
 # legacy-native-table-reads: main's module-boundary violations before ADR 0138, with the count of their sites. Fix one and remove or lower its line.
 accounts de.tum.cit.aet.hephaestus.accounts.AccountController reads user of work x1
-work de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository reads identity_restriction of accounts x2
-work de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository reads identity_provider of accounts x9
-work de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository reads identity_restriction of accounts x2
 work de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository reads repository_to_monitor of workspaces x1
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleQueryRepository reads account of accounts x12
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleQueryRepository reads identity of accounts x25
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleQueryRepository reads identity_provider of accounts x13
-work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleQueryRepository reads identity_restriction of accounts x12
 work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleQueryRepository reads membership of workspaces x19
 work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleQueryRepository reads repository_to_monitor of workspaces x17
 work de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleQueryRepository reads workspace of workspaces x2
-work de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityWorkQueryRepository reads account of accounts x2
-work de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityWorkQueryRepository reads identity of accounts x3
-work de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityWorkQueryRepository reads identity_provider of accounts x1
-work de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityWorkQueryRepository reads identity_restriction of accounts x2
 work de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityWorkQueryRepository reads membership of workspaces x2
 agentruns de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog reads item of work x2
 agentruns de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog reads product_feedback of operations x2
@@ -32,12 +21,8 @@ agentruns de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRepository reads works
 aimodels de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository reads workspace of workspaces x2
 connections de.tum.cit.aet.hephaestus.connections.connection.ConnectionPurgeContributor reads workspace of workspaces x1
 work de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository reads review of reviews x1
-work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads account of accounts x3
-work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads identity of accounts x3
-work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads identity_provider of accounts x2
 work de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor reads identity_provider of accounts x2
 work de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor reads repository_to_monitor of workspaces x1
-work de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository reads identity_provider of accounts x1
 work de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository reads identity_provider of accounts x4
 work de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository reads identity_provider of accounts x4
 work de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository reads repository_to_monitor of workspaces x3

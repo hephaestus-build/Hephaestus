@@ -191,6 +191,9 @@ tasks.withType<JavaCompile>().configureEach {
         // Crashes on a literal after a text block once the formatter joins the line:
         // google/error-prone#6103.
         disable("StringConcatToTextBlock")
+        // Since 2.54.0 it reports the usual guard here: an empty Map.of() for no input,
+        // and otherwise the map that the method filled.
+        disable("MixedMutabilityReturnType")
         error(
             "NullAway",
             "RequireExplicitNullMarking",
@@ -201,6 +204,11 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:JSpecifyMode", "true")
         option("NullAway:TreatGeneratedAsUnannotated", "true")
         option("NullAway:HandleTestAssertionLibraries", "true")
+        // Spring sets such a field, as it sets the @MockitoBean fields that NullAway knows.
+        option(
+            "NullAway:ExcludedFieldAnnotations",
+            "org.springframework.test.context.bean.override.convention.TestBean",
+        )
         excludedPaths.set(".*/build/generated/.*")
     }
 }
@@ -1023,6 +1031,9 @@ for ((taskName, command) in
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
                 // reply_coverage is the JDBC store for Slack delivery receipts.
+                // support_share keeps earlier shares until their age limit (ADR 0197).
+                // After the last share is deleted, one release can remove its hourly job and its
+                // person-data stores. A later release can then drop the table and this exclusion.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
                 // ClientSessionMigratedSchemaTest
@@ -1033,7 +1044,8 @@ for ((taskName, command) in
                 // other modules.
                 // workspace_standing is the view that Workspaces offers to the SQL of other
                 // modules.
-                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                // person_view is the view that Accounts offers to the SQL of other modules.
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:workspace_practice_repository,column:signature_signer_login,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }
@@ -1059,6 +1071,14 @@ if (packagedServer.get()) {
             classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
         }
     }
+}
+
+// Mockito's inline maker rewrites the mocked class and each class above it, java.lang.Object
+// included, and each rewrite stops all threads. So the mocks of this tier are subclasses
+// (src/integrationTest). Without an agent, a test that selects the inline maker fails.
+tasks.named<Test>("integrationTest") {
+    classpath += files("src/integrationTest/resources")
+    jvmArgs("-XX:-EnableDynamicAgentLoading")
 }
 
 // Separate reports let one invocation prove tier coverage and disjoint shards without overwriting

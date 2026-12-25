@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -30,7 +29,6 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
     private static final long WORKSPACE = 42;
     private static final ActionResult WITHHELD = new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
     private static final ActionResult WAITS = new ActionResult.Defer(ActionExecutor.UNTIL_RESUME);
-    private static final ActionResult UNREADABLE = new ActionResult.Unreadable(ActionExecutor.UNTIL_RESUME);
 
     private final ActionStore store = mock(ActionStore.class);
     private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WORKSPACE);
@@ -38,7 +36,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
 
     @BeforeEach
     void answersAsTheStore() {
-        lenient().when(store.settle(any(), anyLong(), any(), any())).thenReturn(Optional.empty());
+        lenient().when(store.settle(any(), any(), any())).thenReturn(Optional.empty());
         lenient()
                 .when(store.beginWrite(any(), any(), any(), any()))
                 .thenAnswer(call -> call.<BooleanSupplier>getArgument(3).getAsBoolean());
@@ -66,7 +64,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
     void shouldKeepAWriteThatMayHaveStartedUntilTheResumeWhenTheActionWaits() {
         suspend();
 
-        assertThat(run(InactiveWorkspace.WAITS, true, this::write)).isEqualTo(UNREADABLE);
+        assertThat(run(InactiveWorkspace.WAITS, true, this::write)).isEqualTo(WAITS);
         assertThat(executed).isFalse();
     }
 
@@ -90,7 +88,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
     void shouldRefuseASecondWriteAfterAReadback() {
         assertThat(run(InactiveWorkspace.WITHHELD, true, this::stopThenWrite)).isEqualTo(WITHHELD);
         resume();
-        assertThat(run(InactiveWorkspace.WAITS, true, this::stopThenWrite)).isEqualTo(UNREADABLE);
+        assertThat(run(InactiveWorkspace.WAITS, true, this::stopThenWrite)).isEqualTo(WAITS);
         assertThat(executed).isFalse();
     }
 
@@ -106,8 +104,8 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
                     suspend();
                     throw new IllegalStateException("no credentials");
                 }))
-                .as("a write that may have started keeps its marker and its attempt")
-                .isEqualTo(UNREADABLE);
+                .as("a started write waits too, and its failure spends no attempt")
+                .isEqualTo(WAITS);
     }
 
     /** Without a started write, each of these results means that the provider has nothing. */
@@ -214,6 +212,7 @@ class ActionOfInactiveWorkspaceTest extends BaseUnitTest {
                         1,
                         7L,
                         writeStarted,
+                        writeStarted ? Seen.UNKNOWN : Seen.NOTHING,
                         null,
                         null),
                 adapter);

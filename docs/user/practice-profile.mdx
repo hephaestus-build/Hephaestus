@@ -135,7 +135,7 @@ The tabs list cards newest first:
 | **Open** | The card waits for clean work or for your response. |
 | **Resolved** | Three pieces of reviewed work in a row had no problem on the practice. Work that shows the problem again resets the count. |
 | **Marked by you** | You selected **I fixed this** or **Does not fit my work**. Your next reviewed work confirms it, and the count of clean work continues. |
-| **Closed** | Your workspace changed the review settings of the practice after the card was written. |
+| **Closed** | You disagreed with the card, or your workspace changed the review settings of the practice after the card was written. |
 | **Withdrawn** | A workspace admin withdrew the card because its words were wrong. It says nothing about your standing. |
 
 A resolved, marked, or closed card leaves the page 30 days after it changed state.
@@ -189,6 +189,7 @@ A standing marked **Based on earlier reviews, the criteria might have changed** 
 They do not show whether the current criteria are met, and they give no trend.
 
 A practice that your workspace stops reviewing leaves the page, with its standing and its feedback.
+While a practice is [stopped](practices.mdx#stop-a-practice), the standing of its practice group is read from the group's other practices, so it can change without new work.
 The colors of the practice groups only tell the groups apart. They are not a rating.
 
 ## Read the evidence behind a standing
@@ -262,21 +263,42 @@ Other people who follow the link see no feedback of their own.
 The card moves to **Marked by you**.
 After **Does not fit my work**, feedback from later reviews of the same work skips that point.
 This applies to comments on the work, your Practice profile, and conversation.
+In a conversation, Hephaestus does not raise that point unless you ask about it.
 To undo your answer, select it again. The card opens again.
 
 ### Disagree with feedback
 
 1. On the card, select **Disagree**.
 2. Optional: In **What is wrong in this feedback?**, enter a note for yourself.
-3. Select **Send**.
+3. Optional: If Hephaestus also commented on your work about this point, select **Also remove the comment from my work**.
+4. Select **Send**.
 
 Only you see your disagreement and its note. Workspace admins do not see it, or that you disagreed.
-The card stays open.
-A disagreement does not change the observation or your standing by itself.
+The card closes and moves to **Resolved and closed**.
+A disagreement does not change the observation, your standing, or your trend by itself.
+
+Without the choice in step 3, a copy of the feedback on the work stays there.
+With it, Hephaestus deletes its comments about this point on the same pull or merge request, also when a comment contains other points.
+Comments on your other work stay.
+Other people can see that a comment is gone, but Hephaestus does not say why.
+Emails that GitHub or GitLab already sent stay.
+
+GitHub cannot delete the text of a submitted review.
+Hephaestus then replaces the text with "This feedback was withdrawn." The old words stay in the edit history on GitHub.
+
+**Copy on the work** on the card shows whether the removal is confirmed.
+If the comment stays, take your disagreement back and select **Disagree** again. If the card offers the choice again, select it, and Hephaestus tries again.
 
 While your disagreement stands, feedback from later reviews of the same work skips that point everywhere you receive feedback.
 A review that already started preparing feedback can still send it once more.
-To take it back, select **Disagree** again.
+In a conversation, Hephaestus does not raise that point unless you ask about it.
+
+To take your disagreement back, select **Disagree** again on the closed card. The card opens again, unless something else also closed it.
+A removed comment does not come back, and reviews of the same work still skip that point.
+
+A closed card leaves the page after 30 days. After that, take your disagreement back on **Your feedback on this work**.
+The footer of a Hephaestus comment links to that page. An answer about the work can link to it too.
+If newer feedback replaces the card, the card leaves earlier and your disagreement stays.
 
 ### Rate feedback
 
@@ -315,6 +337,7 @@ You can also ask in these places:
 
 A request follows the review scope of the workspace and the access checks of GitHub or GitLab.
 Hephaestus refuses it if you chose [**No AI**](./user-settings.mdx#your-ai-choice).
+If you chose **In-house**, it also refuses a review of your work when the workspace has no in-house review model.
 If Hephaestus cannot accept the request, it says why, for example that a review was requested a short time ago.
 If nothing that the practices read changed since the last review, Hephaestus does not review the work again, and its observations stand.
 

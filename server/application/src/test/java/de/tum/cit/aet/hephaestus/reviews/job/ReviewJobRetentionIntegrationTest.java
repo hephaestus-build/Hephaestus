@@ -287,13 +287,19 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("payload-retention"));
         var pending = oldTerminalJob(workspace);
         pending.setProcessingStatus(ProcessingStatus.PENDING);
-        pending.setOutput(objectMapper.createObjectNode().put("receipt", "needed"));
+        pending.keepReport(objectMapper.createObjectNode().put("receipt", "needed"));
         var unsettled = oldTerminalJob(workspace);
         unsettled.setProcessingStatus(ProcessingStatus.NONE);
-        unsettled.setOutput(objectMapper.createObjectNode().put("receipt", "not yet settled"));
+        unsettled.keepReport(objectMapper.createObjectNode().put("receipt", "not yet settled"));
         var finished = oldTerminalJob(workspace);
-        finished.setOutput(objectMapper.createObjectNode().put("receipt", "delivered"));
-        jobRepository.saveAllAndFlush(List.of(pending, unsettled, finished));
+        finished.keepReport(objectMapper.createObjectNode().put("receipt", "delivered"));
+        var refused = oldTerminalJob(workspace);
+        refused.dropReport(RefusalOutcome.AUTHORITY_CHANGED);
+        var measured = oldTerminalJob(workspace);
+        jobRepository.saveAllAndFlush(List.of(pending, unsettled, finished, refused, measured));
+        runtimeJdbc.update(
+                "UPDATE review_job SET measured_status='TIMED_OUT', measured_error='It timed out.' WHERE id=?",
+                measured.getId());
         owners.ofWorkspaceJob(workspace.getId());
         var recordId = UUID.randomUUID();
         runtimeJdbc.update("""
@@ -309,6 +315,14 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
                 .isNotNull();
         assertThat(jobRepository.findById(finished.getId()).orElseThrow().getOutput())
                 .isNull();
+        assertThat(runtimeJdbc.queryForList(
+                        "SELECT id FROM review_job WHERE id IN (?, ?)"
+                                + " AND num_nonnulls(output, outcome, measured_status, measured_error) > 0",
+                        UUID.class,
+                        refused.getId(),
+                        measured.getId()))
+                .as("an outcome or a measurement's end goes with its job's payload, also without an output")
+                .isEmpty();
         assertThat(runtimeJdbc.queryForList("SELECT id FROM composition_record WHERE id=?", UUID.class, recordId))
                 .containsExactly(recordId);
         assertThat(jobRepository.deleteUnreferencedTerminalRowsOlderThan(cutoff, 500))

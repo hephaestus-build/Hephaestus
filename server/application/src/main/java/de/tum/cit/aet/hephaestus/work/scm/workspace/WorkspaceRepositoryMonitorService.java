@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -238,6 +239,28 @@ public class WorkspaceRepositoryMonitorService {
     public void removeRepositoryFromMonitor(WorkspaceContext workspaceContext, String nameWithOwner)
             throws EntityNotFoundException {
         removeRepositoryFromMonitor(requireSlug(workspaceContext), nameWithOwner);
+    }
+
+    /**
+     * Stops a repository that the tool deleted, also if the workspace is suspended, and erases the words of its work. A
+     * workspace that stopped it before has only the words left.
+     *
+     * @param providerId the server of the repository, or null if none is stored, and then no words of it are stored
+     */
+    @Transactional
+    public void removeDeletedRepository(
+            long workspaceId, IntegrationKind tool, @Nullable Long providerId, long nativeId) {
+        // Another tool can have a repository with the same ID.
+        if (workspaceLocks.lock(workspaceId).isEmpty()
+                || locks.holdActive(workspaceId, tool).isEmpty()) return;
+        removeMonitors(
+                workspaceId,
+                monitors.monitorOf(workspaceId, nativeId).stream()
+                        .map(monitor -> removalOf(monitor, false))
+                        .toList());
+        if (providerId != null) {
+            eventPublisher.publishEvent(new RepositoryDeletedInToolEvent(workspaceId, providerId, nativeId));
+        }
     }
 
     /** A removal keeps the native repository id carried by the payload; null only for a payload that omitted it. */

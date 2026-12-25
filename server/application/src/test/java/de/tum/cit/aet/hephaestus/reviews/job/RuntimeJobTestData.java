@@ -40,7 +40,7 @@ public final class RuntimeJobTestData {
 
     /** A capture's readiness report in which one practice runs, as every attempt that starts its sandbox has one. */
     public static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt) {
-        var contract = new SourceContractVersion("3.1.0");
+        var contract = new SourceContractVersion("3.2.0");
         var check = new SourceReadinessCheck(
                 new SourceKind("scm.pull-request.core"), contract, decidedAt, decidedAt, true, List.of());
         return new AutomatedReviewReadinessReport(
@@ -100,7 +100,8 @@ public final class RuntimeJobTestData {
     /**
      * Inserts the job's review if it is missing, and the job's run in the state its status needs: a queued run for a
      * queued job, a run leased under {@code max(1, attempt)} for a running one, an ended run otherwise. Call it before
-     * the job is saved; the database refuses a job and a run that disagree when the transaction commits.
+     * the job is saved; the database refuses a job and a run that disagree when the transaction commits. It turns
+     * practices on in the workspace, because a review runs only while they are.
      */
     public static ReviewJob persistParent(JdbcTemplate jdbc, ReviewJob job) {
         return persistParent(jdbc, job, ReviewKind.ITEM);
@@ -117,6 +118,7 @@ public final class RuntimeJobTestData {
                 job.getReviewId(),
                 job.getWorkspaceId());
         if (!Boolean.TRUE.equals(present)) {
+            jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", job.getWorkspaceId());
             long sourceId = (job.getReviewId().getLeastSignificantBits() & Long.MAX_VALUE) | 1;
             Long itemId = jdbc.queryForObject(
                     "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?, 'test.item', ?, now())"

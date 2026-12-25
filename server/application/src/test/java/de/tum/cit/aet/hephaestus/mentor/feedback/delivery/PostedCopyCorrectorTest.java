@@ -55,6 +55,7 @@ class PostedCopyCorrectorTest {
             1,
             1,
             false,
+            false,
             null,
             proof -> proof.getAsBoolean(),
             null);
@@ -140,6 +141,7 @@ class PostedCopyCorrectorTest {
                 1,
                 1,
                 false,
+                false,
                 null,
                 proof -> {
                     inFence.set(true);
@@ -189,6 +191,7 @@ class PostedCopyCorrectorTest {
                 JsonNodeFactory.instance.objectNode(),
                 1,
                 1,
+                false,
                 false,
                 null,
                 proof -> false,

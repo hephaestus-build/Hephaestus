@@ -265,6 +265,7 @@ class OwnerFunctionsDatabaseTest {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_purge", SEEDED);
 
         keptPlaces(database);
+        namedInPlans(database);
 
         sweepAsApplication(database, RowSweepRule.WORKSPACE_PURGE, 1, null);
 
@@ -276,6 +277,11 @@ class OwnerFunctionsDatabaseTest {
                     .containsExactly(BO_ELSEWHERE_OLD, BO_TIE, BO_REDACTED);
             assertThat(owner.queryForList("SELECT locator FROM feedback_copy_location", String.class))
                     .containsExactly("https://places.example/2");
+            for (String table : List.of("mentoring_plan", "mentoring_plan_version", "mentoring_plan_person")) {
+                assertThat(owner.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
+                        .as(table)
+                        .containsExactly(2L);
+            }
         }
     }
 
@@ -285,6 +291,28 @@ class OwnerFunctionsDatabaseTest {
             jdbc(connection).execute("""
                     INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
                     SELECT w, gen_random_uuid(), 'https://places.example/' || w, now(), 12 FROM generate_series(1, 2) w
+                    """);
+        }
+    }
+
+    /**
+     * A published plan in each workspace. Each names Bo in every role, and the one in the first workspace also names Ada
+     * as one of its people.
+     */
+    private static void namedInPlans(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            jdbc(connection).execute("""
+                    INSERT INTO mentoring_plan (id, workspace_id, draft, revision, audience, created_at, updated_at)
+                    SELECT CAST('00000000-0000-0000-0000-00000000900' || w AS uuid), w, '{}', 1, 'NAMED_PEOPLE', now(), now()
+                    FROM generate_series(1, 2) w;
+                    INSERT INTO mentoring_plan_version (plan_id, number, workspace_id, document, published_at)
+                    SELECT id, 1, workspace_id, '{}', now() FROM mentoring_plan;
+                    UPDATE mentoring_plan SET published_version = 1;
+                    INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
+                    SELECT id, role, 12, workspace_id, now()
+                    FROM mentoring_plan, (VALUES ('AUDIENCE'), ('CONTACT'), ('PUBLISHER')) roles(role);
+                    INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
+                    SELECT id, 'AUDIENCE', 11, workspace_id, now() FROM mentoring_plan WHERE workspace_id = 1;
                     """);
         }
     }
@@ -310,6 +338,7 @@ class OwnerFunctionsDatabaseTest {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_absorb", SEEDED);
 
         keptPlaces(database);
+        namedInPlans(database);
 
         sweepAsApplication(database, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
 
@@ -344,6 +373,76 @@ class OwnerFunctionsDatabaseTest {
             assertThat(owner.queryForList("SELECT person_account_id FROM feedback_copy_location", Long.class))
                     .as("the kept places of deleted copies follow their account in every workspace")
                     .containsExactly(11L, 11L);
+            assertThat(owner.query(
+                            "SELECT workspace_id, role, account_id FROM mentoring_plan_person ORDER BY 1, 2",
+                            (rs, row) -> rs.getLong(1) + " " + rs.getString(2) + " " + rs.getLong(3)))
+                    .as("the plans name the claiming account, and once where they named both accounts")
+                    .containsExactly(
+                            "1 AUDIENCE 11",
+                            "1 CONTACT 11",
+                            "1 PUBLISHER 11",
+                            "2 AUDIENCE 11",
+                            "2 CONTACT 11",
+                            "2 PUBLISHER 11");
+        }
+    }
+
+    /** Two features added rows to the same rules, each with its own replacement of the whole function. */
+    @Test
+    void shouldSweepTheKeptPlacesOfDeletedCopiesAndTheCapturedWorkByTheSameRules() throws Exception {
+        TestDatabase purged = TestDatabaseCleanup.copyDatabase("sweep_joined_purge", SEEDED);
+        seedKeptPlacesAndCaptures(purged);
+
+        sweepAsApplication(purged, RowSweepRule.WORKSPACE_PURGE, 1, null);
+
+        assertThat(keptPlacesAndCaptures(purged))
+                .as("the purge takes both from its workspace and neither from another")
+                .containsExactly("work 904 of 12", "place second of 12");
+
+        TestDatabase absorbed = TestDatabaseCleanup.copyDatabase("sweep_joined_absorb", SEEDED);
+        seedKeptPlacesAndCaptures(absorbed);
+
+        sweepAsApplication(absorbed, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
+
+        assertThat(keptPlacesAndCaptures(absorbed))
+                .as("the kept places follow the claimed account, and the sweep moves no captured work")
+                .containsExactly("work 903 of 11", "work 904 of 12", "place first of 11", "place second of 11");
+
+        TestDatabase expired = TestDatabaseCleanup.copyDatabase("sweep_joined_expiry", SEEDED);
+        seedKeptPlacesAndCaptures(expired);
+
+        sweepAsApplication(expired, "SELECT public.person_row_sweep('EXPIRED_CAPTURES', NULL, NULL, now())");
+
+        assertThat(keptPlacesAndCaptures(expired))
+                .as("the expiry of captured work takes no kept place")
+                .containsExactly("work 903 of 11", "place first of 11", "place second of 12");
+    }
+
+    /** One kept place and one captured work in each workspace; the capture in the second is past its expiry. */
+    private static void seedKeptPlacesAndCaptures(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            JdbcTemplate owner = jdbc(connection);
+            insertCapture(owner, 903, 11, 1, 1);
+            insertCapture(owner, 904, 12, 2, 400);
+            owner.update("""
+                    INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
+                    VALUES (1, gen_random_uuid(), 'first', now(), 11), (2, gen_random_uuid(), 'second', now(), 12)
+                    """);
+        }
+    }
+
+    private static List<String> keptPlacesAndCaptures(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            JdbcTemplate owner = jdbc(connection);
+            var rows = new ArrayList<>(owner.queryForList(
+                    "SELECT 'work ' || w.id || ' of ' || w.account_id FROM captured_work w"
+                            + " JOIN captured_version v ON v.work_id = w.id ORDER BY w.id",
+                    String.class));
+            rows.addAll(owner.queryForList(
+                    "SELECT 'place ' || locator || ' of ' || person_account_id FROM feedback_copy_location"
+                            + " ORDER BY locator",
+                    String.class));
+            return rows;
         }
     }
 
@@ -371,6 +470,8 @@ class OwnerFunctionsDatabaseTest {
                             "INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)"
                                     + " VALUES ('00000000-0000-0000-0000-00000000c001', now(), now(), 13, ?)",
                             space);
+                    insertCapture(owner, 901, 13, space, 1);
+                    insertCapture(owner, 902, 11, 1, 1);
                 }
                 sweepAsApplication(database, rule, space, null);
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
@@ -378,6 +479,29 @@ class OwnerFunctionsDatabaseTest {
                                     .queryForList(
                                             "SELECT id FROM conversation WHERE workspace_id = ?", UUID.class, space))
                             .isEmpty();
+                    assertThat(jdbc(connection).queryForList("SELECT id FROM captured_work ORDER BY id", Long.class))
+                            .as("the captured work goes with its workspace alone")
+                            .containsExactly(902L);
+                    assertThat(jdbc(connection).queryForList("SELECT work_id FROM captured_version", Long.class))
+                            .containsExactly(902L);
+                }
+            }
+            case EXPIRED_CAPTURES -> {
+                // One call deletes at most a batch, and a work goes only with its last version.
+                try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+                    JdbcTemplate owner = jdbc(connection);
+                    for (int n = 0; n < 21; n++) insertCapture(owner, 900 + n, 11, 1, 400);
+                    insertCapture(owner, 950, 12, 1, 1);
+                }
+                try (Connection connection = connect(PostgreSQLTestContainer.asApplication(database))) {
+                    assertThat(sweep(jdbc(connection), rule, null, null)).isEqualTo(20);
+                }
+                try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+                    JdbcTemplate owner = jdbc(connection);
+                    assertThat(owner.queryForList("SELECT work_id FROM captured_version ORDER BY work_id", Long.class))
+                            .containsExactly(920L, 950L);
+                    assertThat(owner.queryForList("SELECT id FROM captured_work ORDER BY id", Long.class))
+                            .containsExactly(920L, 950L);
                 }
             }
             case EXPIRED_EXPORTS -> {
@@ -421,9 +545,32 @@ class OwnerFunctionsDatabaseTest {
                 }
             }
             case ACCOUNT_ABSORB -> {
-                // The claiming account takes every conversation of the absorbed one.
+                // The claiming account takes the records of what Hephaestus said after a review. Two records of one
+                // review become one, with the stronger state.
+                try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+                    // The seed has no review.
+                    jdbc(connection).execute("""
+                            ALTER TABLE review_feedback DROP CONSTRAINT sfk_review_feedback_review;
+                            INSERT INTO review_feedback (id, workspace_id, review_id, audience, account_id, state, reason)
+                            SELECT gen_random_uuid(), 1, r.review::uuid, 'PERSON', r.account, r.state, r.reason
+                            FROM (VALUES
+                                ('00000000-0000-0000-0000-00000000f001', 11, 'FEEDBACK', NULL),
+                                ('00000000-0000-0000-0000-00000000f001', 12, 'SILENT', 'NOT_WRITTEN'),
+                                ('00000000-0000-0000-0000-00000000f002', 11, 'OPEN', NULL),
+                                ('00000000-0000-0000-0000-00000000f002', 12, 'SILENT', 'NEWER_REVIEW'),
+                                ('00000000-0000-0000-0000-00000000f003', 12, 'OPEN', NULL)
+                            ) AS r(review, account, state, reason)
+                            """);
+                }
                 sweepAsApplication(database, rule, 12, 11L);
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+                    assertThat(jdbc(connection)
+                                    .queryForList(
+                                            "SELECT concat_ws(' ', right(review_id::text, 1), account_id, state, reason)"
+                                                    + " FROM review_feedback ORDER BY review_id",
+                                            String.class))
+                            .containsExactly("1 11 FEEDBACK", "2 11 SILENT NEWER_REVIEW", "3 11 OPEN");
+                    // It also takes every conversation of the absorbed one.
                     assertThat(jdbc(connection)
                                     .queryForObject(
                                             "SELECT count(*) FROM conversation WHERE account_id = 12", Long.class))
@@ -913,13 +1060,14 @@ class OwnerFunctionsDatabaseTest {
     void shouldAnswerEveryRegisteredRuleThroughItsOwnBranch(RowSweepRule rule) throws SQLException {
         var arguments = switch (rule) {
             case WORKSPACE_PURGE -> new @Nullable Object[] {rule.name(), -1L, null, null};
+            case EXPIRED_CAPTURES -> new @Nullable Object[] {rule.name(), null, null, "-infinity"};
             case EXPIRED_EXPORTS -> new @Nullable Object[] {rule.name(), null, null, "-infinity"};
             case ACCOUNT_ABSORB -> new @Nullable Object[] {rule.name(), 11L, 11L, null};
             case EXPORT_SOURCES_CHANGED -> new @Nullable Object[] {rule.name(), -1L, null, null};
         };
         var refusal = switch (rule) {
             case WORKSPACE_PURGE -> Optional.of("lifecycle admission required");
-            case EXPIRED_EXPORTS -> Optional.<String>empty();
+            case EXPIRED_CAPTURES, EXPIRED_EXPORTS -> Optional.<String>empty();
             case ACCOUNT_ABSORB -> Optional.of("ACCOUNT_ABSORB needs two different accounts");
             case EXPORT_SOURCES_CHANGED -> Optional.of("runs only from the triggers of its sources");
         };
@@ -979,6 +1127,26 @@ class OwnerFunctionsDatabaseTest {
                     .as("branches of person_row_sweep")
                     .isEqualTo(names(RowSweepRule.values()));
         }
+    }
+
+    /** A captured work with one version that is this old and expires 90 days after its capture. */
+    private static void insertCapture(JdbcTemplate owner, long work, long account, long workspace, int ageDays) {
+        owner.update(
+                "INSERT INTO captured_work (id, workspace_id, account_id, kind, source_key, created_at)"
+                        + " VALUES (?, ?, ?, 'design.board', gen_random_uuid(), now())",
+                work,
+                workspace,
+                account);
+        owner.update(
+                "INSERT INTO captured_version (id, workspace_id, account_id, work_id, sequence_number, request_key,"
+                        + " content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
+                        + " SELECT gen_random_uuid(), ?, ?, ?, 1, gen_random_uuid(), '\\x01', repeat('0', 64),"
+                        + " 'figma-selection', 1, 'WHOLE_PAGE', at, at + interval '90 days'"
+                        + " FROM (SELECT now() - make_interval(days => ?) AS at) captured",
+                workspace,
+                account,
+                work,
+                ageDays);
     }
 
     private static Set<String> branches(JdbcTemplate jdbc, String function, String parameter) {

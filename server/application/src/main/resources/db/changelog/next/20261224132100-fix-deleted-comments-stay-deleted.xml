@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798048800000-1" author="hephaestus">
+        <comment>The provider's ID of each issue, merge request and comment that the provider deleted, so no later delivery stores it again. It holds no text and no author, and goes with its repository. One that was deleted before this change has no row.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+CREATE TABLE deleted_item (
+    repository_id BIGINT NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    native_id BIGINT NOT NULL,
+    CONSTRAINT deleted_item_pkey PRIMARY KEY (repository_id, kind, native_id),
+    CONSTRAINT ck_deleted_item_kind CHECK (kind IN ('ISSUE', 'MERGE_REQUEST', 'COMMENT', 'REVIEW_COMMENT', 'NOTE')),
+    CONSTRAINT fk_deleted_item_repository FOREIGN KEY (repository_id) REFERENCES repository(id) ON DELETE CASCADE
+)</sql>
+        <rollback><sql>DROP TABLE deleted_item</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

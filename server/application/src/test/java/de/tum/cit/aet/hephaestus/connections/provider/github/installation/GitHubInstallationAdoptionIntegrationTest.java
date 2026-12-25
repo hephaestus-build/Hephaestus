@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -31,7 +32,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -110,6 +113,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     private GitHubPendingInstallationJob pendingInstallations;
 
     @Autowired
+    private OAuthStateService states;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -176,6 +182,36 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         assertUnchangedAndWithoutWorkspace();
         verify(appTokens, never()).installation(installationId);
+    }
+
+    @Test
+    void shouldReopenTheClosedWorkspaceOfAPersonalAccountAfterAConnectAttemptEndedWithoutACallback() {
+        Workspace closed = closedWorkspaceOfAPerson(persistInstanceAdmin("Adopting admin"));
+        someoneStartsToConnect();
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
+        assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
+                .isNotNull();
+        jdbc.update("UPDATE oauth_state_nonce SET issued_at = now() - interval '1 day'");
+        givenGitHubConfirms("User");
+
+        ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
+        pendingInstallations.decidePending();
+
+        assertReopenedWithTheInstallation(closed);
+    }
+
+    @Test
+    void shouldReopenTheClosedWorkspaceOfAPersonalAccountWhenAnAdminAdoptsDuringAConnectAttempt() {
+        Account admin = persistInstanceAdmin("Adopting admin");
+        Workspace closed = closedWorkspaceOfAPerson(admin);
+        someoneStartsToConnect();
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        givenGitHubConfirms("User");
+
+        adopt(admin, HttpStatus.OK);
+
+        assertReopenedWithTheInstallation(closed);
     }
 
     @Test
@@ -617,6 +653,35 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     private void installationDeleted() {
         binding.end(installationId);
+    }
+
+    /** The person uninstalled the app. The next installation of the same account has a new ID. */
+    private Workspace closedWorkspaceOfAPerson(Account admin) {
+        installationCreated(WorkspaceSetup.AccountType.USER);
+        givenGitHubConfirms("User");
+        adopt(admin, HttpStatus.OK);
+        Workspace workspace = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
+        installationDeleted();
+        installationId--;
+        return workspace;
+    }
+
+    private void someoneStartsToConnect() {
+        String name = "elsewhere-" + accountId;
+        User owner = persistUser(name);
+        TestUserFactory.ensureAccountForUser(accountRepository, identities, owner);
+        Workspace elsewhere = createWorkspace(name, name, name, AccountType.ORG, owner);
+        states.issue(elsewhere.getId(), IntegrationKind.GITHUB, ownerOf(elsewhere));
+    }
+
+    private void assertReopenedWithTheInstallation(Workspace closed) {
+        assertThat(installationConnections.findWorkspaceId(installationId)).contains(closed.getId());
+        assertThat(workspaces.findById(closed.getId()).orElseThrow().getClosingAt())
+                .isNull();
+        assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.ADOPTED);
     }
 
     private GitHubInstallation request() {

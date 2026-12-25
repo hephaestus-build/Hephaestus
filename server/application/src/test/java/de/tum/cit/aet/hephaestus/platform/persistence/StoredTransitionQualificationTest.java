@@ -372,13 +372,22 @@ class StoredTransitionQualificationTest {
                     "agent_action uncertainty_resolution unset -> FOUND",
                     """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
-                            max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at)
+                            max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at, wanted, seen)
                         VALUES(gen_random_uuid(),978001,'DELIVER_FEEDBACK','work-target:978001:github:123#31',
                             'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),
-                            now(),now())""",
+                            now(),now(), 'PRESENT', 'UNKNOWN')""",
                     "UPDATE agent_action SET uncertainty_resolution = 'FOUND' WHERE workspace_id = 978001",
                     """
                     SELECT state = 'UNCERTAIN' AND uncertainty_resolution = 'FOUND'
+                    FROM agent_action WHERE workspace_id = 978001"""),
+            new StoredTransition("agent_action UNCERTAIN -> ADMITTED as a new revision", """
+                    INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
+                            max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen)
+                        VALUES(gen_random_uuid(),978001,'MENTOR_EFFECT','notice','notice','v0:notice','UNCERTAIN',3,3,
+                            now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(),'PRESENT','UNKNOWN')""", """
+                    UPDATE agent_action SET state='ADMITTED',wanted_revision=wanted_revision+1,payload='{}',attempts=0,
+                        write_started_at=NULL,stop_reason=NULL,ended_at=NULL WHERE workspace_id = 978001""", """
+                    SELECT state = 'ADMITTED' AND wanted_revision = 2 AND seen = 'UNKNOWN'
                     FROM agent_action WHERE workspace_id = 978001"""),
             new StoredTransition(
                     "a review thread stays with its replies when its root comment is deleted",

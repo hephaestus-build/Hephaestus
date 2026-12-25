@@ -107,7 +107,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
             return true;
         }
         // REPLACED only when a newer review measured this practice or can still measure it; otherwise its own sources
-        // moved. Either way the last review of the version to end asks for its follow-up: see ReviewClosure.
+        // moved. Either way the last review of the version to end asks for its follow-up: see ReviewFollowUp.
         var reason = state != Currentness.STALE
                 ? ReviewStopReason.READINESS_REFUSED
                 : reviews.existsNewerReviewTakingOverPractice(workspaceId, review.getId(), id.practiceId())

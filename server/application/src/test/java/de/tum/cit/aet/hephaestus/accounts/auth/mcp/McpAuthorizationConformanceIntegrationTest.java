@@ -363,6 +363,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         var answer = authorization.approve(
                 requestId,
                 accountId,
+                List.of("practices:read"),
                 new McpAuthorizationService.ApprovingSession(approvingJti, Instant.now(), null, null));
 
         assertThat(answer).isInstanceOf(McpAuthorizationService.Approval.Gone.class);
@@ -512,6 +513,95 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         flow.approval(memberCookie, requestId).expectStatus().isEqualTo(409).expectBody(Void.class);
     }
 
+    /** RFC 6749 § 3.3 and § 5.1: the account may grant less than the client asked for, and the token answer says so. */
+    @Test
+    void shouldGrantOnlyTheScopesThatTheAccountChose() {
+        McpAuthorizationFlow.Pkce pkce = McpAuthorizationFlow.newPkce();
+        UUID requestId = requestFor("practices:read practices:write", pkce);
+
+        URI callback = flow.approve(cookie, requestId, "practices:read");
+        McpAuthorizationFlow.Tokens tokens = flow.tokens(flow.token(flow.codeForm(
+                McpAuthorizationFlow.code(callback), pkce, slug, McpAuthorizationFlow.LOOPBACK_REDIRECT)));
+
+        assertThat(tokens.scope()).isEqualTo("practices:read");
+        assertThat(McpAuthorizationFlow.payload(tokens.accessToken())
+                        .path("scope")
+                        .asString())
+                .isEqualTo("practices:read");
+        assertThat(scopesOf(requestId)).isEqualTo("practices:read");
+        assertThat(jdbc.queryForObject(
+                        "SELECT details::jsonb->>'scopes' FROM auth_event WHERE event_type = 'MCP_CLIENT_APPROVED' AND account_id = ?",
+                        String.class,
+                        accountId))
+                .isEqualTo("practices:read");
+        for (String scope : List.of("practices:read practices:write", "no:such", "practices:read no:such")) {
+            Map<String, String> refresh = flow.refreshForm(tokens.refreshToken());
+            refresh.put("scope", scope);
+            assertThat(flow.tokenError(flow.token(refresh))).as(scope).isEqualTo("invalid_scope");
+        }
+        // A refused refresh rotates nothing, so the same refresh token still works.
+        assertThat(flow.tokens(flow.token(flow.refreshForm(tokens.refreshToken())))
+                        .scope())
+                .isEqualTo("practices:read");
+    }
+
+    /** The server decides: the page can neither add a scope nor approve without one. */
+    @Test
+    void shouldApproveNothingWhenTheChoiceIsEmptyOrNamesAScopeThatTheClientDidNotAskFor() {
+        UUID requestId = requestFor("practices:read", McpAuthorizationFlow.newPkce());
+
+        for (String[] choice : new String[][] {
+            {},
+            {"practices:write"},
+            {"practices:read", "practices:write"},
+            {"practices:read", "plans:read"},
+            {"practices:read", "no:such"},
+            {""},
+        }) {
+            flow.approval(cookie, requestId, choice)
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
+
+        assertThat(grantStatusById(requestId)).isEqualTo("PENDING");
+        assertThat(scopesOf(requestId)).isEqualTo("practices:read");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM client_sign_in_handoff WHERE mcp_client_grant_id = ?",
+                        Long.class,
+                        requestId))
+                .isZero();
+        flow.approve(cookie, requestId, "practices:read");
+    }
+
+    @Test
+    void shouldApproveNothingWhenTheListIsMissingOrHasANullEntry() {
+        UUID requestId = requestFor("practices:read practices:write", McpAuthorizationFlow.newPkce());
+
+        for (String body : List.of("{}", "{\"scopes\": [\"practices:read\", null]}")) {
+            flow.approvalOf(cookie, requestId, body)
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+
+            assertThat(grantStatusById(requestId)).as(body).isEqualTo("PENDING");
+            assertThat(scopesOf(requestId)).as(body).isEqualTo("practices:read practices:write");
+        }
+    }
+
+    /** No tool reads or drafts plans yet, so no client is offered a permission that gives nothing. */
+    @Test
+    void shouldRefuseAScopeThatNoToolNeeds() {
+        for (String scope : List.of("plans:read", "practices:read plans:draft", "no:such")) {
+            Map<String, String> parameters =
+                    flow.parameters(slug, McpAuthorizationFlow.newPkce(), McpAuthorizationFlow.LOOPBACK_REDIRECT);
+            parameters.put("scope", scope);
+            assertThat(McpAuthorizationFlow.query(flow.authorize(cookie, parameters)))
+                    .containsEntry("error", "invalid_scope");
+        }
+        assertThat(grantsOf(accountId)).isZero();
+    }
+
     @Test
     void shouldAnswerInvalidTargetForAWorkspaceWithoutMembership() {
         String otherSlug = slug + "-x";
@@ -549,6 +639,8 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
                 .expectBody()
                 .jsonPath("$.resource")
                 .isEqualTo(McpAuthorizationFlow.resource(slug))
+                .jsonPath("$.scopes_supported")
+                .isEqualTo(List.of("practices:read", "practices:write"))
                 .jsonPath("$.authorization_servers[0]")
                 .isEqualTo(McpAuthorizationFlow.ISSUER);
         webTestClient
@@ -560,6 +652,8 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
                 .expectBody()
                 .jsonPath("$.issuer")
                 .isEqualTo(McpAuthorizationFlow.ISSUER)
+                .jsonPath("$.scopes_supported")
+                .isEqualTo(List.of("practices:read", "practices:write"))
                 .jsonPath("$.code_challenge_methods_supported[0]")
                 .isEqualTo("S256")
                 .jsonPath("$.client_id_metadata_document_supported")
@@ -616,6 +710,17 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
                 .expectBody(Void.class);
         assertThat(flow.tokenError(flow.token(flow.refreshForm(tokens.refreshToken()))))
                 .isEqualTo("invalid_grant");
+    }
+
+    private UUID requestFor(String scope, McpAuthorizationFlow.Pkce pkce) {
+        Map<String, String> parameters = flow.parameters(slug, pkce, McpAuthorizationFlow.LOOPBACK_REDIRECT);
+        parameters.put("scope", scope);
+        return McpAuthorizationFlow.consentRequest(flow.authorize(cookie, parameters));
+    }
+
+    private String scopesOf(UUID grantId) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT scopes FROM mcp_client_grant WHERE id = ?", String.class, grantId));
     }
 
     private String approvedCode(McpAuthorizationFlow.Pkce pkce, String redirectUri) {

@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -88,7 +88,7 @@ class ProjectTeamPersonDataIntegrationTest extends BaseIntegrationTest {
         UUID request = eraseThroughARequest(student, false);
 
         // The stores did the work, and not a database cascade: one deleted its rows, one cleared its authors.
-        var receipts = PersonDataStoreReceipt.counts(
+        var receipts = PersonDataReceiptCounts.of(
                 mapper, Objects.requireNonNull(personData.get(request).request().getCompletedJson()));
         assertThat(receipts).containsEntry("project_team_member", 2L).containsEntry("team_decision", 2L);
         assertThat(members(student)).isZero();

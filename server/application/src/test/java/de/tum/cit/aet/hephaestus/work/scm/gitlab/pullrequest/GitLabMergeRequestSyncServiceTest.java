@@ -22,6 +22,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -188,7 +189,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.abortedError(0));
         assertThat(scriptedResponses).hasSize(1);
@@ -210,7 +211,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new PessimisticLockingFailureException(
                         "private-statement-canary", new SQLException("private-row-canary", "55P03")))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.backfillMergeRequests(SCOPE_ID, repository, null, 1))
                 .isEqualTo(BackfillBatchResult.abortedWithError());
@@ -233,7 +234,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"))
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();
@@ -960,7 +961,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 }));
         when(discussionSyncService.syncDiscussionsForMergeRequest(any(), any(), anyInt(), any(), any()))
                 .thenThrow(failed)
-                .thenReturn(new GitLabDiscussionSyncService.Sync(1, Outcome.WHOLE));
+                .thenReturn(new GitLabDiscussionSyncService.Sync(1, ScmDiscussionRead.of(Outcome.WHOLE)));
 
         assertThat(service.syncMergeRequests(SCOPE_ID, repository, null, null, read))
                 .isEqualTo(new RecentSyncResult(SyncResult.abortedError(1), null));

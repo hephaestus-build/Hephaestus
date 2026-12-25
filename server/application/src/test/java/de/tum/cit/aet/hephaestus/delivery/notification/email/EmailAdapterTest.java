@@ -99,6 +99,7 @@ class EmailAdapterTest extends BaseUnitTest {
                 1,
                 1,
                 false,
+                false,
                 null,
                 proof -> {
                     fenced++;

@@ -275,16 +275,23 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         Instant getStartedAt();
     }
 
+    /** A practice that a review of an item left unmeasured, and when that review was asked for. */
+    interface OwedPractice {
+        long getPracticeId();
+
+        Instant getAskedAt();
+    }
+
     /**
      * Practices whose newest review of the item withheld them for one of {@code reasons}. A cancellation, for whatever
      * reason, decides nothing about a practice, so the review before it does. A practice that an older review handed
      * over as {@code REPLACED} stays owed when {@code reasons} carry {@code REPLACED} and the review that took it over
-     * withheld it for a failure, or because the review settings changed: that review never measured it, and those
+     * withheld it for a failure, or in an earlier version because the review settings changed: that review never measured it, and those
      * reasons are not carried on their own. A failure is any reason outside {@code deliberate}.
      */
     @Query(value = """
-        SELECT ranked.practice_id FROM (
-          SELECT m.practice_id, m.state, m.reason,
+        SELECT ranked.practice_id AS practiceId, ranked.created_at AS askedAt FROM (
+          SELECT m.practice_id, m.state, m.reason, r.created_at,
                  row_number() OVER newest AS newest_rank,
                  lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
           FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
@@ -297,23 +304,23 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
               AND ranked.before_state='WITHHELD' AND ranked.before_reason='REPLACED'
               AND ranked.before_reason IN (:reasons)))
         """, nativeQuery = true)
-    List<Long> lastWithheldPracticeIds(
+    List<OwedPractice> lastWithheld(
             long workspaceId, long itemId, Collection<String> reasons, Collection<String> deliberate);
 
-    /** {@link #lastWithheldPracticeIds(long, long, Collection, Collection)} with {@link ReviewWithholdings#NOT_OWED_AFTER_HANDOVER}. */
-    default List<Long> lastWithheldPracticeIds(long workspaceId, long itemId, Collection<String> reasons) {
-        return lastWithheldPracticeIds(workspaceId, itemId, reasons, ReviewWithholdings.NOT_OWED_AFTER_HANDOVER);
+    /** {@link #lastWithheld(long, long, Collection, Collection)} with {@link ReviewWithholdings#NOT_OWED_AFTER_HANDOVER}. */
+    default List<OwedPractice> lastWithheld(long workspaceId, long itemId, Collection<String> reasons) {
+        return lastWithheld(workspaceId, itemId, reasons, ReviewWithholdings.NOT_OWED_AFTER_HANDOVER);
     }
 
     /**
      * Practices whose newest review of the item, cancellations and trials aside, is at {@code version} and withheld them for one
      * of {@code reasons}: what that version still owes. A practice handed over as {@code REPLACED} to a review at
-     * {@code version} that withheld it for a failure, or because the review settings changed, is owed as well, as in
-     * {@link #lastWithheldPracticeIds(long, long, Collection, Collection)}.
+     * {@code version} that withheld it for a failure, or in an earlier version because the review settings changed, is owed as well, as in
+     * {@link #lastWithheld(long, long, Collection, Collection)}.
      */
     @Query(value = """
-        SELECT ranked.practice_id FROM (
-          SELECT m.practice_id, m.state, m.reason, r.item_version,
+        SELECT ranked.practice_id AS practiceId, ranked.created_at AS askedAt FROM (
+          SELECT m.practice_id, m.state, m.reason, r.item_version, r.created_at,
                  row_number() OVER newest AS newest_rank,
                  lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
           FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
@@ -326,11 +333,12 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
               AND ranked.before_state='WITHHELD' AND ranked.before_reason='REPLACED'
               AND ranked.before_reason IN (:reasons)))
         """, nativeQuery = true)
-    List<Long> owedAtVersion(
+    List<OwedPractice> owedAtVersion(
             long workspaceId, long itemId, String version, Collection<String> reasons, Collection<String> deliberate);
 
     /** {@link #owedAtVersion(long, long, String, Collection, Collection)} with {@link ReviewWithholdings#NOT_OWED_AFTER_HANDOVER}. */
-    default List<Long> owedAtVersion(long workspaceId, long itemId, String version, Collection<String> reasons) {
+    default List<OwedPractice> owedAtVersion(
+            long workspaceId, long itemId, String version, Collection<String> reasons) {
         return owedAtVersion(workspaceId, itemId, version, reasons, ReviewWithholdings.NOT_OWED_AFTER_HANDOVER);
     }
 

@@ -15,9 +15,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -46,6 +47,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Batch;
@@ -160,6 +162,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private CommitIdentityResolutionService service;
 
+    @Autowired
+    private CommitErasure erasure;
+
+    @Autowired
+    private IdentityProviderLookup origins;
+
     private final Map<Long, List<Long>> monitoredBy = new HashMap<>();
     private List<Long> monitoredByDefault = List.of();
     private final RepositoryScopeProvider scopes = (_, nativeIds) -> nativeIds.stream()
@@ -172,6 +180,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private @Nullable Instant batchDeadline;
     private Pause.Cause batchCause = Pause.Cause.THROTTLE;
     private boolean batchLostItsCredential;
+    private boolean asksAboutNewAuthors;
     private @Nullable CommitIdentityResolutionJob job;
 
     /** The workspace that monitors each repository unless a test names another. */
@@ -267,6 +276,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     resolutions,
                     pauses,
                     service,
+                    erasure,
+                    origins,
                     new CommitIdentityResolutionProperties(true, 50),
                     List.of(adapter),
                     scopes,
@@ -366,14 +377,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private CommitIdentityProvider providerAt(IntegrationKind kind, String endpoint) {
-        var suppression = mock(PersonProcessingSuppression.class);
+        var removals = mock(Removals.class);
         if (kind == IntegrationKind.GITLAB) {
             var socket = ExchangeFunctions.create(new ReactorClientHttpConnector());
             return gitLabIdentities(
                     request -> socket.exchange(ClientRequest.from(request)
                             .url(URI.create(endpoint))
                             .build()),
-                    suppression);
+                    removals);
         }
         var clients = mock(GitHubGraphQlClientProvider.class);
         when(clients.forConnection(anyLong(), any(), any(), any()))
@@ -390,6 +401,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 mock(CommitContributorRepository.class),
                 resolutions,
                 mock(CommitAuthorResolver.class),
+                erasure,
                 clients,
                 mock(GitHubGraphQlSyncCoordinator.class),
                 mock(GitHubExceptionClassifier.class),
@@ -397,20 +409,18 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 SourceWritesFixture.over(new PassThroughTransactionTemplate()),
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
-        return new GitHubCommitIdentityProvider(reader, users, suppression);
+        return new GitHubCommitIdentityProvider(reader, users, removals);
     }
 
-    private GitLabCommitIdentityProvider gitLabIdentities(
-            ExchangeFunction answers, PersonProcessingSuppression suppression) {
+    private GitLabCommitIdentityProvider gitLabIdentities(ExchangeFunction answers, Removals removals) {
         var gitlab = GitLabCallsFixture.over(
                 sourceCredentials, () -> applicationWebClients.clone().exchangeFunction(answers));
-        var properties = mock(GitLabSyncProperties.class);
-        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(10), Duration.ofSeconds(10), Duration.ZERO);
         return new GitLabCommitIdentityProvider(
                 new GitLabGraphQlClientProvider(gitlab),
                 properties,
                 mock(GitLabUserService.class),
-                suppression,
+                removals,
                 sourceConnections,
                 pauses);
     }
@@ -658,6 +668,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         User wrong = user("wrong");
         User erased = user("erased");
         long commit = commit(repository(), wrong, null, EMAIL);
+        long elsewhere = commit(repository(), null, null, EMAIL);
         jdbc.update(
                 "INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind)"
                         + " VALUES (?, ?, ?, '', 'ERASED')",
@@ -669,13 +680,20 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 question -> providerKnows ? new Answer.Erased() : new Answer.Account(id(erased), erased.getNativeId());
 
         run(50);
+        run(50);
 
         assertThat(authorOf(commit)).isNull();
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM git_commit WHERE author_erased AND author_email IS NULL AND message = ''",
+                        Long.class))
+                .as("the commit of the question and the one in another repository")
+                .containsExactlyInAnyOrder(commit, elsewhere);
         assertThat(states()).containsOnly("RESOLVED");
         assertThat(changes.count()).isEqualTo(1);
         assertThat(meters.counter("commit.identity.resolutions", "outcome", "erased")
                         .count())
-                .isEqualTo(1);
+                .as("the answer, and the question of the other repository that it settled")
+                .isEqualTo(2);
     }
 
     @ParameterizedTest
@@ -801,8 +819,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 resolutions,
                 pauses,
                 service,
+                erasure,
+                origins,
                 new CommitIdentityResolutionProperties(true, 50),
-                List.of(gitLabIdentities(gitlab, mock(PersonProcessingSuppression.class))),
+                List.of(gitLabIdentities(gitlab, mock(Removals.class))),
                 scopes,
                 sourceConnections,
                 meters);
@@ -997,6 +1017,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 resolutions,
                 pauses,
                 service,
+                erasure,
+                origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
                 scopes,
@@ -1042,6 +1064,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 resolutions,
                 pauses,
                 service,
+                erasure,
+                origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
                 scopes,
@@ -1090,6 +1114,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 resolutions,
                 pauses,
                 service,
+                erasure,
+                origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
                 scopes,
@@ -1118,6 +1144,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 resolutions,
                 pauses,
                 failing,
+                erasure,
+                origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(new TableProvider()),
                 scopes,
@@ -1149,6 +1177,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 resolutions,
                 watchedPauses,
                 service,
+                erasure,
+                origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(new TableProvider()),
                 scopes,
@@ -1418,6 +1448,131 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldAskOnceWhoWroteTheNewCommitsBehindTheEmailsThatWait() throws Exception {
+        asksAboutNewAuthors = true;
+        Repository repository = repository();
+        long older = commit(repository, null, null, "older@example.com");
+        seed();
+        User author = user("author");
+        long first = commit(repository, null, null, EMAIL);
+        long second = commit(repository, null, null, EMAIL);
+        List<String> asked = new ArrayList<>();
+        provider = question -> {
+            asked.add(question.email());
+            return EMAIL.equals(question.email())
+                    ? new Answer.Account(id(author), author.getNativeId())
+                    : new Answer.NoAccount();
+        };
+
+        run(1);
+        run(50);
+        run(50);
+
+        assertThat(asked).containsExactly("older@example.com", EMAIL);
+        assertThat(authorOf(older)).isNull();
+        assertThat(List.of(first, second))
+                .allSatisfy(commit -> assertThat(authorOf(commit)).isEqualTo(author.getId()));
+    }
+
+    @Test
+    void shouldAskAgainForANewCommitOnlyWhenTheEmailHasAnAccount() throws Exception {
+        asksAboutNewAuthors = true;
+        Repository repository = repository();
+        User author = user("author");
+        commit(repository, null, null, EMAIL);
+        commit(repository, null, null, "nobody@example.com");
+        provider = question -> EMAIL.equals(question.email())
+                ? new Answer.Account(id(author), author.getNativeId())
+                : new Answer.NoAccount();
+        run(50);
+        long linkedLater = commit(repository, null, null, EMAIL);
+        commit(repository, null, null, "nobody@example.com");
+        List<String> askedAgain = new ArrayList<>();
+        var answers = provider;
+        provider = question -> {
+            askedAgain.add(question.email());
+            return answers.apply(question);
+        };
+
+        run(50);
+
+        assertThat(askedAgain).containsExactly(EMAIL);
+        assertThat(authorOf(linkedLater)).isEqualTo(author.getId());
+        assertThat(states()).containsExactlyInAnyOrder("RESOLVED", "NO_ACCOUNT");
+    }
+
+    /** The statements are those of the "Undo" section of the operator guide for commit links. */
+    @Test
+    void shouldKeepAnUndoneLinkOnceTheOperatorEndedTheQuestion() throws Exception {
+        asksAboutNewAuthors = true;
+        Repository repository = repository();
+        User wrong = user("wrong");
+        long undone = commit(repository, null, null, EMAIL);
+        List<String> asked = new ArrayList<>();
+        provider = question -> {
+            asked.add(question.email());
+            return new Answer.Account(id(wrong), wrong.getNativeId());
+        };
+        run(50);
+        assertThat(authorOf(undone)).isEqualTo(wrong.getId());
+
+        assertThat(jdbc.update("""
+                UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = now()
+                  FROM git_commit asked, git_commit undone
+                 WHERE undone.id = ? AND asked.id = q.commit_id
+                   AND q.repository_id = undone.repository_id
+                   AND q.source = 'AUTHOR' AND asked.author_email = undone.author_email
+                """, undone)).isOne();
+        jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ? AND author_id = ?", undone, wrong.getId());
+        long later = commit(repository, null, null, EMAIL);
+        run(50);
+
+        assertThat(asked).containsExactly(EMAIL);
+        assertThat(authorOf(undone)).isNull();
+        assertThat(authorOf(later)).isNull();
+    }
+
+    @Test
+    void shouldQueueNoNewAuthorOfARepositoryThatNoConnectionReads() throws Exception {
+        asksAboutNewAuthors = true;
+        monitoredByDefault = List.of();
+        commit(repository(), null, null, EMAIL);
+
+        run(50);
+
+        assertThat(states()).isEmpty();
+    }
+
+    /** GitHub's own enrichment asks about the emails of new commits. */
+    @Test
+    void shouldQueueNoNewAuthorOfAProviderWhoseSyncAsksItself() throws Exception {
+        commit(repository(), null, null, EMAIL);
+
+        run(50);
+
+        assertThat(states()).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveAnErasedPersonsEmailFromANewCommitOfAKnownEmail() throws Exception {
+        asksAboutNewAuthors = true;
+        Repository repository = repository();
+        User author = user("author");
+        commit(repository, null, null, EMAIL);
+        provider = question -> new Answer.Account(id(author), author.getNativeId());
+        run(50);
+        long later = commit(repository, null, null, EMAIL);
+        provider = question -> new Answer.Erased();
+
+        run(50);
+
+        assertThat(jdbc.queryForMap("SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+                .containsEntry("author_email", null)
+                .containsEntry("message", "")
+                .containsEntry("author_erased", true);
+    }
+
+    @Test
     void shouldEndTheQuestionWhenErasureRemovedTheEmail() throws Exception {
         long commit = commit(repository(), null, null, EMAIL);
         seed();
@@ -1425,7 +1580,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         run(50);
 
-        assertThat(states()).containsOnly("UNANSWERED");
+        assertThat(states()).containsOnly("RESOLVED");
+        assertThat(meters.counter("commit.identity.resolutions", "outcome", "erased")
+                        .count())
+                .isEqualTo(1);
     }
 
     @Test
@@ -1514,6 +1672,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 resolutions,
                 pauses,
                 service,
+                erasure,
+                origins,
                 new CommitIdentityResolutionProperties(true, batchSize),
                 List.of(new TableProvider()),
                 scopes,
@@ -1549,6 +1709,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         @Override
         public IntegrationKind kind() {
             return IntegrationKind.GITHUB;
+        }
+
+        @Override
+        public boolean asksAboutNewAuthors() {
+            return asksAboutNewAuthors;
         }
 
         @Override

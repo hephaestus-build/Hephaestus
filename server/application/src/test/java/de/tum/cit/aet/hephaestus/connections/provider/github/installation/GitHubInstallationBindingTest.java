@@ -241,6 +241,33 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldBindTheEarlierWorkspaceOfAPersonalAccountWhenApprovalIsNeededForANewOne() {
+        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        when(gitHubInstallations.lockWorkspaceOfPerson(ACCOUNT)).thenReturn(Optional.of(WORKSPACE));
+        when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
+
+        assertThat(report(AccountType.USER).workspaceId()).isEqualTo(WORKSPACE);
+
+        verify(gitHubInstallations).reopen(WORKSPACE);
+        verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, AccountType.USER, WORKSPACE);
+    }
+
+    @Test
+    void shouldReopenNoWorkspaceWhenTheInstallationIsDeclinedOrItsPersonIsErased() {
+        lenient().when(gitHubInstallations.lockWorkspaceOfPerson(ACCOUNT)).thenReturn(Optional.of(WORKSPACE));
+        when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
+        assertThat(report(AccountType.USER).workspaceId()).isNull();
+
+        when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(false);
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        assertThat(report(AccountType.USER).workspaceId()).isNull();
+
+        verify(gitHubInstallations, never()).lockWorkspaceOfPerson(anyLong());
+        assertNothingBound();
+    }
+
+    @Test
     void shouldLeaveNoRequestWhenTheInstallationIsDecided() {
         when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
         lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
@@ -330,6 +357,57 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         order.verify(connection).get();
         order.verify(gitHubInstallations, times(recordable ? 1 : 0))
                 .recordBound(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION, WORKSPACE);
+    }
+
+    /** The erasure can have missed the workspace, so each way to bind an erased person's account leaves it to the purge. */
+    @Test
+    void shouldLeaveTheLoginToThePurgeWhenTheAccountBelongsToAnErasedPerson() {
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        when(work.provision(any(), any(), any(), any())).thenReturn(Optional.of(WORKSPACE));
+
+        report(AccountType.USER);
+
+        var order = inOrder(connector);
+        order.verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        order.verify(connector).leaveLoginToPurge(WORKSPACE);
+        assertNothingRecorded();
+    }
+
+    @Test
+    void shouldLeaveTheLoginToThePurgeWhenAnErasedPersonsConnectionWaitsForAPerson() {
+        known("ACTIVE");
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        when(gitHubInstallations.awaitsPerson(WORKSPACE, INSTALLATION)).thenReturn(true);
+
+        report(AccountType.USER);
+
+        verify(connector).leaveLoginToPurge(WORKSPACE);
+    }
+
+    @Test
+    void shouldLeaveTheLoginToThePurgeAfterTheConnectionRowWhenAPersonConnectsAnErasedPersonsAccount() {
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        Supplier<String> connection = mock();
+        when(connection.get()).thenReturn("stored");
+
+        binding.connect(
+                new VerifiedInstallation(installation(AccountType.USER), RepositorySelection.ALL),
+                WORKSPACE,
+                connection);
+
+        var order = inOrder(connection, connector);
+        order.verify(connection).get();
+        order.verify(connector).leaveLoginToPurge(WORKSPACE);
+    }
+
+    @Test
+    void shouldLeaveNothingToThePurgeWhenTheReportDoesNotNameTheAccountById() {
+        when(work.provision(any(), any(), any(), any())).thenReturn(Optional.of(WORKSPACE));
+
+        binding.report(new InstallationData(INSTALLATION, null, "acme", AccountType.USER, null, List.of()), null);
+
+        verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        verify(connector, never()).leaveLoginToPurge(anyLong());
     }
 
     @Test

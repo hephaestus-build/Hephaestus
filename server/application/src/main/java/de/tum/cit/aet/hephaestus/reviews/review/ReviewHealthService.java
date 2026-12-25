@@ -40,6 +40,7 @@ public class ReviewHealthService {
     private final PracticeReviewSettingsService settings;
     private final ReviewPracticeQueries practices;
     private final FeedbackModeQuery feedbackModes;
+    private final StoppedPractices stopped;
     private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
 
     @Transactional(readOnly = true)
@@ -61,6 +62,10 @@ public class ReviewHealthService {
                     new QueueBudgetEvidenceDTO(snapshot.heldForBudget()),
                     "get_review_queue"));
         }
+        var practicesInUse = practices.inUse(workspaceId).stream()
+                .filter(practice -> !practice.stopped())
+                .toList();
+        problems.addAll(stopped.problems(workspaceId, practicesInUse));
         if (config.deliveryStatus() == PracticeDeliveryStatus.PAUSED) {
             problems.add(new Problem(
                     Code.DELIVERY_PAUSED,
@@ -68,7 +73,7 @@ public class ReviewHealthService {
                     new DeliveryEvidenceDTO(config.deliveryStatus()),
                     "get_review_settings"));
         }
-        var inUse = practices.inUse(workspaceId).stream().map(PracticeFacts::id).toList();
+        var inUse = practicesInUse.stream().map(PracticeFacts::id).toList();
         var modes = feedbackModes.effectiveModes(workspaceId, inUse);
         long off = inUse.stream()
                 .filter(id -> modes.getOrDefault(id, FeedbackMode.OFF) == FeedbackMode.OFF)

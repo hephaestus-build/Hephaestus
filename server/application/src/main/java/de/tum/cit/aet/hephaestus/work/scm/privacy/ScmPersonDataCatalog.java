@@ -11,9 +11,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -48,6 +51,9 @@ import tools.jackson.databind.ObjectMapper;
     "issue_merger"
 })
 public class ScmPersonDataCatalog implements PersonDataCatalog {
+    /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
+    static final String ERASED_LOGIN = "erased:";
+
     private static final String GIT_COMMIT_COLUMNS =
             "id,sha,message,message_body,html_url,authored_at,committed_at,additions,deletions,changed_files,"
                     + "author_email,signature_valid,authored_by_committer,committed_via_web,parent_count,last_sync_at,"
@@ -69,7 +75,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.id = ANY(:users)",
                         "id,created_at,updated_at,avatar_url,email,html_url,login,name,type,native_id,provider_id",
                         "id",
-                        "login='erased:'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
+                        "login='" + ERASED_LOGIN + "'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
                         700),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
@@ -221,7 +227,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "issue",
                         "issue",
                         "t.author_id = ANY(:users)",
-                        "issue_type,id,created_at,updated_at,closed_at,comments_count,html_url,is_locked,number,state,title,additions,changed_files,commits,deletions,is_draft,is_merged,merged_at,author_id,milestone_id,repository_id,merged_by_id,last_sync_at,state_reason,body,parent_issue_id,sub_issues_total,sub_issues_completed,sub_issues_percent_completed,issue_type_id,merge_state_status,mergeable,review_decision,head_ref_name,head_ref_oid,base_ref_name,base_ref_oid,native_id,provider_id,merge_commit_sha,deleted_at,head_check_sha,head_check_state,reviewers_observed_at,head_check_observed_at,discussions_observed_at",
+                        "issue_type,id,created_at,updated_at,closed_at,comments_count,html_url,is_locked,number,state,title,additions,changed_files,commits,deletions,is_draft,is_merged,merged_at,author_id,milestone_id,repository_id,merged_by_id,last_sync_at,state_reason,body,parent_issue_id,sub_issues_total,sub_issues_completed,sub_issues_percent_completed,issue_type_id,merge_state_status,mergeable,review_decision,head_ref_name,head_ref_oid,base_ref_name,base_ref_oid,native_id,provider_id,merge_commit_sha,deleted_at,head_check_sha,head_check_state,reviewers_observed_at,head_check_observed_at,discussions_observed_at,read_whole_at",
                         "id",
                         "author_id=NULL,body=NULL,title='Erased work',html_url=NULL,authored_text_erased=TRUE",
                         250,
@@ -304,7 +310,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         190,
-                        "t.commit_id IN (SELECT c.id FROM git_commit c WHERE " + stillTheirText("c") + ")"),
+                        // The step before this one decided whose text it is. A link that changed since then must not
+                        // take the list of a commit that keeps its message.
+                        "t.commit_id IN (SELECT c.id FROM git_commit c WHERE c.authored_text_erased)"),
                 new CommitPersonDataStore(
                         jdbc,
                         mapper,
@@ -392,8 +400,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
      * an earlier step deletes the contributor rows that it reads.
      */
     private static class CommitPersonDataStore extends JdbcPersonDataStore {
+        private final NamedParameterJdbcTemplate jdbc;
         private final String table;
         private final boolean deletes;
+        private final boolean clearsSigner;
         private final String stillTheirs;
 
         CommitPersonDataStore(
@@ -408,8 +418,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                 int order,
                 String stillTheirs) {
             super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+            this.jdbc = jdbc;
             this.table = table;
             this.deletes = redaction.isEmpty();
+            this.clearsSigner = redaction.contains("signature_signer_login=NULL");
             this.stillTheirs = stillTheirs;
         }
 
@@ -417,10 +429,50 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
+            if (clearsSigner) clearSigner(selection, frozenScope);
             return deletes
                     ? selection.rows().size()
                             - querySelected("'1'", table + " t", selection).size()
                     : erased;
+        }
+
+        /**
+         * Clears the person's login as the signer of every commit of their provider: no selection holds a commit that
+         * they only signed. The restriction can have emptied their profile by now, so the names of the request find the
+         * login. They also hold names that are no login, so a login that another stored person has now stays.
+         *
+         * <p>A corrected link moves the author or the committer of a selected commit, but not the signer, who can be the
+         * erased person under an earlier login. So a selected commit keeps only the login of a person whom it still
+         * links. The receipt counts neither.
+         */
+        private void clearSigner(PersonDataSelection selection, PersonScope scope) {
+            var commits = selection.rows().stream()
+                    .map(row ->
+                            Long.valueOf(Objects.requireNonNull(row.columns().get("id"))))
+                    .toArray();
+            jdbc.update(
+                    """
+                    UPDATE git_commit c SET signature_signer_login = NULL
+                    FROM repository r
+                    WHERE r.id = c.repository_id AND c.signature_signer_login IS NOT NULL
+                      AND ((lower(c.signature_signer_login) IN (SELECT lower(name) FROM unnest(:names) name)
+                            AND EXISTS (SELECT 1 FROM "user" person
+                                WHERE person.id = ANY(:users) AND person.provider_id = r.provider_id)
+                            AND NOT EXISTS (SELECT 1 FROM "user" other
+                                WHERE other.id <> ALL(:users) AND other.provider_id = r.provider_id
+                                  AND lower(other.login) = lower(c.signature_signer_login)))
+                        OR (c.id = ANY(:commits)
+                            AND NOT EXISTS (SELECT 1 FROM "user" linked
+                                WHERE linked.id IN (c.author_id, c.committer_id)
+                                  AND lower(linked.login) = lower(c.signature_signer_login))))
+                    """,
+                    Map.of(
+                            "commits",
+                            new SqlArrayValue("bigint", commits),
+                            "users",
+                            new SqlArrayValue("bigint", scope.userIds().toArray()),
+                            "names",
+                            new SqlArrayValue("text", scope.names().toArray())));
         }
     }
 }

@@ -83,6 +83,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 number,
                 1L,
                 false,
+                false,
                 null,
                 proof -> {
                     fenced.set(true);
@@ -182,7 +183,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
     void shouldWaitAsLongAsSlackAsksForARateLimit() {
         answers(new SlackReplyDeletion.Outcome.Transient("ratelimited", Duration.ofSeconds(90)));
 
-        assertThat(attempt(1)).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(90)));
+        assertThat(attempt(1)).isEqualTo(new ActionResult.NotWritten(Duration.ofSeconds(90)));
     }
 
     /** Row 7: the cap ends every "not now" 24 hours after the first attempt; the reply is listed, never gone. */
@@ -202,7 +203,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
         startedAt(NOW.minus(Duration.ofHours(24)).plus(Duration.ofMinutes(10)));
         answers(new SlackReplyDeletion.Outcome.Transient("ratelimited", Duration.ofHours(1)));
 
-        assertThat(attempt(5)).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(10)));
+        assertThat(attempt(5)).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(10)));
     }
 
     /** Row 28: a delete that a restore brought back past its window still gets one attempt before it ends. */

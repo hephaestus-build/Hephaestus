@@ -30,7 +30,7 @@ public final class DefinitionTestFixtures {
                 null,
                 AboutRole.AUTHOR,
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
@@ -54,8 +54,27 @@ public final class DefinitionTestFixtures {
                 null,
                 null,
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(new PracticeReadSource(new SourceKind("team.work.elements"), ReadNeed.REQUIRED))),
+                new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
+                "Each decision on the board names the step that leads to it.",
+                null,
+                null,
+                false,
+                new PracticeGuidance(null, null, null, null, null),
+                null);
+    }
+
+    /** A practice for a board that a member captured for a private review: it names no event and no person. */
+    public static PracticeDefinition capturedBoard() {
+        return new PracticeDefinition(
+                "Show the decision path",
+                new ReviewOn(List.of(), Map.of()),
+                null,
+                null,
+                new PracticeReads(
+                        "3.2.0",
+                        List.of(new PracticeReadSource(new SourceKind("design.work.elements"), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Each decision on the board names the step that leads to it.",
                 null,
@@ -128,7 +147,7 @@ public final class DefinitionTestFixtures {
                 new ReviewOn(List.of(new ItemEventName(kind.value() + "." + event)), Map.of()),
                 null,
                 kind.value().equals("scm.file") || kind.value().equals("scm.repository") ? null : AboutRole.AUTHOR,
-                new PracticeReads("3.1.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
+                new PracticeReads("3.2.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
                 script,
@@ -155,17 +174,17 @@ public final class DefinitionTestFixtures {
                 original.reviewOn(),
                 original.appliesWhen(),
                 original.about(),
-                new PracticeReads("3.1.0", original.reads().sources()),
+                new PracticeReads("3.2.0", original.reads().sources()),
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                scanOn(original.scan(), "3.1.0"),
+                scanOn(original.scan(), "3.2.0"),
                 original.lineNotes(),
                 original.guidance(),
                 original.questions());
     }
 
-    /** The definition as an instance saved it before source contract 3.1.0: the same sources, the predecessor pin. */
+    /** The definition as an instance saved it before source contract 3.2.0: the same sources, the predecessor pin. */
     public static PracticeDefinition onPredecessorContract(PracticeDefinition original) {
         return new PracticeDefinition(
                 original.name(),

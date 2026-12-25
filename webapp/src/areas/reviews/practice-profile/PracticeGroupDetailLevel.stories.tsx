@@ -89,6 +89,8 @@ export const Default = meta.story({
 	play: async ({ args }) => {
 		const table = await screen.findByRole("table", { name: "Practices in this group" });
 		await expectSettledVisible(table);
+		// Where the reader stands is the header's badge, trend and ring, with no section of its own.
+		await expect(screen.queryByRole("region", { name: "Where you stand" })).toBeNull();
 		const header = screen.getByRole("heading", { name: packagingGroup.name });
 		await expect(header).toBeVisible();
 		// The heading names the group as the All practice groups table does, its icon and name in the
@@ -131,19 +133,6 @@ export const Default = meta.story({
 			screen.getByRole("button", { name: `Open practice ${focusedChanges.name}` }),
 		);
 		await expect(args.onOpenPractice).toHaveBeenLastCalledWith(focusedChanges.slug);
-	},
-});
-
-/**
- * Where the reader stands in the group is the header's badge, trend and ring; the level adds no
- * "Where you stand" section over the practices.
- */
-export const Standing = meta.story({
-	play: async () => {
-		await expectSettledVisible(
-			await screen.findByRole("table", { name: "Practices in this group" }),
-		);
-		await expect(screen.queryByRole("region", { name: "Where you stand" })).toBeNull();
 	},
 });
 
@@ -390,9 +379,16 @@ export const PatternWithoutSentence = meta.story({
 	},
 });
 
+/** The label and the rows of the open fold in dark mode. */
 export const PatternDark = meta.story({
 	args: Pattern.input.args,
 	globals: { theme: "dark" },
+	play: async () => {
+		const trigger = await screen.findByRole("button", { name: FOLD });
+		await expectSettledVisible(trigger);
+		await userEvent.click(trigger);
+		await expect(screen.getByRole("rowgroup", { name: FOLD })).toBeVisible();
+	},
 });
 
 export const PatternPhone = meta.story({
@@ -495,10 +491,10 @@ export const OnlyNoStandingYetPractices = meta.story({
 	},
 });
 
-/** Opened, every folded row sits on the columns of the rows above. */
-export const NoStandingYetPracticesOpen = meta.story({
+/** On a phone, the open fold's rows still sit on the columns of the rows above. */
+export const NoStandingYetPracticesPhone = meta.story({
 	args: { practices: foldedPractices },
-	globals: { viewport: { value: "desktop" } },
+	globals: { viewport: { value: "phone390" } },
 	play: async () => {
 		const trigger = await screen.findByRole("button", { name: FOLD });
 		await expectSettledVisible(trigger);
@@ -508,14 +504,4 @@ export const NoStandingYetPracticesOpen = meta.story({
 			screen.getByRole("rowgroup", { name: FOLD }),
 		);
 	},
-});
-
-export const NoStandingYetPracticesDark = meta.story({
-	...NoStandingYetPracticesOpen.input,
-	globals: { theme: "dark" },
-});
-
-export const NoStandingYetPracticesPhone = meta.story({
-	...NoStandingYetPracticesOpen.input,
-	globals: { viewport: { value: "phone390" } },
 });

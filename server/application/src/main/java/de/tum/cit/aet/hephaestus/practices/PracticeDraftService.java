@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -48,7 +49,6 @@ public class PracticeDraftService {
     private final PracticeVersionService versions;
     private final SourceContractPins pins;
     private final PracticeDrafts drafts;
-    private final PracticeRepository rows;
     private final PracticeGroupRepository groups;
     private final ConfigAuditPort audit;
     private final PracticeTrials trials;
@@ -91,39 +91,33 @@ public class PracticeDraftService {
             var version = drafts.withDrafts(() -> practices.updateDraft(ctx, existing, draft));
             return view(existing, version, warnings);
         }
-        var tried = versions.tryOut(
+        var proposed = versions.propose(
                 existing,
                 document.definition(),
                 SecurityUtils.getCurrentAccountId().orElse(null));
         practices.recordUnchanged(ctx, existing);
-        return view(existing, tried, warnings);
-    }
-
-    @Transactional(readOnly = true)
-    public List<PracticeDraftDTO> list(WorkspaceContext ctx) {
-        return drafts
-                .withDrafts(() -> rows.findByWorkspaceIdAndStateOrderBySlugAsc(ctx.id(), PracticeState.DRAFT))
-                .stream()
-                .map(draft -> view(draft, draft.getCurrentVersion(), List.of()))
-                .toList();
+        return view(existing, proposed, warnings);
     }
 
     @Transactional(readOnly = true)
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
         var proposals = versionRows.proposals(ctx.id());
-        // Only the requester can open a trial. Other admins can see that the version ran.
-        var finished = finishedTrials(
+        var tried = tried(
                 ctx,
                 proposals.stream()
                         .map(PracticeVersionRepository.Proposal::getVersionId)
                         .collect(Collectors.toSet()));
         return proposals.stream()
-                .flatMap(row -> proposal(row, finished.get(row.getVersionId())).stream())
+                // A draft that somebody deleted since the first read has no answer, and is no proposal any more.
+                .flatMap(row ->
+                        Optional.ofNullable(tried.get(row.getVersionId()))
+                                .flatMap(answer -> proposal(row, answer))
+                                .stream())
                 .toList();
     }
 
-    private Map<Long, PracticeTrials.FinishedTrial> finishedTrials(WorkspaceContext ctx, Set<Long> versionIds) {
-        return trials.finished(
+    private Map<Long, PracticeTrials.Tried> tried(WorkspaceContext ctx, Set<Long> versionIds) {
+        return trials.tried(
                 ctx.id(), versionIds, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
@@ -131,29 +125,30 @@ public class PracticeDraftService {
      * A proposal of a practice in use has the pins that publishing it saves. Empty when publishing it would save the
      * current version again: nothing is left to decide.
      */
-    private Optional<PracticeProposalDTO> proposal(
-            PracticeVersionRepository.Proposal row, PracticeTrials.@Nullable FinishedTrial trial) {
+    private Optional<PracticeProposalDTO> proposal(PracticeVersionRepository.Proposal row, PracticeTrials.Tried tried) {
         var state = PracticeState.valueOf(row.getState());
         var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
-        if (state == PracticeState.ACTIVE) {
+        if (state != PracticeState.DRAFT) {
             var current = mapper.readTree(row.getCurrentDefinition());
             definition = pins.forEdit(mapper.treeToValue(current, PracticeDefinition.class), definition);
             if (current.equals(mapper.valueToTree(definition))) return Optional.empty();
         }
         return Optional.of(new PracticeProposalDTO(
                 row.getSlug(),
+                row.getKind(),
+                row.getGroupSlug(),
                 state,
                 definition,
                 Long.toString(row.getVersionId()),
                 row.getNumber(),
                 Long.toString(row.getCurrentId()),
-                trial != null,
-                trial == null ? null : trial.ownTrialId()));
+                tried.state(),
+                tried.ownTrialId()));
     }
 
     /**
      * Takes a proposal out of {@link #proposals} for every admin. The version and its trials stay, and saving the same
-     * definition again brings it back. Only a tried version is a proposal of a practice in use, so this refuses the
+     * definition again brings it back. Only a proposed version is a proposal of a practice in use, so this refuses the
      * current version, an earlier one and a draft.
      */
     @Transactional
@@ -161,7 +156,7 @@ public class PracticeDraftService {
         var version = versionRows
                 .findByIdAndWorkspaceId(versionId, ctx.id())
                 .orElseThrow(() -> new EntityNotFoundException("Proposal", String.valueOf(versionId)));
-        if (!version.isTried())
+        if (!version.isProposed())
             throw new InvalidInputException("Only a proposal for a practice in use can be dismissed.");
         boolean dismissedBefore = versionRows.dismissProposal(ctx.id(), versionId) == 0;
         audit.record(ConfigAuditEntry.updated(
@@ -174,15 +169,15 @@ public class PracticeDraftService {
 
     /**
      * Puts a draft practice in use. It needs no trial: the app before the step and the MCP client in the answer say
-     * when the version has none, by the rule of {@link #proposals}.
+     * when no trial gave an answer, by the rule of {@link #proposals}.
      *
-     * @return whether a trial of the version finished, whoever ran it
+     * @return whether the question of the version was tried, whoever tried it, and whether a trial gave an answer
      */
     @Transactional
-    public boolean activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
+    public PracticeTrialState activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
         var practice = drafts.withDrafts(() -> practices.activate(ctx, slug, expectedVersionId));
         long version = Objects.requireNonNull(practice.getCurrentVersion().getId());
-        return finishedTrials(ctx, Set.of(version)).containsKey(version);
+        return Objects.requireNonNull(tried(ctx, Set.of(version)).get(version)).state();
     }
 
     @Transactional

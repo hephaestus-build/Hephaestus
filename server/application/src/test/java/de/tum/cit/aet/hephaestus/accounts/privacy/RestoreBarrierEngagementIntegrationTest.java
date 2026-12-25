@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.adapter.PersonalGoalRecoveryAdapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
@@ -386,9 +385,9 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                    max_attempts, next_attempt_at, created_at, updated_at)
+                    max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (?, ?, 'SLACK_REPLY_DELETE', ?, ?, ?, 'ADMITTED', jsonb_build_object('reply', CAST(? AS uuid)),
-                    3, now(), now(), now())
+                    3, now(), now(), now(), 'GONE', 'NOTHING')
                 """,
                 second,
                 workspace.getId(),
@@ -471,8 +470,8 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         context.register(
                 RestoreBarrierEngagement.class,
                 PersonDataRecovery.class,
-                PersonalGoalRecoveryAdapter.class,
                 RecoveryJournal.class,
+                RecoveryPeople.class,
                 RecoveryResearchSteps.class,
                 RecoverySteps.class,
                 RecoveryWorkspaceSteps.class,
@@ -485,9 +484,9 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
     private void admit(UUID id) {
         jdbc.update("""
                 INSERT INTO agent_action (id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                    max_attempts, next_attempt_at, created_at, updated_at)
+                    max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (?, 'FILE_ISSUE', ?, ?, ?, 'ADMITTED', '{}'::jsonb, 3,
-                    '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z')
+                    '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', '2025-12-31T23:59:00Z', 'PRESENT', 'NOTHING')
                 """, id, "lane:" + id, "key:" + id, "delivery:" + id);
     }
 

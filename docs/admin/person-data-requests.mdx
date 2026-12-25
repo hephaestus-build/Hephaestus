@@ -29,17 +29,20 @@ A member can also delete their own account under [Danger zone](/user/user-settin
    For Outline, the provider instance and user ID cover every Outline workspace on that instance.
 4. To add another verified identity of the same person, select **Add provider identity**.
 5. Select **Preview data**.
-6. Check the resolved identities and the row count of each store.
+6. Check that the name of the account and the login of each identity belong to the person of the request.
+   If the page shows **login not known**, compare the ID with the one in the request.
+   If the page shows **No data found**, an identity can have a typing error. Correct it and preview again.
+   The page does not show how much each store holds, because that would show how the person uses Hephaestus.
 
-   The erasure uses the rows of this preview.
-   The delivery shows only those of them that the account's own identities select.
+   The delivery shows only rows that this preview found and that the account's own identities select.
+   The erasure searches for the data again when it runs.
+   If data that the preview found changes before you start the erasure, Hephaestus can ask for a new preview.
    The preview expires after 48 hours.
-   If the data changes, preview again.
 
 ## Answer an access request
 
 You deliver the records to the person's own data exports.
-You never receive them yourself ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+You never receive them yourself ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
 
 1. [Preview the data](#preview-the-data) of the person's account.
    Add only identities that the account holds.
@@ -99,11 +102,13 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    The erasure finishes even if the instance admin who approved it later loses the role or deletes their account.
    Keep the address of the page to return to the request after a reload.
 
-7. Wait until the page shows **Erasure complete** and the receipt of each store.
+7. Wait until the page shows **Erasure complete**.
+   To see each store, select **Show … stores**. **Done** says that the step of the erasure ran.
+   Some stores keep a limited record on purpose, as the [personal-data map](./dsms/personal-data-map.mdx) says.
    The erasure first waits until every database write that was open at its start has ended.
    This normally takes less than a second.
    If it takes longer, the page shows **Waiting for earlier changes to finish**.
-   Then the erasure finds the person's data again, so it also erases and counts what those writes stored.
+   Then the erasure finds the person's data again, so it also erases what those writes stored.
    If it finds a new copy outside Hephaestus, it stops and lists the copy. Follow [An erasure stops](#an-erasure-stops).
    While Slack has not answered every delete of a reply, the page shows **Waiting for Slack to confirm deletion**.
    Slack can answer a delete with "not now", for example during Silent Mode or a Slack outage.
@@ -126,14 +131,49 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
 
 Erasure removes the results and the feedback about the person, also the copies in other people's conversations.
 
-A result about another developer also goes when the copy record of its review names the person.
-The record names each person whose words the review copied, for example in a comment on that work.
-It can also name a person who wrote nothing there, for example the merger, an assignee or a committer.
-So a result can go although it holds none of the person's words.
+A result about another developer also goes when its review copied the person's words or changes.
+An example is a comment or a commit of the person on that work.
+The copy record of the review names these people.
+It also names people who wrote nothing there, for example the merger, an assignee or a committer, and marks them.
+
+A result whose record only marks the person stays, unless its text holds one of the person's names.
+The same rule applies to the person's mark in the record of feedback.
+
+Hephaestus looks for the login, the display name, and the name on commits that are linked to the person.
+It uses the names that it stores with the request.
+It does not find an earlier login or display name, a nickname, or a first name alone.
+It also does not find another name that the person used only on commits without a link.
+A name that is also a common word, such as "Main", can match a text about something else.
+That result then goes too.
+
+Git does not tell whether a committer also changed the commit of another author.
+So the record marks a committer who is not an author or a co-author there as a person who wrote nothing.
+The committer of a commit that a coding tool wrote counts as its author.
+
+The upgrade that adds this mark does not change earlier records.
+Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.
+
+An erasure can also remove an older result of another developer about a pull request.
+The person must be an author or a co-author of a stored commit of that pull request.
+A linked committer counts as the author when the author has the same email but no linked profile.
+
+An older result comes from a release that did not yet record who made the change.
+A later result counts as an older one when its review used a stored copy from such a release again.
+This rule does not remove an older result that could not read the change.
+
+For an older result, the erasure looks at the copy record.
+It also looks at the stored commits that are linked to the pull request and to a profile of the person.
+If the record does not name the person and there is no such commit, the erasure can miss the result.
+
+An erasure that ran in an earlier release did not use the stored commits to find such results.
+It also did not mark the commits whose text it removed.
+The upgrade marks those that it recognizes, and a later sync can mark more.
+Hephaestus no longer shows or uses an older result about a marked commit if the result could read the change.
+It can still show and use an older result if none of its commits has the mark.
 
 A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
-The feedback on a result that stays goes when the feedback's own record names the person.
+The feedback on a result that stays goes when the feedback's own record names the person without this mark.
 
 Erasing one person can still delete feedback of another developer that never used the person's words.
 This happens when the feedback has no complete record and its review read the person's words:
@@ -199,19 +239,18 @@ Two limits apply to milestones:
 
 A refresh can name another author for an item, but the mark stays.
 Thus, an item that the person and another person both edited stays erased too.
-A running or stopped erasure erases the text again each time that it continues, and keeps its counts.
+A running or stopped erasure erases the text again each time that it continues.
 It erases only the items that still name the person, so an item that names another author by now keeps its text.
 
 GitHub and GitLab move the items of a deleted account to a shared ghost account.
 If a refresh stores that move before the erasure reaches the item, the text of the item stays readable.
-The receipt of the erasure can then count fewer items than the preview.
 
 A sync can begin before the admission and finish after it.
 The erasure waits for the database transactions that were writing at its start.
-Then it erases what they stored, and counts it in its receipt.
+Then it erases what they stored.
 
 Until the erasure has found the person's data again, the restricted-identity sweep removes only a profile that such a transaction stored.
-It leaves the memberships, item links and item text to the erasure, so that the receipt counts them.
+It leaves the memberships, item links and item text to the erasure.
 If the erasure stops before that, for example for a copy that you must remove, these rows stay until you resume it.
 
 The wait does not cover every transaction that began before the erasure and wrote its first row after it.
@@ -221,7 +260,6 @@ The sweep removes the profile, memberships, item links and item text that it sto
 At the latest, the next scheduled pass removes them, 15 minutes later.
 After the erasure has found the data again, this also holds while it is still running or stopped.
 The sweep does not remove commit text or commit links.
-If the sweep removes such a write first, the receipt does not count it.
 
 An earlier release can have linked an erased person to an issue or pull request again.
 The first passes of the restricted-identity sweep after the upgrade remove such a link.
@@ -256,47 +294,103 @@ A sync, a push or a local Git capture cannot write the erased message, author or
 If the person wrote or co-wrote the commit, they cannot write its file list again either.
 The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
 
+Hephaestus does not ask a provider who signed a commit.
+An earlier release stored the login of the signer.
+The erasure removes the login of the person from each commit that they signed, also from a commit of other people.
+
+A stored commit can hold the person's email without a link to the person.
 GitHub names the accounts of a commit when Hephaestus asks for its details.
-If it names an erased person then, Hephaestus marks the commit and removes that person's part.
+GitHub and GitLab can also name the account of an author's email that has no link.
+GitHub does this also for the email of a committer and of a stored co-author.
+
+If the provider names an erased person, Hephaestus removes that email from every commit of that provider.
+It removes the email as that of the author, of the committer and of a contributor.
+It also removes the message and the file list of each commit that the person wrote or co-wrote.
+A link beside the email that named someone else goes too.
 
 These limits apply:
 
-- A commit without a link to the person keeps their email, message and file list.
-  On GitHub, this ends when Hephaestus asks for the details of the commit and GitHub names the person.
-  Hephaestus asks only while it has no record of the people who contributed to the commit.
-  On GitLab, they stay.
+- Until the provider answers, the commit keeps the email, the message and the file list.
+  This also applies to a new commit that a local Git capture stores.
+  A GitHub noreply address that holds the account number of the person needs no answer.
+- The provider can name no account for an email, or never answer about it.
+  Hephaestus then cannot know whose email it is, and it stays.
+- GitLab answers only for the email of a commit's author.
+  An email that appears only as a committer or a co-author on GitLab stays.
 - One commit can hold the person more than once, for example as its author and as a co-author.
-  An entry that has an email but no link to the person can stay.
-  This happens when an entry with another role or another email has the link.
+  If the erasure removes the author, it also removes a committer with the same email, and the other way round.
+  This also applies when a later sync, push or capture brings that email.
+  A committer or author who is linked to another person stays at first.
+  Their link and that email go when the provider names the erased person beside the email.
+  An entry without a link to the person can stay if it is a co-author or has another email.
+- The correction job asks once about each email that was stored when its queue was filled.
+  For later commits, Hephaestus asks about an email only while an entry with it has no link.
+  An email beside a link to someone else stays until the provider names the person beside it on some commit.
 - The name or email of the person in the message of another person's commit stays.
   The exception is a person whom Hephaestus stored as a co-author.
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
 - On a commit whose message an erasure removed, Hephaestus does not store a co-author without a linked profile.
   Such a co-author can be the erased person, but also another person.
+- A signer's login from before the person changed it stays on commits of other people.
+  An erasure that an earlier release started or completed can leave the login there too.
+  The upgrade does not remove it.
 - The marks are part of the stored commit and go with it.
   If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
   Such a commit can hold the person's email, the message and the file list again.
-- While an erasure waits, the provider can link a commit to another person.
+- While an erasure waits or is stopped, the provider can link a commit to another person.
   The erasure then keeps the commit of that person.
+  It removes the login of the signer, unless the login belongs to a linked author or committer.
+  The erasure removes events in Activity before it removes commit data.
+  Thus, the event of that commit stays only if the answer of the provider came before this.
   It still removes the message and the file list if an author or co-author of the commit has no link.
   That can be the erased person.
   In two cases, the erasure still removes the part of the other person.
   In the first case, a sync, a push or a Git capture writes the commit before the correction.
   The erasure has already started then.
   In the second case, the correction is saved after the removal of the message has started.
-- An earlier release set no marks.
-  A sync, a push or a local Git capture can write the data of a commit that it erased again.
-- A write that started just before the erasure can store a link to the person after it.
-  An earlier release can also have stored such a link.
-  The sweep does not repair commits.
+- An earlier release set no marks, and it could write commit data again after an erasure.
+  The upgrade marks each commit that it recognizes as emptied by an erasure.
+  It removes the person's part from each commit that still names an erased person.
+  If it removes the author, the committer goes too if it has the same email and no link.
+  This also applies the other way round.
+  If the commit names another person as author or committer, this person stays there.
+  The email of the erased person in that role goes only if a contributor record links them to that role.
+  Without that record, the upgrade keeps the email.
+  The login of the signer also goes, even if another person signed the commit.
+  There are two exceptions.
+  In the first case, the erased person is only a co-author.
+  In the second case, the role has another person, and a linked author or committer signed the commit.
+  The upgrade also deletes the file list of each commit that is linked to the person as author or co-author.
+  If only the email of the committer shows that the person is also the author, the file list stays.
+  An earlier release can also have written back the complete author, committer or message without a link to the person.
+  The upgrade cannot find such a commit.
+  It also cannot recognize a commit whose committer was erased if no local Git capture ever read it.
+  It does not search for the commits of a person whose erasure is still running or stopped. That erasure removes their part.
+- An earlier erasure of a co-author left the author on the commit.
+  The upgrade recognizes such a commit by two signs together.
+  The first line of the message is empty.
+  The file list is missing, although Hephaestus counted changed files.
+  It then also removes a message body that an earlier release wrote back.
+  It does not mark a commit only because the message is missing.
+  Thus, it cannot recognize such a commit without a local Git capture or without a changed file.
+- If the person gives up their GitHub login, another person can take it.
+  While the erasure is running or stopped, a push or a merged pull request can name this login.
+  Hephaestus can then take the commit of the new person for work of the erased person.
+  It removes the message, the author and the file list of that commit, and they do not come back.
+  This ends when the erasure is complete, or when Hephaestus stores the profile of the new person.
+  Thus, resume a stopped erasure as soon as you can.
+- The erasure waits for the writes that were open at its start, and also finds the commits that they link.
+  As described above, this wait does not cover every write, and the sweep does not repair commits.
+  Thus, a commit can still get a link to the person.
   The commit itself can name the person as author or committer.
   The next sync, push or capture of that commit then removes their part.
-  If the provider's answer about the email clears that link first, the rest stays.
+  If the provider names no account for the email first, the link goes and the rest stays.
   A link that only the record of a contributor holds stays, for example the link of a co-author.
 - The record of a contributor can name the person while the commit names another person in the same role.
   The erasure deletes the record and keeps the other person on the commit, so it does not mark that role.
   If the commit holds the email of the erased person beside the other person, this email stays.
   A later sync can store the name and email of the erased person as a contributor again.
+  This data stays until the provider names the person beside that email.
 
 One more limit applies until provider syncs take the erasure locks in one order ([issue #6190](https://github.com/hephaestus-build/Hephaestus/issues/6190)).
 A GitHub installation or a personal access token setup can wait for a lock timeout.
@@ -327,20 +421,28 @@ Before the request completes, erasure redacts the answers that read the person's
 An answer counts as a reader when Hephaestus opened the documents file that held the document, or ran a command.
 An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and Outline workspace.
 
-The receipt keeps the acting instance admin, the state, the times and the counts.
+Hephaestus does not record which other data an answer used.
+Thus, erasure redacts each answer that comes after a note of what Hephaestus read, in these workspaces:
+
+- Each workspace where the person's account is or was a member, unless the preview has only Outline identities.
+- Each workspace with an issue, a pull request, a review or a Slack thread of the person.
+- Each workspace that was connected to the person's Slack workspace and ever read a channel.
+
+Other people in these workspaces lose those answers. With the default conversation retention, they can be up to 400 days old.
+Their own questions stay.
+
+In other workspaces, erasure redacts only the answers that used the person's documents or feedback about the person.
+If an answer there still names the person, ask the owner of the conversation to select [**Delete this conversation**](../user/ask-hephaestus.mdx).
+
+The receipt keeps the acting instance admin, the state, the times and the numbers of rows. No page shows the numbers.
 It keeps no erased content and no identity of the person.
 
-**Erased** adds up what each run of a store counted, also across a resumed erasure.
-Most stores count rows. The store of conversation copies counts workspaces.
-For the `result` store, **Erased** can be higher than **Rows**.
-That step also deletes the feedback written from those results after you confirmed the erasure.
+The step of the `result` store also deletes the feedback written from those results after you confirmed the erasure.
 
 ## Check that it worked
 
-1. For an erasure, open the request.
-   It shows **Erasure complete**.
-2. Select **Preview data** again for the same identities.
-   Only the rows that the personal-data map keeps after an erasure remain.
+For an erasure, open the request. It shows **Erasure complete**.
+The erasure completes only after the step of every store ran.
 
 ## Troubleshooting
 
@@ -420,11 +522,10 @@ Copies already posted on a provider stay there.
 
 2. For each row, preview an erasure of that Outline identity, without an Outline workspace.
    The preview must name no account.
-3. If the preview lists only rows that the personal-data map keeps after an erasure, skip this identity.
-   Otherwise, erase the rows as in [Erase the data](#erase-the-data).
+3. Erase the data as in [Erase the data](#erase-the-data), also if you do not know whether rows are left.
    The current release selects the rows that the earlier erasure missed.
 
-**Check:** A new preview of each identity lists only the rows that the personal-data map keeps after an erasure.
+**Check:** The request of each identity shows **Erasure complete**.
 The query still lists the person, because the person stays erased.
 
 ### An old quote can hold a GitLab review ID of an erased person
@@ -492,9 +593,13 @@ After the server deletes a result, the query no longer lists its ID under `resul
 
 ### A purged workspace still holds an erased person's login
 
-**Cause:** An older release kept an erased person's login on a workspace installed on that person's own account.
-If that workspace was purged after the erasure, its slug, account login and connection names can still hold the login.
-The current release removes the login at the purge. It cannot find these older workspaces by itself.
+**Cause:** The purge of a workspace on an erased person's own account removes the login from its slug, account login and connection names.
+The purge can miss a workspace that Hephaestus did not mark. Examples:
+
+- An older release erased the person or purged the workspace.
+  The current release marks such a workspace only if GitHub reports its App installation again before the purge.
+- Someone connected the workspace to the person's account with a GitHub token after the erasure started.
+  After you purge such a workspace, do the steps below.
 
 **Fix:** Most candidates are workspaces of people who were never erased. Change only a workspace that you matched in step 3.
 
@@ -545,9 +650,11 @@ The current release removes the login at the purge. It cannot find these older w
    If a check fails, it answers `409` and changes nothing.
    Otherwise, it replaces the namespace as an erasure does, and it changes only the connections that you named.
    It also keeps the old slug reserved only as a keyed hash.
+   If it answers `503` with `journal-pending`, the replacement took effect. The server retries the journal copy. Do not repeat the call.
 
 The replacement is final. Hephaestus cannot restore the login.
 The instance audit log records each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`, with your account and the workspace.
+The privacy journal records it as `NAMESPACE_ERASED`, with the workspace and the connections that you named.
 
 **Check:** The query no longer lists the workspace.
 

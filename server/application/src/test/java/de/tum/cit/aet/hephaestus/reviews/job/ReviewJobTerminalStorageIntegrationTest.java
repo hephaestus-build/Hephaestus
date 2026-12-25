@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Locale;
@@ -96,13 +98,14 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var job = running("runtime-refused");
         var fence = RuntimeJobTestData.fence(jdbc, job);
         var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), event -> {});
-        var refusal = new JsonMapper().createObjectNode().put("outcome", RefusalOutcome.WORKSPACE_REFUSED.name());
 
-        assertThat(transactions.<Integer>execute(tx -> terminal.refuse(job.getId(), fence, refusal)))
+        assertThat(transactions.<Integer>execute(
+                        tx -> terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null)))
                 .isEqualTo(1);
         var stored = jobs.findById(job.getId()).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(stored.getOutput()).isEqualTo(refusal);
+        assertThat(stored.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
+        assertThat(stored.getOutput()).isNull();
         assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_run WHERE id=?", String.class, job.getRunId()))
                 .isEqualTo("FAILED");
     }
@@ -129,7 +132,11 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var failure =
                 new CheckoutUnverifiedException(CheckoutUnverifiedException.Reason.UNAVAILABLE, "No captured checkout");
         var failures = new AttemptCaptureFailures(
-                jobs, runs, mock(ReviewJobTelemetry.class), new JsonMapper(), transactionManager);
+                jobs,
+                runs,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                new JsonMapper(),
+                transactionManager);
         var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
 
         assertThat(failures.fail(identity, failure)).isTrue();

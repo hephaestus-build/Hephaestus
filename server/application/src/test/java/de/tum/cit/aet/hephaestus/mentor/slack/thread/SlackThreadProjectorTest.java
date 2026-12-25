@@ -6,15 +6,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -89,19 +91,6 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         lenient()
                 .when(messageRepository.countReadableTurns(anyLong(), anyString(), anyString(), anyString()))
                 .thenReturn(1L);
-        // The live turns are the messages that a test stubs, unless it says otherwise.
-        lenient()
-                .when(messageRepository.findLiveTurnTimestamps(anyLong(), anyString(), anyString()))
-                .thenAnswer(call -> messageRepository
-                        .findThreadMessages(
-                                call.<Long>getArgument(0),
-                                "T1",
-                                call.getArgument(1),
-                                call.getArgument(2),
-                                Pageable.unpaged())
-                        .stream()
-                        .map(SlackThreadMessageRow::slackTs)
-                        .toList());
     }
 
     @Mock
@@ -204,11 +193,9 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         threads(thread("C1", "1760000000.000100"));
         turnsLiveReadableVisible(2L, 1L, 2L);
         when(messageRepository.findThreadMessages(WORKSPACE, "T1", "C1", "1760000000.000100", Pageable.unpaged()))
-                .thenReturn(List.of(message("1760000000.000100", DEVELOPER, "Is the release out?")));
-        // Not when(): that would run the default answer, which calls the same mock.
-        doReturn(List.of("1760000000.000100", "1760000060.000200"))
-                .when(messageRepository)
-                .findLiveTurnTimestamps(WORKSPACE, "C1", "1760000000.000100");
+                .thenReturn(List.of(
+                        message("1760000000.000100", DEVELOPER, "Is the release out?"),
+                        message("1760000060.000200", 56L, null)));
 
         JsonNode conversation = projector
                 .buildPayload(WORKSPACE, DEVELOPER)
@@ -228,9 +215,9 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 .thenReturn(Optional.of("T1"))
                 .thenReturn(Optional.empty());
         lenient()
-                .doReturn(List.of("1760000000.000100"))
-                .when(messageRepository)
-                .findLiveTurnTimestamps(WORKSPACE, "C1", "1760000000.000100");
+                .when(messageRepository.findThreadMessages(
+                        WORKSPACE, "T1", "C1", "1760000000.000100", Pageable.unpaged()))
+                .thenReturn(List.of(message("1760000000.000100", DEVELOPER, null)));
 
         assertThat(projector.threadPayload(WORKSPACE, "C1", "1760000000.000100").path("messages"))
                 .as("no marker, which would name an author's choice as the reason")
@@ -322,6 +309,9 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
         assertThat(conversation.path("messages")).hasSize(SlackThreadProjector.MAX_MESSAGES_PER_THREAD);
         assertThat(conversation.path("messages").get(0).path("text").asString()).isEqualTo("message 5");
+        verify(personCopies, atLeastOnce())
+                .recordWriter(new PersonCopyIdentity("SLACK", "https://slack.com", "U9", "T1"));
+        verifyNoMoreInteractions(personCopies);
         assertThat(conversation.path("messageCount").asInt())
                 .isEqualTo(SlackThreadProjector.MAX_MESSAGES_PER_THREAD + 5);
         assertThat(conversation.path("truncated").asBoolean()).isTrue();
@@ -417,7 +407,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         return new Object[] {channel, "general", threadTs, 1L};
     }
 
-    private static SlackThreadMessageRow message(String ts, @Nullable Long authorAccountId, String text) {
+    private static SlackThreadMessageRow message(String ts, @Nullable Long authorAccountId, @Nullable String text) {
         return new SlackThreadMessageRow(ts, "T1", "U" + authorAccountId, authorAccountId, null, null, text, null);
     }
 }

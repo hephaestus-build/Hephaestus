@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -21,17 +21,14 @@ public class SlackRosterIdentityResolver {
     private final GitProviderRegistry providers;
     private final MembershipRoster memberships;
     private final SlackMessageService slack;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     public SlackRosterIdentityResolver(
-            GitProviderRegistry providers,
-            MembershipRoster memberships,
-            SlackMessageService slack,
-            PersonProcessingSuppression suppression) {
+            GitProviderRegistry providers, MembershipRoster memberships, SlackMessageService slack, Removals removals) {
         this.providers = providers;
         this.memberships = memberships;
         this.slack = slack;
-        this.suppression = suppression;
+        this.removals = removals;
     }
 
     /**
@@ -41,7 +38,7 @@ public class SlackRosterIdentityResolver {
     public Optional<String> displayName(long workspaceId, String teamId, String subject) {
         if (teamId.isBlank() || subject.isBlank()) return Optional.empty();
         long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
-        if (suppression.isSuppressed(providerId, subject, teamId)) return Optional.empty();
+        if (removals.isRemoved(providerId, subject, teamId)) return Optional.empty();
         return slack.humanDisplayName(workspaceId, teamId, subject);
     }
 
@@ -52,7 +49,7 @@ public class SlackRosterIdentityResolver {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> humanAccountId(long workspaceId, String teamId, String subject, String name) {
         long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
-        if (suppression.isSuppressed(providerId, subject, teamId)) return Optional.empty();
+        if (removals.isRemoved(providerId, subject, teamId)) return Optional.empty();
         var person = new PersonIdentity(providerId, subject, teamId);
         return Optional.ofNullable(
                 memberships.admitMembers(workspaceId, Map.of(person, name)).get(person));

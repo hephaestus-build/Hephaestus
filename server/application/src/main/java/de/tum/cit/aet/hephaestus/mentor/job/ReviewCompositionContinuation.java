@@ -148,7 +148,8 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
 
     /**
      * Checks that the retained inputs still permit composition, without reading their files: a caller that holds the
-     * inputs it read earlier asks this before each use, so an erasure, an expiry or a new admission stops it.
+     * inputs it read earlier asks this before each use, so an erasure, an expiry or a new admission stops it. So does
+     * the AI choice of somebody who wrote what the inputs hold ({@link #requireCustody}).
      *
      * @return the digest of the retained files, which changes only when a new admission retains other inputs
      * @throws InputsUnavailableException as {@link #retainedInputs} does
@@ -207,6 +208,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
                     UUID.fromString(copy.path("copyId").asString()),
                     copy.path("attempt").asInt(),
                     "A staged capture");
+        if (receipts.writerRefusesAi(job)) throw gone("The original capture can no longer be used");
     }
 
     /** A receipt that no longer vouches reports an erasure only when an erasure took it. */
@@ -252,12 +254,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
     @Transactional
     @Override
     public void forget(ReviewJob job) {
-        var output = job.getOutput();
-        if (job.compositionUnrecorded()
-                || (output != null
-                        && RefusalOutcome.PROVIDER_UNAVAILABLE
-                                .name()
-                                .equals(output.path("outcome").asString()))) {
+        if (job.compositionUnrecorded() || job.getOutcome() == RefusalOutcome.PROVIDER_UNAVAILABLE) {
             bases.deleteForJob(job.getWorkspaceId(), job.getId());
             return;
         }

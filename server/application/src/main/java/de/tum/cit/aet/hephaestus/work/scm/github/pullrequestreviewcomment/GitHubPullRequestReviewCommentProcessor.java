@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -21,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullReque
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -58,6 +61,7 @@ public class GitHubPullRequestReviewCommentProcessor {
     private final GitHubUserProcessor userProcessor;
     private final ApplicationEventPublisher eventPublisher;
     private final GitHubMisfiledWork misfiledWork;
+    private final DeletedItems deletedItems;
 
     public GitHubPullRequestReviewCommentProcessor(
             PullRequestReviewCommentRepository commentRepository,
@@ -66,7 +70,8 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThreadRepository threadRepository,
             GitHubUserProcessor userProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork) {
+            GitHubMisfiledWork misfiledWork,
+            DeletedItems deletedItems) {
         this.commentRepository = commentRepository;
         this.prRepository = prRepository;
         this.reviewRepository = reviewRepository;
@@ -74,6 +79,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         this.userProcessor = userProcessor;
         this.eventPublisher = eventPublisher;
         this.misfiledWork = misfiledWork;
+        this.deletedItems = deletedItems;
     }
 
     /**
@@ -87,7 +93,8 @@ public class GitHubPullRequestReviewCommentProcessor {
      * @param repositoryId the database ID of the repository
      * @param prNumber the pull request number within the repository
      * @param context processing context with scope information
-     * @return the persisted PullRequestReviewComment entity, or null if processing failed
+     * @return the created comment, or the stored one, unchanged, if the mirror already holds it, or null if processing
+     *     failed
      */
     @Transactional
     public @Nullable PullRequestReviewComment processCreated(
@@ -100,9 +107,12 @@ public class GitHubPullRequestReviewCommentProcessor {
             return null;
         }
 
-        if (commentRepository.existsByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))) {
+        var stored = commentRepository
+                .findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))
+                .orElse(null);
+        if (stored != null) {
             log.debug("Skipped comment creation: reason=alreadyExists, commentId={}", dto.id());
-            return null;
+            return stored;
         }
 
         PullRequest pr =
@@ -198,10 +208,15 @@ public class GitHubPullRequestReviewCommentProcessor {
     /**
      * Internal method that processes a review comment given a resolved parent PR.
      */
-    private PullRequestReviewComment processCreatedInternal(
+    private @Nullable PullRequestReviewComment processCreatedInternal(
             GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto,
             PullRequest pr,
             @NonNull ProcessingContext context) {
+        long repositoryId = Objects.requireNonNull(context.repository()).getId();
+        if (deletedItems.contains(repositoryId, DeletedItemKind.REVIEW_COMMENT, Objects.requireNonNull(dto.id()))) {
+            log.debug("Skipped review comment: reason=deletedOnGitHub, commentId={}", dto.id());
+            return null;
+        }
         PullRequestReviewThread thread = resolveThread(dto, pr);
         PullRequestReviewComment comment = createComment(dto, pr, thread);
 
@@ -252,8 +267,13 @@ public class GitHubPullRequestReviewCommentProcessor {
                 });
     }
 
+    /** Deletes the comment and remembers its ID, so no later delivery stores the comment again. */
     @Transactional
     public void processDeleted(Long commentId, Long prId, @NonNull ProcessingContext context) {
+        deletedItems.add(
+                Objects.requireNonNull(context.repository()).getId(),
+                DeletedItemKind.REVIEW_COMMENT,
+                List.of(commentId));
         int deleted = commentRepository.deleteByNativeIdAndProviderId(
                 commentId, Objects.requireNonNull(context.providerId()));
         if (deleted > 0) {
@@ -525,10 +545,8 @@ public class GitHubPullRequestReviewCommentProcessor {
         pr.setDraft(dto.isDraft());
         pr.setMerged(dto.isMerged());
         pr.setLocked(dto.locked());
-        pr.setAdditions(dto.additions());
-        pr.setDeletions(dto.deletions());
-        pr.setChangedFiles(dto.changedFiles());
-        pr.setCommits(dto.commits());
+        // The payload of a review comment has no counts: PullRequest#countsKnown stays false until a sync or an event
+        // of the pull request brings them.
         pr.setCommentsCount(dto.commentsCount());
         pr.setRepository(repository);
         pr.setLastSyncAt(Instant.now());

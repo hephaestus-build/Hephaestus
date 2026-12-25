@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
@@ -120,7 +121,7 @@ public class GitHubInstallationBinding {
         requireSameAccount(workspaceId, installation);
         work.provision(installation, verified.repositorySelection(), workspaceId, null);
         T stored = connection.get();
-        if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, workspaceId);
+        recordAccount(installation, recordable, workspaceId);
         return stored;
     }
 
@@ -225,14 +226,14 @@ public class GitHubInstallationBinding {
         }
         if (known != null && gitHubInstallations.awaitsPerson(known.id(), installationId)) {
             // A connection that ended before Hephaestus recorded bound installations gets its record here.
-            if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, known.id());
+            recordAccount(installation, recordable, known.id());
             log.info("Skipped installation: reason=awaitsPerson, installationId={}", installationId);
             return Reported.UNBOUND;
         }
 
         Long workspaceId = known == null ? null : known.id();
-        // A login is not unique and a personal account's workspace cannot prove its owner, so only an
-        // organization's immutable id finds the workspace that the installation joins.
+        // A login is not unique, so only the immutable id of the account finds the workspace that the installation
+        // joins.
         if (workspaceId == null && accountType == AccountType.ORGANIZATION && accountId != null) {
             var ofOrganization = work.lockForOrganization(accountId).orElse(null);
             if (ofOrganization != null && ofOrganization.purged()) {
@@ -251,6 +252,21 @@ public class GitHubInstallationBinding {
             }
             workspaceId = ofOrganization == null ? null : ofOrganization.id();
         }
+        // A declined installation joins a workspace only when an instance admin adopts it after all.
+        boolean decided = adminAccountId == null && gitHubInstallations.isDecided(installationId);
+        if (workspaceId == null && accountType == AccountType.USER && recordable && !decided) {
+            workspaceId = gitHubInstallations
+                    .lockWorkspaceOfPerson(Objects.requireNonNull(accountId))
+                    .orElse(null);
+            if (workspaceId != null) {
+                // The person can be connecting the account to another workspace, which would refuse it after this.
+                if (adminAccountId == null && gitHubInstallations.isSomeoneConnecting()) {
+                    recordWaiting(installation);
+                    return Reported.UNBOUND;
+                }
+                gitHubInstallations.reopen(workspaceId);
+            }
+        }
         if (workspaceId == null && adminAccountId == null && !getsWorkspace(installation)) return Reported.UNBOUND;
 
         Long bound = work.provision(installation, selection, workspaceId, adminAccountId)
@@ -265,10 +281,24 @@ public class GitHubInstallationBinding {
                 installationId,
                 installation.accountLogin(),
                 "install-bind-" + installationId);
-        if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, bound);
+        recordAccount(installation, recordable, bound);
         // The repositories need the active connection.
         if (!installation.repositories().isEmpty()) work.addRepositories(installationId, installation.repositories());
         return new Reported(false, bound);
+    }
+
+    /**
+     * Records which account the workspace is bound to. An erased person's account is not recorded. Their login names
+     * the workspace while it exists, and its purge erases it. An account that is reported without an ID can be anyone's.
+     */
+    private void recordAccount(InstallationData installation, boolean recordable, long workspaceId) {
+        Long accountId = installation.accountId();
+        if (recordable) {
+            gitHubInstallations.recordBound(
+                    installation.installationId(), accountId, installation.accountType(), workspaceId);
+        } else if (accountId != null) {
+            connector.leaveLoginToPurge(workspaceId);
+        }
     }
 
     private Optional<WorkspaceState> lockKnownWorkspace(long installationId) {
@@ -295,11 +325,18 @@ public class GitHubInstallationBinding {
         if (gitHubInstallations.awaitsDecision()
                 || gitHubInstallations.belongsToDisconnectedWorkspace(
                         installation.accountId(), installation.accountType())) {
-            gitHubInstallations.recordPending(
-                    installationId, installation.accountId(), login, installation.accountType());
-            log.info("Installation waits for a decision: installationId={}", installationId);
+            recordWaiting(installation);
             return false;
         }
         return true;
+    }
+
+    private void recordWaiting(InstallationData installation) {
+        gitHubInstallations.recordPending(
+                installation.installationId(),
+                installation.accountId(),
+                Objects.requireNonNull(installation.accountLogin()),
+                installation.accountType());
+        log.info("Installation waits for a decision: installationId={}", installation.installationId());
     }
 }

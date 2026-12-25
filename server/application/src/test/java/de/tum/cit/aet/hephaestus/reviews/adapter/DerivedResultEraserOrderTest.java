@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.Lock
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -44,16 +44,17 @@ class DerivedResultEraserOrderTest {
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {
         var ids = List.of(UUID.randomUUID(), UUID.randomUUID());
         var selected = ids.toArray(UUID[]::new);
-        when(erasure.eraseBasedOn(WORKSPACE, ids, AdviceStaleCause.WITHDRAWAL)).thenReturn(3);
+        when(erasure.eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL))
+                .thenReturn(3);
         when(rows.deleteResults(WORKSPACE, selected)).thenReturn(2);
 
-        assertThat(eraser.erase(WORKSPACE, ids, AdviceStaleCause.WITHDRAWAL)).isEqualTo(5);
+        assertThat(eraser.erase(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL)).isEqualTo(5);
 
         var order = inOrder(context, reports, results, erasure, rows);
         order.verify(context).requireExcluded(WORKSPACE);
         order.verify(reports).eraseResultReferences(WORKSPACE, ids);
         order.verify(results).lockInIdOrder(WORKSPACE, selected);
-        order.verify(erasure).eraseBasedOn(WORKSPACE, ids, AdviceStaleCause.WITHDRAWAL);
+        order.verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.WITHDRAWAL);
         order.verify(rows).deleteResults(WORKSPACE, selected);
     }
 
@@ -99,15 +100,15 @@ class DerivedResultEraserOrderTest {
     void shouldLeaveTheConversationFenceToTheCallerWhenRetentionErases() {
         var ids = List.of(UUID.randomUUID());
 
-        eraser.erase(WORKSPACE, ids, AdviceStaleCause.RETENTION);
+        eraser.erase(WORKSPACE, ids, ResultErasureCause.RETENTION);
 
         verify(context, never()).requireExcluded(WORKSPACE);
-        verify(erasure).eraseBasedOn(WORKSPACE, ids, AdviceStaleCause.RETENTION);
+        verify(erasure).eraseBasedOn(WORKSPACE, ids, ResultErasureCause.RETENTION);
     }
 
     @Test
     void shouldTouchNothingWithoutResults() {
-        assertThat(eraser.erase(WORKSPACE, List.of(), AdviceStaleCause.WITHDRAWAL))
+        assertThat(eraser.erase(WORKSPACE, List.of(), ResultErasureCause.WITHDRAWAL))
                 .isZero();
 
         verify(erasure, never()).eraseBasedOn(anyLong(), any(), any());

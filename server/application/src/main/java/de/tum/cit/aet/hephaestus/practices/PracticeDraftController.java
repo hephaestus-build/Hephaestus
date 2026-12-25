@@ -40,12 +40,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PracticeDraftController {
     private final PracticeDraftService drafts;
 
-    @GetMapping
-    @Operation(operationId = "listPracticeDrafts", summary = "List the draft practices")
-    public List<PracticeDraftDTO> list(WorkspaceContext ctx) {
-        return drafts.list(ctx);
-    }
-
     @GetMapping("/proposals")
     @Operation(operationId = "listPracticeProposals", summary = "Review draft practices and proposed definitions")
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
@@ -96,7 +90,7 @@ public class PracticeDraftController {
             @PathVariable String practiceSlug,
             @RequestBody @Valid ChangePracticeStateRequestDTO request) {
         if (request.state() != PracticeState.ACTIVE)
-            throw new InvalidInputException("A practice in use cannot become a draft again.");
+            throw new InvalidInputException("A draft practice can only be put in use.");
         drafts.activate(ctx, practiceSlug, request.expectedVersionId());
         return ResponseEntity.noContent().build();
     }

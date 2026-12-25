@@ -40,6 +40,9 @@ erDiagram
         TEXT restore_reason
         TEXT delivery_key UK "NOT NULL"
         VARCHAR(16) uncertainty_resolution
+        VARCHAR(16) wanted "NOT NULL"
+        VARCHAR(16) seen "NOT NULL"
+        INTEGER wanted_revision "NOT NULL"
     }
 
     NotificationSubscription {

@@ -28,8 +28,10 @@ class ProxyRequestPolicy {
 
     /**
      * Why the call may not be sent now, or null when it may. The attempt's owner decides for its calls. Team work that no
-     * team AI rule permits is {@link ProxyRefusal#TEAM_AI_NOT_PERMITTED}, whatever its members chose; every other refusal
-     * is {@link ProxyRefusal#AI_CHOICE}. A read that fails throws: it is no refusal, and the call is not sent.
+     * team AI rule permits is {@link ProxyRefusal#TEAM_AI_NOT_PERMITTED}, whatever its members chose. A call whose inputs
+     * may no longer be used is {@link ProxyRefusal#INPUTS_OUTDATED} while another attempt can capture them again, and
+     * {@link ProxyRefusal#INPUTS_GONE} after that. Every other refusal is {@link ProxyRefusal#AI_CHOICE}. A read that
+     * fails throws: it is no refusal, and the call is not sent.
      */
     @Transactional(readOnly = true)
     public @Nullable ProxyRefusal refusal(ProxyRouting request) {
@@ -41,6 +43,8 @@ class ProxyRequestPolicy {
             case null -> null;
             case AI_CHOICE -> ProxyRefusal.AI_CHOICE;
             case TEAM_AI_NOT_PERMITTED -> ProxyRefusal.TEAM_AI_NOT_PERMITTED;
+            case INPUTS_OUTDATED -> ProxyRefusal.INPUTS_OUTDATED;
+            case INPUTS_GONE -> ProxyRefusal.INPUTS_GONE;
         };
     }
 
@@ -51,6 +55,12 @@ class ProxyRequestPolicy {
     public void teamWorkRefused(ProxyRouting request) {
         var attempt = request.ownedAttempt();
         if (attempt != null) owners.scope(attempt.source()).teamWorkRefused(attempt);
+    }
+
+    /** As {@link #teamWorkRefused}, for a call refused with {@link ProxyRefusal#INPUTS_OUTDATED}. */
+    public void inputsOutdated(ProxyRouting request) {
+        var attempt = request.ownedAttempt();
+        if (attempt != null) owners.scope(attempt.source()).inputsOutdated(attempt);
     }
 
     /** Whether a call that AI Models answers for itself may be sent. */

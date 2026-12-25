@@ -1096,9 +1096,9 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID action = UUID.randomUUID();
         owner.update("""
                 INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, payload,
-                    subject_account_id, state, attempts, max_attempts, next_attempt_at, created_at, updated_at)
+                    subject_account_id, state, attempts, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (?, ?, 'MENTOR_EFFECT', ?, ?, ?, jsonb_build_object('effectId', ?::text), ?, 'ADMITTED', ?, 3,
-                    now() + interval '1 hour', now(), now())
+                    now() + interval '1 hour', now(), now(), 'PRESENT', 'NOTHING')
                 """, action, workspace.getId(), key, key, key, effect.toString(), member, attempts);
         owner.update("UPDATE mentor_effect SET action_id = ? WHERE id = ?", action, effect);
     }

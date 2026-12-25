@@ -82,16 +82,20 @@ It does not change an answer that Hephaestus already gave.
 ## Your AI choice
 
 Your AI choice decides which AI models may answer your own questions to Hephaestus.
+**In-house** and **No AI** also limit the reviews of your work.
 You give one answer for every workspace on this instance, also in Slack.
 It does not pick a model.
 
-Practice reviews in a team workspace use the model that the workspace chose.
+If you choose **Cloud** or have not chosen, practice reviews in a team workspace use the model that the workspace chose.
+If you choose **In-house**, only a model that your organization declares it runs reviews your work.
+If a workspace has no such model, your work gets no review there, and your Practice profile says why.
+A private review of a board that you captured is different. It does not start before you choose, and it uses only a model that your choice allows.
 If you choose **No AI**, Hephaestus stops new reviews and feedback about you.
 
 | Answer | What it allows |
 | --- | --- |
-| **In-house** | For your own questions, only models that your organization declares it runs |
-| **Cloud** | For your own questions, also models that your organization declares a cloud provider runs |
+| **In-house** | For your own questions and the reviews of your work, only models that your organization declares it runs |
+| **Cloud** | For your own questions, also models that your organization declares a cloud provider runs. Reviews use the workspace's model |
 | **No AI** | No new practice reviews about you, no new questions to Hephaestus, and no new feedback delivery |
 
 1. Under **Your AI choice**, select **In-house**, **Cloud**, or **No AI**.
@@ -102,7 +106,7 @@ Until you answer, Hephaestus does not answer your questions.
 You can join a team workspace and get its practice reviews without an answer.
 
 Hephaestus never changes your answer to allow more AI processing.
-It checks your saved answer on each request, also when a workspace adds models.
+It checks your saved answer when a review of your work starts and before it answers a question. A review also checks it before each request to the AI if you wrote the work or a comment that it reads. This also holds when a workspace adds models.
 A new answer does not recall requests already sent to a provider.
 
 With **No AI**, your feedback and your conversation stay readable, but you cannot send Hephaestus a message.
@@ -116,9 +120,14 @@ On GitHub, GitLab and Slack, a short note takes the place of your words in a rev
 The note does not name you.
 
 A teammate's review can read the repository's files and Git history, including commits with your name.
-It can also read your words where someone else quotes them.
+It can also read your words where someone else quotes them, or where earlier feedback about a teammate quotes them.
 Your name can still appear where a record only names you, for example as the person who merged.
 When a teammate asks Hephaestus about shared work, it can read your comments there.
+
+**In-house** limits the reviews of your own work, not the reviews of a teammate's work.
+A review of a teammate's work can read a commit or a comment of yours, and it uses the model that the workspace chose.
+
+The reviews of a [team project](./practice-reviews.mdx#join-a-team-project) use the model that the workspace chose, whatever you chose.
 
 Research participation is a separate choice.
 [Your data in Hephaestus](./privacy#your-ai-choice) explains what a provider receives.
@@ -186,11 +195,16 @@ Emails about account security, role changes and closed workspaces are not option
 ## Slack
 
 For each connected Slack workspace, **Use your channel messages** decides if Hephaestus uses your messages in monitored channels.
-It uses them as context for your conversation in that workspace.
+It reviews your messages, and uses them in its answers to you.
+It also uses them in its reviews and answers for other people who wrote in the same thread.
 
 :::caution[Stopping deletes collected data]
 
-Turning off **Use your channel messages** permanently deletes the channel-message data already collected from you in that workspace.
+Turning off **Use your channel messages** permanently deletes the messages already collected from you in that workspace.
+It also deletes the observations and feedback about you that came from them.
+The technical record of received Slack events can hold your messages for up to several weeks longer.
+[Data retention](../admin/data-retention.mdx#provider-events) gives the periods.
+
 Observations and feedback about other people, and answers, can still quote your messages.
 Your messages in Slack stay.
 To keep the collected data, select **Cancel** in the dialog.
@@ -260,21 +274,6 @@ To come back, ask a workspace admin to add you back under **Members**.
 
 The last owner of a workspace who can sign in cannot leave it.
 First make another member who has signed in an owner, or delete the workspace under **Workspace settings → Danger zone**.
-
-## Support shares
-
-**Support shares** lists the questions of your conversation that you shared with an instance admin: every active share, and the 50 latest shares that ended.
-A share leaves the list 90 days after it ends.
-[Share a question with support](./privacy#share-a-question-with-support) explains how to share one.
-For each share, the list shows:
-
-- The instance admin who gets it.
-- Whether it is active, expired or revoked, and until when it runs.
-- How often the admin read it, and when they last read it.
-
-To end a share now, select **Revoke** next to it.
-The admin can no longer read it, and it stays in the list as revoked.
-You cannot undo a revocation. To show the question again, share it again.
 
 ## Who runs this server
 

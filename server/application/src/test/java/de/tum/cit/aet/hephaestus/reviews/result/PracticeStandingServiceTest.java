@@ -184,6 +184,17 @@ class PracticeStandingServiceTest {
     }
 
     @Test
+    void shouldGiveAStoppedPracticeNoStanding() {
+        add(1, ResultOutcome.MET);
+        assertThat(service.getStandings(1L)).hasSize(1);
+
+        when(practices.inUse(1L))
+                .thenReturn(List.of(ReviewTestData.stopped(data.getFirst().practice())));
+
+        assertThat(service.getStandings(1L)).isEmpty();
+    }
+
+    @Test
     void shouldKeepCountingAnObservationRecordedBeforeModesWereSealed() {
         add(1, ResultOutcome.MET);
         assertThat(card().standing()).isEqualTo(PracticeStanding.STRENGTH);

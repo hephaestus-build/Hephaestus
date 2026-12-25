@@ -8,11 +8,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
@@ -27,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -42,11 +49,15 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -96,6 +107,18 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     List<McpTool> tools;
+
+    @Autowired
+    LlmConnectionRepository llmConnections;
+
+    @Autowired
+    LlmModelRepository llmModels;
+
+    @Autowired
+    LlmModelResolver llmModelResolver;
+
+    @Autowired
+    WorkspaceModelAssignmentRepository modelAssignments;
 
     Scenario scenario;
 
@@ -176,6 +199,8 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAnotherTrialWhileOneIsActive() {
+        AdmittedReviewJobFixtures.snapshot(
+                scenario.workspace(), llmConnections, llmModels, modelAssignments, llmModelResolver, mapper);
         admissions.pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         start(ReviewIntegrationData.memberToken(scenario), trialOfScenario())
                 .expectStatus()
@@ -216,70 +241,119 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountACompletedTrialAfterItsReportExpired() {
+    void shouldKeepTheAnswerAfterTheReportExpiredAndShowTheTrialToItsRequesterOnly() {
         long workspace = scenario.workspace().getId();
-        long version =
-                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
-        long requester = Objects.requireNonNull(scenario.account().getId());
-        var tried = endedTrial(Instant.now().minus(Duration.ofDays(40)));
-        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
-        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isFalse();
-        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", tried);
+        long version = currentVersion();
+        var trial = trialEnded("COMPLETE", "DONE", Instant.now().minus(Duration.ofDays(40)));
 
         ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
         retention.purge();
 
-        assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, tried))
+        assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, trial))
                 .isTrue();
-        assertThat(history.finished(workspace, Set.of(version), requester))
-                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(tried)));
-        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isTrue();
-        // Another admin sees that the version ran, and never whose trial it was.
-        assertThat(history.finished(workspace, Set.of(version), requester + 1))
-                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(null)));
+        assertThat(tried(version)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
+        assertThat(history.tried(workspace, Set.of(version), requester() + 1))
+                .containsExactly(Map.entry(version, new Tried(PracticeTrialState.ANSWERED, null)));
         long other = data.inAnotherWorkspace(scenario).workspace().getId();
-        assertThat(history.finished(other, Set.of(version), requester)).isEmpty();
-        assertThat(history.ranToTheEnd(other, Set.of(version))).isFalse();
+        assertThat(history.tried(other, Set.of(version), requester())).isEmpty();
+    }
+
+    /** The two parts of the rule that only the database can show: which rows are trials, and which digests are equal. */
+    @Test
+    void shouldKeepTheAnswerWhenAChangeLeavesTheQuestionTheSame() {
+        var trial = trialEnded("COMPLETE", "DONE", Instant.now());
+
+        for (var same : List.of(
+                versionWith("{guidance,whatGoodLooksLike}", "\"The description names the purpose.\""),
+                versionWith("{lineNotes}", "false"),
+                versionWith("{reviewOn,events}", "[\"scm.pull_request.merged\"]"),
+                // The earlier accepted pins of the same sources.
+                versionWith("{reads,contract}", "\"3.0.0\""),
+                versionWith("{reads,contract}", "\"3.1.0\"")))
+            assertThat(tried(same)).isEqualTo(new Tried(PracticeTrialState.ANSWERED, trial));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("changesOfTheQuestion")
+    void shouldSayNotTriedWhenAChangeTouchesTheQuestion(String path, String value) {
+        trialEnded("COMPLETE", "DONE", Instant.now());
+
+        assertThat(tried(versionWith(path, value))).isEqualTo(new Tried(PracticeTrialState.NOT_TRIED, null));
+    }
+
+    static Stream<Arguments> changesOfTheQuestion() {
+        var reads = "{\"contract\":\"3.2.0\",\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
+        return Stream.of(
+                Arguments.of("{name}", "\"Describe the risk\""),
+                Arguments.of("{guidance,whyItMatters}", "\"Reviewers see the risk.\""),
+                Arguments.of("{appliesWhen}", "{\"anyOf\":[{\"merged\":true}],\"otherwise\":\"Not merged yet.\"}"),
+                Arguments.of("{about}", "\"REVIEWER\""),
+                Arguments.of("{reads,sources,0,need}", "\"OPTIONAL\""),
+                Arguments.of("{reviewedBy,limits}", "[{\"code\":\"no-runtime\",\"description\":\"Nothing is run.\"}]"),
+                Arguments.of("{criteria}", "\"Name the risk.\""),
+                Arguments.of("{script}", "\"export default {}\""),
+                Arguments.of(
+                        "{scan}",
+                        "{\"itemKind\":\"scm.file\",\"include\":[\"src/**\"],\"exclude\":[],\"context\":[],\"reads\":"
+                                + reads + "}"),
+                Arguments.of("{questions}", "[{\"key\":\"names-risk\",\"text\":\"Does it name the risk?\"}]"));
+    }
+
+    @ParameterizedTest(name = "{0} trial, practice {1}")
+    @CsvSource({"PARTIAL,DONE", "PARTIAL,WITHHELD", "CANCELLED,WITHHELD", "FAILED,FAILED"})
+    void shouldSayNoAnswerForATrialThatWasRefusedStoppedOrFailed(String status, String practiceStatus) {
+        var trial = trialEnded(status, practiceStatus, Instant.now());
+
+        assertThat(tried(currentVersion())).isEqualTo(new Tried(PracticeTrialState.NO_ANSWER, trial));
     }
 
     @Test
-    void shouldNotCallATrialFinishedWhenAdmissionRefusedItsCandidate() {
-        long workspace = scenario.workspace().getId();
-        long version =
-                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
-        long requester = Objects.requireNonNull(scenario.account().getId());
-        var refused = admissions
-                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
-                .review()
-                .getId();
-        jdbc.update(
-                "UPDATE review SET status='PARTIAL',stop_reason='RESULT_WITHHELD',completed_at=now() WHERE id=?",
-                refused);
-        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", refused);
-
-        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
-        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isTrue();
-    }
-
-    @Test
-    void shouldNameTheRequestersLatestTrialAndCountNoRequestedReview() {
-        long workspace = scenario.workspace().getId();
-        long version =
-                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
-        long requester = Objects.requireNonNull(scenario.account().getId());
+    void shouldShowARunningTrialAndCountNoRequestedReview() {
         var requested =
                 admissions.pending(scenario, Instant.now(), null).review().getId();
         jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", requested);
         jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", requested);
-        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
-        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isFalse();
+        assertThat(tried(currentVersion())).isEqualTo(new Tried(PracticeTrialState.NOT_TRIED, null));
 
-        var latest = endedTrial(Instant.now().minus(Duration.ofDays(2)));
-        var earlier = endedTrial(Instant.now().minus(Duration.ofDays(5)));
-        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id IN (?,?)", latest, earlier);
+        var running = admissions
+                .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+        assertThat(tried(currentVersion())).isEqualTo(new Tried(PracticeTrialState.RUNNING, running));
+    }
 
-        assertThat(history.finished(workspace, Set.of(version), requester))
-                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(latest)));
+    private Tried tried(long version) {
+        return Objects.requireNonNull(history.tried(scenario.workspace().getId(), Set.of(version), requester())
+                .get(version));
+    }
+
+    private long requester() {
+        return Objects.requireNonNull(scenario.account().getId());
+    }
+
+    private long currentVersion() {
+        return Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+    }
+
+    /** A version saved beside the current one that differs from it in one field. */
+    private long versionWith(String path, String value) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO practice_version(workspace_id,practice_id,number,definition,tried)
+                SELECT workspace_id,practice_id,(SELECT max(number)+1 FROM practice_version n WHERE n.practice_id=v.practice_id),
+                    jsonb_set(definition,CAST(? AS text[]),CAST(? AS jsonb)),true
+                FROM practice_version v WHERE workspace_id=? AND id=? RETURNING id
+                """, Long.class, path, value, scenario.workspace().getId(), currentVersion()));
+    }
+
+    private UUID trialEnded(String status, String practiceStatus, Instant at) {
+        var trial = endedTrial(status, at, pending -> "{\"schemaVersion\":1,\"candidates\":[]}");
+        jdbc.update(
+                "UPDATE review_practice SET status=?,reason=? WHERE review_id=?",
+                practiceStatus,
+                practiceStatus.equals("DONE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
+                trial);
+        return trial;
     }
 
     @Test
@@ -329,12 +403,18 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID endedTrial(Instant endedAt, Function<ReviewAdmissionData.Pending, String> report) {
+        return endedTrial("COMPLETE", endedAt, report);
+    }
+
+    private UUID endedTrial(String status, Instant endedAt, Function<ReviewAdmissionData.Pending, String> report) {
         var trial = admissions.pending(
                 scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         UUID id = trial.review().getId();
         jdbc.update("UPDATE review_item SET state='TRIED' WHERE review_id=?", id);
         jdbc.update(
-                "UPDATE review SET status='COMPLETE',completed_at=?,report=CAST(? AS jsonb) WHERE id=?",
+                "UPDATE review SET status=?,stop_reason=?,completed_at=?,report=CAST(? AS jsonb) WHERE id=?",
+                status,
+                status.equals("COMPLETE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
                 Timestamp.from(endedAt),
                 report.apply(trial),
                 id);

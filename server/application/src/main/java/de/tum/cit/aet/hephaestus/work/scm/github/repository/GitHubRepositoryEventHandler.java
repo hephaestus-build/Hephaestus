@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -15,11 +16,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -64,18 +67,21 @@ public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHub
     private final RepositoryObservationStore observations;
     private final IdentityProviderLookup identityProviders;
     private final SyncTargetProvider syncTargetProvider;
+    private final GitHubWaitingEvents waitingEvents;
 
     GitHubRepositoryEventHandler(
             GitHubProvisioningAdapter provisioning,
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
-            SyncTargetProvider syncTargetProvider) {
+            SyncTargetProvider syncTargetProvider,
+            GitHubWaitingEvents waitingEvents) {
         this.provisioning = provisioning;
         this.repositoryRepository = repositoryRepository;
         this.observations = observations;
         this.identityProviders = identityProviders;
         this.syncTargetProvider = syncTargetProvider;
+        this.waitingEvents = waitingEvents;
     }
 
     @Override
@@ -90,6 +96,9 @@ public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHub
 
     @Override
     public void handle(GitHubRepositoryEventDTO event, EventAttempt attempt) {
+        var repository = event.repository();
+        if (event.actionType() == GitHubEventAction.Repository.DELETED && repository != null && repository.id() != null)
+            waitingEvents.end(GitHubEventHeaders.repository(repository.id()), attempt);
         attempt.once(() -> handleEvent(event, attempt.stored().receivedAt()));
     }
 
@@ -142,28 +151,36 @@ public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHub
      */
     private void handleRepositoryDeleted(
             GitHubRepositoryEventDTO event, String fullName, String safeFullName, Instant arrivedAt) {
+        Long nativeId = event.repository() == null ? null : event.repository().id();
         var installation = event.installation();
 
         if (installation == null || installation.id() == null) {
             log.warn("Cannot clean up deleted repository - missing installation ID: repoName={}", safeFullName);
-            deleteRepository(
-                    event.repository() == null ? null : event.repository().id(), fullName, safeFullName, arrivedAt);
+            deleteRepository(nativeId, fullName, safeFullName, arrivedAt);
             return;
         }
 
         Long installationId = installation.id();
+        Long workspaceId = IntegrationDispatchScope.current()
+                .map(IntegrationDispatchScope::workspaceId)
+                .orElse(null);
 
         log.info("Processing repository deletion: repoName={}, installationId={}", safeFullName, installationId);
 
-        provisioning.onRepositoriesRemoved(
-                installationId,
-                List.of(new RepositoryRemoval(
-                        event.repository() == null ? null : event.repository().id(), fullName)));
+        // The event of an installation also reaches a workspace that is connected with a token.
+        if (workspaceId != null && nativeId != null) {
+            provisioning.onRepositoryDeleted(
+                    workspaceId,
+                    identityProviders
+                            .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
+                            .orElse(null),
+                    nativeId);
+        } else provisioning.onRepositoriesRemoved(installationId, List.of(new RepositoryRemoval(nativeId, fullName)));
 
         // The mirror row stays while another workspace monitors the repository. A deleted repository is visible to no
         // one, so the row stops showing it public, which narrows every workspace's monitor in the same write. It comes
         // after the removal: a removal takes its lock before the rows of the mirror and its monitors.
-        handlePrivatized(event.repository() == null ? null : event.repository().id(), fullName, arrivedAt);
+        handlePrivatized(nativeId, fullName, arrivedAt);
 
         log.info("Completed repository deletion cleanup: repoName={}, installationId={}", safeFullName, installationId);
     }

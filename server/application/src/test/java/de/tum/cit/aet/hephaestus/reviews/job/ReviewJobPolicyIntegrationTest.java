@@ -21,14 +21,18 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppression;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppressionCause;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
@@ -46,6 +50,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallScope;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
@@ -61,6 +68,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
@@ -83,9 +91,11 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
@@ -95,9 +105,11 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -113,6 +125,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
@@ -304,9 +318,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * P2 rows 3 and 3b: the claim reads the workspace's team mentor setting as it is now. While it is on, team work is
-     * claimed. Once an admin turns it off, the next job is cancelled with the team reason, and it stays cancelled when the
-     * setting is turned on again.
+     * P2 rows 3 and 3b check the current team mentor setting. While it is on, the claim accepts team work.
+     * When an admin turns it off, the next job is cancelled with the team reason.
+     * The job stays cancelled if the admin turns the setting on again.
      */
     @Test
     void shouldClaimTeamWorkWhileTheTeamMentorIsOnAndCancelTheNextJobOnceItIsOff() {
@@ -330,8 +344,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * #5527 row 9: a team audience review of other work, with a developer who declined AI, is refused for the team rule:
-     * the team reason never shows one member's choice.
+     * #5527 row 9 covers a team audience review of other work where a developer declined AI.
+     * The team rule refuses the review without revealing a member's choice.
      */
     @Test
     void shouldRefuseATeamAudienceJobForTheTeamRuleBeforeItsDevelopersChoice() {
@@ -345,7 +359,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED);
     }
 
-    /** #5527 row 2: an admitted composition of team work is claimed only to withhold, with the team cause, never NO_AI. */
+    /** #5527 row 2 claims an admitted team composition only to withhold with the team cause, never NO_AI. */
     @Test
     void shouldWithholdAnAdmittedCompositionOfTeamWorkWithTheTeamCause() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
@@ -519,40 +533,17 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimLeased(job)).isEmpty();
     }
 
-    @Test
-    void shouldEndAQueuedEventReviewAtItsClaimWhenTheReviewSettingsChangedWhileItWaited() {
+    @ParameterizedTest
+    @ValueSource(strings = {"EVENT", "REQUEST"})
+    void shouldClaimAQueuedReviewAlthoughAReviewSettingThatIsNotAboutItChangedWhileItWaited(String origin) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         jdbc.update(
-                "UPDATE review SET origin='EVENT', rollout_revision=rollout_revision+1 WHERE workspace_id=? AND id=?",
+                "UPDATE review SET origin=?, rollout_revision=rollout_revision+1 WHERE workspace_id=? AND id=?",
+                origin,
                 job.getWorkspaceId(),
                 job.getReviewId());
 
-        assertThat(claimLeased(job)).isEmpty();
-
-        var cancelled = jobs.findById(job.getId()).orElseThrow();
-        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
-        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.STALE_ROLLOUT_REVISION);
-        assertThat(cancelled.getStartedAt()).as("no sandbox was prepared").isNull();
-        assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
-                        String.class,
-                        job.getWorkspaceId(),
-                        job.getReviewId()))
-                .isEqualTo("CANCELLED/STALE_ROLLOUT_REVISION");
-    }
-
-    @Test
-    void shouldClaimARequestedReviewAlthoughTheReviewSettingsChangedWhileItWaited() {
-        var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        jdbc.update(
-                "UPDATE review SET rollout_revision=rollout_revision+1 WHERE workspace_id=? AND id=?",
-                job.getWorkspaceId(),
-                job.getReviewId());
-
-        assertThat(claimLeased(job))
-                .as("a person's request is never ended at its claim")
-                .isPresent();
+        assertThat(claimLeased(job)).isPresent();
         assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
     }
 
@@ -670,6 +661,84 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                                 "STORED_RECORD_INVALID")
                         .count())
                 .isEqualTo(refusals);
+    }
+
+    /**
+     * A call that finds a refusing writer in the attempt's capture puts the review back for an attempt that captures
+     * again. Each return spends a retry, so a review whose every capture is refused ends.
+     */
+    @Test
+    void shouldEndAReviewWhoseCapturesHoldWordsOfAPersonWhoRefusesAiEachTime() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        UUID run = Objects.requireNonNull(job.getRunId());
+        jdbc.update("UPDATE agent_run SET attempt=? WHERE id=?", runs().reviewRetries() - 1, run);
+        doReturn(true).when(policy).allows(any(), any());
+        var teamAi = mock(TeamAiReviewCheck.class);
+        when(teamAi.permits(anyLong(), any())).thenReturn(true);
+        var calls = ReviewCallFixtures.calls(
+                jobs,
+                policy,
+                teamAi,
+                mock(ReviewJobLifecycleService.class),
+                context.getBean(AttemptCopyReceipts.class),
+                reviewRuns,
+                transactions);
+        var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 1L, job.getWorkspaceId());
+        writerWhoRefusesAi();
+
+        for (int refusal = 1; refusal <= 2; refusal++) {
+            var fence = claimLeased(jobs.findById(job.getId()).orElseThrow())
+                    .orElseThrow()
+                    .fence();
+            var call = new CallAttempt(
+                    CallSource.REVIEW, job.getId(), ReviewRunKind.attempt(fence.epoch()), run, job.getWorkspaceId());
+            assertThat(calls.refusal(call, model)).as("nothing captured yet").isNull();
+            jdbc.update(
+                    "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'READY',"
+                            + "jsonb_build_object('attempt',CAST(? AS integer),'identities',CAST(? AS jsonb),"
+                            + "'writers',CAST(? AS jsonb)))",
+                    UUID.randomUUID(),
+                    job.getWorkspaceId(),
+                    job.getId(),
+                    call.number(),
+                    WRITER,
+                    WRITER);
+
+            assertThat(calls.refusal(call, model)).isEqualTo(AttemptCallScope.Refusal.INPUTS_OUTDATED);
+            calls.inputsOutdated(call);
+            // A second call of the same attempt finds it ended, and changes nothing.
+            calls.inputsOutdated(call);
+
+            var waiting = jobs.findById(job.getId()).orElseThrow();
+            assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+            assertThat(waiting.spentAttempts()).isEqualTo(runs().reviewRetries() - 1 + refusal);
+            assertThat(waiting.getCancellationReason()).isNull();
+            makeAvailable(run);
+            jdbc.update("DELETE FROM person_evidence_copy WHERE job_id=?", job.getId());
+        }
+
+        assertThat(claimLeased(jobs.findById(job.getId()).orElseThrow())).isEmpty();
+        var ended = jobs.findById(job.getId()).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(ended.getCancellationReason()).isNull();
+        assertThat(ended.getErrorMessage()).isEqualTo(ReviewRunKind.RETRIES_EXHAUSTED);
+    }
+
+    private static final String WRITER = """
+            [{"providerType":"GITLAB","providerOrigin":"https://refusing-writer.example","subject":"42","teamId":null}]
+            """;
+
+    private void writerWhoRefusesAi() {
+        var account = new Account("Writer");
+        account.setAiChoice(AiChoice.NO_AI);
+        account.setAiChoiceAt(Instant.now());
+        var link = new Identity();
+        link.setAccount(accounts.saveAndFlush(account));
+        link.setProviderId(Objects.requireNonNull(context.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://refusing-writer.example"))
+                .getId()));
+        link.setProviderUserKey("42");
+        context.getBean(IdentityRepository.class).saveAndFlush(link);
     }
 
     @Test
@@ -793,8 +862,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         var ended = jobs.findById(job.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                .isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE.name());
+        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
         assertThat(ended.getAdmissionDigest())
                 .as("it admitted nothing about the work")
                 .isNull();
@@ -996,8 +1064,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         var ended = jobs.findById(claim.job().getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                .isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE.name());
+        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
         assertThat(ended.getAdmissionDigest()).as("its admitted results stay").isNotNull();
         assertThat(RuntimeJobTestData.runState(jdbc, ended)).isEqualTo("ENDED");
         assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "provider_unreachable")
@@ -1021,13 +1088,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         return claimLeased(jobs.findById(job.getId()).orElseThrow()).orElseThrow();
     }
 
-    /** Ends the composing claim handed on for a provider failure, after its newest failed call was {@code latestFailure}. */
+    /** Ends the composition claim after a provider failure with {@code latestFailure} as the last failure. */
     private boolean handOn(
             ReviewJobClaimService.ClaimResult claim, ModelCallFailure latestFailure, SimpleMeterRegistry metrics) {
         return handOn(claim, latestFailure, metrics, true);
     }
 
-    /** @param providerFailure whether the server closed the attempt for a provider failure, not another passing cause */
+    /** @param providerFailure whether a provider failure caused the server to close the attempt */
     private boolean handOn(
             ReviewJobClaimService.ClaimResult claim,
             ModelCallFailure latestFailure,
@@ -1079,7 +1146,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var refused = jobs.findById(job.getId()).orElseThrow();
         assertThat(refused.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
         var output = Objects.requireNonNull(refused.getOutput());
-        assertThat(output.path("outcome").asString()).isEqualTo(RefusalOutcome.WORKSPACE_REFUSED.name());
+        assertThat(refused.getOutcome()).isEqualTo(RefusalOutcome.WORKSPACE_REFUSED);
+        assertThat(output.has("outcome")).isFalse();
         assertThat(output.path("reasonCode").asString()).isEqualTo("WORKSPACE_BUDGET_EXCEEDED");
         assertThat(refused.getCapture() == null
                         || refused.getCapture().path("preparationFailure").isMissingNode())
@@ -1218,14 +1286,21 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         when(routing.routeForPeople(anyLong(), any(), any())).thenReturn(Optional.of(route(binding)));
         var preferences = mock(MemberAiPreferences.class);
         when(preferences.forDeveloper(1L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
-        var suppression = mock(SourceSuppressionCause.class);
+        var sources = mock(SourceSuppressions.class);
         var sourceReads = new AtomicInteger();
-        when(suppression.sourceSuppression(anyLong(), any(), anyLong()))
+        when(sources.cause(anyLong(), any(), anyLong()))
                 .thenAnswer(ignored -> sourceReads.incrementAndGet() == 97 && suppressAtBinding
                         ? SourceSuppression.PERSON_RESTRICTED
                         : SourceSuppression.NONE);
         var realPolicy = new ReviewMemberAiPolicy(
-                routing, runModels, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
+                routing,
+                runModels,
+                preferences,
+                mock(Removals.class),
+                sources,
+                assignments,
+                (workspaceId, reviewId) -> true,
+                mock(PrivateReviewRequesters.class));
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
@@ -1487,8 +1562,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJobClaimService claimService(ReviewJobRepository repository) {
-        var budgets = mock(RunModelBudgets.class);
-        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
+        return claimService(repository, (workspaceId, route) -> LlmBudgetBlockReason.NONE);
+    }
+
+    private ReviewJobClaimService claimService(ReviewJobRepository repository, RunModelBudgets budgets) {
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
@@ -2441,14 +2518,62 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    private static RunModelBudgets blockedBudgets(LlmBudgetBlockReason reason) {
+        var budgets = mock(RunModelBudgets.class);
+        var decision = new LlmBudgetDecision(reason, reason);
+        when(budgets.verdict(anyLong(), any())).thenAnswer(call -> {
+            var route = call.getArgument(1, ModelRoute.class);
+            return decision.forFunding(route == null ? null : route.funding());
+        });
+        return budgets;
+    }
+
+    @ParameterizedTest
+    @EnumSource(UsageFundingSource.class)
+    void shouldHoldThenCancelAnOldJobWhenNobodyChoseItsBudget(UsageFundingSource funding) {
+        var slot = binding(DataHandlingTier.IN_HOUSE);
+        var job = queued(slot);
+        var target = new ModelTarget(funding, 8L, 9L, job.getWorkspaceId());
+        var route = new ModelRoute(
+                job.getWorkspaceId(),
+                Objects.requireNonNull(slot.getId()),
+                funding,
+                slot.getDataHandlingTier(),
+                target);
+        doReturn(Optional.of(route)).when(policy).route(any(ReviewJob.class), any());
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(job.getWorkspaceId(), route)).thenReturn(LlmBudgetBlockReason.NOT_CHOSEN);
+        var claims = claimService(jobs, budgets);
+        String explanation = funding == UsageFundingSource.INSTANCE
+                ? "Nobody has chosen a monthly budget for this workspace's shared AI models. "
+                        + "An instance admin chooses an amount or No limit under AI usage."
+                : "Nobody has chosen a monthly cap for this workspace's own AI provider. "
+                        + "A workspace admin chooses an amount or No limit under AI usage.";
+
+        try (var logs = new LogCapture(ReviewJobClaimService.class)) {
+            assertThat(claimLeased(job, claims)).isEmpty();
+            assertThat(logs.messagesAtLeast(Level.INFO))
+                    .contains("Holding claim — " + explanation + " jobId=" + job.getId() + ", workspaceId="
+                            + job.getWorkspaceId() + ", retryIn=PT1H");
+        }
+        var held = jobs.findById(job.getId()).orElseThrow();
+        assertThat(held.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(held.getHoldReason()).isEqualTo(AgentRunHold.BUDGET.name());
+        assertThat(held.spentAttempts()).isZero();
+
+        submitted(job, "8 days", "1 second");
+        assertThat(claimLeased(job, claims)).isEmpty();
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.BUDGET_EXHAUSTED);
+        assertThat(cancelled.getErrorMessage())
+                .isEqualTo("Cancelled. This job is more than 7 days old. " + explanation);
+    }
+
     @Test
     void shouldHoldPartlyStagedWorkWhileItsBudgetCanBeRaised() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
-        var budgets = mock(RunModelBudgets.class);
-        when(budgets.verdict(anyLong(), any()))
-                .thenAnswer(
-                        call -> new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.EXHAUSTED)
-                                .forFunding(call.getArgument(1)));
+        var budgets = blockedBudgets(LlmBudgetBlockReason.EXHAUSTED);
         var snapshots = mock(ReviewJobAssignments.class);
         when(snapshots.hasStaged(any())).thenReturn(true);
         var metrics = new SimpleMeterRegistry();
@@ -2657,11 +2782,41 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("The AI choice of a person of this review does not allow it.");
     }
 
+    /** The member who asked for a private review left while its job waited: nobody could read what it says. */
+    @Test
+    void shouldCancelAQueuedJobWhoseRequesterLeftTheWorkspaceBeforeAnyModelIsAsked() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(true).when(policy).requesterLeft(any(ReviewJob.class));
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
+        assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
+        verify(policy, never()).route(any(), any());
+    }
+
     @Test
     void shouldStillCancelAQueuedJobAsAModelOutageWhenNoChoiceExplainsTheEmptyBinding() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(false).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MODEL_UNAVAILABLE);
+    }
+
+    /** The budget check must not lend its route to the start: a source can become restricted while it runs. */
+    @Test
+    void shouldNotStartAJobWhoseSourcesLoseTheirModelDuringTheBudgetCheck() {
+        var slot = binding(DataHandlingTier.IN_HOUSE);
+        var job = queued(slot);
+        doReturn(Optional.of(route(slot)), Optional.empty()).when(policy).route(any(ReviewJob.class), any());
 
         assertThat(claimLeased(job)).isEmpty();
 
@@ -2693,15 +2848,19 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
     }
 
+    /** As a job with staged results ends for No AI, so that its state does not tell which choice it was. */
     @Test
-    void shouldWithholdAJobWithStagedResultsWhoseAiChoiceKeepsEveryReadyModelFromItWithNoAi() {
+    void shouldCancelAJobWithStagedResultsWhoseAiChoiceKeepsEveryReadyModelFromIt() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         doReturn(Optional.empty()).when(policy).route(any(ReviewJob.class), any());
         doReturn(true).when(policy).choiceExcludesEveryReadyModel(any(ReviewJob.class), any());
 
-        var claimed = claimLeased(job, teamClaims(true)).orElseThrow();
+        assertThat(claimLeased(job, teamClaims(true))).isEmpty();
 
-        assertThat(claimed.withholdOnly()).isEqualTo(CompositionStop.NO_AI);
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MEMBER_AI_DECLINED);
     }
 
     @Test
@@ -2873,11 +3032,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review_job SET admission_attempt=0, admission_digest=? WHERE id=?",
                 "a".repeat(64),
                 job.getId());
-        var budgets = mock(RunModelBudgets.class);
-        when(budgets.verdict(anyLong(), any()))
-                .thenAnswer(
-                        call -> new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.EXHAUSTED)
-                                .forFunding(call.getArgument(1)));
+        var budgets = blockedBudgets(LlmBudgetBlockReason.EXHAUSTED);
         var assignmentSnapshots = mock(ReviewJobAssignments.class);
         when(assignmentSnapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var metrics = new SimpleMeterRegistry();
@@ -2932,15 +3087,17 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
-        var suppression = mock(SourceSuppressionCause.class);
-        when(suppression.sourceSuppression(anyLong(), any(), anyLong())).thenReturn(cause);
+        var sources = mock(SourceSuppressions.class);
+        when(sources.cause(anyLong(), any(), anyLong())).thenReturn(cause);
         var realPolicy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
                 runModels,
                 mock(MemberAiPreferences.class),
-                suppression,
+                mock(Removals.class),
+                sources,
                 assignments,
-                (workspaceId, reviewId) -> true);
+                (workspaceId, reviewId) -> true,
+                mock(PrivateReviewRequesters.class));
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,
@@ -3007,11 +3164,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var preferences = mock(MemberAiPreferences.class);
         when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.CLOUD));
         var routing = new MemberAiRoutingAdapter(
-                bindings,
-                preferences,
-                resolver,
-                WorkspacePortFixtures.queries(workspaces),
-                mock(PersonProcessingSuppression.class));
+                bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), mock(Removals.class));
 
         assertThat(routing.binding(workspace.getId(), ModelPurpose.PRACTICE_REVIEW, 20L))
                 .get()
@@ -3020,13 +3173,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A team review runs on the workspace's cloud model whether its author chose it, chose in-house only, or never
-     * chose. Only No AI stops it.
+     * A team review runs on the workspace's cloud model if its author chose Cloud or never chose. No AI and In-house
+     * stop it, also when the author chose after the review was queued.
      */
     @ParameterizedTest
     @NullSource
     @EnumSource(AiChoice.class)
-    void shouldClaimATeamReviewOnTheWorkspaceModelUnlessItsAuthorChoseNoAi(@Nullable AiChoice choice) {
+    void shouldClaimATeamReviewOnACloudModelUnlessItsAuthorChoseNoAiOrInHouse(@Nullable AiChoice choice) {
         var author = new Account("Author");
         if (choice != null) {
             author.setAiChoice(choice);
@@ -3035,41 +3188,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         long authorId = Objects.requireNonNull(accounts.saveAndFlush(author).getId());
         var cloud = binding(DataHandlingTier.CLOUD);
         var job = queued(cloud);
-        var assigned = List.of(RuntimeReviewTestData.assignment(authorId, null));
-        var assignments = mock(ReviewJobAssignments.class);
-        when(assignments.load(any())).thenReturn(assigned);
-        when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
-        var preferences = context.getBean(MemberAiPreferences.class);
-        var suppression = context.getBean(SourceSuppressionCause.class);
-        var routing = new MemberAiRoutingAdapter(
-                bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), suppression);
-        var realPolicy = new ReviewMemberAiPolicy(
-                RunModelPortFixtures.routes(routing, resolver),
-                runModels,
-                preferences,
-                suppression,
-                assignments,
-                (workspaceId, reviewId) -> true);
-        var budgets = mock(RunModelBudgets.class);
-        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
-        var claims = new ReviewJobClaimService(
-                jobs,
-                realPolicy,
-                methods,
-                assignments,
-                mapper,
-                context.getBean(ReviewStart.class),
-                budgets,
-                runModels,
-                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
-                SandboxReviewClaims.poolAdmission(context, idleCalls()),
-                agentRuns,
-                reviewRuns);
+        var authored = authoredBy(authorId);
+        var realPolicy = authored.policy();
 
-        boolean claimed = claimLeased(job, claims).isPresent();
+        boolean claimed = claimLeased(job, authored.claims()).isPresent();
 
         var stored = jobs.findById(job.getId()).orElseThrow();
-        if (choice == AiChoice.NO_AI) {
+        if (choice == AiChoice.NO_AI || choice == AiChoice.IN_HOUSE_ONLY) {
             assertThat(claimed).isFalse();
             assertThat(stored.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
             assertThat(stored.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.MEMBER_AI_DECLINED);
@@ -3086,6 +3211,102 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ModelTarget(model.connectionScope(), model.connectionId(), model.modelId(), model.workspaceId());
         assertThat(realPolicy.allows(RuntimeJobTestData.call(stored), frozen)).isTrue();
         assertThat(realPolicy.allowsPerson(stored, authorId)).isTrue();
+
+        // A choice that changes while the review runs stops its next model call.
+        var changed = accounts.findById(authorId).orElseThrow();
+        changed.setAiChoice(AiChoice.IN_HOUSE_ONLY);
+        changed.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(changed);
+
+        assertThat(realPolicy.allows(RuntimeJobTestData.call(stored), frozen)).isFalse();
+    }
+
+    /** The workspace replaces its In-house model by a cloud one while the review waits. */
+    @Test
+    void shouldCancelAQueuedReviewOfAnInHouseAuthorWhenTheWorkspaceChangesToACloudModel() {
+        var author = new Account("Author");
+        author.setAiChoice(AiChoice.IN_HOUSE_ONLY);
+        author.setAiChoiceAt(Instant.now());
+        long authorId = Objects.requireNonNull(accounts.saveAndFlush(author).getId());
+        var inHouse = binding(DataHandlingTier.IN_HOUSE);
+        var job = queued(inHouse);
+        inHouse.setEnabled(false);
+        bindings.saveAndFlush(inHouse);
+        binding(DataHandlingTier.CLOUD);
+
+        assertThat(claimLeased(job, authoredBy(authorId).claims())).isEmpty();
+
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MEMBER_AI_DECLINED);
+    }
+
+    /** The assignment names nobody, and a review of the workspace would run on this model. */
+    @Test
+    void shouldCancelAQueuedPrivateReviewOfAMemberWhoChoseCloudWhenOnlyAnUndeclaredModelIsReady() {
+        var requester = new Account("Requester");
+        requester.setAiChoice(AiChoice.CLOUD);
+        requester.setAiChoiceAt(Instant.now());
+        long requesterId =
+                Objects.requireNonNull(accounts.saveAndFlush(requester).getId());
+        var job = queued(binding(DataHandlingTier.UNDECLARED));
+        var requesters = mock(PrivateReviewRequesters.class);
+        when(requesters.requesterOf(anyLong(), any()))
+                .thenReturn(Optional.of(new PrivateReviewRequesters.Requester(requesterId, true)));
+
+        var claims = claimsOf(RuntimeReviewTestData.assignment(null, null), requesters)
+                .claims();
+
+        assertThat(claimLeased(job, claims)).isEmpty();
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MEMBER_AI_DECLINED);
+    }
+
+    private record AuthoredClaims(ReviewMemberAiPolicy policy, ReviewJobClaimService claims) {}
+
+    /** The real AI choice policy, and claims that ask it, for a review whose only subject is {@code authorId}. */
+    private AuthoredClaims authoredBy(long authorId) {
+        return claimsOf(RuntimeReviewTestData.assignment(authorId, null), mock(PrivateReviewRequesters.class));
+    }
+
+    private AuthoredClaims claimsOf(ReviewAssignmentSnapshot assignment, PrivateReviewRequesters requesters) {
+        var assigned = List.of(assignment);
+        var assignments = mock(ReviewJobAssignments.class);
+        when(assignments.load(any())).thenReturn(assigned);
+        when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
+        var preferences = context.getBean(MemberAiPreferences.class);
+        var removals = context.getBean(Removals.class);
+        var routing = new MemberAiRoutingAdapter(
+                bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), removals);
+        var realPolicy = new ReviewMemberAiPolicy(
+                RunModelPortFixtures.routes(routing, resolver),
+                runModels,
+                preferences,
+                removals,
+                context.getBean(SourceSuppressions.class),
+                assignments,
+                (workspaceId, reviewId) -> true,
+                requesters);
+        var budgets = mock(RunModelBudgets.class);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
+        return new AuthoredClaims(
+                realPolicy,
+                new ReviewJobClaimService(
+                        jobs,
+                        realPolicy,
+                        methods,
+                        assignments,
+                        mapper,
+                        context.getBean(ReviewStart.class),
+                        budgets,
+                        runModels,
+                        new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                        SandboxReviewClaims.poolAdmission(context, idleCalls()),
+                        agentRuns,
+                        reviewRuns));
     }
 
     private ModelRoute route(WorkspaceModelAssignment binding) {

@@ -115,8 +115,10 @@ export interface TurnContext {
 	model: TurnModel;
 	/** The transient message appended after the path on every model request; never stored. */
 	situation: string;
-	/** Only full access enables repository loads and feedback links. */
+	/** Whether this developer has a repository that the turn can load. */
 	loadContext: boolean;
+	/** Only full access lets an answer show observations and feedback. */
+	linkFeedback: boolean;
 	/** Hephaestus's system prompt for the turn's session. */
 	systemPrompt: string;
 	/** The documents archive from the same build as the situation receipt, encoded as Base64. */

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
@@ -66,6 +67,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
     private final ConversationContextFence contextFence;
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
+    private final PersonChannelWorkspaces channelWorkspaces;
     private final Optional<OutlinePersonCopyScope> outline;
     private final ConversationBasis basis;
     private final AgentActions actions;
@@ -81,6 +83,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
                         contextFence,
                         sandboxCopies,
                         memberships,
+                        channelWorkspaces,
                         outline,
                         basis),
                 new ConversationFeedbackCopyPersonDataStore(jdbc, mapper, redaction, copySources, actions),
@@ -115,9 +118,8 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
                         "",
                         -90),
                 // A support share holds no text: ids, times and a digest. An account stays as a tombstone, so its
-                // foreign keys never cascade. Both stores are live: a share created after the preview is erased too,
-                // and the preview's keys still decide what an export of the request shows. They run just before the
-                // account store (1000), the last point at which a new share can still name the person.
+                // foreign keys never cascade. Both stores are live, so an erasure reads the rows again, and the
+                // preview's keys still decide what an export of the request shows.
                 new LiveJdbcPersonDataStore(
                         jdbc,
                         mapper,

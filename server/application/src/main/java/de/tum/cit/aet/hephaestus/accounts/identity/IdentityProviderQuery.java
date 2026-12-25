@@ -50,7 +50,7 @@ public class IdentityProviderQuery implements IdentityProviderLookup {
     }
 
     @Override
-    public List<Provider> findByType(IdentityProviderType type) {
-        return providers.findViewsByType(type);
+    public List<Long> findIdsByType(IdentityProviderType type) {
+        return providers.findIdsByType(type);
     }
 }

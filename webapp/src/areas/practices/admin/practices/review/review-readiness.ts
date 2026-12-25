@@ -36,7 +36,7 @@ export const REVIEW_READINESS_DEFS: StatusDefs<ReviewReadinessTone> = {
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
 		description:
-			"Practice reviews are on and a review model is ready. It reviews the work of every member except those who chose No AI. Feedback mode decides separately where observations become feedback.",
+			"Practice reviews are on and a review model is ready. Members who chose No AI get no review. Members who chose In-house get one only from an In-house model. Feedback mode decides separately where observations become feedback.",
 	},
 	checking: {
 		label: "Checking reviews",
@@ -82,7 +82,7 @@ export function reviewReadinessTone({ enabled, model }: ReviewReadinessState): R
 
 /**
  * The registry sentence, except that a running review model is named by its declared data handling:
- * one model reviews every member's work, so the banner says which tier is in force.
+ * one model runs every review, so the banner says which tier is in force and whose work it leaves out.
  */
 export function reviewReadinessDescription(readiness: ReviewReadinessState): string {
 	const tone = reviewReadinessTone(readiness);
@@ -94,7 +94,10 @@ export function reviewReadinessDescription(readiness: ReviewReadinessState): str
 		tier === "UNDECLARED"
 			? "a review model with no declared data handling is ready"
 			: `a review model declared as ${definitionFor(DATA_HANDLING_DEFS, tier, UNKNOWN_DATA_HANDLING_DEF).label} is ready`;
-	return `Practice reviews are on and ${model}. It reviews the work of every member except those who chose No AI. Feedback mode decides separately where observations become feedback.`;
+	const leftOut = readiness.model.binding.servedTiers.includes("IN_HOUSE")
+		? "No AI"
+		: "No AI or In-house";
+	return `Practice reviews are on and ${model}. It reviews the work of every member except those who chose ${leftOut}. Feedback mode decides separately where observations become feedback.`;
 }
 
 export function availableReviewBinding(bindings: ModelAssignment[]): ModelAssignment | undefined {

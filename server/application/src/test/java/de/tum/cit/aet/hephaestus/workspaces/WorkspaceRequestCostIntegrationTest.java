@@ -139,8 +139,7 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     void shouldFindTheFullScanWhenAQueryLeavesOutThePartialIndexPredicate() {
-        String withoutPredicate =
-                "SELECT account_id FROM identity WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = ''";
+        String withoutPredicate = "SELECT account_id FROM identity WHERE identifier = ?";
 
         assertThat(plans.fullScans(List.of(withoutPredicate)))
                 .extracting(QueryPlans.FullScan::table)

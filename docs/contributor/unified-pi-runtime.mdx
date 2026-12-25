@@ -798,7 +798,7 @@ The request has four parts, in this order:
 
 1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
    `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 24 KiB or less, because each model call sends them again.
-2. The tools. Only app turns have `load_context`.
+2. The tools. A turn has `load_context` only when its situation names a repository that this developer can load. A Slack turn never has it.
 3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
 4. The situation (`ConversationSituation`). The loop adds it as the last message and never stores it.
 
@@ -874,16 +874,6 @@ A withdrawal that deletes practice results does the same for the answers that sh
 Retention does not: an entry whose retention ends leaves the entries derived from it to their own retention.
 A Slack edit keeps the derived entries, and it erases only the copies of the earlier words.
 
-A basis can also read an advice revision (`basis_advice_edge`).
-The read that hands advice to an attempt binds the exact revision ID with `ConversationBasis.bindAdvice` before the advice leaves.
-It locks the revisions first (`AdviceRevisionTexts.lockWithText`), then the tree, in the order that the erasure locks them.
-
-When an erasure or a withdrawal deletes the results behind the advice, `AdviceRedaction` removes the advice text and calls `ConversationAdviceErasure` in the same transaction.
-It locks the trees of the turns that read the revision, then erases each entry whose basis read it, and what derives from those.
-An attempt that ends after the revision lost its text stores nothing that the advice could shape (`lostSource`).
-A retention removes the advice text and keeps the answers.
-A row of `basis_advice_edge` holds ids only, and it goes with the revision.
-
 When an attempt ends, it checks whether an entry of its basis was erased since it read it (`ConversationBasis.lostSource`).
 In that case, the attempt stores only skeletons and fails with `context_changed`.
 
@@ -914,8 +904,8 @@ The handoff of `GET …/context` binds each one to the basis in `basis_source_ed
 The server sees only the calls.
 So an attempt read a file if it called `read` with a path that names the file, called `read` without a path, or ran `bash`.
 
-A tombstone, a collection removal or a disconnect publishes `OutlineDocumentsErasedEvent` after it holds the document rows.
-`ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
+A tombstone, a collection removal or a disconnect calls `ItemErasure` after it holds the document rows.
+The call gives the reason. `ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
 It then revokes the sandboxes of the accounts whose turns still read the document or whose entries it erased.
 
 For a tombstone or a collection removal, every other turn of the workspace runs on.
@@ -933,6 +923,10 @@ The situation message gives these facts:
 
 - The time now, and whether the question was written in the app or in Slack.
 - The time since the last message.
+- The rule for a next try, when the last answer ended with the prompt's question for one.
+  An example of that question is "How would you write that to them now?".
+  The message is then the text for that person, and not a question to Hephaestus. Hephaestus still answers a question about its own words, a "How do I …?" question, thanks and another subject. It also still gives its view of the text or an example, if they ask for that. A hint that the developer may hurt themselves comes first.
+  The server knows this question in English and German. In another language, only the prompt gives the rule.
 - For a thread, its parent and the main entries since the thread started.
 - For the main conversation, up to 10 open threads.
 - The page that the Ask Hephaestus panel was opened on, if the client sent one.
@@ -985,6 +979,11 @@ An admitted entry in `delivered_feedback.json` can include `developerResponse.re
 An omitted response is unknown.
 It does not prove that the developer never responded.
 This metadata does not change the recorded review result.
+
+A Disagree or Not applicable answer that stands closes the point for the conversation, not the result.
+`delivered_feedback.json` and `results_history.json` then name the feedback or the problem with the answer, but without its words.
+`prepared_conversation_feedback.json` does not list a piece about that problem.
+The item paths keep the words, because the developer can ask about the point.
 
 Each document obeys these rules:
 
@@ -1053,7 +1052,6 @@ When a turn settles, the loop appends Pi `context_edit` entries.
 They replace each older `read`, `bash` and `load_context` result with a note: the tool, its path or command, the time, and a hint to read again.
 Only the latest turn's results of these tools stay verbatim.
 A `load_context` note says that each turn has a new context folder, so Hephaestus must load the repository again.
-A `fetch_context` result that a development build stored before this change is not replaced.
 `link_result`, `link_problem`, `show_feedback`, and `search_conversation` results stay, because they record what Hephaestus showed and found.
 
 ### Compaction
@@ -1075,10 +1073,16 @@ Hephaestus uses Pi's own compaction, with Pi's default summary prompt.
   A summary can also split an older turn.
   It then describes that turn's question as still open, next to the answer in progress.
   If the model runs out of room during the answer, Pi's overflow recovery still compacts the conversation.
+  The server does not store that summary, because it can quote what a tool returned in the turn.
+  The server also stores a zero usage for each answer after it, because that usage counted the shortened conversation.
+  Pi skips a zero usage: it takes the last usage above zero and estimates the messages after it.
+  After a later `context_edit` or summary, Pi estimates all messages.
+  Thus, the next turn compacts before its prompt when the conversation is past the trigger.
 
-Pi's own check before a prompt reads only the usage of its last answer.
+Pi's own check before a prompt trusts the usage of its last answer, if that usage is above zero.
+In a conversation without a `context_edit`, it does not count what came after that answer.
 The loop also counts what the ledger holds after that answer, for example the question of a failed turn.
-The summary is one of the turn's entries, so the end of the turn stores it.
+A summary that the loop writes before its question is one of the turn's entries, so the end of the turn stores it.
 The server stores it as a `SUMMARY` entry, with `fromSeq` and `toSeq` of the entries that it covers.
 
 Erasure of an entry erases every summary that covers it.

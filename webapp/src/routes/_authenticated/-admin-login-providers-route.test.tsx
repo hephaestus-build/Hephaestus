@@ -377,6 +377,36 @@ describe("the accounts that sign in only with a login provider", () => {
 	});
 });
 
+describe("deleting a login provider", () => {
+	it("shows the provider as deleted on 503 journal-pending", async () => {
+		let providers = [provider("github", "GitHub"), provider("gitlab", "ACME GitLab")];
+		server.use(
+			http.get("*/admin/login-providers", () => HttpResponse.json(providers)),
+			http.delete("*/admin/login-providers/gitlab", () => {
+				providers = [provider("github", "GitHub")];
+				return HttpResponse.json(
+					{ status: 503, type: problemType("journal-pending") },
+					{ status: 503 },
+				);
+			}),
+		);
+		renderLoginProvidersRoute();
+
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Delete ACME GitLab" }, ROUTE_RENDER_WAIT),
+		);
+		const confirm = await screen.findByRole("alertdialog", {
+			name: "Delete login provider “ACME GitLab”?",
+		});
+		await within(confirm).findByText(NO_ACCOUNT);
+		fireEvent.click(within(confirm).getByRole("button", { name: "Delete provider" }));
+
+		await screen.findByText("Login provider deleted. The recovery copy is pending.");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(screen.queryByRole("button", { name: "Delete ACME GitLab" })).toBeNull();
+	});
+});
+
 describe("instance login provider dialogs", () => {
 	it("keeps another provider's open edit when a row toggle settles, and closes it on its own save", async () => {
 		let githubRow: Wire<LoginProviderView> = github;

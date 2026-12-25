@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
@@ -27,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -316,8 +315,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
             List<String> bootstrapAdmins) {
         var seed = new AuthProperties.LoginProviderSeed(
                 LoginProvider.ProviderType.FIGMA, "https://www.figma.com", "client", "secret", "Figma", true);
-        var bootstrap = mock(AuthProperties.class);
-        when(bootstrap.bootstrapAdmins()).thenReturn(bootstrapAdmins);
         return new AccountProvisioningService(
                 accountRepository,
                 identityRepository,
@@ -325,7 +322,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 loginProviderRepository,
                 emails,
                 creator,
-                new AdminBootstrapPolicy(bootstrap),
+                new AdminBootstrapPolicy(AuthPropertiesFixture.withBootstrap(bootstrapAdmins, "")),
                 Clock.systemUTC(),
                 events,
                 fence,
@@ -522,7 +519,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .extracting(Identity::getProviderTeamId)
                 .containsExactlyInAnyOrder("T1", "T2");
 
-        blocked.unblock();
+        blocked.unblock(false);
         accountRepository.saveAndFlush(blocked);
         assertThat(service.resolveOrProvision(registration, subject, principal, intent)
                         .identityLinked())
@@ -1031,6 +1028,32 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
             assertThat(account.getAiChoiceAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
             assertThat(account.isFeedbackDeliveryEnabled()).isFalse();
         });
+    }
+
+    /** The provider's clock is ahead. A recovery takes a link that is later than its recorded time for another person's. */
+    @Test
+    void shouldRecordTheStoredDateOfALinkWithTheChoiceThatItRecordsAgain() {
+        seedProvider("github-ahead-target", LoginProvider.ProviderType.GITHUB);
+        seedProvider("gitlab-ahead-source", LoginProvider.ProviderType.GITLAB);
+        long target = signIn("github-ahead-target", "owner", "owner@contact.example", true);
+        var signedIn = accountRepository.findById(target).orElseThrow();
+        signedIn.setAiChoice(AiChoice.NO_AI);
+        signedIn.setAiChoiceAt(Instant.parse("2026-01-01T00:00:00Z"));
+        accountRepository.saveAndFlush(signedIn);
+        Instant createdAt = Instant.now().plusSeconds(120).truncatedTo(ChronoUnit.SECONDS);
+        var principal = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of("id", "ahead", "username", "ahead", "created_at", createdAt.toString()),
+                "id");
+
+        service.resolveOrProvision(
+                "gitlab-ahead-source", "ahead", principal, AuthIntentCookie.Intent.link(target, null));
+
+        assertThat(jdbc.queryForList("""
+                SELECT i.value->>'linkedAt'
+                FROM privacy_journal j, jsonb_array_elements(j.refs->'identities') i
+                WHERE j.kind = 'AI_CHOICE_NARROWED' AND j.refs->>'accountId' = ? AND i.value->>'subject' = 'ahead'
+                """, String.class, Long.toString(target))).containsExactly(createdAt.toString());
     }
 
     @Test

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -12,11 +13,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import java.util.Set;
@@ -59,12 +60,13 @@ class ReviewOperationPrivacyDatabaseTest {
                         mock(PersonIdentityResolver.class),
                         mock(AccountMembershipWorkspaces.class),
                         mock(ItemIndexService.class),
-                        List.of()),
+                        List.of(),
+                        mock(PrivateReviewRequesters.class)),
                 mock(ScanReferenceErasure.class),
-                mock(AdviceRedaction.class),
                 mock(FeedbackResultErasure.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
-                mock(ConversationContextLocks.class));
+                mock(ConversationContextLocks.class),
+                mock(OwnerScope.class));
         var stores = catalog.contributors().stream()
                 .filter(store ->
                         Set.of("review", "review_batch", "review_schedule").contains(store.store()))

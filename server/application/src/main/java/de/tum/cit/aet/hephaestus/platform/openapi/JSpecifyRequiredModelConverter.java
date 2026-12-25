@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.openapi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.JavaType;
 import io.swagger.v3.core.converter.AnnotatedType;
 import io.swagger.v3.core.converter.ModelConverter;
 import io.swagger.v3.core.converter.ModelConverterContext;
@@ -25,6 +24,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JavaType;
 
 // swagger-core inspects declaration annotations; JSpecify nullness is a type-use annotation.
 // Only explicit @NonNull marks a property required; primitives use @Schema(requiredMode = REQUIRED).
@@ -173,7 +173,7 @@ public class JSpecifyRequiredModelConverter implements ModelConverter {
         return context.getDefinedModels().get(ref.substring(ref.lastIndexOf('/') + 1));
     }
 
-    /** The class behind a type that swagger-core passes, which can be a Jackson 2 {@code JavaType}. */
+    /** The class behind a type that swagger-core passes, which can be a Jackson {@code JavaType}. */
     static @Nullable Class<?> rawClass(Type type) {
         if (type instanceof Class<?> c) {
             return c;

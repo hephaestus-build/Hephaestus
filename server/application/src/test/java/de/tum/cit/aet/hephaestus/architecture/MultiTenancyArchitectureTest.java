@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.conversation.support.OwnSupportShareController;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
@@ -44,6 +43,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
+import de.tum.cit.aet.hephaestus.work.project.HostCaptureDeletionController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
@@ -54,6 +54,7 @@ import de.tum.cit.aet.hephaestus.workspaces.onboarding.AccountAiChoiceController
 import de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingController;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostPairingController;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostTeamController;
+import de.tum.cit.aet.hephaestus.workspaces.project.HostWorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectJoinController;
 import de.tum.cit.aet.hephaestus.workspaces.project.UserHostPairingController;
 import java.lang.annotation.Annotation;
@@ -307,9 +308,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // (ActivityControllerIntegrationTest).
             NotificationPreferencesController.class,
             MyProductFeedbackController.class,
-            // The caller's own support shares: each read binds the caller's account, and a share names its workspace
-            // only for display (SupportShareIntegrationTest).
-            OwnSupportShareController.class,
             // The caller's own memberships: the workspaces come from their active membership rows, and each one is
             // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
             WorkAcrossWorkspacesController.class,
@@ -341,6 +339,11 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // choose one. A route of one team is under its workspace (WorkspaceHostTeamController;
             // HostClientSessionIntegrationTest).
             HostTeamController.class,
+            // The same session without a team: the account's own workspaces, and the delete of a board that it
+            // captured, which must also work after the account left the workspace
+            // (HostPrivateReviewControllerIntegrationTest).
+            HostWorkspaceController.class,
+            HostCaptureDeletionController.class,
             // A pairing request precedes any account, team and workspace; the caller's own read, approval and refusal
             // name none (HostPairingIntegrationTest).
             HostPairingController.class,

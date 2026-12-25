@@ -28,8 +28,6 @@ export interface SortableCatalogEntry {
 	moveSourceGroupSlug?: string;
 	name: string;
 	slug: string;
-	/** The entry may move up and down inside its group, but never into another one. */
-	groupLocked?: boolean;
 }
 
 /** Restores focus to the control that started a move, after the move remounts it. */
@@ -157,8 +155,7 @@ export function SortableCatalogTree<
 		return (
 			entry !== undefined &&
 			(destination === UNASSIGNED_CATALOG_BUCKET || groupBySlug.has(destination)) &&
-			!blockedMoveDestinationSlugs.has(destination) &&
-			(entry.groupLocked !== true || bucketOf(entry.groupSlug) === destination)
+			!blockedMoveDestinationSlugs.has(destination)
 		);
 	};
 

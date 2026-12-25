@@ -42,6 +42,9 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
     private ErasedNamespaces namespaces;
 
     @Autowired
+    private ConnectionProvisioning connect;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -116,6 +119,21 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(List.of(name(mixed.unnamed()), name(mixed.slack()), name(mixed.outline())))
                 .as("a connection that the admin did not name keeps its name")
                 .containsOnly("legacy-login");
+        assertThat(facts(mixed.workspace()))
+                .as("one fact names the erased connection once, and never the login")
+                .containsExactly(
+                        "{\"workspaceId\": %d, \"connectionIds\": [%d]}".formatted(mixed.workspace(), mixed.named()));
+    }
+
+    private List<String> facts(long workspace) {
+        return jdbc
+                .queryForList(
+                        "SELECT refs::text FROM privacy_journal WHERE kind = 'NAMESPACE_ERASED' AND refs->>'workspaceId' = ?",
+                        String.class,
+                        Long.toString(workspace))
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     @Test
@@ -131,6 +149,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 .containsEntry("account_login", "legacy-login")
                 .containsEntry("erased", false);
         assertThat(name(mixed.named())).isEqualTo("legacy-login");
+        assertThat(facts(mixed.workspace())).isEmpty();
     }
 
     @Test
@@ -180,6 +199,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 pending.workspace());
 
         Long erased = transactions.execute(status -> {
+            connect.leaveLoginToPurge(live.workspace(), IntegrationKind.GITHUB);
             namespaces.erasePending(pending.workspace());
             return namespaces.eraseSelected(new TreeMap<>(
                     Map.of(selected.workspace(), List.of(selected.named()), live.workspace(), List.of(live.named()))));

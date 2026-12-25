@@ -1,0 +1,165 @@
+package de.tum.cit.aet.hephaestus.work.registry;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** The kinds of SCM work, once an erasure took the author off the stored row and no identity names the person. */
+class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
+    /** Fresh for each test, far above every sequence. */
+    private final long base = ThreadLocalRandom.current().nextLong(1L << 40, 1L << 50);
+
+    private final long repository = base + 0;
+    private final long erasedIssue = base + 1;
+    private final long otherIssue = base + 2;
+    private final long erasedPull = base + 3;
+    private final long otherPull = base + 4;
+    private final long reviewOfErasedPull = base + 5;
+    private final long erasedReview = base + 6;
+    private final long otherReview = base + 7;
+
+    @Autowired
+    private SourceSuppressions sources;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private SchemaRowSeeder seed;
+    private long provider;
+    private long workspace;
+    private long otherWorkspace;
+
+    @BeforeEach
+    void storeWorkOfAnErasedPersonAndOfAnother() {
+        seed = new SchemaRowSeeder(jdbc);
+        var github = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://" + UUID.randomUUID() + ".example.test"));
+        provider = Objects.requireNonNull(github.getId());
+        long erased = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(42L, "erased", github))
+                .getId());
+        long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(84L, "other", github))
+                .getId());
+        workspace = workspace();
+        otherWorkspace = workspace();
+        databaseTestUtils.erase(provider, "42", "");
+        seed.insert(
+                "repository",
+                Map.of("id", repository, "provider_id", provider, "native_id", repository, "name", "source"));
+        work(erasedIssue, "ISSUE", erased);
+        work(otherIssue, "ISSUE", other);
+        work(erasedPull, "PULL_REQUEST", erased);
+        work(otherPull, "PULL_REQUEST", other);
+        review(reviewOfErasedPull, erasedPull, other);
+        review(erasedReview, otherPull, erased);
+        review(otherReview, otherPull, other);
+    }
+
+    @Test
+    void shouldWithholdEachKindOfWorkWhoseAuthorAnErasureTookOff() {
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM issue WHERE author_id IS NULL AND id IN (?, ?)",
+                        Integer.class,
+                        erasedIssue,
+                        erasedPull))
+                .as("the stored work names the erased person no more")
+                .isEqualTo(2);
+
+        assertThat(sources.suppressed(workspace, "scm.issue", List.of(erasedIssue, otherIssue)))
+                .containsExactly(erasedIssue);
+        assertThat(sources.suppressed(workspace, "scm.pull_request", List.of(erasedPull, otherPull)))
+                .containsExactly(erasedPull);
+        assertThat(sources.suppressed(
+                        workspace, "scm.pull_request_review", List.of(reviewOfErasedPull, erasedReview, otherReview)))
+                .as("a review is withheld for its own author and for the author of its pull request")
+                .containsExactlyInAnyOrder(reviewOfErasedPull, erasedReview);
+    }
+
+    @Test
+    void shouldAnswerForNoWorkThatTheWorkspaceDoesNotHold() {
+        assertThat(sources.suppressed(otherWorkspace, "scm.issue", List.of(erasedIssue)))
+                .isEmpty();
+        assertThat(sources.suppressed(otherWorkspace, "scm.pull_request", List.of(erasedPull)))
+                .isEmpty();
+        assertThat(sources.suppressed(otherWorkspace, "scm.pull_request_review", List.of(erasedReview)))
+                .isEmpty();
+    }
+
+    private long workspace() {
+        return Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("erased-author-" + UUID.randomUUID()))
+                .getId());
+    }
+
+    private void work(long id, String type, long author) {
+        seed.insert(
+                "issue",
+                Map.of(
+                        "id",
+                        id,
+                        "provider_id",
+                        provider,
+                        "native_id",
+                        id,
+                        "repository_id",
+                        repository,
+                        "author_id",
+                        author,
+                        "issue_type",
+                        type,
+                        "number",
+                        id - base,
+                        "state",
+                        "OPEN"));
+        hold(type.equals("ISSUE") ? "scm.issue" : "scm.pull_request", id);
+    }
+
+    private void review(long id, long pull, long author) {
+        seed.insert(
+                "pull_request_review",
+                Map.of(
+                        "id",
+                        id,
+                        "provider_id",
+                        provider,
+                        "native_id",
+                        id,
+                        "pull_request_id",
+                        pull,
+                        "author_id",
+                        author,
+                        "state",
+                        "APPROVED"));
+        hold("scm.pull_request_review", id);
+    }
+
+    private void hold(String kind, long source) {
+        jdbc.update("INSERT INTO item(workspace_id,kind,source_id) VALUES (?,?,?)", workspace, kind, source);
+    }
+}

@@ -109,11 +109,12 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(((Timestamp) Objects.requireNonNull(row.get("deadline"))).toInstant())
                 .isAfter(Instant.now().plus(Duration.ofDays(7)).minusSeconds(60));
         assertThat(owner.queryForMap(
-                        "SELECT id, lane_key FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        "SELECT id, lane_key, wanted FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
                         workspace,
                         "retract:" + answer))
                 .containsEntry("id", row.get("action_id"))
-                .containsEntry("lane_key", "retract:" + answer);
+                .containsEntry("lane_key", "retract:" + answer)
+                .containsEntry("wanted", "GONE");
     }
 
     /**
@@ -497,9 +498,9 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
         UUID action = UUID.randomUUID();
         owner.update("""
                 INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, payload,
-                    subject_account_id, state, attempts, max_attempts, next_attempt_at, created_at, updated_at)
+                    subject_account_id, state, attempts, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (?, ?, 'MENTOR_EFFECT', ?, ?, 'v0:' || gen_random_uuid(), jsonb_build_object('effectId', ?::text),
-                    ?, 'ADMITTED', ?, 3, now() + interval '1 hour', now(), now())
+                    ?, 'ADMITTED', ?, 3, now() + interval '1 hour', now(), now(), 'PRESENT', 'NOTHING')
                 """, action, workspace, key, key, effect.toString(), member, attempts);
         owner.update("UPDATE mentor_effect SET action_id = ? WHERE id = ?", action, effect);
     }

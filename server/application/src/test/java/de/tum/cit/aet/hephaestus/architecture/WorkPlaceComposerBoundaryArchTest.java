@@ -116,8 +116,9 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> PRIVATE_OR_WRITING = resideInAnyPackage(
                     BASE_PACKAGE + ".mentor.conversation..",
                     BASE_PACKAGE + ".agentruns.conversation..",
-                    BASE_PACKAGE + ".[accounts|accounts.adapter..|accounts.spi..]",
+                    BASE_PACKAGE + ".accounts",
                     BASE_PACKAGE + ".delivery.notification..",
+                    BASE_PACKAGE + ".mentor.memory..",
                     BASE_PACKAGE + ".mentor.relationship..",
                     BASE_PACKAGE + ".reviews.profile..",
                     BASE_PACKAGE + ".reviews.review.admission..",
@@ -157,7 +158,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(PRACTICES_SPI + "OnWorkFeedback", Set.of("submit"), Set.of(MENTOR)),
             new Door(TeamFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
-            new Door(PRACTICES_SPI + "PracticeAdviceWrites", Set.of("revise"), Set.of(MENTOR)),
             new Door(PRACTICES_SPI + "TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
             new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
             new Door(

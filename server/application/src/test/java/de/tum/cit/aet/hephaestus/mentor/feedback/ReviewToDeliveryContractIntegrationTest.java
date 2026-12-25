@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.Application;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -35,6 +37,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallScope;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
@@ -118,6 +123,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
@@ -133,11 +139,13 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.CompositionAttemptEnded;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
+import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
@@ -166,6 +174,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -175,6 +184,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.AfterCommitCheckpoint;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -189,12 +199,17 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -255,6 +270,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
@@ -741,6 +757,230 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * A person who wrote words of the capture refuses AI while the review runs. The next attempt captures without their
+     * words and the review finishes. A practice that was staged before is not run again. Its citations came from the
+     * earlier capture, so no composition reads them.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishAReviewOnANewCaptureWhenAWriterRefusesAiWhileItRuns(boolean stagedBefore) {
+        // The refusal stays in the database, so each case has its own writer.
+        var subject = Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE));
+        var writer = new PersonCopyIdentity("GITHUB", "https://github.com", subject, null);
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
+            var sibling = sibling(review, "second-practice", DefinitionTestFixtures.definition());
+            if (stagedBefore) admission.stage(review.identity(), request(review));
+            UUID jobId = review.identity().jobId();
+            var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 1L, review.workspaceId());
+            var calls = reviewCalls();
+            var call = call(review.identity());
+            assertThat(calls.refusal(call, model)).isNull();
+
+            refusesAi(writer);
+
+            assertThat(calls.refusal(call, model)).isEqualTo(AttemptCallScope.Refusal.INPUTS_OUTDATED);
+            calls.inputsOutdated(call);
+            review.inputs().close();
+            var job = claimAgain(jobs.findById(jobId).orElseThrow());
+            jdbc.update("UPDATE review SET status='RUNNING' WHERE id=?", review.reviewId());
+            assertThat(assignments.open(job))
+                    .extracting(ReviewAssignmentSnapshot::practiceSlug)
+                    .containsExactlyInAnyOrderElementsOf(
+                            stagedBefore
+                                    ? List.of(sibling.getSlug())
+                                    : List.of(review.practiceSlug(), sibling.getSlug()));
+            assertThat(context.getBean(ScmCaptureConsent.class).admits(contributor(writer)))
+                    .as("the new capture leaves their words out")
+                    .isFalse();
+            var identity = identity(job);
+            try (var again = capture(job, review.work(), List.of(), false)) {
+                jobs.saveAndFlush(job);
+                assertThat(calls.refusal(call(identity), model)).isNull();
+                if (!stagedBefore) admission.stage(identity, request(review, identity, review.practiceSlug()));
+                admission.stage(identity, request(review, identity, sibling.getSlug()));
+                assertThat(again).isNotNull();
+            }
+
+            assertThat(admission.sealIfComplete(identity)).isTrue();
+
+            var sealed = jobs.findById(jobId).orElseThrow();
+            assertThat(resultIds(review)).hasSize(2);
+            assertThat(sealed.getAdmissionAttempt()).isEqualTo(identity.attempt());
+            assertThat(sealed.spentAttempts()).isOne();
+            if (stagedBefore)
+                assertThatThrownBy(() -> continuation.retainedInputs(sealed))
+                        .isInstanceOfSatisfying(
+                                ReviewCompositionContinuation.InputsUnavailableException.class,
+                                gone -> assertThat(gone.erased()).isFalse());
+            else assertThat(continuation.retainedInputs(sealed)).isNotEmpty();
+        }
+    }
+
+    /** The author of a linked issue is nobody whom the review is about, so only the receipt's writers name them. */
+    @Test
+    void shouldSendNoCallOnceTheAuthorOfALinkedIssueRefusesAi() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+            var author = users.save(TestUserFactory.createUser(
+                    nativeId, "issue-author-" + nativeId, review.work().provider()));
+            transactions.executeWithoutResult(status -> {
+                var pull = pullRequests.findById(review.pullRequestId()).orElseThrow();
+                var issue = new Issue();
+                issue.setNativeId(nativeId);
+                issue.setProviderId(gitHub());
+                issue.setRepository(pull.getRepository());
+                issue.setNumber(21);
+                issue.setTitle("Exports fail");
+                issue.setBody("The export fails and nobody sees why.");
+                issue.setState(Issue.State.OPEN);
+                issue.setAuthor(author);
+                issue.setHtmlUrl("https://github.com/" + review.repository() + "/issues/21");
+                issue.setCreatedAt(Instant.now());
+                issue.setUpdatedAt(Instant.now());
+                pull.replaceClosingIssues(
+                        Set.of(context.getBean(IssueRepository.class).save(issue)));
+                pullRequests.save(pull);
+            });
+            review.inputs().close();
+            var claimed = jobs.findById(review.identity().jobId()).orElseThrow();
+            reapLost(claimed);
+            var job = claimAgain(claimed);
+            var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 1L, review.workspaceId());
+
+            try (var inputs = capture(job, review.work(), List.of(), false, () -> {
+                var request = new CaptureRequest(
+                        review.reviewId(),
+                        job.getId(),
+                        job.getAttempt(),
+                        Set.of(LinkedWorkItemContentSource.KIND),
+                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE,
+                        3);
+                var linked = itemSource
+                        .capture(itemSource.pin(review.item(), null), request)
+                        .files();
+                assertThat(new String(
+                                Objects.requireNonNull(linked.get("context/linked_work_items/21.md")),
+                                StandardCharsets.UTF_8))
+                        .contains("nobody sees why");
+                return linked;
+            })) {
+                assertThat(inputs).isNotNull();
+                assertThat(reviewCalls().refusal(call(identity(job)), model)).isNull();
+
+                refusesAi(new PersonCopyIdentity("GITHUB", "https://github.com", Long.toString(nativeId), null));
+
+                assertThat(reviewCalls().refusal(call(identity(job)), model))
+                        .isEqualTo(AttemptCallScope.Refusal.INPUTS_OUTDATED);
+            }
+        }
+    }
+
+    /** The refusal comes between two calls of one composition: it ends with its own cause, and nothing runs after it. */
+    @Test
+    void shouldEndACompositionWithoutAnotherCallWhenAWriterRefusesAiDuringIt() throws Exception {
+        var writer = new PersonCopyIdentity("GITHUB", "https://github.com", "9003", null);
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
+            var response = admitStaged(review.identity(), request(review));
+            review.inputs().close();
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            UUID composeRun = composeRun(job);
+            UUID result = response.admitted().getFirst().resultId();
+            var calls = new AtomicInteger();
+            double unexpected = stopped(CompositionStop.UNEXPECTED);
+            double gone = stopped(CompositionStop.INPUTS_GONE);
+
+            try (var gateway = new ComposeRunGateway(
+                    context, composingPolicy(true), new ReviewAttemptCustody(agentRuns), request -> {
+                        if (calls.incrementAndGet() == 1) refusesAi(writer);
+                        return composerAnswer(request, result);
+                    })) {
+                String token = gateway.sandbox(review.workspaceId(), subjectOf(composeRun));
+                assertThat(gateway.drive(token)).isEqualTo("{\"ended\":204}");
+                assertThat(gateway.drive(token)).isEqualTo("{\"idle\":true}");
+            }
+
+            assertThat(calls).hasValue(1);
+            assertThat(stopped(CompositionStop.INPUTS_GONE)).isGreaterThan(gone);
+            assertThat(stopped(CompositionStop.UNEXPECTED)).isEqualTo(unexpected);
+            var completed = jobs.findById(job.getId()).orElseThrow();
+            assertThat(completed.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+            assertThat(completed.getRunId()).as("no further attempt").isEqualTo(composeRun);
+            assertThat(resultIds(review)).containsExactly(result);
+            assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(
+                            review.workspaceId(), review.reviewId()))
+                    .isNotEmpty()
+                    .allSatisfy(withheld -> {
+                        assertThat(withheld.getState()).isEqualTo(FeedbackState.WITHHELD);
+                        assertThat(withheld.getStopReason()).isEqualTo(FeedbackStopReason.NOT_COMPOSED);
+                    });
+        }
+    }
+
+    private double stopped(CompositionStop cause) {
+        return meters.find(AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED).tag("cause", cause.tag()).counters().stream()
+                .mapToDouble(Counter::count)
+                .sum();
+    }
+
+    /** What Reviews answer the model gateway before each call, with every other rule permitting it. */
+    private AttemptCallScope reviewCalls() {
+        var policy = mock(ReviewMemberAiPolicy.class);
+        when(policy.allows(any(), any())).thenReturn(true);
+        var teamAi = mock(TeamAiReviewCheck.class);
+        when(teamAi.permits(anyLong(), any())).thenReturn(true);
+        return ReviewCallFixtures.calls(
+                jobs,
+                policy,
+                teamAi,
+                mock(ReviewJobLifecycleService.class),
+                context.getBean(AttemptCopyReceipts.class),
+                reviewRuns,
+                transactions);
+    }
+
+    private static CallAttempt call(ResultAdmissionService.AdmissionIdentity identity) {
+        return new CallAttempt(
+                CallSource.REVIEW, identity.jobId(), identity.attempt(), identity.runId(), identity.workspaceId());
+    }
+
+    /** The first result of {@link #request(ClaimedReview)} for another practice, as this attempt sends it. */
+    private AdmissionRequestDTO request(
+            ClaimedReview review, ResultAdmissionService.AdmissionIdentity identity, String practiceSlug) {
+        var sent = request(review).results().getFirst();
+        return new AdmissionRequestDTO(
+                3,
+                review.reviewId(),
+                identity.jobId(),
+                identity.attempt(),
+                List.of(new SubmittedResultDTO(
+                        practiceSlug, sent.itemId(), sent.itemVersion(), sent.candidate(), sent.readReceipts())),
+                List.of(),
+                null);
+    }
+
+    private ScmCaptureConsent.Contributor contributor(PersonCopyIdentity person) {
+        return new ScmCaptureConsent.Contributor(new PersonIdentity(gitHub(), person.subject(), null), person);
+    }
+
+    private long gitHub() {
+        return Objects.requireNonNull(providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseThrow()
+                .getId());
+    }
+
+    private void refusesAi(PersonCopyIdentity person) {
+        var account = new Account("Writer");
+        account.setAiChoice(AiChoice.NO_AI);
+        account.setAiChoiceAt(Instant.now());
+        var link = new Identity();
+        link.setAccount(context.getBean(AccountRepository.class).saveAndFlush(account));
+        link.setProviderId(gitHub());
+        link.setProviderUserKey(person.subject());
+        identities.saveAndFlush(link);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldBuildTheFolderThatASealReadsAfterItsTransactionRollsBack(boolean interrupted) throws Exception {
@@ -1093,6 +1333,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             List.of(
                                     "The summary has an @-mention or Slack mention. Mention no one, and put code such as"
                                             + " `@Override` in backticks.")));
+            var repeatsAKey = raise(resultIds, "Revoke `ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0`.");
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", repeatsAKey))
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID,
+                            List.of("The summary repeats a key, token or password (GitHub token). Leave its value out."
+                                    + " Name its kind, and write its place in backticks, such as `Config.java:12`.")));
             var stale = new WorkPlaceCompositions.Prompt(
                     prompt.system(),
                     prompt.input(),
@@ -1304,6 +1550,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(prompt.publicHistory()).contains(SUMMARY);
                 assertThat(prompt.historyPeople())
                         .as("the author of the earlier review, whose words its capture holds, and the reviewer")
+                        .extracting(person -> person.withMadeChange(null))
                         .containsExactlyInAnyOrder(
                                 new PersonCopyIdentity(
                                         "GITHUB",
@@ -1318,7 +1565,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(receipt.path("copiedJobs").toString())
                         .contains(earlier.identity().jobId().toString());
                 assertThat(List.of(mapper.convertValue(receipt.path("identities"), PersonCopyIdentity[].class)))
-                        .contains(reviewer);
+                        .contains(reviewer.withMadeChange(false));
                 var person = new PersonScope(
                         null,
                         List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), reviewer.subject(), null)),
@@ -1544,10 +1791,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
-        // A receipt can gain people after the feedback was recorded, never lose them while the job is kept.
+        // Feedback says of nobody whether they made a change: its results do. A receipt can gain people after the
+        // feedback was recorded, never lose them while the job is kept.
         assertThat(copiedIdentities.recorded(workspaceId, List.of(feedbackId)).get(feedbackId))
                 .isNotEmpty()
-                .isSubsetOf(custody.find(workspaceId, jobs).copiedIdentities());
+                .isSubsetOf(custody.find(workspaceId, jobs).copiedIdentities().stream()
+                        .map(person -> person.withMadeChange(null))
+                        .toList());
     }
 
     private UUID published(ClaimedReview review, String summary) {
@@ -2363,6 +2613,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(new PrepareResult.Refused(
                             MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
             assertThat(onWorkFeedback(review)).isEmpty();
+            // Readers of the work never learn that somebody's choice stopped it.
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT reason FROM review_feedback WHERE review_id=? AND audience='WORK'",
+                                    String.class,
+                                    review.reviewId()))
+                    .containsExactly("NO_FEEDBACK");
         }
     }
 
@@ -2682,8 +2939,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The mentor's work-place decision runs with no personal context: a canary in the author's advice, mentor memory,
-     * goal and conversation is absent from its input, the prompt that is the whole of the provider request. The review
+     * The mentor's work-place decision runs with no personal context: a canary in the author's mentor memory, goal
+     * and conversation is absent from its input, the prompt that is the whole of the provider request. The review
      * has a Not met public result, so the mentor has something to say.
      */
     @Test
@@ -2717,7 +2974,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /**
      * The mentor writes for a person on the terms of their review, also on a model that their own choice does not name
      * (ADR 0160, amendment of 2026-12-23). So the request for their practice page holds nothing that only the person's
-     * conversations with Hephaestus know: no advice, no memory, no goal and no message.
+     * conversations with Hephaestus know: no memory, no goal and no message.
      */
     @Test
     void shouldKeepWhatAPersonWithoutAChoiceToldTheMentorOutOfTheirPracticePagesRequest() {
@@ -2867,8 +3124,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A canary in the author's advice, mentor memory, goal and conversation, written as the table owner, which
-     * row-level security does not limit.
+     * A canary in the author's mentor memory, goal and conversation, written as the table owner, which row-level
+     * security does not limit.
      */
     private void seedPrivateContext(ClaimedReview review, String canary) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -2878,19 +3135,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)
                 ON CONFLICT (account_id) DO UPDATE SET goal_id = EXCLUDED.goal_id, words = EXCLUDED.words
                 """, account, UUID.randomUUID(), canary + "-goal");
-        long practice = Objects.requireNonNull(owner.queryForObject(
-                "SELECT id FROM practice WHERE workspace_id=? ORDER BY id LIMIT 1", Long.class, workspace));
-        UUID advice = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO practice_advice (id, workspace_id, person_account_id, practice_id, state, version,
-                    latest_revision, created_at)
-                VALUES (?, ?, ?, ?, 'CURRENT', 1, 1, now())
-                """, advice, workspace, account, practice);
-        owner.update("""
-                INSERT INTO practice_advice_revision (id, workspace_id, person_account_id, advice_id, number, text,
-                    review_id, cited_count, source_count, written_at)
-                VALUES (?, ?, ?, ?, 1, ?, ?, 1, 1, now())
-                """, UUID.randomUUID(), workspace, account, advice, canary + "-advice", review.reviewId());
         UUID conversation = UUID.randomUUID();
         owner.update("""
                 INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)
@@ -3983,7 +4227,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.appliesWhen(),
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
@@ -4328,8 +4572,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldStoreNoFeedbackWhenTheComposedTextLinksBeyondTheCompositionInput() {
+    @ParameterizedTest
+    @ValueSource(strings = {"LINK", "CREDENTIAL"})
+    void shouldStoreNoFeedbackWhenTheComposedTextBreaksATextRule(String rule) {
+        String broken = rule.equals("LINK")
+                ? " See [the fix](https://other.example.net/fix)."
+                : " Revoke `ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0`.";
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
             var context = compositionAdmissions
@@ -4337,10 +4585,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .publicationContext();
 
             assertThatThrownBy(() -> compositionAdmissions.publishPackage(
-                            review.identity(),
-                            composition(response, SUMMARY + " See [the fix](https://other.example.net/fix).", context)))
+                            review.identity(), composition(response, SUMMARY + broken, context)))
                     .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
-                        assertThat(refused.rule()).isEqualTo("LINK");
+                        assertThat(refused.rule()).isEqualTo(rule);
                         assertThat(refused.field()).isEqualTo("summary");
                     });
 
@@ -4796,8 +5043,19 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var ended = completedCompositionAwaitingReadback(review);
             // An ended run's attempt is final, so the release reads a limit that even a first attempt exceeds.
-            var capacity = spy(context.getBean(AgentCapacityProperties.class));
-            when(capacity.reviewRetries()).thenReturn(-1);
+            var limits = context.getBean(AgentCapacityProperties.class);
+            var capacity = new AgentCapacityProperties(
+                    limits.leaseTtl(),
+                    limits.turnLeaseTtl(),
+                    limits.turns(),
+                    limits.leaseRenewal(),
+                    -1,
+                    limits.bandAging(),
+                    limits.permitAging(),
+                    limits.sandboxStart(),
+                    limits.sandboxIdle(),
+                    limits.conversationSandboxIdle(),
+                    limits.modelOutageWindow());
             var release = new CompositionInputsRelease(
                     jobs,
                     new ReviewCompositionContinuation(
@@ -6050,8 +6308,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(ended.getRunId()).isEqualTo(last);
             assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
             assertThat(runState(last)).isEqualTo("ENDED");
-            assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                    .isEqualTo("COMPOSITION_UNCONFIRMED");
+            assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.COMPOSITION_UNCONFIRMED);
             assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
         }
     }
@@ -6176,6 +6433,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForObject(
                             "SELECT start_within_seconds FROM agent_run WHERE id = ?", Long.class, queued))
                     .isEqualTo(ReviewCompositionBasis.RETENTION.toSeconds());
+            jdbc.update(
+                    "UPDATE review_job SET measured_status = 'TIMED_OUT', measured_error = 'It timed out.' WHERE id = ?",
+                    job.getId());
             // No sandbox claimed it while its retained inputs lasted.
             jdbc.update("UPDATE agent_run SET available_at = now() - interval '25 hours' WHERE id = ?", queued);
 
@@ -6186,11 +6446,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_run WHERE id = ?", queued))
                     .containsEntry("state", "ENDED")
                     .containsEntry("stop_reason", "NOT_STARTED");
-            assertThat(Objects.requireNonNull(
-                                    jobs.findById(job.getId()).orElseThrow().getOutput())
-                            .path("outcome")
-                            .asString())
-                    .isEqualTo("COMPOSITION_UNCONFIRMED");
+            var ended = jobs.findById(job.getId()).orElseThrow();
+            assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.COMPOSITION_UNCONFIRMED);
+            assertThat(ended.getMeasuredStatus()).as("the outcome replaces it").isNull();
+            assertThat(ended.getMeasuredError()).isNull();
             assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
             assertThat(jdbc.queryForMap(
                             "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",
@@ -6217,8 +6476,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
             assertThat(runState(queued)).isEqualTo("ENDED");
             var ended = jobs.findById(job.getId()).orElseThrow();
-            assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                    .isEqualTo("COMPOSITION_UNCONFIRMED");
+            assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.COMPOSITION_UNCONFIRMED);
             assertThat(resultIds(review)).containsExactlyElementsOf(sealed);
             var recorded = jdbc.queryForMap(
                     "SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?",
@@ -6884,8 +7142,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var reviewed = work.reviewed();
         var workspace = reviewed.workspace();
         var item = work.item();
-        var provider = work.provider();
-        long authorNativeId = work.authorNativeId();
         var version = itemSource.currentVersion(item).orElseThrow();
         long developerId = Objects.requireNonNull(reviewed.account().getId());
         var pending = admissions.pending(reviewed, now, developerId, version.value());
@@ -6895,18 +7151,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 pending.review().getId());
         var job = jobs.findById(pending.jobId()).orElseThrow();
-        byte[] record = ("# Retry the invoice export\n\n" + QUOTE + "\n").getBytes(StandardCharsets.UTF_8);
-        files.beginPersonCapture(job);
-        recorder.recordIdentity(
-                new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
-        alsoCopied.forEach(recorder::recordIdentity);
-        var captured = capture(record);
-        var capturedFiles = new TreeMap<String, byte[]>();
-        capturedFiles.put(RECORD, record);
-        if (withCheckout) addRepositoryCapture(captured, capturedFiles);
-        capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
-        var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
-        job.setCapture(captured);
+        var inputs = capture(job, work, alsoCopied, withCheckout);
         job.setConfigSnapshot(new ConfigSnapshot(
                         ConfigSnapshot.SCHEMA_VERSION,
                         new FrozenModel(
@@ -6940,6 +7185,35 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 inputs,
                 pending,
                 work);
+    }
+
+    /** Captures the work for the job's attempt, with the words of its author and of {@code alsoCopied}. */
+    private PreparedJobInputs capture(
+            ReviewJob job, ClaimedWork work, List<PersonCopyIdentity> alsoCopied, boolean withCheckout) {
+        return capture(job, work, alsoCopied, withCheckout, Map::of);
+    }
+
+    /** @param alsoRead what an application source reads while this capture records whose words it copies */
+    private PreparedJobInputs capture(
+            ReviewJob job,
+            ClaimedWork work,
+            List<PersonCopyIdentity> alsoCopied,
+            boolean withCheckout,
+            Supplier<Map<String, byte[]>> alsoRead) {
+        byte[] record = ("# Retry the invoice export\n\n" + QUOTE + "\n").getBytes(StandardCharsets.UTF_8);
+        files.beginPersonCapture(job);
+        recorder.recordWriter(new PersonCopyIdentity(
+                "GITHUB", work.provider().getServerUrl(), Long.toString(work.authorNativeId()), null));
+        alsoCopied.forEach(recorder::recordWriter);
+        var captured = capture(record);
+        var capturedFiles = new TreeMap<String, byte[]>();
+        capturedFiles.put(RECORD, record);
+        capturedFiles.putAll(alsoRead.get());
+        if (withCheckout) addRepositoryCapture(captured, capturedFiles);
+        capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
+        var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
+        job.setCapture(captured);
+        return inputs;
     }
 
     /** The work that a claimed review reviews, so that a later review can claim the same work. */

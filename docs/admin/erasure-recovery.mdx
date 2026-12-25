@@ -12,10 +12,14 @@ And it brings back an earlier default project end or project end, and the later 
 
 It also brings back the words of a Slack participant who opted out and a repository that an admin removed.
 And it brings back a person who left a workspace, and the research mapping of a dataset that the research steward closed.
+A login provider that an admin deleted also comes back, and people can sign in through it again.
+It also brings back the earlier AI choice of a person who chose less AI since.
 Reapply these erasures before the restored server processes data or opens access.
 
 The same run revokes every grant to use personal context in Slack direct messages, because the backup cannot know which grants were revoked later.
 Each person turns it on again in the app.
+For the same reason, it withdraws every confirmation that an AI choice also covers personal conversations.
+Each person confirms it again before their next personal conversation.
 
 The server's `erasure-recovery` startup profile turns background work off: no scheduled task, claimer or inbox consumer runs.
 Startup stops if a setting turns background work on beside the profile.
@@ -24,7 +28,7 @@ The profile then reapplies each privacy fact in a manifest, in order.
 The order is ends of a connection, erasures of its data, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
 Then come removed teams and team members, changed default project ends and project ends, erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
-Then come people, account blocks, session revocations and research consent withdrawals.
+Then come people, erased logins of purged workspaces, account blocks, session revocations, deleted login providers, research consent withdrawals and narrower AI choices.
 Last come research facts: owed and recorded removals, then erased mappings.
 
 Within a kind, facts replay in the order that the journal recorded them.
@@ -98,12 +102,13 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `CONNECTION_KEPT` | `workspaceId`, `connectionId` | the journal event |
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
+| `WORKSPACE_DELETION_REQUESTED` | `workspaceId` | the journal event |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
 | `ENTRY_DELETED` | `workspaceId`, `entryId` for a conversation message. A team question that its author took back also has `accountId`. An edit in a Slack direct message has both `accountId` and `beforeRevision` | `conversation.message_deleted` for a deletion, `privacy.journal.recorded` for an edit |
 | `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, and `entryIds` when you have the fact's object: a developer's whole conversation in a workspace. With `entryIds`, recovery erases those entries. Without them, it erases every entry of the conversation created at or before `through` | the fact's object in the journal bucket, or `conversation.deleted`: it gives `through` as `conversation.deleted_through`, and does not carry `entryIds` |
 | `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
 | `TEAM_VERSION_WITHDRAWN` | `workspaceId`, `versionId` | the journal event |
-| `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy` | the journal event |
+| `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy`, `identities` | the journal event: it does not carry `identities` |
 | `TEAM_REMOVED` | `workspaceId`, `teamId` | the journal event |
 | `TEAM_MEMBER_REMOVED` | `workspaceId`, `teamId`, `accountId` | the journal event |
 | `SLACK_CHANNEL_ERASED` | `workspaceId`, `channelId`, and optionally `erasedAt`, `copiesErasedThrough`, `collected` | `slack.channel_erased` |
@@ -113,9 +118,12 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `PERSON_ERASED` | `identities`, `externalCopiesRemoved`, and optionally `accountId`, `externalCopiesUnconfirmed` | `account.deleted` for a self-deletion |
 | `SLACK_REPLIES_SETTLED` | `identities`, `replyDigests`, and optionally `accountId` | the fact's object in the journal bucket: the event does not carry `replyDigests` |
 | `ACCOUNT_ERASED` | `accountId` | the journal event |
-| `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
+| `NAMESPACE_ERASED` | `workspaceId`, `connectionIds` | the fact's object in the journal bucket: the event does not carry `connectionIds` |
+| `ACCOUNT_SUSPENDED` | `accountId`, and `identities` when the fact has them | the journal event: it does not carry `identities` |
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
+| `LOGIN_PROVIDER_DELETED` | `loginProviderId` | the journal event |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
+| `AI_CHOICE_NARROWED` | `accountId`, `choice`, `decidedAt`, and `wording` and `identities` when the fact has them | the fact's object in the journal bucket: the event does not carry `choice`, `decidedAt`, `wording` or `identities` |
 | `TEAM_WORK_END_CHANGED` | `workspaceId`, `endScope`, `cleared`, for a set `endsOnDay` and `keepUntilDay`, and for `TEAM_PROJECT` also `teamId` | `team_work.retention.changed` |
 | `RESEARCH_DATASET_RELEASED` | `datasetId`, `workspaceId`, `receiptDigest`, `releasedAt`, `windowFrom`, `windowTo`, `useUntil`, `subjectLinks` | the fact's object in the journal bucket |
 | `RESEARCH_REMOVAL_OWED` | `datasetId`, `rowKey`, `reason` | the journal event |
@@ -123,7 +131,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `RESEARCH_MAPPING_ERASED` | `datasetId`, `closure`, `closedAt` | the journal event |
 
 Each ID in the references is the internal ID that the event names.
-A workspace, connection, account or Slack message ID is a whole number.
+A workspace, connection, account, login provider or Slack message ID is a whole number.
 An entry, record, version, team, session, token or grant ID is a UUID.
 The log events never carry the words of a message, a goal or a document.
 
@@ -140,6 +148,9 @@ Rules for these kinds:
   Recovery does not repeat a removal that a later `CONNECTION_KEPT` of the connection undid.
   If the backup holds the connection as ended, recovery keeps its data for 7 more days. An admin must connect it again in that time.
 - `CONNECTION_ERASED`: include each erasure that followed the end of a connection.
+- `WORKSPACE_DELETION_REQUESTED`: an owner deleted the workspace. Recovery erases the workspace at once, as for `WORKSPACE_PURGED`.
+  What Hephaestus installed at a provider can remain there. See **Provider resource cleanup** after the recovery.
+  A `WORKSPACE_PURGED` fact of the same workspace also covers this fact.
 - `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
   A fact that you build from the log events has no `entryIds`.
   A replay by time can leave two kinds of message in place:
@@ -194,7 +205,9 @@ Rules for these kinds:
   `collected` says whether the erasure also erased the answers that used the channel's messages.
   The event carries them as `slack.channel.erased_at`, `slack.channel.copies_erased_through` and `slack.channel.collected`.
   Recovery erases copying tool results through `copiesErasedThrough`, including copies made while the Slack deletion event was in transit.
-  If `collected` is `true`, recovery also erases the answers that used those tool results.
+  If `collected` is `true`, recovery also erases the answers after each of those tool results since the first activation of the channel.
+  This includes the answers after a tool result that the retention already erased.
+  A restored database without the activation holds no answer that used the channel, so its answers stay.
   Without `collected`, recovery decides from the channel's consent history up to `erasedAt`.
   Without either time, recovery uses the recovery point as the copy cutoff.
   If an admin registered the channel again after `erasedAt`, recovery preserves its new consent and channel data.
@@ -213,6 +226,12 @@ Rules for these kinds:
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
   `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database that has not expired.
   For `ACCOUNT`, give `keepTokenId` or `keepSessionId` when the fact has one.
+- `AI_CHOICE_NARROWED`: a person chose less AI than before, or first answered **No AI** or **In-house**. `choice` is `NO_AI` or `IN_HOUSE_ONLY`, and `decidedAt` is the time of the choice.
+  If you have only the event, give `NO_AI` as the `choice`, and the recording time as `decidedAt`.
+  Then AI stays off for the person until they choose again.
+  `wording` is the version of the wording that the person saw. Leave it out if you do not have it.
+  A choice that permits more is not a fact. After the restore, the person must make it again.
+  A choice from an earlier release has no fact, so the journal does not list it.
 - `MEMBERSHIP_ENDED`: recovery takes the person out of every team project of that workspace.
   It deletes their notes on the team work that they submitted there. The work stays with its team.
   `endedBy` says who ended the membership: `PERSON`, `ADMIN` or `PROVIDER`.
@@ -269,6 +288,37 @@ Rules for these kinds:
   A reply that the restored database shows as deleted does not wait. An erasure with no frozen replies does not wait.
   A fact without `replyDigests` stops startup with `MANIFEST_INVALID`.
   It adds no person to the recovery.
+- `NAMESPACE_ERASED`: an instance admin removed a login from a purged workspace.
+  See [A purged workspace still holds an erased person's login](./person-data-requests#a-purged-workspace-still-holds-an-erased-persons-login).
+  `connectionIds` lists the connections that the admin named. It is an empty list if the admin named none.
+  An earlier release recorded no such fact. The instance audit log shows each replacement as `PERSON_DATA_NAMESPACE_REMEDIED`.
+  If a replacement after the recovery point has no fact, do that section again after the recovery.
+- `LOGIN_PROVIDER_DELETED`: an instance admin deleted a login provider.
+  `loginProviderId` is the internal ID. The fact has no name, address or credential of the provider.
+  A login provider that an admin only turned off has no fact, and an earlier release recorded no such fact.
+  For both, follow [Close again what admins closed after the backup](./backup-restore#close-again-what-admins-closed-after-the-backup).
+
+An `ACCOUNT_SUSPENDED`, `AI_CHOICE_NARROWED` or `MEMBERSHIP_ENDED` fact can have `identities` too.
+They are the provider user IDs that were linked to the account when Hephaestus recorded the fact.
+The backup can be older than such a link. Then only the identity shows which restored account is the person's.
+
+A fact from an earlier release has no `identities`, and neither has a `MEMBERSHIP_ENDED` fact with `PROVIDER`.
+Without them, the fact reaches only the account of its `accountId`.
+If you have only the event, add each identity of the person that you know.
+
+Each identity can have `linkedAt`, the time when it was linked. A `PERSON_ERASED` fact can have it too.
+A provider that was restored itself can give a user ID to somebody else.
+So a restored link that is later than `linkedAt` belongs to another person:
+
+- A block, an AI choice and a membership end do not reach that account. Recovery counts the identity.
+- An erasure stops startup with `IDENTITY_INVALID`.
+
+Recovery does not compare a fact without `linkedAt`.
+
+An account that recovery makes for an identity gets the latest `linkedAt` that any fact has for it.
+A fact with an earlier time does not reach that account. Recovery counts the identity.
+Hephaestus then refuses a GitHub or GitLab sign-in if the provider created that account after this time.
+If no fact has the time, the new account gets the time of the recovery.
 
 For a native identity in `identities`:
 
@@ -277,13 +327,15 @@ For a native identity in `identities`:
    For Outline, use the user UUID.
    Never use a login, a display name or an email address in place of these IDs.
 2. Give the exact provider type and server URL from the restored provider inventory.
+   Copy `linkedAt` from the fact. Leave it out if you do not know the time. A time in the future stops startup.
 3. Set `administratorAccountId` in the manifest to an administrator who is active and has instance-admin rights in the restored database.
    A `PERSON_ERASED` fact needs the administrator if it has no `accountId`, or if it resolves the external copies.
-   It also needs one for a listed identity that the restored account does not link.
+   It also needs one for a listed identity that no restored account links.
    For an Outline identity with a team, this includes data of the person at another address of the team.
    Without such data, an identity at an address that the restored database does not have needs no administrator.
    A finished erasure that already holds that identity makes the administrator unnecessary.
-   A listed identity that another restored account links stops startup with `IDENTITY_INVALID`. Correct the fact.
+   Recovery also erases a restored account that nobody signed in to, if the fact lists each identity of that account.
+   Any other restored account that links a listed identity stops startup with `IDENTITY_INVALID`. Correct the fact.
    Another administrator must authorize the erasure of that administrator.
 4. Set `externalCopiesRemoved` to `true` only after you confirm that the provider copies are gone, as [Remove feedback from a provider](./remove-feedback-from-a-provider) requires.
    If at least one listed copy is not confirmed gone, set `externalCopiesUnconfirmed` to `true` instead, and keep `externalCopiesRemoved` at `false`.
@@ -314,8 +366,8 @@ The manifest has this structure:
       "recordedAt": "2026-11-01T02:10:00Z",
       "refs": {"workspaceId": 3, "connectionId": 17},
       "idMarks": {
-        "account": 64, "connection": 18, "consent_decision": 40, "item": 920, "repository": 310,
-        "repository_to_monitor": 12, "slack_message": 5120, "workspace": 5
+        "account": 64, "connection": 18, "consent_decision": 40, "item": 920, "login_provider": 3,
+        "repository": 310, "repository_to_monitor": 12, "slack_message": 5120, "workspace": 5
       }
     },
     {
@@ -415,10 +467,28 @@ What each fact does:
 - A team member removal takes the person out of the team project again.
   That deletes their notes on the work that they submitted there. The work stays.
 - An account block blocks the account again. It changes nothing for an account that is deleted or being deleted.
+- A block, an AI choice and a membership end also use the fact's `identities`.
+  They reach each account that holds one of them, if nobody signed in to that account.
+  For a block or an AI choice, a listed identity without an account gets an unclaimed account without a name.
+  The next member sync or the next sign-in then uses that account and names it. An erased identity gets no account, and neither does a Figma login.
+  If another person's account holds the identity, the fact does not reach that account.
+  When an admin unblocks an account that nobody signed in to, it becomes unclaimed again.
+  The person can then sign in or connect it.
 - A session revocation ends again what the revocation ended, at its original time.
   An account-wide revocation ends only the sessions and tokens that existed at `through`.
+- A deleted login provider is turned off again, also when it is the last one that is on.
+  Nobody can sign in through it, and no new person gets an account through it.
+  Recovery ends the sessions of each person whom no other enabled login provider signs in.
+  For an OpenID Connect provider, it also clears the stored identifiers. The next sign-in stores them again.
+  Recovery keeps the provider, so an instance admin can turn it on again or delete it.
+  If the admin added the provider again before the backup, the new one has another ID and stays on.
+  If no login provider is left that signs people in, see [No login provider is left after the recovery](#no-login-provider-is-left-after-the-recovery).
 - A consent withdrawal withdraws research participation again.
   It changes nothing when the person granted it again after the withdrawal.
+- A narrower AI choice counts again from its original time.
+  A later choice that the account of the fact holds stays. A choice that permits less stays too.
+  An account without a choice gets the choice of the fact, because a missing choice does not limit team reviews.
+  Another account that nobody signed in to does not change if the fact reaches an account with a later choice.
 - An erased account is erased again as its deletion did, with no administrator.
   If the person has a delivered copy, the erasure waits for an administrator to remove it, and startup continues.
   The hold stops further processing of the person's data.
@@ -459,6 +529,9 @@ What each fact does:
     Remove that reply by hand.
     Then resolve it as [The erasure stops for a Slack reply](./person-data-requests#the-erasure-stops-for-a-slack-reply) describes.
 - A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
+- A namespace erasure replaces the login of the purged workspace again.
+  It also replaces the login on each connection that the fact lists.
+  It runs after the purges and the people. A login that is replaced already stays as it is.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
 - An Outline identity with a team is different, because the restored database can have the team at an earlier address.
@@ -533,7 +606,7 @@ It keeps the readiness probe, removes the startup and liveness probes, and sets 
 Before it replays a fact, the recovery moves each ID sequence past every ID that the journal recorded.
 These are the IDs that the facts name and the `idMarks` of each fact.
 A new row thus never takes an ID that the journal recorded.
-The sequences are those of `account`, `workspace`, `connection`, `repository`, `repository_to_monitor`, `item`, `slack_message` and `consent_decision`.
+The sequences are those of `account`, `workspace`, `connection`, `repository`, `repository_to_monitor`, `item`, `slack_message`, `consent_decision` and `login_provider`.
 
 The recovery also keeps the next 1,000 IDs of each sequence free.
 Rows that were written after the last fact or after the backup can have these IDs.
@@ -756,6 +829,7 @@ Use this keep-until in step 3 of [Replay the default project end changes](#repla
 2. The recovery Pod log has no `person_data.recovery.failed` record.
    The `person_data.recovery.completed` record has the status `COMPLETED`.
    The status `COMPLETED_WITH_UNKNOWN_RELEASES` needs action: see [The recovery completes with unknown releases](#the-recovery-completes-with-unknown-releases).
+   If `person_data.recovery.login_provider.available` is `false`, do [No login provider is left after the recovery](#no-login-provider-is-left-after-the-recovery).
 3. Check the accounts that an administrator unblocked after the recovery point.
    An unblock has no fact, so recovery blocks each such account again.
    Unblock it again in the instance admin console.
@@ -781,16 +855,22 @@ Use this keep-until in step 3 of [Replay the default project end changes](#repla
    A group sync can add such a project again. Find it in the incident record.
    If a sync added it, select **Stop monitoring** on it again under **Manage repositories**.
    Then select **Remove synced work** under **Stopped projects**.
-7. Ask the research steward to check the removals of each dataset that an erased account touched.
+7. Read `person_data.recovery.identities.not_reached` in the same record.
+   A value above `0` counts the identities that a fact did not reach.
+   Another person's account or a later link holds the identity, or the restore has no account for it.
+   Compare the `identities` of the facts with the restored accounts.
+   If an account is the same person's, block it again, or ask the person to choose again.
+   If a person who left has no account in the restore, the next member sync adds them again. Remove them from the workspace then.
+8. Ask the research steward to check the removals of each dataset that an erased account touched.
    A replayed account erasure makes a research removal owed again, even when a later `RESEARCH_REMOVAL_RECORDED` fact exists.
-8. If you use a research program, compare the reserved days of each workspace with the incident record ([Change reserved days](./research-program.mdx#change-reserved-days)).
+9. If you use a research program, compare the reserved days of each workspace with the incident record ([Change reserved days](./research-program.mdx#change-reserved-days)).
    The restore lost each change that an administrator made after the backup. Make it again.
-9. Check each person whom an admin added again after their membership ended.
-   That add has no fact, so recovery ends the membership again.
-   Add the person again in the workspace.
-10. If you did [Replay the default project end changes](#replay-the-default-project-end-changes), check each applied keep-until against the stored end dates.
+10. Check each person whom an admin added again after their membership ended.
+    That add has no fact, so recovery ends the membership again.
+    Add the person again in the workspace.
+11. If you did [Replay the default project end changes](#replay-the-default-project-end-changes), check each applied keep-until against the stored end dates.
     The check in [Shorten stored end dates](#shorten-stored-end-dates) returns no rows.
-11. If you did that replay, check the incident record for each workspace. Confirm that you notified its admin.
+12. If you did that replay, check the incident record for each workspace. Confirm that you notified its admin.
     The record includes any missing evidence or changes that you skipped.
 
 ## Troubleshooting
@@ -819,6 +899,47 @@ Recovery records no closure and no participant count for the missing disclosure.
 4. Record the workspace and UTC days of each dataset with its ID in the incident record.
 5. For an entry without dates, keep only the days of each missing dataset in that period reserved ([Change reserved days](./research-program.mdx#change-reserved-days)).
    Until then, no export can include a day through the day after release.
+
+### No login provider is left after the recovery
+
+The recovery Pod logs `person_data.recovery.no_login_provider`.
+The `person_data.recovery.completed` record has `person_data.recovery.login_provider.available` with the value `false`.
+The restored data has no enabled login provider that signs people in.
+The usual cause: recovery turned off the last one, because an admin deleted it after the backup.
+For example, the admin added its replacement after the backup too, so the restore does not have the replacement.
+A passkey alone does not sign anybody in.
+
+Do these steps before step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+Run each statement as in step 5 of that procedure.
+
+1. List the login providers:
+
+   ```sql
+   SELECT registration_id, type, base_url, enabled FROM login_provider ORDER BY registration_id;
+   ```
+
+   The server adds the login providers of your site values when it becomes ready, after the recovery wrote its record.
+   If an enabled GitHub, GitLab, Figma or OpenID Connect provider is in the list, go to step 4.
+2. Find the login provider that people must use now in the restricted incident record.
+   The server adds a provider only if no row has the same registration ID, or the same type and address.
+   If the provider that recovery turned off has one of them, delete its row, as the admin did before:
+
+   ```sql
+   DELETE FROM login_provider WHERE registration_id = '<registration id>' AND NOT enabled;
+   ```
+
+3. Set the login provider in your site values and its client secret in the release Secret.
+   Follow [Configure a login provider](./first-steps#1-configure-a-login-provider), [Connect GitLab](./connect-gitlab) or [Sign in with OpenID Connect](./sign-in-with-openid-connect).
+4. If no instance admin signed in through this provider before the backup, name one in `config.auth.bootstrapAdmins`.
+   [Name the first admin](./first-steps#2-name-the-first-admin) describes the value.
+5. Continue with step 8. The server adds the provider when it starts.
+
+Only if you cannot set a login provider in your site values, turn on the deleted one until you have another:
+`UPDATE login_provider SET enabled = TRUE WHERE registration_id = '<registration id>';`.
+This gives access again to everybody who can sign in through it.
+Its OAuth app must still exist at the provider.
+
+**Check:** The login page shows the button of the provider, and an instance admin can sign in.
 
 ### The recovery Pod logs `person_data.recovery.failed`
 

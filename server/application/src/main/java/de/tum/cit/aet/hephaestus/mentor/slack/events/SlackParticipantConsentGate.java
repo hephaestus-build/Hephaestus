@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -27,15 +27,15 @@ public class SlackParticipantConsentGate {
 
     private final SlackParticipantConsentRepository participantConsentRepository;
     private final GitProviderRegistry providers;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     public SlackParticipantConsentGate(
             SlackParticipantConsentRepository participantConsentRepository,
             GitProviderRegistry providers,
-            PersonProcessingSuppression suppression) {
+            Removals removals) {
         this.participantConsentRepository = participantConsentRepository;
         this.providers = providers;
-        this.suppression = suppression;
+        this.removals = removals;
     }
 
     /**
@@ -71,7 +71,7 @@ public class SlackParticipantConsentGate {
     boolean isErased(String teamId, String slackUserId) {
         return providers
                 .findProviderId("SLACK", "https://slack.com")
-                .filter(provider -> suppression.isSuppressed(provider, slackUserId, teamId))
+                .filter(provider -> removals.isRemoved(provider, slackUserId, teamId))
                 .isPresent();
     }
 }

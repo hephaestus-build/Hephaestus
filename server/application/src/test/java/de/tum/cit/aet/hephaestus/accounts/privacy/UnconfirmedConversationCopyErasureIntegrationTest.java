@@ -1735,10 +1735,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 """
                 INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
                     subject_account_id,attempts,max_attempts,lease_epoch,leased_until,write_started_at,next_attempt_at,
-                    created_at,updated_at)
+                    created_at,updated_at, wanted, seen)
                 VALUES (uuidv7(),?,'SLACK_POST',?,?,'v0:'||gen_random_uuid(),'EXECUTING',
                     jsonb_build_object('entryId',?::text),?,1,8,1,now()+interval '1 hour',now(),now(),
-                    now()-make_interval(secs=>?),now())
+                    now()-make_interval(secs=>?),now(), 'PRESENT', 'UNKNOWN')
                 """,
                 workspace.getId(),
                 postKey(asked),
@@ -1751,8 +1751,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     /** Ends the send of {@link #post} with Slack's answer. */
     private void endPost(Asked asked, String state, String reason) {
         assertThat(jdbc.update(
-                        "UPDATE agent_action SET state=?,stop_reason=?,payload=NULL,leased_until=NULL,ended_at=now()"
+                        "UPDATE agent_action SET state=?,seen = CASE ? WHEN 'DONE' THEN wanted WHEN 'UNCERTAIN' THEN 'UNKNOWN' ELSE seen END,"
+                                + "stop_reason=?,payload=NULL,leased_until=NULL,ended_at=now()"
                                 + " WHERE idempotency_key=? AND state='EXECUTING'",
+                        state,
                         state,
                         reason,
                         postKey(asked)))

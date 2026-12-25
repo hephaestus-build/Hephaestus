@@ -42,6 +42,10 @@ import org.jspecify.annotations.Nullable;
  * This is the unified model used by both GraphQL sync and webhook handlers.
  * It can be constructed from any source (GraphQL, REST, webhook payload).
  *
+ * @param body null when the description is empty: REST sends null for it and GraphQL an empty text
+ * @param isMerged whether the pull request is merged. The payloads of a review, a review comment and a review thread
+ *     carry only {@code merged_at}, and GitHub sets that on a merge alone.
+ * @param additions null, like the other counts, when the payload does not carry it
  * @param mergeCommitInfo merge commit metadata extracted from GraphQL. Null when the PR is not merged or when
  *     created from webhook payloads (which only provide the SHA via {@code mergeCommitSha}).
  * @param headChecks what the checks said about the head, from GraphQL; null when the source did not read it (a
@@ -73,11 +77,11 @@ public record GitHubPullRequestDTO(
         @JsonProperty("merged") boolean isMerged,
         @JsonProperty("mergeable") @Nullable String mergeable,
         @JsonProperty("locked") boolean locked,
-        @JsonProperty("additions") int additions,
-        @JsonProperty("deletions") int deletions,
-        @JsonProperty("changed_files") int changedFiles,
-        @JsonProperty("commits") int commits,
-        @JsonProperty("comments") int commentsCount,
+        @JsonProperty("additions") @Nullable Integer additions,
+        @JsonProperty("deletions") @Nullable Integer deletions,
+        @JsonProperty("changed_files") @Nullable Integer changedFiles,
+        @JsonProperty("commits") @Nullable Integer commits,
+        @JsonProperty("comments") @Nullable Integer commentsCount,
         @JsonProperty("review_comments") int reviewCommentsCount,
         @JsonProperty("user") @Nullable GitHubUserDTO author,
         @JsonProperty("assignees") @Nullable List<GitHubUserDTO> assignees,
@@ -96,6 +100,11 @@ public record GitHubPullRequestDTO(
         @Nullable HeadChecks headChecks,
         @Nullable List<Integer> closingIssueNumbers,
         @JsonProperty("requested_teams") @Nullable List<GitHubTeamRefDTO> requestedTeams) {
+    public GitHubPullRequestDTO {
+        isMerged = isMerged || mergedAt != null;
+        body = body == null || body.isEmpty() ? null : body;
+    }
+
     /** A team asked to review, by GitHub's database id. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record GitHubTeamRefDTO(
@@ -158,10 +167,7 @@ public record GitHubPullRequestDTO(
         boolean isMerged = pr.getMergedAt() != null;
 
         // Extract commits count from connection
-        int commitsCount = 0;
-        if (pr.getCommits() != null) {
-            commitsCount = pr.getCommits().getTotalCount();
-        }
+        Integer commitsCount = pr.getCommits() == null ? null : pr.getCommits().getTotalCount();
         List<GHReviewRequest> reviewRequests = readWhole(pr.getReviewRequests(), "PR #" + pr.getNumber());
 
         return new GitHubPullRequestDTO(
@@ -187,7 +193,7 @@ public record GitHubPullRequestDTO(
                 pr.getDeletions(),
                 pr.getChangedFiles(),
                 commitsCount,
-                0, // comments count
+                null, // the query does not read the comment count
                 0, // review comments count
                 GitHubUserDTO.fromActor(pr.getAuthor()),
                 extractAssignees(pr.getAssignees(), "PR #" + pr.getNumber()),

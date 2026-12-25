@@ -51,7 +51,7 @@ public class FeedbackSend {
     /** A send that waits to read the provider back is uncertain; an ended action ended the send. */
     private static FeedbackSendState state(LaneAction action) {
         return switch (action.state()) {
-            case PROPOSED, ADMITTED -> FeedbackSendState.PENDING;
+            case ADMITTED -> FeedbackSendState.PENDING;
             case EXECUTING -> action.rereading() ? FeedbackSendState.UNCERTAIN : FeedbackSendState.SENDING;
             case DONE, UNCERTAIN, FAILED, CANCELLED -> FeedbackSendState.DONE;
         };

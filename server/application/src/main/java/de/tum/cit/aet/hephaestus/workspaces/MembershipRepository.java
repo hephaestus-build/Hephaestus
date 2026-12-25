@@ -72,6 +72,20 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<Long> findOwnerAccountIds(@Param("workspaceId") long workspaceId);
 
+    record WorkspaceOwner(Long workspaceId, Long accountId) {}
+
+    /** The current owners of every team workspace, the longest-standing first, whatever the state of the account. */
+    @WorkspaceAgnostic("An instance admin sees who owns each workspace")
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.MembershipRepository$WorkspaceOwner(
+            m.workspace.id, m.id.accountId)
+        FROM Membership m
+        WHERE m.leftAt IS NULL AND m.role = de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole.OWNER
+          AND m.workspace.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
+        ORDER BY m.joinedAt, m.id.accountId
+        """)
+    List<WorkspaceOwner> findOwnersOfTeamWorkspaces();
+
     @Query("""
         SELECT COUNT(m) > 0 FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId
@@ -95,6 +109,31 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         FOR SHARE
         """, nativeQuery = true)
     List<Long> lockActiveVisibleMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
+    /** What {@code ServingRequest} reads of a membership, as committed now. */
+    record ServingFacts(
+            long accountId, boolean now, @Nullable Instant lastLeftAt, boolean hidden) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.MembershipRepository$ServingFacts(
+            m.id.accountId, CASE WHEN m.leftAt IS NULL THEN true ELSE false END, m.lastLeftAt, m.hidden)
+        FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId IN :accountIds
+        """)
+    List<ServingFacts> findServingFacts(
+            @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
+
+    @Query(
+            "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId IN :accountIds")
+    List<Long> findServingAccountIds(
+            @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
+
+    /** Share-locks these membership rows, ended ones too. It skips a row that another transaction holds. */
+    @Query(value = """
+        SELECT account_id FROM membership WHERE workspace_id = :workspaceId AND account_id IN (:accountIds)
+        ORDER BY account_id FOR SHARE SKIP LOCKED
+        """, nativeQuery = true)
+    List<Long> lockForShareOrSkip(
+            @Param("workspaceId") long workspaceId, @Param("accountIds") Collection<Long> accountIds);
 
     /**
      * Ends a standing membership that a restore brought back. The role source is what the live end left, so provider sync
@@ -160,9 +199,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,public_activity_seen,joined_at,left_at,never_joined)
+            get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            get_started_hidden_at,public_activity_seen,joined_at,left_at,never_joined
+            get_started_hidden_at,public_activity_seen,joined_at,left_at,last_left_at,never_joined
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
             role=CASE WHEN membership.role='OWNER' OR EXCLUDED.role='OWNER' THEN 'OWNER'
@@ -178,6 +217,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             joined_at=LEAST(membership.joined_at,EXCLUDED.joined_at),
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
                 ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
+            last_left_at=GREATEST(membership.last_left_at,EXCLUDED.last_left_at),
             never_joined=membership.never_joined AND EXCLUDED.never_joined
         """, nativeQuery = true)
     int absorbAccount(@Param("target") long target, @Param("source") long source);
@@ -224,15 +264,24 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     List<Membership> lockByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 
-    /** The members the workspace's member list shows: present, with an account it lists. */
+    record MemberCount(Long workspaceId, Long members) {}
+
+    /**
+     * The members that the member list of each team workspace shows: present, with an account it lists. A workspace
+     * without one has no row.
+     */
+    @WorkspaceAgnostic("An instance admin sees how many members each workspace has, but no count of one to four")
     @Query("""
-        SELECT count(m) FROM Membership m JOIN Account a ON a.id = m.id.accountId
-        WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.MembershipRepository$MemberCount(m.workspace.id, count(m))
+        FROM Membership m JOIN Account a ON a.id = m.id.accountId
+        WHERE m.leftAt IS NULL
           AND a.status IN (de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE,
                            de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.UNCLAIMED,
                            de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.BLOCKED)
+          AND m.workspace.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
+        GROUP BY m.workspace.id
         """)
-    long countViewableMembers(@Param("workspaceId") long workspaceId);
+    List<MemberCount> countViewableMembersOfTeamWorkspaces();
 
     /**
      * A new membership of an account that joins by its own act through a team project join link: {@code MEMBER}, with

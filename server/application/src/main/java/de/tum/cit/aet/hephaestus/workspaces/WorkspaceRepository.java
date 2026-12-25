@@ -107,8 +107,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData(
-            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.eraseAfter, w.accountLogin,
-            w.createdAt,
+            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.eraseAfter,
+            w.deletionRequestedAt, w.accountLogin, w.createdAt,
             w.features.practicesEnabled, w.publicActivityEnabled)
         FROM Workspace w
         WHERE w.id IN :ids
@@ -130,13 +130,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     /** Serialize the before-snapshot and update so concurrent admin changes cannot revert fields or misstate the audit trail. */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own id")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT w FROM Workspace w WHERE w.id = :id")
     Optional<Workspace> findByIdForUpdate(@Param("id") Long id);
 
     /** Check the stored status in the locking query even when the caller already loaded this workspace. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("""
         SELECT w FROM Workspace w WHERE w.id = :workspaceId
           AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
@@ -149,7 +147,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own slug")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query(
             "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
@@ -160,7 +157,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /** At most one workspace binds an organization ({@code uc_workspaceorganization_id_col}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT w FROM Workspace w WHERE w.organizationId = :organizationId")
     Optional<Workspace> findByOrganizationIdForUpdate(@Param("organizationId") Long organizationId);
 
@@ -281,6 +277,21 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             nativeQuery = true)
     List<Long> lockForMembershipChangeOf(@Param("accounts") Collection<Long> accounts);
 
+    /** What {@code ServingRequest} reads of a workspace, as committed now. */
+    record ServingFacts(
+            WorkspaceKind kind,
+            Workspace.WorkspaceStatus status,
+            @Nullable Instant closingAt,
+            Boolean practicesOn,
+            Boolean teamMentorOn) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$ServingFacts(
+            w.kind, w.status, w.closingAt, w.features.practicesEnabled, w.features.teamMentorEnabled)
+        FROM Workspace w WHERE w.id = :id
+        """)
+    Optional<ServingFacts> findServingFacts(@Param("id") long id);
+
     /** Share-locks the workspaces in id order ({@code holdForErasure}). */
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);
@@ -360,6 +371,22 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     List<WorkspaceOwner> findOwnersOfOpenTeamWorkspaces();
 
+    /** The workspaces whose owner deleted them before {@code time} and that still exist, by the time of the deletion. */
+    @Query("""
+        SELECT w.id FROM Workspace w
+        WHERE w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+          AND w.deletionRequestedAt < :time
+        ORDER BY w.deletionRequestedAt, w.id
+        """)
+    List<Long> findStoppedDeletions(@Param("time") Instant time);
+
+    /** When the owner's deletion started that has waited longest. */
+    @Query("""
+        SELECT MIN(w.deletionRequestedAt) FROM Workspace w
+        WHERE w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+        """)
+    Optional<Instant> findEarliestDeletionRequest();
+
     /** The earliest erasure date of a closed workspace, passed or not. */
     @Query("""
         SELECT MIN(w.eraseAfter) FROM Workspace w
@@ -368,15 +395,15 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     Optional<Instant> findEarliestErasureDate();
 
-    /** The closed workspaces without an erasure date. */
+    /** The closed workspaces without an erasure date that no owner deleted. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
-            w.id, w.closingAt,
-            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN TRUE ELSE FALSE END)
+            w.id, w.closingAt)
         FROM Workspace w
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
           AND w.closingAt IS NOT NULL
           AND w.eraseAfter IS NULL
+          AND w.deletionRequestedAt IS NULL
         ORDER BY w.id
         """)
     List<ClosedWorkspaces.Undecided> findClosedUndecided();

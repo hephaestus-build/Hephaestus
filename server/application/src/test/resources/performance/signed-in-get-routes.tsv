@@ -79,7 +79,6 @@ getPracticeDefinitionOptions	/workspaces/{workspaceSlug}/practices/definition-op
 getPracticeGroup	/workspaces/{workspaceSlug}/practice-groups/{groupSlug}
 getPracticeGuidance	/workspaces/{workspaceSlug}/practices/{practiceSlug}/guidance
 getPracticeRelease	/workspaces/{workspaceSlug}/practices/releases/{slug}
-getPracticeRepository	/workspaces/{workspaceSlug}/practice-repository
 getPracticeReviewSettings	/workspaces/{workspaceSlug}/practices/review-settings
 getPracticeTrial	/workspaces/{workspaceSlug}/practice-trials/{trialId}
 getPracticeWorkspaceOverview	/workspaces/{workspaceSlug}/practices/workspace-overview
@@ -100,6 +99,7 @@ getReviewOverview	/workspaces/{workspaceSlug}/practices/reviews/overview
 getReviewProblem	/workspaces/{workspaceSlug}/practices/reviews/problems/{problemId}
 getReviewQueue	/workspaces/{workspaceSlug}/practices/reviews/queue
 getReviewResult	/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}
+getReviewTrace	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/trace
 getReviewTiming	/workspaces/{workspaceSlug}/practices/reviews/timing
 getReviewReport	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/report
 getSlackScopes	/workspaces/{workspaceSlug}/slack/scopes
@@ -136,14 +136,11 @@ listOwnGroupReviews	/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/revi
 listOwnItemReviews	/workspaces/{workspaceSlug}/practices/items/{itemId}/reviews?size=10
 listOwnResults	/workspaces/{workspaceSlug}/practices/results
 listOwnReviews	/workspaces/{workspaceSlug}/practice-profile/reviews?size=10
-listOwnSupportShares	/user/support-shares
-listPracticeDrafts	/workspaces/{workspaceSlug}/practice-drafts
 listPracticeGroups	/workspaces/{workspaceSlug}/practice-groups
 listPracticeReleases	/workspaces/{workspaceSlug}/practices/releases
 listPracticeVersions	/workspaces/{workspaceSlug}/practices/{practiceSlug}/versions
 listPractices	/workspaces/{workspaceSlug}/practices
 listProductFeedbackNeedsAction	/admin/product-feedback/needs-action
-listReceivedSupportShares	/admin/support-shares
 listResultMarks	/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}/marks
 listReviewBatches	/workspaces/{workspaceSlug}/practices/review-batches
 listReviewFeedback	/workspaces/{workspaceSlug}/practices/reviews/feedback?size=25
@@ -165,7 +162,6 @@ listWorkspaces	/workspaces
 previewGroupAdoption	/workspaces/{workspaceSlug}/practice-catalog/adoption/groups/{catalogGroupSlug}
 previewPracticeAdoption	/workspaces/{workspaceSlug}/practice-catalog/adoption/{catalogPracticeSlug}
 read	/workspaces/{workspaceSlug}/connections/{id}
-readSupportShare	/admin/support-shares/{shareId}
 resolveReviewContext	/workspaces/{workspaceSlug}/practices/review-context?url={htmlUrl}
 workspaceGetLlmSettings	/workspaces/{workspaceSlug}/llm/settings
 workspaceListAvailableLlmModels	/workspaces/{workspaceSlug}/llm/available-models

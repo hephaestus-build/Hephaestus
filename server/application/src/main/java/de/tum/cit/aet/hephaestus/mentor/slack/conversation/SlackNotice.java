@@ -1,7 +1,34 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
-/** The payload of a {@code SLACK_NOTICE} action: a direct message that has no conversation entry. */
+/**
+ * The payload of a {@code SLACK_NOTICE} action: a direct message that has no conversation entry.
+ *
+ * @param messageTs the message, or the edit of it, that the notice answers
+ * @param originalTs the message itself when {@code messageTs} is an edit of it
+ */
 public record SlackNotice(
-        String channelId, @Nullable String threadTs, String messageTs, String text, boolean linkAccount) {}
+        String channelId,
+        @Nullable String threadTs,
+        String messageTs,
+        String text,
+        boolean linkAccount,
+        @Nullable String originalTs) {
+
+    public SlackNotice(
+            String channelId, @Nullable String threadTs, String messageTs, String text, boolean linkAccount) {
+        this(channelId, threadTs, messageTs, text, linkAccount, null);
+    }
+
+    /** The same notice as an answer to the message {@code ts}, which {@link #messageTs()} may be an edit of. */
+    SlackNotice answering(String ts) {
+        return new SlackNotice(channelId, threadTs, messageTs, text, linkAccount, ts);
+    }
+
+    /** From when a post of this notice can be in Slack. */
+    String postedAfter() {
+        return Objects.requireNonNullElse(originalTs, messageTs);
+    }
+}

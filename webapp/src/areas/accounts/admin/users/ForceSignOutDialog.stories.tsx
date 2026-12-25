@@ -51,7 +51,7 @@ export const SigningOut = meta.story({
 
 /** An account without a display name is named generically. */
 export const NoName = meta.story({
-	args: { user: { ...ada, displayName: undefined } },
+	args: { user: { ...ada, displayName: "" } },
 	play: async () => {
 		await screen.findByRole("alertdialog", { name: "Force sign out this user?" });
 	},

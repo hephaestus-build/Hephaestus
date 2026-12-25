@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, assert, describe, expect, it } from "vitest";
 
 import type { ItemEvent } from "@/api/types.gen";
 
@@ -8,6 +8,8 @@ import {
 	LINEAGE_FEEDBACK,
 	LINEAGE_RESULT,
 	LINEAGE_REVIEW_ID,
+	lineageItemFocus,
+	lineageReviewNode,
 	reviewLineage,
 	wholeReview,
 } from "./lineage-fixtures";
@@ -43,6 +45,26 @@ const startedBy: ItemEvent = {
 	reviewId: LINEAGE_REVIEW_ID,
 	state: "STARTED",
 };
+
+describe("work with several reviews", () => {
+	it("does not credit one review with the observations of all of them", () => {
+		const [review] = whole.reviews;
+		assert(review !== undefined);
+		const other = { ...review, id: "11111111-1111-1111-1111-222222222222" };
+		render(
+			<ReviewLineageGraph
+				lineage={{
+					...lineageItemFocus,
+					nodes: [...lineageItemFocus.nodes, lineageReviewNode(other)],
+				}}
+				here={{ kind: "work" }}
+				defaultDisplay={DEFAULT_TRACE_DISPLAY}
+			/>,
+		);
+		screen.getByText(/^These reviews recorded \d+ observations: /u);
+		expect(screen.queryByText(/^It recorded/u)).toBeNull();
+	});
+});
 
 describe("the rail's start", () => {
 	it("starts at the event that started the review", () => {

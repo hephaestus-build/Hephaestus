@@ -156,12 +156,18 @@ The account that sent the request is not active, so it cannot approve an editor'
 
 The account picked too many wrong pairing codes. `Retry-After` tells when it can try again.
 
+### budget-choice-required
+
+A monthly LLM budget request did not make one choice. The answer is 422, and nothing changed.
+Send `monthlyBudgetUsd` with an amount for a limit, or `"unlimited": true` without an amount for no limit.
+A null amount alone does not remove a limit.
+
 ### journal-pending
 
 The server accepted a privacy change and put the affected data on hold. It returns `503` while
 the recovery record is waiting for the journal bucket. A repeat of an operation with a stable
 target or receipt confirms the same record. A route that addresses a repository by its former
-name can return `404` after the removal. The server still retries the recovery copy.
+name, or a repeated delete of a login provider, can return `404` after the removal. The server still retries the recovery copy.
 If the person erased their own account, send them to the sign-in page.
 
 ### model-assignment-slot-mismatch
@@ -289,6 +295,22 @@ The model cannot be chosen for personal conversations, and nothing was changed.
 `declaredTier` names the model's data-handling tier when it was chosen for another one.
 Without either property, the model no longer exists.
 
+### practice-has-review-history
+
+The practice has recorded review history, so it cannot be deleted. A finished trial counts as review history. To stop the practice, use **Stop practice**.
+
+### practice-not-a-draft
+
+The practice is in use, and the request needs a draft practice.
+
+### practice-slug-conflict
+
+A practice in the workspace already has this slug. A draft practice holds its slug too.
+
+### practice-version-changed
+
+The practice changed after the client read it. `currentVersionId` names its current version. Read the practice again, then repeat the change.
+
 ### public-address-not-confirmed
 
 HTTP status: 409. The database belongs to another public address, or provider changes are held. The server started no change at the provider. Ask an instance admin to confirm the address of this server under **Instance settings**, then try again.
@@ -322,8 +344,11 @@ The `label` code names the refusal as `review.refused.<refusal>`, and `detail` g
 `ReviewRefusal` lists every code, and the `copy/mentoring.*.json` catalogs give its text.
 The OpenAPI description of each endpoint lists the codes that it can answer.
 
-- A refusal about the reviewed person's own AI choice has its own code, `review.refused.own-ai-choice`, only for that person.
-  Everyone else gets `review.refused.no-practice`, or `review.refused.cannot-try` for a trial, exactly as for any other cause.
+- A person whose own AI choice stops the review that they ask for gets `review.refused.own-ai-choice`.
+  Anyone else's request is accepted, and the review withholds its practices without the cause.
+  A trial of that person's work gets `review.refused.cannot-try`, as for other causes.
+- A person who asks for a private review and has not chosen yet gets `review.refused.no-ai-choice`.
+  A person who chose In-house or Cloud gets `review.refused.no-allowed-ai` when every ready review model is outside that choice.
 - `review.refused.cannot-try` carries `withheldReason`.
 - `review.refused.default-branch-only` carries `supportedRef`.
 - A practice version, a practice or an item that another workspace owns answers 404, as one that does not exist.
@@ -332,6 +357,36 @@ The OpenAPI description of each endpoint lists the codes that it can answer.
 
 A request to the editor host API carries the Hephaestus session cookie. The host API takes a host session token only.
 
+### shared-work-ai-off
+
+The workspace does not permit AI on shared work, so it takes no board for a private review.
+A workspace admin permits it with the team mentor setting.
+The member `reason` is `SHARED_WORK_AI_OFF`.
+
+### private-reviews-off
+
+The workspace uses no practices or takes no requests for a review, so it takes no board for a private review.
+The member `reason` is `PRIVATE_REVIEWS_OFF`.
+
+### no-ai-choice
+
+The caller has not chosen yet which AI may work with them, so Hephaestus does not store their board.
+The caller chooses it in their user settings.
+The member `reason` is `NO_AI_CHOICE`.
+
+### own-ai-choice
+
+The caller chose No AI, or every ready review model of the workspace is outside their AI choice.
+Thus, Hephaestus does not store their board.
+Only the caller gets this answer about their own choice.
+The member `reason` is `OWN_AI_CHOICE`.
+
+### capture-storage-full
+
+The caller's captured boards take up the space that one person has, over all workspaces.
+The caller deletes a board to get space.
+The member `reason` is `CAPTURE_STORAGE_FULL`.
+
 ### unknown-team
 
 The team project is not one that the caller can submit to or read here.
@@ -339,6 +394,14 @@ The team does not exist or was removed, the account is not a current member, or 
 All of these causes give the same answer.
 The member `reason` is `UNAVAILABLE`.
 An editor host asks for its teams again.
+
+### unknown-workspace
+
+The workspace is not one in which the caller can ask for a private review or read one.
+The workspace does not exist or is not active, or the account is not a current member.
+All of these causes give the same answer.
+The member `reason` is `UNAVAILABLE`.
+An editor host asks for its workspaces again.
 
 ### unknown-item
 
@@ -389,7 +452,7 @@ This connection does not support a manual sync.
 A trial cannot run this practice version on this item, and the gate stays closed. The answer is 422. The `label` code names the cause, and its text gives the next step:
 
 - `trial.refused.other-kind`: the practice reviews another kind of work.
-- `trial.refused.not-reviewed-by-hephaestus`: the version's reviewer is not Hephaestus, such as a copy of a stopped practice.
+- `trial.refused.not-reviewed-by-hephaestus`: the version's reviewer is not Hephaestus, such as a copy of a practice that nobody reviews.
 - `trial.refused.unoffered-capabilities`: the version asks for a review event or an About role that the item kind does not offer.
 - `trial.refused.uncapturable-reads`: Hephaestus cannot capture a read of the version for the item, or the version pins an older source contract.
 

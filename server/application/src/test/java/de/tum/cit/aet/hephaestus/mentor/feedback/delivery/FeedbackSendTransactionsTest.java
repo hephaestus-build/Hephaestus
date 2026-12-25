@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
@@ -79,11 +78,7 @@ class FeedbackSendTransactionsTest {
     final ActionAttempt owner = attempt(1), expired = attempt(2);
     final FeedbackSendTransactions transactions = new FeedbackSendTransactions(
             store,
-            new FeedbackOutcomes(
-                    new SimpleMeterRegistry(),
-                    parents,
-                    mock(FeedbackReviews.class),
-                    mock(FeedbackDecisionRepository.class)),
+            new FeedbackOutcomes(new SimpleMeterRegistry(), parents, mock(FeedbackReviews.class)),
             copies,
             actions,
             visibility,
@@ -103,6 +98,7 @@ class FeedbackSendTransactionsTest {
         when(parents.developerOf(id, 1)).thenReturn(Optional.of(2L));
         when(privacy.holdForAccountWrite(2)).thenReturn(true);
         when(actions.holds(owner)).thenReturn(true);
+        when(store.hold(row)).thenReturn(true);
     }
 
     /** A claimed post of the feedback; only {@link #owner} still holds its lease. */
@@ -116,6 +112,7 @@ class FeedbackSendTransactionsTest {
                 JsonNodeFactory.instance.objectNode(),
                 1,
                 epoch,
+                false,
                 false,
                 null,
                 proof -> proof.getAsBoolean(),
@@ -180,6 +177,48 @@ class FeedbackSendTransactionsTest {
         when(copies.beginWrite(1, id, copyId, now, null, null)).thenReturn(1);
         assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isTrue();
         verify(parents).updateDelivery(1, id, FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, null);
+    }
+
+    /** The write that publishes staged copies names none of them. */
+    @Test
+    void shouldNotPublishStagedCopiesWhenThePracticeWasStoppedAndResumed() {
+        when(store.check(row)).thenReturn(allowed());
+        when(store.stoppedSinceReview(row)).thenReturn(true);
+
+        assertThat(transactions.fencePackage(1, id, owner, List.of(), List.of()))
+                .isFalse();
+
+        verify(store).withhold(row, FeedbackStopReason.PRACTICE_STOPPED);
+        verify(copies, never()).recordWriteSent(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldWithholdAnAbsentCopyWhenThePracticeWasStoppedAndResumed() {
+        when(copies.findByIdAndWorkspaceId(copyId, 1))
+                .thenReturn(Optional.of(FeedbackCopy.builder()
+                        .id(copyId)
+                        .feedbackId(id)
+                        .state(FeedbackCopyState.WRITE_STARTED)
+                        .build()));
+        when(store.check(row)).thenReturn(allowed());
+        when(store.stoppedSinceReview(row)).thenReturn(true);
+
+        transactions.receipt(1, id, owner, List.of(CopyReceipt.notSent(copyId, CopyNotSentReason.DRAFTS_DISCARDED)));
+
+        verify(copies).withholdAbsent(1, id, copyId, FeedbackStopReason.PRACTICE_STOPPED.name());
+        verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+    }
+
+    @Test
+    void shouldLeaveTheCopiesPlannedWhenSomebodyChangesTheDevelopersPlaceNow() {
+        when(store.hold(row)).thenReturn(false);
+
+        assertThatThrownBy(() -> transactions.fence(1, id, owner, List.of(copyId), List.of()))
+                .isInstanceOf(FirstWrite.DeveloperBusy.class);
+
+        verify(store, never()).check(any());
+        verify(store, never()).withhold(any(), any());
+        verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
     }
 
     @ParameterizedTest

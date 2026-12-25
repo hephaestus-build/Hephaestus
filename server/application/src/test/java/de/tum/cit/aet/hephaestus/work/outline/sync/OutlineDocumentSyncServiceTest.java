@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorSta
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
@@ -77,7 +78,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -109,6 +109,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private static final String COLLECTION_ID_B = "col-2";
     private static final Instant T1 = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant T2 = Instant.parse("2026-02-01T00:00:00Z");
+
+    /** A delivery that names only the document. */
+    private static final OutlineDocumentNotice UNDATED = new OutlineDocumentNotice(null, null, null);
+
+    private static OutlineDocumentNotice noticed(Instant updatedAt) {
+        return new OutlineDocumentNotice(COLLECTION_ID, updatedAt, null);
+    }
 
     private final ConnectedWorkspaces workspaces = new ConnectedWorkspaces();
 
@@ -177,7 +184,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 documentRepository,
                 collectionRepository,
                 people,
-                mock(ApplicationEventPublisher.class),
+                mock(OutlineDocumentErasure.class),
                 inbox));
     }
 
@@ -378,7 +385,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     void shouldRejectAnEarlierGrantBeforeReadingTheReplacementCredential() {
         var sync = service(10);
         connected(generations(3L, 8L));
-        sync.refreshDocument(REF, "documents.delete", "doc-1", EventAttempt.none());
+        sync.refreshDocument(REF, "documents.delete", "doc-1", UNDATED, EventAttempt.none());
 
         connected(generations(5L, 7L));
         sync.refreshCollectionCatalog(REF, EventAttempt.none());
@@ -743,7 +750,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         row.setBodyMarkdown("# body");
         inMirror(row);
 
-        service(10).refreshDocument(REF, "documents.delete", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.delete", "doc-1", UNDATED, EventAttempt.none());
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(row.getBodyMarkdown()).isNull();
@@ -761,7 +768,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(deleted.getDeletedAt()).thenReturn(T2);
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(deleted));
 
-        service(10).refreshDocument(REF, "documents.delete", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.delete", "doc-1", UNDATED, EventAttempt.none());
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(row.getBodyMarkdown()).isNull();
@@ -780,7 +787,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1"))
                 .thenReturn(Optional.of(archivedMeta("doc-1", T2, T2)));
 
-        service(10).refreshDocument(REF, "documents.archive", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.archive", "doc-1", UNDATED, EventAttempt.none());
 
         assertThat(row.isDeleted()).isFalse();
         assertThat(row.getArchivedAt()).isNotNull();
@@ -797,7 +804,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
                 .thenReturn(Optional.empty());
 
-        service(10).refreshDocument(REF, "documents.archive", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.archive", "doc-1", UNDATED, EventAttempt.none());
 
         verify(documentRepository, never()).saveAndFlush(any());
     }
@@ -813,24 +820,76 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(REF, "documents.unarchive", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.unarchive", "doc-1", UNDATED, EventAttempt.none());
 
         assertThat(row.getArchivedAt()).isNull();
         assertThat(row.getBodyMarkdown()).isEqualTo("# fresh");
     }
 
     @Test
-    void refreshDocument_withUsablePrefetchedMeta_skipsDocumentsInfo() {
+    void shouldReadTheDocumentFromOutlineBecauseANoticeHasNoTitleAndNoAuthor() {
         when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
                 .thenReturn(Optional.empty());
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", meta("doc-1", T2), EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-1", noticed(T2), EventAttempt.none());
 
-        verify(outlineApiClient, never()).getDocumentInfo(anyString(), anyString(), anyString());
-        verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
         verify(documentRepository)
-                .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId()) && "# fresh".equals(d.getBodyMarkdown())));
+                .saveAndFlush(argThat(d -> "doc-1".equals(d.getTitle()) && "# fresh".equals(d.getBodyMarkdown())));
+    }
+
+    @Test
+    void shouldAskOutlineNothingAboutANewDraftInNoCollection() {
+        when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-x"))
+                .thenReturn(Optional.empty());
+
+        service(10)
+                .refreshDocument(
+                        REF,
+                        "documents.update",
+                        "doc-x",
+                        new OutlineDocumentNotice(null, T2, null),
+                        EventAttempt.none());
+
+        verifyNoInteractions(outlineApiClient);
+        verify(documentRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shouldAskOutlineNothingAboutADocumentOfACollectionThatNobodyChose() {
+        when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-x"))
+                .thenReturn(Optional.empty());
+        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WORKSPACE, CONNECTION, "other-col"))
+                .thenReturn(Optional.empty());
+
+        service(10)
+                .refreshDocument(
+                        REF,
+                        "documents.update",
+                        "doc-x",
+                        new OutlineDocumentNotice("other-col", T2, null),
+                        EventAttempt.none());
+
+        verifyNoInteractions(outlineApiClient);
+        verify(documentRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shouldNotBringBackADocumentThatWasDeletedAfterItsUpdate() {
+        OutlineDocument row = mirrored("doc-1");
+        row.setBodyMarkdown("# body");
+        row.setOutlineUpdatedAt(T1);
+        inMirror(row);
+        OutlineDocumentModel deleted = mock(OutlineDocumentModel.class);
+        when(deleted.getDeletedAt()).thenReturn(T2);
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(deleted));
+
+        service(10).refreshDocument(REF, "documents.update", "doc-1", noticed(T2), EventAttempt.none());
+
+        assertThat(row.isDeleted()).isTrue();
+        assertThat(row.getBodyMarkdown()).isNull();
+        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -842,8 +901,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         row.setOutlineUpdatedAt(T2);
         inMirror(row);
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", meta("doc-1", T2), EventAttempt.none());
-        applyDeletion(OutlineEventType.DOCUMENT, "doc-1", T2);
+        service(10).refreshDocument(REF, "documents.update", "doc-1", noticed(T2), EventAttempt.none());
 
         assertThat(row.getTitle()).isEqualTo("Stored title");
         assertThat(row.getBodyMarkdown()).isEqualTo("# stored body");
@@ -853,7 +911,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
-    void refreshDocument_olderPrefetchedMeta_leavesTheNewerMirrorAsItIs() {
+    void refreshDocument_olderNotice_leavesTheNewerMirrorAsItIs() {
         OutlineDocument row = mirrored("doc-1");
         row.setTitle("Renamed later");
         row.setBodyMarkdown("# later");
@@ -861,7 +919,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         row.setOutlineUpdatedAt(T2);
         inMirror(row);
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", meta("doc-1", T1), EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-1", noticed(T1), EventAttempt.none());
         applyDeletion(OutlineEventType.DOCUMENT, "doc-1", T1);
 
         assertThat(row.getTitle()).isEqualTo("Renamed later");
@@ -869,33 +927,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(row.isDeleted()).isFalse();
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
         verify(documentRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void refreshDocument_prefetchedMetaMissingCollectionId_fallsBackToDocumentsInfo() {
-        when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
-                .thenReturn(Optional.empty());
-        OutlineDocumentModel incomplete = OutlineClientModels.document(
-                "doc-1", null, "Doc 1", T1, T2, "doc-1", null, null, // no collectionId — unusable
-                null, null, null, null);
-        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
-        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
-
-        service(10).refreshDocument(REF, "documents.update", "doc-1", incomplete, EventAttempt.none());
-
-        verify(outlineApiClient).getDocumentInfo(SERVER_URL, "token", "doc-1");
-    }
-
-    @Test
-    void refreshDocument_nullPrefetchedMeta_fallsBackToDocumentsInfo() {
-        when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
-                .thenReturn(Optional.empty());
-        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
-        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
-
-        service(10).refreshDocument(REF, "documents.update", "doc-1", null, EventAttempt.none());
-
-        verify(outlineApiClient).getDocumentInfo(SERVER_URL, "token", "doc-1");
     }
 
     @Test
@@ -966,7 +997,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WORKSPACE, CONNECTION, "other-col"))
                 .thenReturn(Optional.empty());
 
-        service(10).refreshDocument(REF, "documents.update", "doc-x", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-x", UNDATED, EventAttempt.none());
 
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
         verify(documentRepository, never()).saveAndFlush(any());
@@ -979,7 +1010,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventAttempt.none());
 
         verify(documentRepository)
                 .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId()) && "# fresh".equals(d.getBodyMarkdown())));
@@ -1009,7 +1040,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var limited = new ThrottleException(Instant.now().plusSeconds(1));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenThrow(limited);
 
-        assertThatThrownBy(() -> service(10).refreshDocument(REF, "documents.update", "doc-1", EventAttempt.none()))
+        assertThatThrownBy(() ->
+                        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventAttempt.none()))
                 .isSameAs(limited);
 
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
@@ -1042,7 +1074,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(Optional.of(metaWithUrl("doc-1", T2, "/doc/setup-guide-psUl8qCles")));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventAttempt.none());
 
         verify(documentRepository).saveAndFlush(argThat(d -> "setup-guide-psUl8qCles".equals(d.getSlug())));
     }
@@ -1059,7 +1091,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         );
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventAttempt.none());
 
         verify(documentRepository).saveAndFlush(argThat(d -> "doc-1".equals(d.getSlug())));
     }
@@ -1071,7 +1103,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         inMirror(row);
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.empty());
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventAttempt.none());
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(row.getBodyMarkdown()).isNull();
@@ -1116,6 +1148,26 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         applyDeletion(OutlineEventType.COLLECTION, COLLECTION_ID, null);
 
         assertThat(row.getBodyMarkdown()).isNull();
+    }
+
+    /** Outline sent the notice of an archived document after the deletion, so the copy already has that time. */
+    @Test
+    void shouldClearACopyThatHasTheTimeOfTheDeletionAndKeepANewerOne() {
+        OutlineDocument same = mirrored("doc-1");
+        same.setBodyMarkdown("# same");
+        same.setOutlineUpdatedAt(T2);
+        OutlineDocument newer = mirrored("doc-2");
+        newer.setBodyMarkdown("# newer");
+        newer.setOutlineUpdatedAt(T2.plusMillis(1));
+        inMirror(same, newer);
+
+        applyDeletion(OutlineEventType.DOCUMENT, "doc-1", T2);
+        applyDeletion(OutlineEventType.DOCUMENT, "doc-2", T2);
+
+        assertThat(same.isDeleted()).isTrue();
+        assertThat(same.getBodyMarkdown()).isNull();
+        assertThat(newer.isDeleted()).isFalse();
+        assertThat(newer.getBodyMarkdown()).isEqualTo("# newer");
     }
 
     @Test
@@ -1254,7 +1306,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         row.setCollaboratorSubjects(List.of("user-1", "user-3"));
         inMirror(row);
 
-        service(10).refreshDocument(REF, "documents.delete", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.delete", "doc-1", UNDATED, EventAttempt.none());
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(row.getBodyMarkdown()).isNull();
@@ -1525,7 +1577,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventAttempt.none());
 
         verify(documentRepository, times(2)).saveAndFlush(any());
         // The mutation landed on the row as the winner left it — not on our stale copy.
@@ -1545,7 +1597,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(documentRepository.saveAndFlush(any()))
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L));
 
-        assertThatThrownBy(() -> service(10).refreshDocument(REF, "documents.update", "doc-1", EventAttempt.none()))
+        assertThatThrownBy(() ->
+                        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventAttempt.none()))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
         verify(documentRepository, times(2)).saveAndFlush(any());
@@ -1569,7 +1622,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service(10).refreshDocument(REF, "documents.update", "doc-1", EventAttempt.none());
+        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventAttempt.none());
 
         // The retry re-created the vanished row: the second, successful save carries the freshly
         // exported body and is not a tombstone — proving it rebuilt from the export rather than

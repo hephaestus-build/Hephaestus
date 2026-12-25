@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 class SealedAdmissionsTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
-    private final SealedAdmissions admissions = new SealedAdmissions(jobs, assignments);
+    private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
+    private final SealedAdmissions admissions = new SealedAdmissions(jobs, assignments, receipts);
     private final ReviewJob job = sealedJob();
 
     /** The job's ids, the attempt that its results cite, its input and the model that it froze, as values. */
@@ -54,6 +57,20 @@ class SealedAdmissionsTest {
 
         assertThat(admissions.find(job.getId(), job.getWorkspaceId(), job.getReviewId(), "admission"))
                 .isEmpty();
+    }
+
+    /** The writers of the capture that the review was sealed on are asked, at the admission attempt. */
+    @Test
+    void shouldAskTheWritersOfTheAttemptThatSealedTheReview() {
+        RuntimeJobTestData.attempt(job, 5);
+        when(jobs.findAdmitted(job.getReviewId(), job.getWorkspaceId()))
+                .thenReturn(List.of(RuntimeJobTestData.call(job)));
+        when(receipts.writerRefusesAi(job.getId(), job.getWorkspaceId(), 3)).thenReturn(true, false);
+
+        assertThat(admissions.writerRefusesAi(job.getWorkspaceId(), job.getReviewId()))
+                .isTrue();
+        assertThat(admissions.writerRefusesAi(job.getWorkspaceId(), job.getReviewId()))
+                .isFalse();
     }
 
     /** A blank or absent model is no model. */

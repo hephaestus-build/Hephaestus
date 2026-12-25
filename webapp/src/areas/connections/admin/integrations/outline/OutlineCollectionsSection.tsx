@@ -192,7 +192,7 @@ export function OutlineCollectionsSection({
 						</EmptyMedia>
 						<EmptyTitle>No collections mirrored yet</EmptyTitle>
 						<EmptyDescription>
-							Add the Outline collections whose documents should reach practice reviews. Hephaestus
+							Add the Outline collections that Hephaestus may use in its answers to members. It
 							reads only the collections you add.
 						</EmptyDescription>
 					</EmptyHeader>
@@ -215,10 +215,11 @@ export function OutlineCollectionsSection({
 						Mirrored collections
 					</WorkspaceIntegrationCardHeading>
 					<CardDescription>
-						Documents in mirrored collections are kept in sync and reach practice reviews as
-						context. A review of a document records its observations on the author’s Practice
-						profile. Hephaestus writes no feedback about a document and posts nothing in Outline.
-						Pausing a collection <strong>freezes syncing but keeps its documents</strong>
+						Documents in mirrored collections are kept in sync, and Hephaestus can use them in its
+						answers to every member of this workspace. A review of a document records its
+						observations on the author’s Practice profile. Hephaestus writes no feedback about a
+						document and posts nothing in Outline. Pausing a collection{" "}
+						<strong>freezes syncing but keeps its documents</strong>
 						{". "}Removing it <strong>erases every mirrored document</strong> from Hephaestus.
 					</CardDescription>
 					<CardAction>

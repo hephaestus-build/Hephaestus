@@ -187,10 +187,6 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace resumed = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(resumed.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
 
-        workspaceLifecycleService.updateStatus(workspace.getWorkspaceSlug(), Workspace.WorkspaceStatus.SUSPENDED);
-        Workspace patched = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        assertThat(patched.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-
         workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
         Workspace purged = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);

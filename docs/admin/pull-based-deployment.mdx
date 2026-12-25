@@ -35,10 +35,6 @@ A change to the site values applies the target again, also on a frozen channel (
 A frozen promotion that does not ask for it also replaces a request for that target that the host has not applied yet.
 
 `applied.json` records the last-applied request as `channelIdentity`.
-A record without `channelIdentity` was written by an earlier release.
-For such a record, only its accepted commit counts as the applied request.
-The first unchanged run records the identity.
-If another environment was promoted first, the host applies its own request once more.
 
 ## The channel
 
@@ -328,9 +324,21 @@ The apply omits `--rollback-on-failure` when the target adds a migration guide e
 The previous workloads cannot use the database after such an entry.
 The journal then names each new entry.
 
-A host that follows commits starts the new server beside the old one, also when the commit adds a **Stop every role** entry.
-The old server runs until the new server is ready and its own work has drained.
-In that time, requests and jobs of the old server can fail. It can also write data that the new release cannot read or that stays wrong.
+When a commit adds a **Stop every role** entry, a host that follows commits stops its own servers first.
+It applies `server.stopped=true` and `migration.enabled=false` with the installed chart, waits until each server Pod is gone, then applies the commit.
+Hephaestus is not available from that stop until the new server is ready.
+
+If the upgrade then fails, no server of the earlier commit starts again.
+The next tick applies the target without a stop, because the target can be the repair.
+That new server can then run beside a server of the failed commit.
+
+If Helm refuses the commit before it makes a revision, no migration ran, and the servers stay stopped.
+Correct the site values, or promote a repaired commit.
+You can also promote the earlier commit again, with **allow-rollback** and without **freeze**. With **freeze**, its servers do not start.
+
+For each other commit, the host starts the new server beside the old one.
+The host knows only the entries in the migration guide and in the `.migration` fragments.
+If a change needs a stop and has no entry, the old server can write data that the new release cannot read.
 Use such a host only for data that you can lose or repair.
 
 After a failure, its next tick tries the upgrade again.
@@ -386,8 +394,8 @@ For other installations, verify the database backup.
 Record the server count.
 
 Stop the source release as phase 1 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) describes.
-Use the verified source chart and your site values with `server.stopped=true`, or with `server.replicas=0` on a source chart without `server.stopped`.
-Wait until every source role Pod, sandbox Pod and sandbox Job is gone.
+Use the verified source chart and your site values with `server.stopped=true`.
+Wait until every source role Pod and sandbox Pod is gone.
 Record the stopped phase-1 Helm revision from `helm history "$release" --namespace "$namespace"`.
 
 Take the final restore point while the source is stopped.
@@ -482,7 +490,7 @@ Set `namespace` to its namespace.
 
    To return to the source release, first restore `applied-before-cutover.json` to `applied.json` if the completed target already has an applied record.
    Set the source server count in your site values.
-   Clear `server.stopped` if the source chart has that option.
+   Clear `server.stopped`.
    Then do steps 10 and 11 of [If migration fails](./upgrade#if-migration-fails).
 
    Verify readiness after the source starts.
@@ -506,8 +514,7 @@ Use these steps when the journal tells you to follow this section. It does so in
 :::caution[CAUTION: Do not return to an earlier revision]
 `helm rollback` to an earlier revision starts the previous release again.
 The interrupted upgrade can already have changed the database, and the previous release cannot use it then.
-This host has no revision with stopped servers to return to.
-The only safe target is the interrupted revision itself.
+The procedure applies the interrupted revision again, so no earlier server starts.
 :::
 
 Set `release` to the Helm release name.
@@ -633,7 +640,7 @@ On such a host, the database restarts in these cases:
 - The host applies the first commit of a later day.
   That day's security updates arrive within a day of the push that built them.
 - The host has no usable image record.
-  This includes a missing applied commit, missing lock, or checkout unable to resolve the two commits.
+  This includes a missing lock, or a checkout that cannot resolve the two commits.
 - You promote with **refresh-database-image**.
   That takes the commit's image once.
   The next automatic promotion carries it forward again.
@@ -708,12 +715,11 @@ A run that only adopts the applied release's tooling leaves them unchanged:
 hephaestus_deploy_info{channel="staging",release="v1.2.3",channel_commit="…"} 1
 hephaestus_deploy_reconcile_success 1
 hephaestus_deploy_reconcile_timestamp_seconds …
-hephaestus_deploy_tooling_pending 0
 hephaestus_deploy_last_success_timestamp_seconds …
 ```
 
 The group `hephaestus-pull-deploy` of the shipped [alert rules](./alert-rules) alerts on these metrics.
-It covers a failing reconciler, a reconciler that finishes no run, absent metrics, and tooling that no apply recorded.
+It covers a failing reconciler, a reconciler that finishes no run, and absent metrics.
 `hephaestus_deploy_last_success_timestamp_seconds` records the last successful **apply**. An
 unchanged channel does not advance it, so its age is not a reconciliation-liveness check.
 

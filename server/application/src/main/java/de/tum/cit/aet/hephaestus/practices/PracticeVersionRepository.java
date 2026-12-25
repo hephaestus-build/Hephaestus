@@ -27,10 +27,10 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$DigestAt(v.id, v.practice.id, v.reviewDigest)
         FROM PracticeVersion v
-        WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds AND v.createdAt <= :at AND v.tried = false
+        WHERE v.workspaceId = :workspaceId AND v.practice.id IN :practiceIds AND v.createdAt <= :at AND v.proposed = false
         AND NOT EXISTS (SELECT newer.id FROM PracticeVersion newer
             WHERE newer.workspaceId = :workspaceId AND newer.practice.id = v.practice.id
-            AND newer.createdAt <= :at AND newer.number > v.number AND newer.tried = false)
+            AND newer.createdAt <= :at AND newer.number > v.number AND newer.proposed = false)
         """)
     List<DigestAt> findAt(long workspaceId, Collection<Long> practiceIds, Instant at);
 
@@ -50,14 +50,15 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         String getItemKind();
     }
 
-    List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(
+    List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(
             Long workspaceId, Long practiceId);
 
-    List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(Long workspaceId, Long practiceId);
+    List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
+            Long workspaceId, Long practiceId);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$VersionQuestion(
-            v.id, v.practice.id, v.number, v.reviewDigest, v.createdAt, v.tried)
+            v.id, v.practice.id, v.number, v.reviewDigest, v.createdAt, v.proposed)
         FROM PracticeVersion v
         WHERE v.workspaceId = :workspaceId AND v.practice.id IN (
             SELECT named.practice.id FROM PracticeVersion named
@@ -66,7 +67,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     List<VersionQuestion> questionsOfOwners(long workspaceId, Collection<Long> versionIds);
 
     record VersionQuestion(
-            long id, long practiceId, int number, String reviewDigest, Instant createdAt, boolean tried) {}
+            long id, long practiceId, int number, String reviewDigest, Instant createdAt, boolean proposed) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$PreviousDefinition(
@@ -76,7 +77,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         WHERE current.workspaceId = :workspaceId AND current.id IN :currentVersionIds
           AND previous.number = (SELECT MAX(older.number) FROM PracticeVersion older
             WHERE older.workspaceId = :workspaceId AND older.practice.id = current.practice.id
-              AND older.number < current.number AND older.tried = false)
+              AND older.number < current.number AND older.proposed = false)
         """)
     List<PreviousDefinition> previousDefinitions(long workspaceId, Collection<Long> currentVersionIds);
 
@@ -93,11 +94,21 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     record ReviewDigestRow(
             long versionId, long practiceId, @Nullable String reviewDigest) {}
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$Question(
+            v.id, v.practice.id, v.definition)
+        FROM PracticeVersion v
+        WHERE v.workspaceId = :workspaceId AND v.id IN :ids
+        """)
+    List<Question> findQuestions(long workspaceId, Collection<Long> ids);
+
+    record Question(long versionId, long practiceId, JsonNode definition) {}
+
     @Modifying
     @Query(value = "DELETE FROM practice_version WHERE workspace_id = :workspaceId", nativeQuery = true)
     void deleteAllByWorkspaceId(Long workspaceId);
 
-    /** Takes a tried version out of {@link #proposals}. Returns 0 when it is out already. */
+    /** Takes a proposed version out of {@link #proposals}. Returns 0 when it is out already. */
     @Modifying
     @Query(value = """
             UPDATE practice_version SET dismissed_at = CURRENT_TIMESTAMP
@@ -115,6 +126,11 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     interface Proposal {
         String getSlug();
 
+        String getKind();
+
+        @Nullable
+        String getGroupSlug();
+
         String getState();
 
         String getDefinition();
@@ -129,17 +145,18 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
     }
 
     /**
-     * Drafts, and tried versions of practices in use whose stored definition differs from the current one. The caller
+     * Drafts, and proposed versions of practices in use whose stored definition differs from the current one. The caller
      * drops the ones that differ only in a pin that publishing keeps ({@link SourceContractPins#forEdit}).
      */
     @Query(value = """
-            SELECT p.slug, p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
+            SELECT p.slug, p.kind, g.slug AS "groupSlug", p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
                 CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
-            WHERE p.workspace_id = :workspaceId AND p.edited_in = 'HEPHAESTUS'
+            LEFT JOIN practice_group g ON g.workspace_id = p.workspace_id AND g.id = p.group_id
+            WHERE p.workspace_id = :workspaceId
               AND ((p.state = 'DRAFT' AND v.id = p.current_version_id)
-                OR (p.state = 'ACTIVE' AND v.tried AND v.dismissed_at IS NULL
+                OR (p.state <> 'DRAFT' AND v.tried AND v.dismissed_at IS NULL
                     AND v.definition <> live.definition))
             ORDER BY p.slug, v.number DESC
             """, nativeQuery = true)

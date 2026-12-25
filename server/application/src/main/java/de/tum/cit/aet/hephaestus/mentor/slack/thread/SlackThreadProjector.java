@@ -22,8 +22,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Pageable;
@@ -265,12 +263,13 @@ public class SlackThreadProjector implements ThreadProjection {
      * @return how many messages the thread holds
      */
     private int appendAudienceMessages(long workspaceId, ThreadKey key, ArrayNode messages, long audienceAccountId) {
-        List<Turn> turns = turns(workspaceId, key);
-        List<Turn> newest = turns.subList(Math.max(0, turns.size() - MAX_MESSAGES_PER_THREAD), turns.size());
+        List<SlackThreadMessageRow> turns = turns(workspaceId, key);
+        List<SlackThreadMessageRow> newest =
+                turns.subList(Math.max(0, turns.size() - MAX_MESSAGES_PER_THREAD), turns.size());
         append(newest, messages);
         for (int index = 0; index < newest.size(); index++) {
-            SlackThreadMessageRow row = newest.get(index).row();
-            if (row == null) continue;
+            SlackThreadMessageRow row = newest.get(index);
+            if (row.text() == null) continue;
             ObjectNode node = (ObjectNode) messages.get(index);
             Instant sent = sourceEffectiveAt(row.slackTs());
             if (sent != null) {
@@ -353,7 +352,7 @@ public class SlackThreadProjector implements ThreadProjection {
 
     private void recordNative(@Nullable String subject, String teamId) {
         if (subject != null && !subject.isBlank())
-            personCopies.recordIdentity(new PersonCopyIdentity("SLACK", "https://slack.com", subject, teamId));
+            personCopies.recordWriter(new PersonCopyIdentity("SLACK", "https://slack.com", subject, teamId));
     }
 
     private boolean appendThreadMessages(long workspaceId, ThreadKey key, ArrayNode messages) {
@@ -362,28 +361,19 @@ public class SlackThreadProjector implements ThreadProjection {
         return false;
     }
 
-    /** One live turn of a thread; {@code row} is null when the turn may not be read. */
-    private record Turn(@Nullable SlackThreadMessageRow row) {}
-
-    /** Without an active connection there is no turn at all: a marker would say that an author's choice hides it. */
-    private List<Turn> turns(long workspaceId, ThreadKey key) {
-        String teamId = connections.findActiveTeamId(workspaceId).orElse(null);
-        if (teamId == null) return List.of();
-        var readable =
-                messageRepository
-                        .findThreadMessages(workspaceId, teamId, key.channelId(), key.threadTs(), Pageable.unpaged())
-                        .stream()
-                        .collect(Collectors.toMap(SlackThreadMessageRow::slackTs, Function.identity()));
-        return messageRepository.findLiveTurnTimestamps(workspaceId, key.channelId(), key.threadTs()).stream()
-                .map(ts -> new Turn(readable.get(ts)))
-                .toList();
+    /** The turns of a thread, oldest first. A turn without text is one whose author chose No AI. */
+    private List<SlackThreadMessageRow> turns(long workspaceId, ThreadKey key) {
+        return connections
+                .findActiveTeamId(workspaceId)
+                .map(teamId -> messageRepository.findThreadMessages(
+                        workspaceId, teamId, key.channelId(), key.threadTs(), Pageable.unpaged()))
+                .orElse(List.of());
     }
 
-    private void append(List<Turn> turns, ArrayNode messages) {
-        for (Turn turn : turns) {
+    private void append(List<SlackThreadMessageRow> turns, ArrayNode messages) {
+        for (SlackThreadMessageRow row : turns) {
             ObjectNode node = messages.addObject();
-            SlackThreadMessageRow row = turn.row();
-            if (row == null) {
+            if (row.text() == null) {
                 // A Slack time is the address of the message, so the marker does not hold it.
                 node.put("text", LeftOutWords.MARKER);
                 continue;

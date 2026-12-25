@@ -38,10 +38,15 @@ class RecoveryOrderTest {
                 .as("a connection that was erased after its removal keeps no erasure date")
                 .containsSubsequence(PrivacyJournalKind.CONNECTION_REMOVED, PrivacyJournalKind.CONNECTION_ERASED)
                 .containsSubsequence(
+                        PrivacyJournalKind.WORKSPACE_PURGED,
+                        PrivacyJournalKind.PERSON_ERASED,
+                        PrivacyJournalKind.NAMESPACE_ERASED)
+                .containsSubsequence(
                         PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
                         PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN,
                         PrivacyJournalKind.REPOSITORY_REMOVED,
                         PrivacyJournalKind.PERSON_ERASED,
+                        PrivacyJournalKind.LOGIN_PROVIDER_DELETED,
                         PrivacyJournalKind.CONSENT_WITHDRAWN,
                         PrivacyJournalKind.RESEARCH_REMOVAL_OWED,
                         PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,

@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.MentorModelProxy;
 import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptCredential.PayerKind;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
@@ -142,6 +144,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ReviewEndings endings;
+
+    @Autowired
     private ExhaustedClaims exhausted;
 
     /** The Slack adapter that the server wires for the mentor's store evidence. */
@@ -201,6 +206,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
     private volatile HttpStatus providerAnswer = HttpStatus.OK;
     private volatile boolean poolHasRoom = true;
+    /** The pool of the personal calls, which a throttled answer pauses. */
+    private final LlmCallPoolRepository pool = LlmCallPermitsTestFixtures.poolWithRoom();
 
     @Autowired
     private MentorReviewIntakePass reviewIntake;
@@ -290,7 +297,17 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private MentorAttempts wiring(
             MentorAuthorization authority, MentorSourceEvidence evidence, List<MentorRequestKindRules> kinds) {
         return new MentorAttempts(
-                attemptRows, copies, workspaceLocks, fence, owners, authority, evidence, kinds, signals, exhausted);
+                attemptRows,
+                copies,
+                workspaceLocks,
+                fence,
+                owners,
+                authority,
+                evidence,
+                kinds,
+                signals,
+                exhausted,
+                endings);
     }
 
     /** The Slack store's evidence port as the server wires it, for this test's own fence. */
@@ -1083,6 +1100,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         ReviewModelCalls.Answer.Refused.class,
                         refused -> assertThat(refused.ended()).isFalse());
+        // Without this pause, no call would ask again, so one call would prove nothing.
+        verify(pool).coolDown(anyLong(), eq(1L));
         assertThat(providerCalls).hasValue(1);
         assertThat(personalCall(lease, lease.leaseEpoch()))
                 .containsEntry("call_state", "ENDED")
@@ -1246,7 +1265,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     store(),
                     List.of(),
                     signals,
-                    exhausted);
+                    exhausted,
+                    endings);
             return Objects.requireNonNull(new TransactionTemplate(transactions)
                     .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
         });
@@ -2329,11 +2349,13 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             HttpStatus status = providerAnswer;
             return Mono.just(ClientResponse.create(status)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    // The short wait of a provider that refuses the call.
+                    .header("retry-after-ms", "1")
                     .body(status.is2xxSuccessful() ? PROVIDER_ANSWER : "{\"error\":{\"message\":\"slow down\"}}")
                     .build());
         };
         return MentorModelProxy.personal(
-                        context, leases.getBeanProvider(PersonalAttemptLeases.class), () -> poolHasRoom, provider)
+                        context, leases.getBeanProvider(PersonalAttemptLeases.class), () -> poolHasRoom, pool, provider)
                 .ask(credential, Instant.now().plus(LEASE), QUESTION, false);
     }
 

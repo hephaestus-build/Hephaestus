@@ -550,6 +550,7 @@ function asTurnContext(value: unknown): TurnContext {
 		prompt: value.prompt,
 		situation: value.situation,
 		loadContext: value.loadContext === true,
+		linkFeedback: value.linkFeedback === true,
 		systemPrompt: value.systemPrompt,
 		documents: value.documents,
 		model: {
@@ -711,6 +712,62 @@ function withThinkingStopped(model: AgentSession["agent"]["state"]["model"]) {
 		: model;
 }
 
+type Stream = AgentSession["agent"]["streamFunction"];
+
+/**
+ * The temperature of a turn's model calls. With 0 a model takes its likeliest words. The reply to a message about
+ * self-harm then loses its language or its crisis line less often than at a provider's own default.
+ */
+const TURN_TEMPERATURE = 0;
+
+/**
+ * Asks each model call of a turn for `TURN_TEMPERATURE`. Some models, often reasoning models, refuse any temperature.
+ * Such a call goes out once more without it, and every later call of the turn goes out without it too. On the Messages
+ * API, Pi leaves the temperature out when an effort makes the model think, and where its data says that the model takes
+ * none.
+ */
+function withTurnTemperature(stream: Stream): Stream {
+	let refused = false;
+	return async (model, context, options) => {
+		if (refused) {
+			return stream(model, context, options);
+		}
+		const transport = options?.fetch ?? globalThis.fetch;
+		const fetchTolerant: typeof fetch = async (input, init) => {
+			const response = await transport(input, init);
+			const plain = await withoutRefusedTemperature(response, init?.body);
+			if (plain === null) {
+				return response;
+			}
+			refused = true;
+			return transport(input, { ...init, body: plain });
+		};
+		return stream(model, context, {
+			...options,
+			temperature: TURN_TEMPERATURE,
+			fetch: fetchTolerant,
+		});
+	};
+}
+
+/** The request `body` without its temperature when `response` refuses that field by name; null for any other answer. */
+async function withoutRefusedTemperature(
+	response: Response,
+	body: unknown,
+): Promise<string | null> {
+	if ((response.status !== 400 && response.status !== 422) || typeof body !== "string") {
+		return null;
+	}
+	const request: unknown = JSON.parse(body);
+	if (!isRecord(request) || request.temperature === undefined) {
+		return null;
+	}
+	if (!/temperature/iu.test(await response.clone().text())) {
+		return null;
+	}
+	return JSON.stringify({ ...request, temperature: undefined });
+}
+
 /**
  * Writes every summary with the least thinking: a reasoning model would spend Pi's summary output cap on thinking and
  * leave the summary unfinished. Pi reads the session's level when it asks for a summary, so the level is
@@ -851,13 +908,13 @@ function readDescription(folder: string): string {
 	);
 }
 
-function bashDescription(folder: string): string {
+function bashDescription(folder: string, canLoad: boolean): string {
 	return (
 		`Execute a bash command in the current working directory, ${folder}, the context folder. Returns stdout and ` +
 		`stderr. Output is truncated to last ${LIMITS}. If truncated, full output is saved to a file that read opens. ` +
 		`Optionally provide a timeout in seconds; ${EXEC_TIMEOUT_SECONDS} is the default and the most. The sandbox has ` +
 		"git, rg, grep, find, jq, sed, awk and node, and no network. It sees INDEX.md, FIELDS.md and the documents " +
-		"under inputs/, and the loaded repositories under repos/, which are read-only. Write scratch files elsewhere " +
+		`under inputs/${canLoad ? ", and the loaded repositories under repos/" : ""}, which are read-only. Write scratch files elsewhere ` +
 		"under /tmp. The folder starts empty again with your next answer. Prefer small, targeted commands: rg with a " +
 		"path, git log -n 20, git diff --stat before a full diff."
 	);
@@ -867,7 +924,8 @@ const LOAD_DESCRIPTION =
 	"Load a repository into the context folder, so read and bash can open its files and its Git history. `path` is a " +
 	"repository path that INDEX.md lists, such as `repos/github.com/acme/api`, with an optional ref: `@<branch>`, " +
 	"`@<sha>`, `@pull/<number>` (GitHub) or `@merge-request/<number>` (GitLab). Without a ref, the default branch is " +
-	"loaded. A second load of the same repository replaces the first. The answer gives the directory, the resolved " +
+	"loaded. Load it for code, a diff or history: a pull request's detail names only the changed files. A second load of " +
+	"the same repository replaces the first. The answer gives the directory, the resolved " +
 	"ref and sha, and how to cite: `path:line@<short sha>`. At most 5 loads per answer. NOT_VISIBLE means you cannot " +
 	"read that repository; do not guess why. UNAVAILABLE means repositories cannot be loaded now: do not retry, and " +
 	"say that you cannot read the code.";
@@ -910,7 +968,7 @@ function contextFolderTools(
 	});
 	const bash = defineTool({
 		...piBash,
-		description: bashDescription(folder.root),
+		description: bashDescription(folder.root, canLoad),
 		execute: async (toolCallId, params, signal, onUpdate, ctx) => {
 			const { timeout } = params;
 			if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) {
@@ -1082,7 +1140,7 @@ function turnTools(
 			context.loadContext,
 			signalOf,
 		),
-		...(context.loadContext ? linkTools : []),
+		...(context.linkFeedback ? linkTools : []),
 		searchConversation,
 	];
 }
@@ -1739,6 +1797,7 @@ export async function runTurn(
 				sessionManager,
 			},
 		);
+		agent.agent.streamFunction = withTurnTemperature(agent.agent.streamFunction);
 		state.session = agent;
 		appended = { manager: sessionManager, stored };
 		partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);

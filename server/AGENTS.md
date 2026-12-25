@@ -105,8 +105,7 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 ([Testing Guide](../docs/contributor/testing.mdx#gradle-recipes)).
 
 **Rows written by earlier tests are already there.** Assert on the row you created.
-Never assert on a count or on "the only" result.
-Never write cleanup that another test depends on having run.
+`vp run gate:test-faults` refuses to clear or count a whole table, and [other faults](../docs/contributor/testing.mdx#refused-in-a-new-test).
 
 ## Things that bite
 
@@ -151,7 +150,7 @@ Never write cleanup that another test depends on having run.
   `@RequireWorkspaceAdminMembership` for staff reads of review records,
   `@PreAuthorize("hasAuthority('app_admin')")` for instance-admin routes.
   No staff route returns a person's private content: `StaffRoutesReturnNoPrivateContentTest` enforces it,
-  and `docs/contributor/instance-admin.mdx` § Support shares has its one exception. Admin mutations declare
+  and `docs/contributor/instance-admin.mdx` § Private content explains it. Admin mutations declare
   `@Audited` or `@AuditExempt` — an ArchUnit rule enforces it.
 - Express lifecycle transitions as HTTP methods (`PATCH /workspaces/{slug}/status`), not RPC verbs.
 - Every error is an RFC-7807 `ProblemDetail` produced by a `@RestControllerAdvice` — the rules are in

@@ -1,12 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -19,20 +23,47 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReviewModelBindingsAdapter implements ReviewModelBindings {
     private final RunModelRoutes routing;
     private final ReviewMethodVerifier methods;
+    private final MemberAiPreferences preferences;
 
     @Override
     @Transactional(readOnly = true)
     public List<BoundModelSlot> models(long workspaceId, List<@Nullable Long> developerIds) {
         if (developerIds.isEmpty()) return List.of(new BoundModelSlot("review", ModelKind.CHAT, null));
-        var review = routing.routeForPeople(workspaceId, RunModelUse.PRACTICE_REVIEW, developerIds);
+        return slots(ReviewModelScope.of(null, developerIds).route(routing, workspaceId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BoundModelSlot> modelsForRequester(long workspaceId, long requesterId) {
+        return slots(ReviewModelScope.ofRequester(requesterId).route(routing, workspaceId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<RequesterAiRefusal> requesterRefusal(long workspaceId, long requesterId) {
+        var choice = preferences.forDeveloper(requesterId).choice();
+        if (choice == null) return Optional.of(RequesterAiRefusal.NO_CHOICE);
+        if (choice == AiChoice.NO_AI) return Optional.of(RequesterAiRefusal.NO_AI);
+        return ReviewModelScope.ofRequester(requesterId).choiceExcludesEveryReadyModel(routing, workspaceId)
+                ? Optional.of(RequesterAiRefusal.NO_ALLOWED_MODEL)
+                : Optional.empty();
+    }
+
+    private List<BoundModelSlot> slots(Optional<ModelRoute> review) {
         return List.of(new BoundModelSlot(
                 "review", ModelKind.CHAT, review.map(methods::freezeIfAvailable).orElse(null)));
     }
 
     @Override
     @Transactional(readOnly = true)
+    public boolean noModelReady(long workspaceId) {
+        return !routing.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean choiceExcludesReadyModel(long workspaceId, List<@Nullable Long> developerIds) {
         return !developerIds.isEmpty()
-                && routing.choiceExcludesEveryReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW, developerIds);
+                && ReviewModelScope.of(null, developerIds).choiceExcludesEveryReadyModel(routing, workspaceId);
     }
 }

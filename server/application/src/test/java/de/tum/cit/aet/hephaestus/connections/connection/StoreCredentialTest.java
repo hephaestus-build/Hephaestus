@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,11 +29,14 @@ import java.util.stream.Stream;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 class StoreCredentialTest extends BaseUnitTest {
 
@@ -68,7 +72,49 @@ class StoreCredentialTest extends BaseUnitTest {
         assertThat(entry.getValue())
                 .extracting("eventType", "fromState", "toState", "actorAccountId")
                 .containsExactly("CREDENTIAL_REPLACED", "ACTIVE", "ACTIVE", 42L);
-        verify(events).publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB));
+        verify(events).publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null));
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"CREDENTIAL_REFUSED", "CREDENTIAL_UNREADABLE"})
+    void shouldNameTheProblemOfTheOldCredentialWhenItStoppedTheSync(ConnectionProblemType problem) {
+        var connection = connection(ConnectionState.ACTIVE);
+        connection.setCredentials(new BearerToken("glpat-old", null), converter);
+        if (problem == ConnectionProblemType.CREDENTIAL_UNREADABLE)
+            ReflectionTestUtils.setField(connection, "credentialsReencryptionFailedAt", Instant.EPOCH);
+        else ConnectionFixtures.report(connection, problem, Instant.EPOCH);
+
+        credentials.store(connection, TOKEN, BY_AN_ADMIN);
+
+        verify(events).publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, problem));
+    }
+
+    /** A renewal of a working token, a first token and the token of a connect start no sync of their own. */
+    @Test
+    void shouldNameNoProblemWhenNoSyncWasStopped() {
+        var working = connection(ConnectionState.ACTIVE);
+        working.setCredentials(new BearerToken("glpat-old", null), converter);
+        ConnectionFixtures.report(working, ConnectionProblemType.CREDENTIAL_EXPIRING, Instant.EPOCH);
+        var ended = connection(ConnectionState.ACTIVE);
+        ConnectionFixtures.report(ended, ConnectionProblemType.CREDENTIAL_REFUSED, Instant.EPOCH);
+        ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
+
+        credentials.store(working, TOKEN, BY_AN_ADMIN);
+        credentials.store(connection(ConnectionState.ACTIVE), TOKEN, BY_AN_ADMIN);
+        credentials.store(ended, TOKEN, BY_AN_ADMIN);
+
+        verify(events, times(3))
+                .publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null));
+    }
+
+    /** The registry can still hold an event of the last release, which named no problem. */
+    @Test
+    void shouldReadAnEventThatTheLastReleaseStored() {
+        assertThat(JsonMapper.shared()
+                        .readValue(
+                                "{\"connectionId\":11,\"workspaceId\":7,\"kind\":\"GITLAB\"}",
+                                ConnectionCredentialsReplacedEvent.class))
+                .isEqualTo(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB, null));
     }
 
     @Test
@@ -83,7 +129,7 @@ class StoreCredentialTest extends BaseUnitTest {
     void shouldForgetWhenTheOldTokenExpires() {
         var connection = connection(ConnectionState.ACTIVE);
         connection.setConfig(((GitLabConfig) connection.getConfig())
-                .withTokenMetadata(new TokenMetadata(LocalDate.EPOCH, Instant.EPOCH)));
+                .withTokenMetadata(new TokenMetadata(LocalDate.EPOCH, Instant.EPOCH, null)));
 
         credentials.store(connection, TOKEN, BY_AN_ADMIN);
 

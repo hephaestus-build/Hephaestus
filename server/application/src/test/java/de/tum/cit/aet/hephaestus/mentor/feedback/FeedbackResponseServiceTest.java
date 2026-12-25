@@ -51,7 +51,13 @@ class FeedbackResponseServiceTest {
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     final FeedbackResponseService service = new FeedbackResponseService(
-            responses, feedback, visibility, current, privacy, new PracticeTrustMeters(meters));
+            responses,
+            feedback,
+            visibility,
+            current,
+            privacy,
+            new PracticeTrustMeters(meters),
+            mock(CommentRemoval.class));
     final UUID id = UUID.randomUUID();
 
     @BeforeEach

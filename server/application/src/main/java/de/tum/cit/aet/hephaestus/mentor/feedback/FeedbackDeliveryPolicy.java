@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendStateMachine;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -18,11 +16,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -36,8 +34,19 @@ public class FeedbackDeliveryPolicy {
     private final FeedbackGate gate;
     private final FeedbackSendQueue sendQueue;
 
+    /** {@link FeedbackGate#hold} for the send of the feedback. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hold(Feedback row) {
+        return gate.hold(row);
+    }
+
     public FeedbackCheck check(Feedback row, FeedbackCheckStage stage) {
         return record(row, gate.evaluate(row, stage));
+    }
+
+    /** {@link FeedbackGate#stoppedSinceReview}. */
+    public boolean stoppedSinceReview(Feedback row) {
+        return gate.stoppedSinceReview(row);
     }
 
     /**
@@ -101,11 +110,5 @@ public class FeedbackDeliveryPolicy {
                 else sendQueue.queueBySeal(row, deadline);
             } else withhold(row, Objects.requireNonNull(automatic.reason()));
         }
-    }
-
-    public FeedbackState restoredState(Optional<FeedbackDecision> last) {
-        return last.filter(d -> d.getAction() == FeedbackDecisionAction.REJECT).isPresent()
-                ? FeedbackState.REJECTED
-                : FeedbackState.READY;
     }
 }

@@ -50,6 +50,21 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             nativeQuery = true)
     long lockAdministratorBootstrap();
 
+    /**
+     * Whether nobody ever took the account over: a sign-in and a link each mark the identity that they proved, and a
+     * roster marks none. A block hides this from the status.
+     */
+    @Query("""
+        SELECT COUNT(a) > 0 FROM Account a
+        WHERE a.id = :accountId AND (a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.UNCLAIMED
+          OR (a.status <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
+            AND EXISTS (SELECT 1 FROM Identity i WHERE i.account = a)
+            AND NOT EXISTS (
+              SELECT 1 FROM Identity i WHERE i.account = a AND (i.lastLoginAt IS NOT NULL
+                OR i.linkedVia <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity.LinkedVia.ROSTER))))
+        """)
+    boolean neverClaimed(@Param("accountId") long accountId);
+
     default boolean lockBootstrapAndCheckAdministratorHistory() {
         lockAdministratorBootstrap();
         return existsByAppRole(Account.AppRole.APP_ADMIN);
@@ -94,14 +109,6 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
          ORDER BY a.id
         """)
     List<Long> findActiveVerifiedAdministratorIds();
-
-    @Query("""
-        SELECT a.id FROM Account a
-         WHERE a.appRole = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole.APP_ADMIN
-           AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
-         ORDER BY a.id
-        """)
-    List<Long> findActiveAdministratorIds();
 
     @Query("""
         SELECT a.primaryEmail FROM Account a
@@ -277,6 +284,30 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
     @Query(value = "SELECT status FROM account WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
     Optional<String> tryLockStatusForShare(@Param("id") long id);
+
+    interface StandingRow {
+        long getId();
+
+        Account.Status getStatus();
+
+        @Nullable
+        AiChoice getAiChoice();
+    }
+
+    /** Status and AI choice per account as last committed, never as a cached entity holds them; takes no lock. */
+    @Query(
+            value =
+                    "SELECT id AS \"id\", status AS \"status\", ai_choice AS \"aiChoice\" FROM account WHERE id IN (:ids)",
+            nativeQuery = true)
+    List<StandingRow> findStandings(@Param("ids") Collection<Long> ids);
+
+    /** {@link #findStandings} with every row share-locked in id order. It skips a row that another transaction holds. */
+    @Query(
+            value =
+                    "SELECT id AS \"id\", status AS \"status\", ai_choice AS \"aiChoice\" FROM account WHERE id IN (:ids)"
+                            + " ORDER BY id FOR SHARE SKIP LOCKED",
+            nativeQuery = true)
+    List<StandingRow> tryLockStandingsForShare(@Param("ids") Collection<Long> ids);
 
     /** Share-locks the account for a token issuance; whether it may be issued one. */
     default boolean lockForIssuance(Long id) {

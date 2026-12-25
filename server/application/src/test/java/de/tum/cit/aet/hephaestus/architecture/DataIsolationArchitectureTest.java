@@ -68,6 +68,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "PullRequestReview",
             "PullRequestReviewComment",
             "PullRequestReviewThread",
+            "DeletedItem",
             "IssueComment",
             "Label",
             "Milestone",
@@ -175,7 +176,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "MentorSource", // The personal mentor's intake rows: account-owned under row-level security
             "MentorEvent",
             "MentorRequest",
-            "SupportShare", // A person shares one turn with one instance admin; account-scoped (ADR 0164)
             "MentorOwner",
             "MentorAttempt",
             "MentorAttemptBasis",

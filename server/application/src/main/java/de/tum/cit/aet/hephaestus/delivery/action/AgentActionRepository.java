@@ -50,7 +50,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
           WHERE b.lane_key = candidate.lane_key AND b.id <> candidate.id
             AND (b.state = 'EXECUTING'
               OR (candidate.state = 'ADMITTED' AND b.id < candidate.id AND (
-                (b.state IN ('PROPOSED', 'ADMITTED') AND NOT EXISTS (
+                (b.state = 'ADMITTED' AND NOT EXISTS (
                   SELECT 1 FROM agent_action proof
                    WHERE proof.workspace_id = candidate.workspace_id AND proof.lane_key = candidate.lane_key
                      AND proof.id::text = candidate.payload->>'reconciles'
@@ -72,7 +72,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             SELECT a.id AS "id", a.workspace_id AS "workspaceId", a.kind AS "kind", a.idempotency_key AS "idempotencyKey",
             a.delivery_key AS "deliveryKey",
             a.payload::text AS "payload", a.native_recipient::text AS "nativeRecipient", a.attempts AS "attempts", a.lease_epoch AS "epoch",
-            a.write_started_at IS NOT NULL AS "writeStarted", a.readback_ref AS "readbackRef"
+            a.write_started_at IS NOT NULL AS "writeStarted", a.seen AS "seen", a.readback_ref AS "readbackRef"
             """;
 
     /**
@@ -115,6 +115,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         long getEpoch();
 
         boolean getWriteStarted();
+
+        String getSeen();
 
         @Nullable
         String getReadbackRef();
@@ -159,10 +161,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             WITH inserted AS (
               INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                 subject_account_id, native_recipient, max_attempts, next_attempt_at, expires_at, created_at, updated_at,
-                restore_barrier_at, restore_outcome, check_after)
+                wanted, seen, restore_barrier_at, restore_outcome, check_after)
               SELECT :id, CAST(:workspaceId AS bigint), :kind, :laneKey, :key, :deliveryKey, 'ADMITTED', CAST(:payload AS jsonb),
                 CAST(:subject AS bigint), CAST(:nativeRecipient AS jsonb), :maxAttempts, clock_timestamp() + make_interval(secs => :delay),
-                CAST(:expiresAt AS timestamptz), clock_timestamp(), clock_timestamp(),
+                CAST(:expiresAt AS timestamptz), clock_timestamp(), clock_timestamp(), :wanted, 'NOTHING',
                 b.held_since, CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END,
                 CASE WHEN b.held_since IS NOT NULL THEN clock_timestamp() END
                 FROM (SELECT 1) one
@@ -185,7 +187,55 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("expiresAt") @Nullable Instant expiresAt,
             @Param("delay") long delaySeconds,
             @Param("restoreTime") @Nullable Instant restoreTime,
-            @Param("providerTarget") @Nullable String providerTarget);
+            @Param("providerTarget") @Nullable String providerTarget,
+            @Param("wanted") String wanted);
+
+    /**
+     * Starts a new revision of an action that ended in one of {@code ended}, as {@link #insertAdmitted} would write it,
+     * also with its restore check. The row keeps its id, its lease epoch and what was seen, so a late result of an
+     * earlier revision changes nothing, and the new one looks before it writes. A live action stays as it is.
+     */
+    @Query(value = """
+            WITH reopened AS (
+              UPDATE agent_action a
+                 SET state = 'ADMITTED', wanted = :#{#r.wanted()}, wanted_revision = a.wanted_revision + 1, lane_key = :#{#r.laneKey()},
+                     delivery_key = :#{#r.deliveryKey()}, payload = CAST(:#{#r.payload()} AS jsonb),
+                     subject_account_id = CAST(:#{#r.subject()} AS bigint), native_recipient = CAST(:#{#r.nativeRecipient()} AS jsonb),
+                     attempts = 0, max_attempts = :#{#r.maxAttempts()},
+                     next_attempt_at = clock_timestamp() + make_interval(secs => :#{#r.delay()}),
+                     expires_at = CAST(:#{#r.expiresAt()} AS timestamptz), created_at = clock_timestamp(),
+                     updated_at = clock_timestamp(), ended_at = NULL, stop_reason = NULL, write_started_at = NULL,
+                     readback_ref = NULL, restore_barrier_at = b.held_since,
+                     restore_outcome = CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END, restore_reason = NULL,
+                     check_after = CASE WHEN b.held_since IS NOT NULL THEN clock_timestamp() END,
+                     check_leased_until = NULL, check_token = NULL, checks = 0
+                FROM (SELECT 1) one
+                LEFT JOIN restore_barrier b ON b.held_since IS NOT NULL AND\s""" + SCOPE_REQUIRES_CHECK + """
+               WHERE a.workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint) AND a.kind = :#{#r.kind()}
+                 AND a.idempotency_key = :#{#r.key()} AND a.state IN (:ended)
+              RETURNING a.id)
+            SELECT id FROM reopened
+            """, nativeQuery = true)
+    Optional<UUID> reopen(
+            @Param("workspaceId") @Nullable Long workspaceId,
+            @Param("restoreTime") @Nullable Instant restoreTime,
+            @Param("providerTarget") @Nullable String providerTarget,
+            @Param("r") Revision revision,
+            @Param("ended") Collection<String> ended);
+
+    /** What a new revision of an action writes. {@code delay} is in seconds. */
+    record Revision(
+            String kind,
+            String laneKey,
+            String key,
+            String deliveryKey,
+            String payload,
+            @Nullable Long subject,
+            @Nullable String nativeRecipient,
+            int maxAttempts,
+            @Nullable Instant expiresAt,
+            long delay,
+            String wanted) {}
 
     /**
      * Takes one admitted action under a new lease when it is due and heads its lane: the caller that
@@ -265,7 +315,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * The newest action of a lane; its owner reads it under the lock of the lane's domain row. An action that waits for
-     * its next readback has its next attempt after its last update ({@link #reread}); a running claim does not.
+     * its next readback has its next attempt after its last update ({@link #pause}); a running claim does not.
      */
     @Query(value = LANE + """
               FROM agent_action WHERE workspace_id = :workspaceId AND lane_key = :lane
@@ -278,6 +328,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
              ORDER BY created_at DESC, id DESC LIMIT 1
             """, nativeQuery = true)
     Optional<LaneRow> newestWithKeyPrefix(long workspaceId, String prefix);
+
+    @Query(value = LANE + """
+              FROM agent_action WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
+                AND created_at < :before
+             ORDER BY created_at DESC, id DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<LaneRow> newestWithKeyPrefixBefore(long workspaceId, String prefix, Instant before);
 
     /**
      * The newest action under each prefix that has one. Each prefix is a range of {@code idx_agent_action_key_prefix},
@@ -391,7 +448,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
                    ended_at = clock_timestamp(), updated_at = clock_timestamp()
-             WHERE workspace_id = :workspaceId AND lane_key = :lane AND state IN ('PROPOSED', 'ADMITTED')
+             WHERE workspace_id = :workspaceId AND lane_key = :lane AND state = 'ADMITTED'
                AND restore_outcome IS DISTINCT FROM 'PENDING'
             """, nativeQuery = true)
     int cancelPending(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
@@ -401,7 +458,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
                    ended_at = clock_timestamp(), updated_at = clock_timestamp()
              WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
-               AND state IN ('PROPOSED', 'ADMITTED') AND restore_outcome IS DISTINCT FROM 'PENDING'
+               AND state = 'ADMITTED' AND restore_outcome IS DISTINCT FROM 'PENDING'
             """, nativeQuery = true)
     int cancelPendingWithKeyPrefix(long workspaceId, String prefix);
 
@@ -409,7 +466,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("One instance-wide maximum; it reads no content or identifiers")
     @Query(value = """
             SELECT COALESCE(MAX(attempts), 0) FROM agent_action
-             WHERE kind IN (:kinds) AND state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+             WHERE kind IN (:kinds) AND state IN ('ADMITTED', 'EXECUTING')
             """, nativeQuery = true)
     int maxLiveAttempts(@Param("kinds") Collection<String> kinds);
 
@@ -461,10 +518,10 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             WITH a AS (
               INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
                 subject_account_id, native_recipient, attempts, max_attempts, next_attempt_at, expires_at, lease_epoch, leased_until,
-                created_at, updated_at)
+                created_at, updated_at, wanted, seen)
               SELECT :id, CAST(:workspaceId AS bigint), :kind, :laneKey, :key, :deliveryKey, 'EXECUTING', CAST(:payload AS jsonb),
                 CAST(:subject AS bigint), CAST(:nativeRecipient AS jsonb), 1, :maxAttempts, clock_timestamp(), CAST(:expiresAt AS timestamptz), 1,
-                clock_timestamp() + make_interval(secs => :lease), clock_timestamp(), clock_timestamp()
+                clock_timestamp() + make_interval(secs => :lease), clock_timestamp(), clock_timestamp(), :wanted, 'NOTHING'
                WHERE\s""" + MaintenanceBarrier.LIFTED + " AND NOT " + START_HELD + """
               ON CONFLICT (idempotency_key) DO NOTHING
               RETURNING *)
@@ -484,7 +541,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("expiresAt") @Nullable Instant expiresAt,
             @Param("lease") long leaseSeconds,
             @Param("restoreTime") @Nullable Instant restoreTime,
-            @Param("providerTarget") @Nullable String providerTarget);
+            @Param("providerTarget") @Nullable String providerTarget,
+            @Param("wanted") String wanted);
 
     /** The actions that have not ended, of one kind in one state, and how long the oldest due one has waited. */
     interface BacklogRow {
@@ -519,7 +577,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                        AS "oldestDueSeconds",
                    COALESCE(floor(max(EXTRACT(EPOCH FROM clock_timestamp() - created_at))), 0)::bigint
                        AS "oldestOpenSeconds"
-              FROM agent_action WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING') AND\s""" + DECODABLE + """
+              FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND\s""" + DECODABLE + """
              GROUP BY kind, state
             """, nativeQuery = true)
     List<BacklogRow> backlog(@Param("decodable") String decodable);
@@ -538,9 +596,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * A lane runs one action at a time: an action waits while another of its lane executes, and an admitted one also
      * waits for an earlier one that has not started. A reclaim never waits, or a lane whose holder crashed would stall.
      * The unique index {@code ux_agent_action_lane_executing} refuses a second claim that another replica made at
-     * the same moment. An at-most-once kind whose write may have started is never taken again; {@link #endLost}
-     * ends it. An expired action is not taken, nor an expired one that lost its lease before any write; {@link
-     * #endExpired} ends both. A lost lease whose write may have started is taken again to read back, expired or not.
+     * the same moment. An at-most-once kind whose write may have started is never taken again. An expired action is not
+     * taken, nor an expired one that lost its lease before any write. {@link ActionStore#endStale} ends them. A lost
+     * lease whose write may have started is taken again to read back, expired or not.
      */
     @WorkspaceAgnostic("One executor claims the due lane heads of every workspace and of the instance")
     @Query(
@@ -600,45 +658,84 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * Records that the provider call starts now. Refused when another claim took the action, when an erasure deleted
      * it, when less than {@code margin} of the lease is left: a reclaim must never overlap a call, or when the first
      * write would start after the action's expiry. The first write clears the expiry: a started action settles however
-     * long that takes, also after a defer or a retry clears its write fence.
+     * long that takes, also after a refusal of the provider clears its write fence.
      */
     @WorkspaceAgnostic("Fences one claimed action by its id and epoch")
     @Modifying
     @Query(value = """
             UPDATE agent_action SET write_started_at = COALESCE(write_started_at, clock_timestamp()),
-                   expires_at = NULL, updated_at = clock_timestamp()
+                   seen = 'UNKNOWN', expires_at = NULL, updated_at = clock_timestamp()
              WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
                AND leased_until > clock_timestamp() + make_interval(secs => :margin)
                AND (write_started_at IS NOT NULL OR expires_at IS NULL OR expires_at > clock_timestamp())
             """, nativeQuery = true)
     int beginWrite(@Param("id") UUID id, @Param("epoch") long epoch, @Param("margin") long marginSeconds);
 
-    /**
-     * Only a confirmed write can settle a pending restore check. The barrier itself can cause a cancellation, so
-     * every other end returns the action to the check and refunds the attempt, as a deferral does. The epoch alone
-     * fences the result: a late confirmation still counts and retires any check token.
-     */
+    /** What {@link MessageRule} reads of a live action. */
+    interface LiveRow {
+        String getKind();
+
+        String getWanted();
+
+        long getEpoch();
+
+        int getAttempts();
+
+        int getMaxAttempts();
+
+        boolean getWriteStarted();
+
+        String getSeen();
+
+        @Nullable
+        Instant getLeasedUntil();
+
+        @Nullable
+        Instant getExpiresAt();
+
+        boolean getCheckPending();
+
+        boolean getRestored();
+
+        Instant getNow();
+    }
+
+    String LIVE = """
+            SELECT kind AS "kind", wanted AS "wanted", seen AS "seen", lease_epoch AS "epoch", attempts AS "attempts", max_attempts AS "maxAttempts",
+                   write_started_at IS NOT NULL AS "writeStarted", leased_until AS "leasedUntil",
+                   expires_at AS "expiresAt", restore_outcome IS NOT DISTINCT FROM 'PENDING' AS "checkPending",
+                   restore_outcome IS NOT NULL AS "restored", clock_timestamp() AS "now"
+              FROM agent_action
+            """;
+
+    /** Locks the action while the attempt of {@code epoch} still holds it; empty when another claim or an end took it. */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
+    @Query(
+            value = LIVE + " WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING' FOR UPDATE",
+            nativeQuery = true)
+    Optional<LiveRow> lockHeld(@Param("id") UUID id, @Param("epoch") long epoch);
+
+    /** Locks an action that {@link #findStale} found, if it is still live. */
+    @WorkspaceAgnostic("The reaper ends stale actions of every workspace")
+    @Query(
+            value = LIVE + " WHERE id = :id AND state IN ('ADMITTED', 'EXECUTING') AND " + DECODABLE + " FOR UPDATE",
+            nativeQuery = true)
+    Optional<LiveRow> lockLive(@Param("id") UUID id, @Param("decodable") String decodable);
+
+    /**
+     * Ends the action. An action that ends {@code DONE} under a pending restore check answers that check: the write is
+     * confirmed. The epoch alone fences the result, so a late confirmation still counts and retires any check token.
+     */
+    @WorkspaceAgnostic("Settles one locked action by its id and epoch")
     @Query(value = """
-            WITH attempt AS (
-              SELECT id AS action_id, restore_outcome = 'PENDING' AND CAST(:state AS text) <> 'DONE' AS held
-                FROM agent_action WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING' FOR UPDATE),
-            ended AS (
+            WITH ended AS (
               UPDATE agent_action
-                 SET state = CASE WHEN held THEN 'ADMITTED' ELSE :state END,
-                     stop_reason = CASE WHEN held THEN NULL ELSE :reason END,
-                     ended_at = CASE WHEN held THEN NULL ELSE clock_timestamp() END,
-                     payload = CASE WHEN held THEN payload END,
-                     attempts = CASE WHEN held THEN attempts - 1 ELSE attempts END,
-                     write_started_at = CASE WHEN held THEN NULL ELSE write_started_at END,
+                 SET state = :state, stop_reason = :reason, seen = :seen, payload = NULL, leased_until = NULL,
                      readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref),
-                     restore_outcome = CASE WHEN held THEN 'PENDING' WHEN restore_outcome = 'PENDING' THEN 'FOUND'
-                       ELSE restore_outcome END,
-                     check_after = CASE WHEN held THEN clock_timestamp() END,
-                     check_leased_until = CASE WHEN held THEN check_leased_until END,
-                     check_token = CASE WHEN held THEN check_token END,
-                     leased_until = NULL, updated_at = clock_timestamp()
-                FROM attempt WHERE id = action_id
+                     restore_outcome = CASE WHEN restore_outcome = 'PENDING' THEN 'FOUND' ELSE restore_outcome END,
+                     check_after = NULL, check_leased_until = NULL, check_token = NULL,
+                     ended_at = clock_timestamp(), updated_at = clock_timestamp()
+               WHERE id = :id AND lease_epoch = :epoch
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> end(
@@ -646,126 +743,44 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("epoch") long epoch,
             @Param("state") String state,
             @Param("reason") String reason,
+            @Param("seen") String seen,
             @Param("ref") @Nullable String readbackRef);
 
-    /** A last retry or reread yields to a pending check just like an unconfirmed end in {@link #end}. */
-    String RETRY_ATTEMPT = """
-            WITH attempt AS (
-              SELECT id AS action_id,
-                     attempts >= max_attempts AND restore_outcome = 'PENDING' AS held,
-                     attempts >= max_attempts AND restore_outcome IS DISTINCT FROM 'PENDING' AS exhausted
-                FROM agent_action WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING' FOR UPDATE),
-            ended AS (
-              UPDATE agent_action
-                 SET attempts = CASE WHEN held THEN attempts - 1 ELSE attempts END,
-                     check_after = CASE WHEN held THEN clock_timestamp() ELSE check_after END,
-                     ended_at = CASE WHEN exhausted THEN clock_timestamp() END,
-                     payload = CASE WHEN exhausted THEN NULL ELSE payload END,
-                     updated_at = clock_timestamp(),
-            """;
-
     /**
-     * Admits the action again after a proven retry, or ends it at its last attempt. A retry clears the write fence:
-     * the provider proved it holds nothing.
+     * Lets the action wait for its next attempt, or for its restore check, which is then due now. With its write mark it
+     * stays executing until the lease runs out, because an admitted action has no mark. A check takes it only after the
+     * lease, so that lease ends now.
      */
-    @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
-    @Query(value = RETRY_ATTEMPT + """
-                     state = CASE WHEN exhausted THEN 'FAILED' ELSE 'ADMITTED' END,
-                     stop_reason = CASE WHEN exhausted THEN 'ATTEMPTS_EXHAUSTED' END,
-                     write_started_at = CASE WHEN exhausted THEN write_started_at END,
-                     next_attempt_at = clock_timestamp() + make_interval(secs => :after),
-                     leased_until = NULL
-                FROM attempt WHERE id = action_id
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
-            """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> retry(@Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);
-
-    /**
-     * Keeps the action and its write fence, and lets the lease run out after {@code after}. The next claim then reads
-     * the provider back before it writes again.
-     */
-    @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
-    @Query(value = RETRY_ATTEMPT + """
-                     state = CASE WHEN held THEN 'ADMITTED' WHEN exhausted THEN 'UNCERTAIN' ELSE state END,
-                     stop_reason = CASE WHEN exhausted THEN 'WRITE_UNCONFIRMED' END,
-                     write_started_at = CASE WHEN held THEN NULL ELSE write_started_at END,
-                     leased_until = CASE WHEN attempts >= max_attempts THEN NULL
-                       ELSE clock_timestamp() + make_interval(secs => :after) END,
-                     next_attempt_at = CASE WHEN exhausted THEN next_attempt_at
-                       ELSE clock_timestamp() + make_interval(secs => :after) END
-                FROM attempt WHERE id = action_id
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
-            """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> reread(@Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);
-
-    /**
-     * Lets the action wait without spending the attempt. Admits it again when nothing was written. A {@code started}
-     * write keeps its fence and its claim until the lease runs out, as in {@link #reread}: nobody could read the
-     * provider back.
-     */
-    @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
+    @WorkspaceAgnostic("Settles one locked action by its id and epoch")
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action
-                 SET state = CASE WHEN :started THEN state ELSE 'ADMITTED' END, attempts = attempts - 1,
-                     write_started_at = CASE WHEN :started THEN write_started_at END,
-                     leased_until = CASE WHEN :started THEN clock_timestamp() + make_interval(secs => :after) END,
-                     next_attempt_at = clock_timestamp() + make_interval(secs => :after), updated_at = clock_timestamp()
+                 SET state = CASE WHEN :#{#p.keepsMark()} THEN 'EXECUTING' ELSE 'ADMITTED' END,
+                     write_started_at = CASE WHEN :#{#p.keepsMark()} THEN write_started_at END, seen = :#{#p.seen()},
+                     leased_until = CASE WHEN :#{#p.keepsMark()}
+                       THEN clock.now + make_interval(secs => CASE WHEN :#{#p.toCheck()} THEN 0 ELSE :#{#p.after()} END) END,
+                     attempts = CASE WHEN :#{#p.counts()} THEN attempts ELSE attempts - 1 END,
+                     next_attempt_at = clock.now + make_interval(secs => :#{#p.after()}),
+                     check_after = CASE WHEN :#{#p.toCheck()} THEN clock.now ELSE check_after END,
+                     updated_at = clock.now
+                FROM (SELECT clock_timestamp() AS now) clock
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> defer(
-            @Param("id") UUID id,
-            @Param("epoch") long epoch,
-            @Param("after") long afterSeconds,
-            @Param("started") boolean started);
+    Optional<SettledRow> pause(@Param("id") UUID id, @Param("epoch") long epoch, @Param("p") Pause pause);
 
     /**
-     * Cancels what expired before it started, or expired after it lost its lease before any write: nothing reached the
-     * provider, so no attempt may follow.
+     * How an attempt waits.
+     *
+     * @param after the seconds until the next attempt
+     * @param toCheck whether its restore check decides first
      */
-    @WorkspaceAgnostic("The reaper ends expired actions of every workspace")
-    @Query(value = """
-            WITH ended AS (
-              UPDATE agent_action SET state = 'CANCELLED',
-                     stop_reason = CASE WHEN restore_outcome IS NULL THEN 'EXPIRED' ELSE 'RESTORE_HELD' END,
-                     payload = NULL, leased_until = NULL,
-                     ended_at = clock_timestamp(), updated_at = clock_timestamp()
-               WHERE id = :id AND\s""" + DECODABLE + """
-                 AND (state IN ('PROPOSED', 'ADMITTED')
-                   OR (state = 'EXECUTING' AND leased_until <= clock_timestamp() AND write_started_at IS NULL))
-                 AND expires_at <= clock_timestamp() AND restore_outcome IS DISTINCT FROM 'PENDING'
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
-            """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> endExpired(@Param("id") UUID id, @Param("decodable") String decodable);
-
-    /**
-     * Ends an attempt whose lease expired when no other attempt may follow: the last attempt, or an at-most-once kind
-     * whose write may have started.
-     */
-    @WorkspaceAgnostic("The reaper ends lost leases of every workspace")
-    @Query(value = """
-            WITH ended AS (
-              UPDATE agent_action
-                 SET state = CASE WHEN write_started_at IS NULL THEN 'FAILED' ELSE 'UNCERTAIN' END,
-                     stop_reason = CASE WHEN write_started_at IS NULL THEN 'ATTEMPTS_EXHAUSTED'
-                       ELSE 'LEASE_LOST_AFTER_WRITE' END,
-                     payload = NULL, leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
-               WHERE id = :id AND state = 'EXECUTING' AND\s""" + DECODABLE + """
-                 AND leased_until <= clock_timestamp()
-                 AND (attempts >= max_attempts OR (write_started_at IS NOT NULL AND kind IN (:atMostOnce)))
-                 AND restore_outcome IS DISTINCT FROM 'PENDING'
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
-            """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> endLost(
-            @Param("id") UUID id,
-            @Param("atMostOnce") Collection<String> atMostOnceKinds,
-            @Param("decodable") String decodable);
+    record Pause(long after, boolean keepsMark, boolean counts, String seen, boolean toCheck) {}
 
     /**
      * Up to {@code limit} actions that can no longer run: expired before they started or before a lost lease wrote
-     * anything, or lost their lease when no other attempt may follow. {@link #endExpired} and {@link #endLost} end each
-     * one in its own transaction. While the restore barrier is up nothing is stale: each live action waits for its check
+     * anything, or lost their lease when no other attempt may follow. {@link ActionStore#endStale} ends each one in its
+     * own transaction. While the restore barrier is up nothing is stale: each live action waits for its check
      * or for the lift, and then the usual outbox rules end it.
      */
     @WorkspaceAgnostic("The reaper finds stale actions of every workspace")
@@ -774,7 +789,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
              WHERE\s""" + DECODABLE + """
                AND\s""" + RestoreBarrier.DOWN + """
                AND restore_outcome IS DISTINCT FROM 'PENDING'
-               AND ((state IN ('PROPOSED', 'ADMITTED') AND expires_at <= clock_timestamp())
+               AND ((state = 'ADMITTED' AND expires_at <= clock_timestamp())
                  OR (state = 'EXECUTING' AND leased_until <= clock_timestamp()
                      AND (attempts >= max_attempts OR (write_started_at IS NOT NULL AND kind IN (:atMostOnce))
                        OR (write_started_at IS NULL AND expires_at <= clock_timestamp()))))
@@ -792,13 +807,25 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             nativeQuery = true)
     List<UUID> lockByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
-    /** Drops only terminal outcomes of the scoped source keys; live actions still settle their receipts. */
-    @Modifying
-    @Query(
-            value =
-                    "DELETE FROM agent_action WHERE workspace_id=:workspaceId AND idempotency_key IN (:keys) AND ended_at IS NOT NULL",
-            nativeQuery = true)
-    int deleteEndedByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
+    interface ForgottenRow {
+        String getIdempotencyKey();
+
+        @Nullable
+        String getReadbackRef();
+    }
+
+    /**
+     * Drops only terminal outcomes of the scoped source keys; live actions still settle their receipts. Each dropped
+     * row comes back, with its receipt when the provider confirmed the effect.
+     */
+    @Query(value = """
+            DELETE FROM agent_action
+             WHERE workspace_id = :workspaceId AND idempotency_key IN (:keys) AND ended_at IS NOT NULL
+            RETURNING idempotency_key AS "idempotencyKey",
+                      CASE WHEN state = 'DONE' THEN readback_ref END AS "readbackRef"
+            """, nativeQuery = true)
+    List<ForgottenRow> deleteEndedByKeys(
+            @Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
     /**
      * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and

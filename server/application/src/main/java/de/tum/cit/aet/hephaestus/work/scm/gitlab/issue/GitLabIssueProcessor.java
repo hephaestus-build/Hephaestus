@@ -1,15 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.issue;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -61,31 +63,31 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
     private final IssueRepository issueRepository;
     private final IssueWriter issueWriter;
-    private final MilestoneRepository milestoneRepository;
     private final GitLabMilestoneProcessor milestones;
     private final IssueTypeRepository issueTypeRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
+    private final DeletedItems deletedItems;
 
     public GitLabIssueProcessor(
             GitLabUserService gitLabUserService,
             IssueRepository issueRepository,
             IssueWriter issueWriter,
-            MilestoneRepository milestoneRepository,
             GitLabMilestoneProcessor milestones,
             IssueTypeRepository issueTypeRepository,
             UserRepository userRepository,
             LabelRepository labelRepository,
             ApplicationEventPublisher eventPublisher,
-            GitLabItemIdentity identity) {
+            GitLabItemIdentity identity,
+            DeletedItems deletedItems) {
         super(gitLabUserService, userRepository, labelRepository);
         this.issueRepository = issueRepository;
         this.issueWriter = issueWriter;
-        this.milestoneRepository = milestoneRepository;
         this.milestones = milestones;
         this.issueTypeRepository = issueTypeRepository;
         this.eventPublisher = eventPublisher;
         this.identity = identity;
+        this.deletedItems = deletedItems;
     }
 
     @Transactional
@@ -114,9 +116,13 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             log.debug("Skipped confidential issue: iid={}", attrs.iid());
             return null;
         }
+        long repositoryId = Objects.requireNonNull(context.repository()).getId();
+        if (deletedItems.contains(repositoryId, DeletedItemKind.ISSUE, attrs.id())) {
+            log.debug("Skipped issue event: reason=deletedOnGitLab, iid={}", attrs.iid());
+            return null;
+        }
         // An older webhook would restore older work (sync-lifecycle.mdx). The row lock makes the compare and the write
         // after it one step.
-        long repositoryId = Objects.requireNonNull(context.repository()).getId();
         issueRepository.lockByRepositoryIdAndNumber(repositoryId, attrs.iid());
         Issue stored = issueRepository
                 .findByRepositoryIdAndNumber(repositoryId, attrs.iid())
@@ -132,6 +138,13 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             return null;
         }
         if (stored != null
+                && stored.getDeletedAt() != null
+                && !stored.isHiddenAsConfidential()
+                && ListedItems.keepsHidden(stored.getDeletedAt(), parseGitLabTimestamp(attrs.updatedAt()))) {
+            log.debug("Skipped webhook of a deleted issue: iid={}, eventUpdatedAt={}", attrs.iid(), attrs.updatedAt());
+            return null;
+        }
+        if (stored != null
                 && ProviderStateVersion.cannotReplace(parseGitLabTimestamp(attrs.updatedAt()), stored.getUpdatedAt())) {
             log.debug(
                     "Skipped stale issue webhook: iid={}, existingUpdatedAt={}, eventUpdatedAt={}",
@@ -143,9 +156,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
         User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        Long providerId = Objects.requireNonNull(context.repository()).getProviderId();
-        Long milestoneId = resolveWebhookMilestoneId(
-                attrs.milestoneId(), providerId, Objects.requireNonNull(context.repository()));
+        Long milestoneId = resolveWebhookMilestoneId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
         Issue.State issueState = convertState(attrs.state());
         // Webhook and sync must resolve both version inputs identically.
         // Otherwise an unchanged issue appears edited.
@@ -345,6 +356,11 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         }
 
         Long providerId = repository.getProviderId();
+
+        if (deletedItems.contains(repository.getId(), DeletedItemKind.ISSUE, nativeId)) {
+            log.debug("Skipped issue processing: reason=deletedOnGitLab, iid={}", data.iid());
+            return new GitLabItemWrite.Skipped<>();
+        }
 
         // Serialize the version check with webhook writes of this issue.
         var locked = issueRepository.lockByRepositoryIdAndNumber(repository.getId(), issueNumber);
@@ -562,13 +578,12 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Long providerId, Repository repository) {
+    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Repository repository) {
         if (gitlabMilestoneId == null) {
             return null;
         }
-        return milestoneRepository
-                .findByNativeIdAndProviderId(gitlabMilestoneId, providerId)
-                .filter(milestone -> milestone.getRepository().getId().equals(repository.getId()))
+        return milestones
+                .findByGitLabId(gitlabMilestoneId, repository)
                 .map(Milestone::getId)
                 .orElse(null);
     }

@@ -283,6 +283,7 @@ class FollowService {
             meters.promotion("published");
             return new ActionResult.Done(published.url());
         } catch (ProductFeedbackIssues.Held held) {
+            // An earlier call of this attempt can have created the issue, so this is no proof that nothing was written.
             return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
         } catch (ProductFeedbackIssues.Limited limited) {
             // The executor waits until the limit ends. Before a write that spends no attempt.

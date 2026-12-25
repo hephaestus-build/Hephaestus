@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
             FeedbackCardDTO.Withdrawn.class,
             FeedbackCardDTO.DeadlinePassed.class,
             FeedbackCardDTO.Withheld.class,
-            FeedbackCardDTO.UpdatedLater.class
+            FeedbackCardDTO.UpdatedLater.class,
+            FeedbackCardDTO.Removal.class
         },
         discriminatorProperty = "copyState",
         discriminatorMapping = {
@@ -37,7 +38,9 @@ import org.jspecify.annotations.Nullable;
             @DiscriminatorMapping(value = "WITHDRAWN", schema = FeedbackCardDTO.Withdrawn.class),
             @DiscriminatorMapping(value = "DEADLINE_PASSED", schema = FeedbackCardDTO.DeadlinePassed.class),
             @DiscriminatorMapping(value = "WITHHELD", schema = FeedbackCardDTO.Withheld.class),
-            @DiscriminatorMapping(value = "UPDATED_LATER", schema = FeedbackCardDTO.UpdatedLater.class)
+            @DiscriminatorMapping(value = "UPDATED_LATER", schema = FeedbackCardDTO.UpdatedLater.class),
+            @DiscriminatorMapping(value = "REMOVAL_ASKED", schema = FeedbackCardDTO.Removal.class),
+            @DiscriminatorMapping(value = "REMOVED", schema = FeedbackCardDTO.Removal.class)
         })
 public sealed interface FeedbackCardDTO {
     String copyState();
@@ -379,6 +382,39 @@ public sealed interface FeedbackCardDTO {
 
         public UpdatedLater(ItemRefDTO item) {
             this("UPDATED_LATER", item, "", List.of(), null);
+        }
+    }
+
+    /** The person asked to remove the comment with a Disagree. It never comes back, so no command is left. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(name = "RemovalCardDTO")
+    record Removal(
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    allowableValues = {"REMOVAL_ASKED", "REMOVED"})
+            String copyState,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            ItemRefDTO item,
+
+            @Schema(
+                    requiredMode = Schema.RequiredMode.REQUIRED,
+                    description = "Digest of every row the card read. A command names it.")
+            String revision,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            List<CardCommandKind> allowedCommands,
+
+            @Nullable CardCommandDTO pendingCommand)
+            implements FeedbackCardDTO {
+        @Override
+        public Removal withCommands(
+                String revision, List<CardCommandKind> allowedCommands, @Nullable CardCommandDTO pendingCommand) {
+            return new Removal(copyState, item, revision, List.copyOf(allowedCommands), pendingCommand);
+        }
+
+        public Removal(String copyState, ItemRefDTO item) {
+            this(copyState, item, "", List.of(), null);
         }
     }
 

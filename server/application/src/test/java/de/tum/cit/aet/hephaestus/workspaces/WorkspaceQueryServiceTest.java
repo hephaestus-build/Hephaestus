@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.addresses.PublicWorkspaceHostProperties;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
@@ -57,8 +56,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 accounts,
                 sourceConnection,
                 connectionSummaries,
-                new ModelLinkHosts(
-                        connectionSummaries, "http://localhost:4200", new PublicWorkspaceHostProperties(false, "")),
+                new ModelLinkHosts(connectionSummaries, "http://localhost:4200"),
                 publicActivityPolicy,
                 new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY),
                 "http://localhost:4200",
@@ -86,10 +84,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void messagesAndWorkspaceListingsAllowOnlyThisWorkspacesConnectionsAndTheInstance() {
-        var local = new ModelLinkHosts(
-                connectionSummaries,
-                "https://App.example.org:8443",
-                new PublicWorkspaceHostProperties(true, "app.example.org"));
+        var local = new ModelLinkHosts(connectionSummaries, "https://App.example.org:8443");
         var listing = new WorkspaceConnectionSummaries.Listing(null, Set.of("docs.example.org"));
         when(connectionSummaries.listings(Set.of(1L))).thenReturn(Map.of(1L, listing));
         when(connectionSummaries.listings(Set.of(2L)))
@@ -97,8 +92,8 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
         assertThat(local.forWorkspace(1L))
                 .isEqualTo(local.withInstanceHosts(listing.providerHosts()))
-                .containsExactlyInAnyOrder("app.example.org", ".app.example.org", "docs.example.org");
-        assertThat(local.forWorkspace(2L)).containsExactlyInAnyOrder("app.example.org", ".app.example.org");
+                .containsExactlyInAnyOrder("app.example.org", "docs.example.org");
+        assertThat(local.forWorkspace(2L)).containsExactly("app.example.org");
     }
 
     @Test
@@ -147,13 +142,6 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     private static AccountDirectory.AccountView account(long id, Account.Status status) {
         return new AccountDirectory.AccountView(id, status, "Account " + id, null, null, true);
-    }
-
-    @Test
-    void disabledWorkspaceHostsDoNotAuthorizeSubdomains() {
-        var local = new ModelLinkHosts(
-                connectionSummaries, "https://app.example.org", new PublicWorkspaceHostProperties(false, ""));
-        assertThat(local.withInstanceHosts(Set.of())).containsExactly("app.example.org");
     }
 
     @Test
@@ -221,6 +209,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 workspace.getStatus(),
                 workspace.getClosingAt(),
                 workspace.getEraseAfter(),
+                workspace.getDeletionRequestedAt(),
                 workspace.getAccountLogin(),
                 Instant.EPOCH,
                 workspace.getFeatures().getPracticesEnabled(),

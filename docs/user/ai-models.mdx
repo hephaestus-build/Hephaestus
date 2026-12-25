@@ -36,15 +36,22 @@ A private endpoint alone does not mean that your organization operates the model
 Check the provider's retention and training terms before you make the model active.
 
 Each member chooses which AI may answer their own questions to Hephaestus: **In-house**, **Cloud**, or **No AI**.
+**In-house** and **No AI** also limit the reviews of their work.
 The choice applies in every workspace on the instance.
 [User settings](./user-settings.mdx#your-ai-choice) describes the choice as the member sees it.
 
 On **AI models**, each purpose has an assignment for each tier.
 
-In a team workspace, **Practice reviews** use one assignment for every member: the first ready one of **In-house**, **Cloud**, then **Not declared**.
-A member’s **In-house** or **Cloud** choice does not change it.
+In a team workspace, **Practice reviews** use one assignment: the first ready one of **In-house**, **Cloud**, then **Not declared**.
+Members who chose **Cloud** or did not choose get reviews from the assignment in use.
+A private review of a board that a member captured never uses a **Not declared** model.
 Hephaestus does not review the work of a member who chose **No AI**.
 A pull request with a commit whose author is not linked to a GitHub or GitLab account waits [until Hephaestus knows that person](./ai-code-review.mdx#an-email-address-in-the-commits).
+
+A member who chose **In-house** gets a review only from the **In-house** assignment.
+If it is not ready, their work gets no review, and their Practice profile tells them why.
+Practices about them on another person's work do not run either. The other practices still do.
+Hephaestus does not tell you which members this affects.
 
 **Ask Hephaestus** follows each member’s choice:
 
@@ -102,22 +109,40 @@ The instance admin's guide, [Add and price a model](/admin/ai-providers#4-pricin
 
 To remove a provider, delete its models first, then select **Disconnect**.
 
+### If the provider refuses your API key
+
+**AI models** says at the provider when it refuses the API key, and since when.
+Its models cannot answer until you repair the key.
+
+1. In your provider account, check the key, and create a new one if it expired or was revoked.
+2. On **AI models**, select **Edit** for the provider, and enter the new **API key**.
+3. Select **Save changes**.
+
+The message goes away. If the provider refuses the new key too, the message comes back with the next call to a model.
+
 ## Set a cap on your own provider
 
 1. Under **Administration**, open **AI usage**.
-2. Select **Set provider cap**, or **Change provider cap**.
+2. Select **Choose provider cap**, or **Change provider cap**.
 3. Enter the **Monthly cap (USD)**.
 4. Select **Save cap**.
 
-To remove the cap, select **Remove cap**.
+For no cap, select **No limit**.
+A new workspace has no choice yet, so the page asks you to choose an amount or **No limit**.
+Until you choose, models on your own provider do not run, unless they have no metered API cost.
+
+**No limit (not chosen by a person)** means that the cap was empty before an upgrade and nobody chose since.
+Choose again to confirm it.
 The button appears in the current month, when your workspace uses its own provider.
 Your workspace uses its own provider when it has an active model on an active provider, or a call on one this month.
 
 Your instance admin sets the shared-model budget of your workspace, and only they can raise it.
+Until your instance admin chooses it, the shared models do not run, unless they have no metered API cost.
+A conversation answer then says who chooses the budget or cap.
 The shared-model budget and your provider cap each apply to one UTC calendar month.
 A cap of $0 pauses your own provider at once.
 
-When a budget or cap is reached, its models pause until the next month, or until the limit is raised or removed:
+When a budget or cap is reached, its models pause until the next month, or until the limit is raised or set to **No limit**:
 
 - A practice review is not started, and nothing is posted.
 - A conversation answer says that the monthly limit is reached and who can raise it.
@@ -126,7 +151,7 @@ When a budget or cap is reached, its models pause until the next month, or until
 A call of a model without a price shows as **Unavailable cost**.
 A capped month with such a call pauses, because Hephaestus cannot check the limit.
 While the limit that pays for a model is set, a model without a price gets no new calls.
-Raising the limit does not resume it. Work resumes when the month ends or the limit is removed.
+Raising the limit does not resume it. Work resumes when the month ends or the limit is set to **No limit**.
 
 ## Read AI usage
 
@@ -134,7 +159,12 @@ Raising the limit does not resume it. Work resumes when the month ends or the li
 **Spend this month** has one tile for **Shared models** and one for **Own provider**.
 
 Each tile shows the spend and, when one is set, the budget or cap, such as `of $25`.
-A tile without one shows **No budget set** or **No cap set**.
+A tile without an amount shows what was chosen instead:
+
+- **No limit**: a person chose no limit.
+- **No limit (not chosen by a person)**: the limit was empty before an upgrade. Its work continues as before.
+- **Not chosen**: nobody has chosen yet. The tile says who chooses: an instance admin for the shared-model budget, a workspace admin for the provider cap.
+
 A tile can show one of these states:
 
 - **Paused**: new calls on these models wait until the limit is raised or the month ends.

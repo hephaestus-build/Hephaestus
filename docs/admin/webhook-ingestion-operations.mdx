@@ -152,7 +152,7 @@ The server exports these meters on its private management listener.
 The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`, also after a lock wait.
 If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.
 
-The exceptions are a notice that the Slack app was removed, and a deletion. It can be the deletion of a message or channel in Slack, or of a document or collection in Outline. For an Outline document, the event must contain the time of its last change. Hephaestus handles these events also while the workspace is suspended, so their lock waits count as usual.
+The exceptions are a notice that the Slack app was removed, and a deletion. In Slack, the deleted item can be a message or a channel. In GitHub, it can be an issue, a comment or a repository. In Outline, it can be a document or a collection. For an Outline document, the event must show the document as deleted and contain the time of its last change. Hephaestus handles these events also while the workspace is suspended, so their lock waits count as usual.
 
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
@@ -191,7 +191,7 @@ The column `state` of `provider_event` and the label `state` of `integration_inb
 | --- | --- |
 | `QUEUED` | The event waits for its first attempt, a retry, a replay or a new credential. |
 | `LEASED` | One server handles the event and holds its lease. |
-| `DONE` | The handling ended or the message of the event was deleted, and no server handles the event again. |
+| `DONE` | The handling ended or the message of the event was deleted, and no server handles the event again. The payload has no content, except for a Slack direct message with a request that the mentor opened. |
 | `DEAD` | The event is a failed event: Hephaestus stopped trying to handle it, and an admin can [replay it](./webhook-replay.mdx). |
 
 ## When an event waits for a handler
@@ -230,11 +230,15 @@ The event also holds later events for the same resource in the queue.
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
-Plan PostgreSQL space for 3 days of webhook traffic, plus the failed events of 30 days.
+A handled event keeps its row but not its payload, so you cannot see its content. Only a Slack direct message with a request that the mentor opened keeps its text.
+A failed event keeps its payload for the replay.
+
+Plan PostgreSQL space for the rows of 3 days, for the failed events of 30 days and for the events that wait.
+PostgreSQL uses the space of an emptied payload again after a vacuum of the table.
 
 One server deletes the ended events and the events that waited too long every hour.
-If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. This is also true in a suspended workspace.
-The deletion of an Outline document or collection does the same to the waiting events that name it in their headers. Another deletion has no such header, and neither does an event that arrived before the version with these headers.
+If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. The same is true for an issue, a comment or a repository in GitHub, and in a suspended workspace.
+The deletion of an Outline document or collection does the same to the waiting events that name it in their headers. Another deletion in Outline has no such header, and neither does an Outline event that arrived before the version with these headers.
 
 Deleting a workspace deletes its events.
 See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure applies to leased events.
@@ -242,7 +246,7 @@ See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure
 ## Payload size
 
 The receiver accepts deliveries up to 25 MiB, the GitHub delivery cap.
-The inbox stores the body as it arrived.
+The inbox stores the body as it arrived, with two exceptions. Of an Outline event, it stores only the event, the IDs and the times. Of some Slack events, it stores an empty body.
 
 The receiver holds each delivery in its heap until the inbox stores it, and a body costs several times its size.
 A delivery of 256 KiB or less never waits.

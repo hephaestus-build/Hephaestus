@@ -146,6 +146,11 @@ If the person stops, the wait ends without an action, about 17 minutes after the
 Hephaestus then creates the workspace.
 Each person who starts to connect in the meantime makes the wait longer.
 
+A new installation on a personal account that [reopens a closed workspace](#undo) waits in the same way, under both values.
+If the person connects the account to another workspace, that workspace gets the installation, and the closed one stays closed.
+If not, the closed workspace reopens after the wait, without an approval.
+Under `ADMIN_ONLY`, **GitHub installations** lists it as **Waiting for approval** during the wait. **Adopt** reopens the workspace at once.
+
 Under both values, a new installation waits if an admin disconnected GitHub from the workspace of the same GitHub account.
 An admin of that workspace can connect GitHub again there, but [only to its own GitHub account](/user/integrations#disconnect-an-integration).
 If GitHub does not return to Hephaestus, uninstall the App on GitHub and then connect again.
@@ -167,7 +172,8 @@ While an admin has a workspace suspended, Hephaestus still applies changes to th
 These are a new account name, and repositories that you add or remove.
 While the installation is suspended at GitHub, GitHub sends none of these changes.
 
-Hephaestus stores no other repository event that arrives during the suspension. After the resume, the next sync brings the current work.
+If someone deletes an issue, a comment or a repository in GitHub, Hephaestus deletes its copy at once.
+It stores no other event that arrives during the suspension. After the resume, the next sync brings the current work.
 An event that arrived before the suspension and was not handled yet waits for the resume, for [at most 30 days](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event).
 
 When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
@@ -224,8 +230,8 @@ To remove the data, a workspace owner deletes the workspace, or sets it to be er
 Each day at 04:15 server time, Hephaestus erases each closed workspace whose date has passed.
 It first asks GitHub with the App's credentials.
 Each installation that the workspace used must be deleted.
-The organization must also have no installation of the App.
-Hephaestus finds the organization by its GitHub id, so a new login does not change the result.
+The organization or personal account that would reopen the workspace must also have no installation of the App.
+Hephaestus finds it by its GitHub id, so a new login does not change the result.
 Otherwise the workspace stays, and `HephaestusClosedWorkspaceErasureOverdue` reports it after two days ([alert response](./production-operations-runbook#alert-response)).
 
 :::caution[CAUTION: Keep the same GitHub App]
@@ -234,8 +240,17 @@ The new App cannot see the installations of the old App.
 Thus, Hephaestus reads them as deleted and erases the workspace at its date.
 :::
 
-An installation of the App on the same organization reopens a closed workspace.
-A closed workspace of a personal account does not reopen: a new installation on that account makes a new workspace.
+An installation of the App on the same organization or personal account reopens a closed workspace.
+Under both values of `config.workspaceCreationPolicy`, this needs no approval.
+
+An installation on a personal account does not reopen the workspace in these cases:
+
+- The person is no longer a member of the workspace, or their person data was erased.
+- The App on the account now belongs to another workspace: it was connected there since, and that workspace still exists. A workspace that uses a token does not count.
+- An owner deleted the workspace, and the deletion still runs. The installation then gets its own workspace, or waits for approval.
+- The workspace has records of the installations of two accounts. An earlier version let an admin connect it to another account.
+- An instance admin declined the installation. If the admin adopts it after all, it reopens the workspace.
+
 A workspace whose GitHub connection ended before does not change.
 A workspace that reads its work through another connection now does not change.
 

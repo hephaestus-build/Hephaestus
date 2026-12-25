@@ -174,17 +174,6 @@ await it("a route redirect cannot hide behind an import name or expression body"
 	assert.ok(findings(route, source).some((finding) => finding.rule === "route-alias"));
 });
 
-const hostGuard =
-	"server/application/src/main/java/de/tum/cit/aet/hephaestus/workspaces/WorkspaceHostGuardConfiguration.java";
-await it("a second permanent redirect in the workspace host guard cannot use its exemption", () => {
-	const original = readFileSync(path.join(import.meta.dirname, "../", hostGuard), "utf8");
-	assert.deepEqual(findings(hostGuard, original), []);
-	const changed = original.replace(
-		"chain.doFilter(request, response);",
-		"response.setStatus(HttpServletResponse.SC_PERMANENT_REDIRECT);\n            chain.doFilter(request, response);",
-	);
-	assert.ok(findings(hostGuard, changed).some((finding) => finding.rule === "path-alias"));
-});
 await it("a comparison with a permanent redirect is no redirect, and one beside it is refused", () => {
 	const comparison = "return answer.getStatusCode().isSameCodeAs(HttpStatus.MOVED_PERMANENTLY);";
 	assert.deepEqual(findings(server, comparison), []);
@@ -216,16 +205,6 @@ await it("parentheses cannot hide route redirect expression bodies", () => {
 				(finding) => finding.rule === "route-alias",
 			),
 		);
-	}
-});
-
-await it("a changed workspace host source or destination is refused", () => {
-	const original = readFileSync(path.join(import.meta.dirname, "../", hostGuard), "utf8");
-	for (const changed of [
-		original.replace('!host.endsWith("." + baseDomain)', '!host.endsWith(".old." + baseDomain)'),
-		original.replace("WorkspaceAddresses.of(webappUrl, label)", '"https://old." + webappUrl'),
-	]) {
-		assert.ok(findings(hostGuard, changed).some((finding) => finding.rule === "path-alias"));
 	}
 });
 

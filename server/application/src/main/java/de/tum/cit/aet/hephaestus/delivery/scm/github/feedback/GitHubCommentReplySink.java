@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -31,17 +30,12 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
     private final GitHubCalls gitHub;
     private final GitHubPrNodeIdResolver pullRequestNodes;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackFormatter formatter;
 
     GitHubCommentReplySink(
-            GitHubCalls gitHub,
-            GitHubPrNodeIdResolver pullRequestNodes,
-            OutboundEgressGuard egressGuard,
-            ScmFeedbackFormatter formatter) {
+            GitHubCalls gitHub, GitHubPrNodeIdResolver pullRequestNodes, OutboundEgressGuard egressGuard) {
         this.gitHub = gitHub;
         this.pullRequestNodes = pullRequestNodes;
         this.egressGuard = egressGuard;
-        this.formatter = formatter;
     }
 
     /** The reply address of a comment on pull request {@code number} of {@code nameWithOwner}. */
@@ -89,8 +83,7 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
     }
 
     @Override
-    public String reply(long workspaceId, long itemId, Target target, String text, String marker) {
-        String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
+    public String reply(long workspaceId, Target target, String body) {
         egressGuard.requireDeliveryAllowed("github.answer-request-comment");
         var write = new GraphQlWrite(egressGuard);
         var request = gitHub.ofWorkspace(workspaceId)

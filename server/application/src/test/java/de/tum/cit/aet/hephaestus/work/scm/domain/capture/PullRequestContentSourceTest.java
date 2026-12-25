@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -31,8 +32,10 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
@@ -64,7 +67,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -411,6 +416,62 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     assertThat(metadataJson.has("provider_id")).isFalse();
                 }
             }
+        }
+
+        /** A review captures the core record with the diff. The check before it starts reads the core record alone. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldFingerprintTheCoreRecordAlikeWithAndWithoutTheDiff(boolean countsKnown) {
+            stubGit();
+            PullRequest pr = pullRequest();
+            pr.setCommits(countsKnown ? 1 : 0);
+            pr.setAdditions(countsKnown ? 90 : 0);
+            pr.setDeletions(countsKnown ? 9 : 0);
+            pr.setChangedFiles(countsKnown ? 9 : 0);
+            mirroredPullRequest = pr;
+
+            var withDiff = provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF));
+            var alone = provider.capture(request(sampleMetadata()), Set.of(CORE));
+
+            assertThat(withDiff.files()).containsKey("context/change.json");
+            assertThat(alone.files()).doesNotContainKey("context/change.json");
+            assertThat(coreFingerprint(withDiff)).isNotNull().isEqualTo(coreFingerprint(alone));
+        }
+
+        private @Nullable String coreFingerprint(CaptureContribution captured) {
+            var files = new HashMap<>(captured.files());
+            files.keySet().removeIf(path -> !provider.sourceKindFor(path).equals(CORE));
+            return SourceFingerprint.of(objectMapper, CORE, captured.stateFor(CORE, Instant.EPOCH), files);
+        }
+
+        @Test
+        void shouldGiveTheProvidersCountsAndNoneWhileTheyAreUnknown() throws Exception {
+            assertThat(core().propertyNames()).doesNotContain("additions", "deletions", "changed_files");
+
+            PullRequest read = pullRequest();
+            read.setReadWholeAt(Instant.parse("2026-04-10T09:00:00Z"));
+            mirroredPullRequest = read;
+            JsonNode record = core();
+
+            assertThat(record.get("additions").asInt()).isZero();
+            assertThat(record.get("deletions").asInt()).isZero();
+            assertThat(record.get("changed_files").asInt()).isZero();
+        }
+
+        @Test
+        void shouldGiveWorkWithAMergeTimeAsMergedAlsoWithoutTheFlag() throws Exception {
+            PullRequest pr = pullRequest();
+            pr.setState(Issue.State.CLOSED);
+            pr.setMergedAt(Instant.parse("2026-04-10T09:00:00Z"));
+            mirroredPullRequest = pr;
+
+            assertThat(core().get("is_merged").asBoolean()).isTrue();
+        }
+
+        private JsonNode core() throws Exception {
+            return objectMapper.readTree(provider.capture(request(sampleMetadata()), Set.of(CORE))
+                    .files()
+                    .get("context/metadata.json"));
         }
 
         @Test
@@ -1051,10 +1112,26 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         assertThat(captured.captureLimitations().get(CORE)).contains(LeftOutWords.LIMITATION);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n"})
+    void shouldKeepAnEmptyDescriptionOfARefusingAuthorAsEmpty(String body) throws Exception {
+        var author = user("refusing");
+        author.setId(11L);
+        Objects.requireNonNull(mirroredPullRequest).setAuthor(author);
+
+        var captured = provider.capture(
+                ScmCaptureFixtures.leavingOut(request(sampleMetadata().put("body", body)), 11L), Set.of(CORE));
+
+        JsonNode record = objectMapper.readTree(captured.files().get("context/metadata.json"));
+        assertThat(record.path("title").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(record.path("body").asString()).isEqualTo(body);
+        assertThat(captured.files().get("context/description.md")).isEqualTo(body.getBytes(StandardCharsets.UTF_8));
+    }
+
     private ScmCaptureContext coreWithDiffPlan() {
         var original = request(sampleMetadata());
         var plan = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.1.0", 3, null, Set.of(CORE, DIFF));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.2.0", 3, null, Set.of(CORE, DIFF));
         return new ScmCaptureContext(
                 original.pinned(), plan, original.work(), ScmCaptureFixtures.fetched(), original.capturedAt());
     }
@@ -1089,7 +1166,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.1.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.2.0", 3);
             try (var captured = builder.prepare(pinned, plan)) {
                 assertThat(captured.files()).containsKey(PullRequestContentSource.COMMITS_FILE);
                 var commits = objectMapper
@@ -1176,7 +1253,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     .thenReturn(true);
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.1.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.2.0", 3);
             try (var captured = builder.prepare(original.pinned(), plan)) {
                 assertThat(captured.files())
                         .containsKey("context/metadata.json")
@@ -1219,6 +1296,97 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                         assertThat(new String(staged, StandardCharsets.UTF_8)).isEqualTo(message);
                         assertThat(text.sha256()).isEqualTo(ScmVersion.contentHash(staged));
                     });
+        }
+
+        @Test
+        void shouldKeepTheNamesOfTrailerLinesWithoutTheirAddresses() throws Exception {
+            stubGit();
+            emitCommit("""
+                    fix: mail goes to <team@example.test>
+
+                    Generic List<String> stays, and so does <docs@example.test> in a sentence.
+
+                    Co-authored-by: Ada Example <ada@example.test>
+
+                    * the second commit of the squash
+
+                    co-authored-by: Edsger Example <edsger@example.test>
+                    SIGNED-OFF-BY: Grace Example <grace@example.test>\r
+                    reviewed-by: <only@example.test>
+                    Cc: Alan <alan@example.test>, Mary <mary@example.test> # 5.10, library@1.2.3 (tool@4.5.6)
+                    Helped-by : Barbara (@barbara) <barbara@example.test>
+                    Cc:katherine@example.test, Dorothy (dorothy@example.test),
+                      Annie <annie@example.test>
+                    Suggested-by: Radia <https://social.example.test/@radia> <"radia example"@example.test>
+                    Tested-by: Barbara Example
+                    Acked-by: name@example.test <name@example.test>
+                    Link: <https://example.test/a>
+                    """);
+            var captured = provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF));
+            String expected = """
+                    fix: mail goes to <team@example.test>
+
+                    Generic List<String> stays, and so does <docs@example.test> in a sentence.
+
+                    Co-authored-by: Ada Example
+
+                    * the second commit of the squash
+
+                    co-authored-by: Edsger Example
+                    SIGNED-OFF-BY: Grace Example\r
+                    reviewed-by:
+                    Cc: Alan, Mary # 5.10, library@1.2.3 (tool@4.5.6)
+                    Helped-by : Barbara (@barbara)
+                    Cc:, Dorothy,
+                      Annie
+                    Suggested-by: Radia <https://social.example.test/@radia>
+                    Tested-by: Barbara Example
+                    Acked-by:
+                    Link: <https://example.test/a>
+                    """;
+            assertThat(objectMapper
+                            .readTree(
+                                    Objects.requireNonNull(captured.files().get(PullRequestContentSource.COMMITS_FILE)))
+                            .at("/commits/0/message")
+                            .asString())
+                    .isEqualTo(expected);
+            assertThat(captured.citableTexts())
+                    .filteredOn(
+                            text -> text.path().equals(PullRequestContentSource.COMMITS_FILE + "#/commits/0/message"))
+                    .singleElement()
+                    .satisfies(text -> assertThat(captured.files().get(text.stagedPath()))
+                            .isEqualTo(expected.getBytes(StandardCharsets.UTF_8)));
+        }
+
+        /** Anybody can write a commit message, so a line made for it must not hold a capture up. */
+        @Test
+        void shouldReadALongTrailerWithAnOpenBracketInTime() throws Exception {
+            stubGit();
+            String message = "Cc: <" + "a@".repeat(200_000) + "\n";
+            emitCommit(message);
+            var captured = assertTimeoutPreemptively(
+                    Duration.ofSeconds(20), () -> provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF)));
+            assertThat(objectMapper
+                            .readTree(
+                                    Objects.requireNonNull(captured.files().get(PullRequestContentSource.COMMITS_FILE)))
+                            .at("/commits/0/message")
+                            .asString())
+                    .isEqualTo(message);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"ada@example.test,Grace @ Example,author,committer", "Ada (@ada),grace@laptop,committer,author"})
+        void shouldLeaveOutTheNameOfACommitThatIsAnAddress(String author, String committer, String leftOut, String kept)
+                throws Exception {
+            stubGit();
+            emitCommit("feat: preserve words\n", author, committer);
+            var captured = provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF));
+            var commit = objectMapper
+                    .readTree(Objects.requireNonNull(captured.files().get(PullRequestContentSource.COMMITS_FILE)))
+                    .at("/commits/0");
+            assertThat(commit.has(leftOut)).isFalse();
+            assertThat(commit.path(kept).asString()).isEqualTo(kept.equals("author") ? author : committer);
+            assertThat(commit.path("sha").asString()).isEqualTo(HEAD);
         }
 
         @Test
@@ -1269,14 +1437,18 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         }
 
         private void emitCommit(String message) {
+            emitCommit(message, "Author", "Committer");
+        }
+
+        private void emitCommit(String message, String author, String committer) {
             var commit = new CommitDetails(
                     HEAD,
                     "feat: preserve words",
                     "Quoted β\twords",
-                    "Author",
+                    author,
                     "author@example.test",
                     Instant.EPOCH,
-                    "Committer",
+                    committer,
                     "committer@example.test",
                     Instant.EPOCH,
                     2,

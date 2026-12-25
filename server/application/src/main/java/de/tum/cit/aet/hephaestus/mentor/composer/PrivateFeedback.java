@@ -276,10 +276,11 @@ final class PrivateFeedback {
     // ---------------------------------------------------------------- history staged for the session
 
     /** Writes the private history read as the session's files, or removes them when there was none. */
-    static void stageHistory(@Nullable JsonNode history, ComposerFiles files) {
+    static void stageHistory(Admission admission, ComposerFiles files) {
         files.remove(ComposerFiles.DELIVERED);
         files.remove(ComposerFiles.PREPARED);
-        if (history == null) return;
+        if (admission.privateHistory() == null) return;
+        var history = admission.shown(admission.privateHistory());
         var delivered = JSON.objectNode();
         delivered.set("readAt", history.path("readAt"));
         delivered.set("coverage", history.path("coverage"));

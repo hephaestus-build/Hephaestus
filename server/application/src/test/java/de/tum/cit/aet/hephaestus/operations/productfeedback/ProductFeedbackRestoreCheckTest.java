@@ -1269,6 +1269,7 @@ class ProductFeedbackRestoreCheckTest {
                 2,
                 1,
                 writeStarted,
+                false,
                 null,
                 proof -> true,
                 null);
@@ -1359,6 +1360,7 @@ class ProductFeedbackRestoreCheckTest {
                                 mapper.valueToTree(new PublishReportAdapter.Payload(reportId)),
                                 attempt,
                                 1,
+                                false,
                                 false,
                                 null,
                                 proof -> true,

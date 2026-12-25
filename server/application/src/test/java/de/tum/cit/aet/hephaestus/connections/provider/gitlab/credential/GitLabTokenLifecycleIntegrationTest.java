@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -130,7 +130,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private CredentialBundleConverter converter;
 
     @Autowired
-    private ConnectionProblemRecorder problems;
+    private ConnectionProblemService problems;
 
     @Autowired
     private StoredCredentials sourceCredentials;
@@ -246,6 +246,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenReturn(new GitLabTokenRotationClient.RotatedToken("rotated-secret", nextExpiry));
         when(rotation.probe(forWorkspace(other.getWorkspaceId())))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(2, 94L, null));
+        when(rotation.belongsToProjectBot(forWorkspace(workspace))).thenReturn(true);
         checkEveryToken();
         assertThat(connections
                         .findActiveBearerToken(workspace, IntegrationKind.GITLAB)
@@ -257,8 +258,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .orElseThrow()
                         .tokenMetadata())
                 .isNotNull()
-                .extracting(ConnectionConfig.TokenMetadata::expiresAt)
-                .isEqualTo(nextExpiry);
+                .extracting(ConnectionConfig.TokenMetadata::expiresAt, ConnectionConfig.TokenMetadata::issuedToBot)
+                .containsExactly(nextExpiry, true);
         assertThat(connections
                         .findActiveBearerToken(other.getWorkspaceId(), IntegrationKind.GITLAB)
                         .orElseThrow()
@@ -429,7 +430,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         var expiry = LocalDate.now(ZoneOffset.UTC).plusDays(2);
         var stored = current(connection);
         var config = (GitLabConfig) stored.getConfig();
-        stored.setConfig(config.withTokenMetadata(new ConnectionConfig.TokenMetadata(expiry, Instant.now())));
+        stored.setConfig(config.withTokenMetadata(new ConnectionConfig.TokenMetadata(expiry, Instant.now(), null)));
         repository.saveAndFlush(stored);
         when(rotation.probe(forWorkspace(workspace)))
                 .thenThrow(new WebClientResponseException(503, "Unavailable", null, null, null));
@@ -902,6 +903,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         tokens,
                         sharedTokens,
                         registrar,
+                        problems,
                         storedConnections,
                         activeWorkspaces,
                         () -> true,

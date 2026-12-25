@@ -176,8 +176,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Repository native SQL methods require individual @Param annotations and cannot use
             // parameter objects. These are atomic upsert operations that map directly to DB columns.
             Set<String> nativeSqlRepositoryMethods = Set.of(
-                    "PracticeAdviceRevisionRepository.insertWritten",
-                    "PracticeAdviceSourceRepository.insertSource",
                     "TeamAdviceRevisionRepository.insertWritten",
                     "TeamAdviceSourceRepository.insertSource",
                     "AgentActionRepository.insertAdmitted",
@@ -218,6 +216,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorWorkPlaceRepository.leaseLive",
                     "MentorWorkPlaceRepository.leaseOrSkip",
                     "MentorWorkPlaceRepository.settle",
+                    // A native call of a database function; each column of the record is a distinct @Param.
+                    "ReviewFeedbackRepository.write",
                     "ResultRepository.findReuseCandidate");
 
             ArchCondition<JavaClass> haveMethodsWithLimitedParams =
@@ -480,13 +480,13 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
                     // ConnectionProviderResourceCleanup is server-only.
                     "ExactPersonIdentityResolver",
-                    "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
-                    // this source.
                     "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabUserService", // Always present for the GitLab processors; its GraphQL client beans exist
                     // only
                     // when GitLab is enabled (@ConditionalOnProperty)
                     "SlackJoinAdapter", // Settles joins on the server even when the Slack client is disabled.
+                    "SlackAnswerDeleteAdapter", // Ends the delete of an answer on the server even when Slack is off and
+                    // no client exists
                     "SlackReplyDeleteAdapter", // Settles an erasure's reply deletes on the server even when the
                     // Slack integration is disabled: the reply is then listed for the administrator.
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without

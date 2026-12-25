@@ -8,6 +8,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /admin/llm/new-workspace-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /admin/login-providers/{registrationId}",
 		"access": "internal"
 	},
@@ -60,11 +64,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/support-shares/{shareId}",
+		"operation": "DELETE /workspaces/{workspaceSlug}",
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}",
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
 		"access": "internal"
 	},
 	{
@@ -138,6 +146,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/mentoring-plans/{planId}/contact",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/model-assignments/{purpose}",
 		"access": "internal"
 	},
@@ -160,13 +172,6 @@
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practice-groups/{groupSlug}/catalog-customization",
 		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practice-repository",
-		"access": "public",
-		"callers": [
-			"automation"
-		]
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
@@ -319,6 +324,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/llm/new-workspace-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/llm/personal",
 		"access": "internal"
 	},
@@ -434,14 +443,6 @@
 			"webapp",
 			"operator"
 		]
-	},
-	{
-		"operation": "GET /admin/support-shares",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/support-shares/{shareId}",
-		"access": "internal"
 	},
 	{
 		"operation": "GET /admin/users",
@@ -632,10 +633,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /user/support-shares",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /user/work",
 		"access": "public",
 		"callers": [
@@ -682,6 +679,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/me/work/list",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/members/{login}/open-work",
 		"access": "internal"
 	},
@@ -698,7 +699,35 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/people/{userId}/work/list",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/work",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/work/list",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/preview",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions/{number}",
 		"access": "internal"
 	},
 	{
@@ -831,6 +860,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/mentoring-plans",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/mentoring-plans/{planId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/model-assignments",
 		"access": "internal"
 	},
@@ -871,10 +908,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practice-drafts",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-drafts/proposals",
 		"access": "internal"
 	},
@@ -904,10 +937,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practice-repository",
 		"access": "internal"
 	},
 	{
@@ -942,6 +971,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /admin/research-disclosures/reserved-days",
 		"access": "public",
 		"callers": [
@@ -954,6 +987,10 @@
 		"callers": [
 			"webapp"
 		]
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/admin/mentoring-plans",
+		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
@@ -1127,6 +1164,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
 		"access": "internal"
 	},
 	{
@@ -1389,6 +1430,10 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug}/group",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug}/state",
 		"access": "internal"
 	},
 	{
@@ -1822,13 +1867,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practice-repository/sync",
-		"access": "public",
-		"callers": [
-			"automation"
-		]
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/practice-trials",
 		"access": "internal"
 	},
@@ -1901,14 +1939,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
 		"access": "internal"
 	},
@@ -1933,6 +1963,10 @@
 	},
 	{
 		"operation": "PUT /admin/llm/models/{id}/sharing",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/llm/new-workspace-budget",
 		"access": "internal"
 	},
 	{
@@ -2057,6 +2091,18 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/draft",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
 		"access": "internal"
 	},
@@ -2126,21 +2172,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practice-repository",
-		"access": "public",
-		"callers": [
-			"webapp",
-			"automation"
-		]
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practice-repository/practices/{practiceSlug}/edited-in",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -2170,6 +2201,38 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /host/workspaces",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /host/captures/{sourceKey}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/practices",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/latest-review",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/reviews/{reviewId}",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/previews",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/submissions",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/reviews",
 		"access": "internal"
 	}
 ]

@@ -140,6 +140,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("submitConversationTurn", "conversation-turns"),
                         Map.entry("requestReview", "review-request"),
                         Map.entry("requestHostReview", "review-request"),
+                        Map.entry("requestHostPrivateReview", "review-request"),
                         Map.entry("triggerSyncJob", "sync-trigger"),
                         Map.entry("listGitLabGroups", "gitlab-token-validation"),
                         Map.entry("validateGitLabToken", "gitlab-token-validation"),
@@ -160,9 +161,15 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("refreshHostSession", "host-session"),
                         Map.entry("previewHostSubmission", "host-submission"),
                         Map.entry("submitHostVersion", "host-submission"),
+                        Map.entry("previewHostCapture", "host-submission"),
+                        Map.entry("submitHostCapture", "host-submission"),
+                        Map.entry("deleteHostCapture", "host-submission"),
                         Map.entry("getHostTeam", "host-review-read"),
                         Map.entry("getHostReview", "host-review-read"),
                         Map.entry("getHostSourceReview", "host-review-read"),
+                        Map.entry("listHostPractices", "host-review-read"),
+                        Map.entry("getHostPrivateReview", "host-review-read"),
+                        Map.entry("getHostLatestPrivateReview", "host-review-read"),
                         Map.entry("callbackGet", "open-request"),
                         Map.entry("getProvenanceKeys", "open-request"),
                         Map.entry("getProviders", "open-request"),
@@ -175,7 +182,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("adminCreateLoginProvider", "provider-call"),
                         Map.entry("adminSendTestEmail", "provider-call"),
                         Map.entry("adoptGitHubInstallation", "provider-call"),
-                        Map.entry("changePracticeEditedIn", "provider-call"),
                         Map.entry("claimGitHubInstallation", "provider-call"),
                         Map.entry("createWorkspace", "provider-call"),
                         Map.entry("getOutlineApiKeyStatus", "provider-call"),
@@ -189,7 +195,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("registerOutlineCollection", "provider-call"),
                         Map.entry("registerSlackChannel", "provider-call"),
                         Map.entry("replaceConnectionToken", "provider-call"),
-                        Map.entry("syncPracticeRepository", "provider-call"),
                         Map.entry("updateProductFeedbackDestinations", "provider-call"),
                         Map.entry("adminCreateLlmModel", "model-check"),
                         Map.entry("adminProbeLlmConnection", "model-check"),
@@ -342,7 +347,11 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
         "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
         "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/latest-review",
-        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/latest-review"
+        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/latest-review",
+        "GET, /api/workspaces/demo/host/practices",
+        "GET, /api/workspaces/demo/host/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+        "HEAD, /api/workspaces/demo/host/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+        "GET, /api/workspaces/demo/host/latest-review"
     })
     void shouldLimitTheReadsOfAnEditorHostByAccount(String method, String path) throws Exception {
         authenticateAs(ACCOUNT_CANARY);

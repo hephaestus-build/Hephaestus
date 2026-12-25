@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -80,7 +81,10 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
+
+    @Autowired
+    private SourceSuppressions sources;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -145,7 +149,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         aliasId))
                 .isEqualTo(1L);
-        assertThat(suppression.isSuppressed(aliasId, "native-42", null)).isTrue();
+        assertThat(removals.isRemoved(aliasId, "native-42", null)).isTrue();
     }
 
     /**
@@ -272,9 +276,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         "state",
                         "OPEN"));
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), "42", "");
-        assertThat(suppression.isSourceSuppressed(first.getWorkspaceId(), "scm.issue", 812502L))
+        assertThat(sources.isSuppressed(first.getWorkspaceId(), "scm.issue", 812502L))
                 .isTrue();
-        assertThat(suppression.isSourceSuppressed(second.getWorkspaceId(), "scm.issue", 812502L))
+        assertThat(sources.isSuppressed(second.getWorkspaceId(), "scm.issue", 812502L))
                 .isFalse();
     }
 
@@ -322,9 +326,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var mirrored = document(second, "native-42", "needle needle needle");
         var other = document(second, "native-84", "needle");
         long workspaceId = second.getWorkspaceId();
-        assertThat(suppression.isSourceSuppressed(workspaceId, "docs.document", mirrored.getId()))
+        assertThat(sources.isSuppressed(workspaceId, "docs.document", mirrored.getId()))
                 .isTrue();
-        assertThat(suppression.isSourceSuppressed(workspaceId, "docs.document", other.getId()))
+        assertThat(sources.isSuppressed(workspaceId, "docs.document", other.getId()))
                 .isFalse();
         assertThat(documents.searchByRelevance(
                         workspaceId, outlineSources.findActive(workspaceId).getFirst(), "needle", 1))
@@ -354,8 +358,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         persons.run(preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(suppression.isSuppressed(provider.getId(), "U42", "T1")).isTrue();
-        assertThat(suppression.isSuppressed(provider.getId(), "U42", "T2")).isFalse();
+        assertThat(removals.isRemoved(provider.getId(), "U42", "T1")).isTrue();
+        assertThat(removals.isRemoved(provider.getId(), "U42", "T2")).isFalse();
     }
 
     @Test

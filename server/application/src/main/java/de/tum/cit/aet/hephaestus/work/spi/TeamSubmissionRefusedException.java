@@ -8,9 +8,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * A refusal of {@link TeamSubmissions}, which stored nothing. Its problem type and its {@code reason} member name the
- * reason, and for a refused document the {@code refusal} member names the code of the refusal. It carries no submitted
- * content.
+ * A refusal of {@link TeamSubmissions} or {@link MemberCaptures}, which stored nothing. Its problem type and its
+ * {@code reason} member name the reason, and for a refused document the {@code refusal} member names the code of the
+ * refusal. It carries no submitted content.
  */
 public final class TeamSubmissionRefusedException extends ErrorResponseException {
     @Serial
@@ -22,6 +22,37 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
          * the team. One answer for each, as for a team that does not exist.
          */
         UNAVAILABLE(RefusalProblem.UNKNOWN_TEAM),
+        /**
+         * For a capture, which names no team: the workspace or the account is not active, or the sender is no member.
+         */
+        WORKSPACE_UNAVAILABLE(RefusalProblem.UNKNOWN_WORKSPACE),
+        /** The workspace permits no AI on shared work, so it takes no capture for a review either. */
+        SHARED_WORK_AI_OFF(
+                ProblemType.SHARED_WORK_AI_OFF,
+                HttpStatus.CONFLICT,
+                "This workspace does not let AI read shared work. A workspace admin can change this."),
+        /** The workspace uses no practices or takes no requests for a review, so it takes no capture for one either. */
+        PRIVATE_REVIEWS_OFF(
+                ProblemType.PRIVATE_REVIEWS_OFF,
+                HttpStatus.CONFLICT,
+                "This workspace does not take private reviews now. A workspace admin can change this."),
+        /** The member has not chosen yet which AI may work with them, so no review could read the capture. */
+        NO_AI_CHOICE(
+                ProblemType.NO_AI_CHOICE,
+                HttpStatus.CONFLICT,
+                "You have not chosen yet which AI may work with you, so Hephaestus does not store the board. Choose it"
+                        + " under Your AI choice in User settings, then try again."),
+        /** The member's own AI choice allows no ready review model, so no review could read the capture. */
+        OWN_AI_CHOICE(
+                ProblemType.OWN_AI_CHOICE,
+                HttpStatus.CONFLICT,
+                "Your AI choice allows no AI model that is ready for reviews in this workspace, so Hephaestus does not"
+                        + " store the board."),
+        /** The member holds as much captured content as one person may. */
+        CAPTURE_STORAGE_FULL(
+                ProblemType.CAPTURE_STORAGE_FULL,
+                HttpStatus.CONFLICT,
+                "Your stored boards take up all the space you have. Delete a board you no longer need, then try again."),
         /** The team has no standing item with this id. */
         ITEM_UNAVAILABLE(ProblemType.UNKNOWN_ITEM, HttpStatus.NOT_FOUND, "This team item does not exist."),
         /** No indexer reads this normalizer for this item kind, or the item has another kind. */

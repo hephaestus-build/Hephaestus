@@ -25,12 +25,9 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.he
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository x5
 
 # Reviews has no port for the rows behind reviews.result.ProblemRepository yet.
-de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository x3
 
 # Reviews has no port for the rows behind reviews.result.ResultRepository yet.
-de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x3
-de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x6
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
@@ -40,8 +37,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextSer
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackPreparationService -> de.tum.cit.aet.hephaestus.reviews.result.ResultRepository x4
 
 # Reviews has no port for the rows behind reviews.review.ReviewRepository yet.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x2
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x10
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepairService -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession -> de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository x3

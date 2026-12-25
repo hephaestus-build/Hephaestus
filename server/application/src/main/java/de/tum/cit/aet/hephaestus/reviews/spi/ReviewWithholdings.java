@@ -13,13 +13,16 @@ import org.jspecify.annotations.Nullable;
  * {@code SOURCES_MOVED} when its own sources moved and none does, and {@code READINESS_REFUSED} when they cannot be
  * verified. A replaced review writes {@code REPLACED}, or {@code SOURCES_MOVED} for a practice in feedback mode Off
  * that the newer push leaves out. A claim writes {@code REPLACED} for each practice of a queued event review that a
- * newer review takes over whole, and {@code STALE_ROLLOUT_REVISION} when the review settings changed while it waited. An attempt that ended writes {@code NOT_RUN} for each practice it never measured.
+ * newer review takes over whole, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no longer covers any of them. An
+ * attempt that ended writes {@code NOT_RUN} for each practice it never measured.
  * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
- * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code STALE_ROLLOUT_REVISION} when the workspace's
- * review settings changed while the review waited. A team review that no team AI rule lets a model read writes
+ * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no
+ * longer covers the work or the developer. Only history holds {@code STALE_ROLLOUT_REVISION}: a review setting changed
+ * while the review waited or ran, whether or not it was about the review. A team review that no team AI rule lets a model read writes
  * {@code TEAM_AI_NOT_PERMITTED}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
  * open or staged assignment, and the cleanup of that version for each that is still staged. Capture writes
- * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it.
+ * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it, and
+ * {@code PRACTICE_STOPPED} for a practice that an admin stopped after the review was asked for.
  *
  * <p>Every other membership reason is a failure of a run or of admission: a {@link ReviewStopReason} of an attempt
  * that failed or stopped, a candidate refusal, {@code COPY_AUTHORITY_UNAVAILABLE}, or a reason that only history
@@ -49,6 +52,12 @@ public final class ReviewWithholdings {
      * deliberate, and nothing carries it: a later event reviews the practice again.
      */
     public static final String CONSENT_WITHHELD = "CONSENT_WITHHELD";
+
+    /**
+     * An admin stopped the practice after the review was asked for and before it started. Nothing carries it, so a
+     * resume replays no review: a later event or request reviews the practice again.
+     */
+    public static final String PRACTICE_STOPPED = "PRACTICE_STOPPED";
 
     /** A pinned practice whose reads the current source catalog cannot capture for the reviewed item. */
     public static final String SOURCE_CONTRACT_UNSUPPORTED = "source_contract_unsupported";
@@ -87,7 +96,8 @@ public final class ReviewWithholdings {
      */
     public static ReviewStopReason unmeasured(ReviewStopReason stop) {
         return switch (stop) {
-            case DEADLINE, TIMED_OUT, EXECUTION_INCOMPLETE, AUTHORITY_CHANGED -> ReviewStopReason.NOT_RUN;
+            case DEADLINE, TIMED_OUT, EXECUTION_INCOMPLETE, AUTHORITY_CHANGED, PRACTICES_DISABLED ->
+                ReviewStopReason.NOT_RUN;
             default -> stop;
         };
     }
@@ -109,6 +119,7 @@ public final class ReviewWithholdings {
                             SOURCE_CONTRACT_UNSUPPORTED,
                             ITEM_CAPABILITY_UNSUPPORTED,
                             CONSENT_WITHHELD,
+                            PRACTICE_STOPPED,
                             ReviewStopReason.TEAM_AI_NOT_PERMITTED.name(),
                             VERSION_UNAVAILABLE))
             .toList());

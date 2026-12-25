@@ -33,6 +33,7 @@ class DefinerFunctionAllowlistDatabaseTest {
 
     /** Every definer function the application role may call, each a narrow job that crosses a boundary on purpose. */
     private static final Set<String> ALLOWED = Set.of(
+            "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
             "public.card_command_keys(feedback_ids uuid[])",
             "public.card_command_export(command_keys jsonb)",
             "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",
@@ -41,10 +42,17 @@ class DefinerFunctionAllowlistDatabaseTest {
                     + " recorded timestamp with time zone)",
             "public.person_feedback_copy_locations(identities jsonb)",
             "public.workspaces_with_expired_copy_locations(cutoff timestamp with time zone)",
+            "public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience character varying,"
+                    + " p_account bigint, p_state character varying, p_reason character varying, may_create boolean)",
+            "public.person_review_feedback()",
+            "public.erase_person_review_feedback(work_reason character varying)",
+            "public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)",
             "public.repository_reader_keys(identities jsonb)",
             "public.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
+            "public.end_mentoring_plan_names()",
+            "public.erase_person_mentoring_plans()",
             "public.guard_mentor_run_link()",
             "public.maintain_auth_event_partitions()",
             "public.mentoring_due_work(work_kind text, max_age_seconds bigint, scope_workspace_id bigint,"
@@ -67,6 +75,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)",
             "public.mentor_review_work_places_due(lim integer, max_claims integer, now timestamp with time zone)",
             "public.mentor_source_owner(binding bigint, container text, message text)",
+            "public.person_mentoring_plans()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 
     /** A fresh install: the roles first, then the owner migrates the empty database. */

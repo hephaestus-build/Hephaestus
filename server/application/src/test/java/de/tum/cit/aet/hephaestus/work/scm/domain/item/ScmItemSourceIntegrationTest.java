@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -311,6 +313,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountRepository accounts;
 
+    @Autowired
+    private UnattributedResults unattributed;
+
     /** A work item indexed without its repository cannot be authorized through one: it is not visible. */
     @ParameterizedTest
     @EnumSource(
@@ -509,7 +514,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     ? Set.of(core, IssueContentSource.COMMENTS)
                     : Set.of(core);
             var captured = sources.capture(
-                    snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.1.0", 3));
+                    snapshot, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.2.0", 3));
             if (snapshot.item().kind().equals(ScmItemEvents.ISSUE)) {
                 var discussion = new JsonMapper().readTree(captured.files().get("context/comments.json"));
                 assertThat(discussion).hasSize(2);
@@ -537,7 +542,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var linked = sources.capture(
                 pullSnapshot,
                 new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.1.0", 3));
+                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(LinkedWorkItemContentSource.KIND), "3.2.0", 3));
         var linkedWords = Objects.requireNonNull(linked.files().get("context/linked_work_items/7.md"));
         assertThat(new String(linkedWords, StandardCharsets.UTF_8)).contains("An issue", "Issue body");
         assertThat(linked.citableTexts())
@@ -664,7 +669,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             historicalCommits.add(commits.saveAndFlush(historicalCommit));
         }
         var treeRequest = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(RepositoryTreeContentSource.KIND), "3.2.0", 3);
         assertThatCode(() -> sources.capture(pullSnapshot, treeRequest)).doesNotThrowAnyException();
         // The control: the same person's commit on the pull request makes them a subject, and the capture refuses.
         Long refusingCommit = historicalCommits.getFirst().getId();
@@ -958,7 +963,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> sources.capture(
                         originalSnapshot,
                         new CaptureRequest(
-                                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(IssueContentSource.CORE), "3.1.0", 3)))
+                                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(IssueContentSource.CORE), "3.2.0", 3)))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1084,7 +1089,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var captured = sources.capture(
                 snapshot,
                 new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(IssueContentSource.CORE), "3.1.0", 3));
+                        UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(IssueContentSource.CORE), "3.2.0", 3));
         var metadata = new JsonMapper().readTree(captured.files().get("context/metadata.json"));
         assertThat(metadata.get("sub_issues_source").asString()).isEqualTo("children");
         assertThat(metadata.get("sub_issues_total").asLong()).isEqualTo(1);
@@ -1581,7 +1586,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         UUID.randomUUID(),
                         1,
                         Set.of(PullRequestContentSource.CORE, GeneralReviewCommentContentSource.KIND),
-                        "3.1.0",
+                        "3.2.0",
                         3));
 
         String comments = new String(
@@ -1630,6 +1635,255 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(deliverable(result)).isTrue();
     }
 
+    /** The commits that are stored now can differ from those that the review read. */
+    @Test
+    void shouldHoldBackADiffResultWhileAPersonWhoMadeTheChangeRefusesAlsoWithoutAStoredCommit() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var maker = person(fixture, "maker");
+        var account = link(fixture, maker, resultData.member(pullRef.workspaceId()));
+        var result = resultOn(fixture, pullRef, fixture.author());
+        retainCustody(result, copy(fixture, maker).withMadeChange(true));
+        // The receipt of the capture is emptied before the result goes.
+        jdbc.update(
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                resultData.job(result),
+                result.getWorkspaceId(),
+                result.getId());
+        jdbc.update(
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
+                        + " SELECT gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE result_id=?",
+                result.getId());
+        assertThat(deliverable(result)).isTrue();
+        assertThat(standing(result)).isTrue();
+
+        refuse(account);
+        assertThat(deliverable(result)).isFalse();
+        // A person reads what an earlier review recorded, and that is no new use of AI.
+        assertThat(standing(result)).isTrue();
+        jdbc.update("UPDATE account SET ai_choice='CLOUD',ai_choice_at=now() WHERE id=?", account.getId());
+        assertThat(deliverable(result)).isTrue();
+
+        jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", account.getId());
+        assertThat(deliverable(result)).isFalse();
+        assertThat(standing(result)).isFalse();
+
+        citeOnly(result, PullRequestContentSource.CORE);
+        assertThat(deliverable(result)).isTrue();
+        assertThat(standing(results.findById(result.getId()).orElseThrow())).isTrue();
+    }
+
+    @Test
+    void shouldDeliverADiffResultWhenAPersonWhoMadeNoneOfTheChangeRefusesOrIsBlocked() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var commenter = person(fixture, "commenter");
+        var account = link(fixture, commenter, resultData.member(pullRef.workspaceId()));
+        var result = resultOn(fixture, pullRef, fixture.author());
+        retainCustody(result, copy(fixture, commenter).withMadeChange(false));
+
+        refuse(account);
+        assertThat(deliverable(result)).isTrue();
+        jdbc.update("UPDATE account SET ai_choice='CLOUD',status='BLOCKED' WHERE id=?", account.getId());
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    /** The mark is read when the result is read: an erasure can set it long after the review. */
+    @Test
+    void shouldHoldBackADiffResultWithoutKnownMakersWhenAnErasureTookAnAuthorOffTheChange() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var author = person(fixture, "author");
+        commitOn(fixture, pullRef, author);
+        var earlier = resultOn(fixture, pullRef, fixture.author());
+        retainCustody(earlier, copy(fixture, author));
+        var known = resultOn(fixture, pullRef, person(fixture, "developer"));
+        retainCustody(known, copy(fixture, author).withMadeChange(true));
+
+        // Neither a commit without a message nor an erased committer takes an author off the change.
+        jdbc.update(
+                "UPDATE git_commit SET message='',committer_erased=true WHERE id IN (SELECT commit_id FROM"
+                        + " commit_pull_request WHERE pull_request_id=?)",
+                pullRef.sourceId());
+        assertThat(sourceAccess.partlyErased(List.of(pullRef))).isEmpty();
+        assertThat(deliverable(earlier)).isTrue();
+
+        jdbc.update(
+                "UPDATE git_commit SET authored_text_erased=true WHERE id IN (SELECT commit_id FROM"
+                        + " commit_pull_request WHERE pull_request_id=?)",
+                pullRef.sourceId());
+        var submitted = recordedReview(fixture, pullRef);
+        assertThat(sourceAccess.partlyErased(List.of(pullRef, submitted, recordedPullRequest(fixture, 42))))
+                .containsExactlyInAnyOrder(pullRef, submitted);
+        assertThat(deliverable(earlier)).isFalse();
+        assertThat(standing(earlier)).isFalse();
+        assertThat(deliverable(known)).isTrue();
+
+        citeOnly(earlier, PullRequestContentSource.CORE);
+        assertThat(deliverable(earlier)).isTrue();
+    }
+
+    /**
+     * An erased person refused nothing before, so only the stored commits lead to the results about a change that they
+     * wrote with another developer.
+     */
+    @Test
+    void shouldEraseAnEarlierResultOfAnotherDeveloperOnlyWhenItCouldReadAChangeThatThePersonWrote() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var coAuthor = person(fixture, "co-author");
+        var committer = person(fixture, "committer");
+        var author = person(fixture, "author");
+        var authorOnlyAsContributor = person(fixture, "contributor");
+        var shared = commit(fixture, "a", author, committer);
+        contributors.upsertContributor(shared.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "c@example.com", 1);
+        contributors.upsertContributor(shared.getId(), committer.getId(), "COMMITTER", "D", "d@example.com", 2);
+        contributors.upsertContributor(
+                shared.getId(), authorOnlyAsContributor.getId(), "AUTHOR", "E", "e@example.com", 0);
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                shared.getId(),
+                pullRef.sourceId());
+        var earlier = resultOn(fixture, pullRef, fixture.author());
+        retainCustody(earlier, copy(fixture, fixture.author()));
+        var withoutRecord = resultOn(fixture, pullRef, person(fixture, "second"));
+        var onSubmittedReview = resultOn(fixture, recordedReview(fixture, pullRef), person(fixture, "seventh"));
+        var titleOnly = resultOn(fixture, pullRef, person(fixture, "third"));
+        citeOnly(titleOnly, PullRequestContentSource.CORE);
+        var known = resultOn(fixture, pullRef, person(fixture, "fourth"));
+        retainCustody(known, copy(fixture, fixture.author()).withMadeChange(false));
+        var reused = reusedResultOn(
+                fixture,
+                pullRef,
+                copy(fixture, fixture.author()).withMadeChange(false),
+                copy(fixture, fixture.author()));
+        var unnamedSource = resultOn(fixture, pullRef, person(fixture, "eighth"));
+        var migrated = resultOn(fixture, pullRef, person(fixture, "fifth"));
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", migrated.getId());
+            jdbc.update(
+                    "UPDATE result SET source_kinds=NULL,evidence=evidence #- '{citations,0,sourceKind}' WHERE id=?",
+                    unnamedSource.getId());
+        });
+        var ofOthers = resultOn(fixture, recordedPullRequest(fixture, 42), person(fixture, "sixth"));
+
+        assertThat(List.of(coAuthor, author, authorOnlyAsContributor))
+                .allSatisfy(writer -> assertThat(unattributed.of(scopeOf(fixture, writer)))
+                        .containsExactlyInAnyOrder(
+                                earlier.getId(),
+                                withoutRecord.getId(),
+                                onSubmittedReview.getId(),
+                                reused.getId(),
+                                unnamedSource.getId()));
+        assertThat(unattributed.of(scopeOf(fixture, committer))).isEmpty();
+
+        erase(fixture, coAuthor);
+
+        assertThat(List.of(earlier, withoutRecord, onSubmittedReview, reused, unnamedSource))
+                .allSatisfy(result -> assertThat(stored(result)).isFalse());
+        assertThat(List.of(titleOnly, known, migrated, ofOthers))
+                .allSatisfy(result -> assertThat(stored(result)).isTrue());
+    }
+
+    /** The erasure of the commit decides alike: it takes an author without a link off only for the same email. */
+    @Test
+    void shouldEraseAnEarlierResultForALinkedCommitterOnlyWhenTheUnlinkedAuthorHasTheSameEmail() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var committer = person(fixture, "committer");
+        var own = committedBy(fixture, recordedPullRequest(fixture), "a", committer, "Person@Example.com");
+        var ofAnother = committedBy(fixture, recordedPullRequest(fixture, 42), "b", committer, "other@example.com");
+
+        assertThat(unattributed.of(scopeOf(fixture, committer))).containsExactly(own.getId());
+
+        erase(fixture, committer);
+
+        assertThat(stored(own)).isFalse();
+        assertThat(stored(ofAnother)).isTrue();
+        assertThat(jdbc.queryForList(
+                        "SELECT authored_text_erased FROM git_commit WHERE repository_id=? ORDER BY sha",
+                        Boolean.class,
+                        fixture.repository().getId()))
+                .containsExactly(true, false);
+    }
+
+    /** An earlier result about a change whose one commit links nobody as its author. */
+    private Result committedBy(Fixture fixture, ItemRef pullRef, String digit, User committer, String authorEmail) {
+        var commit = commit(fixture, digit, null, committer);
+        jdbc.update(
+                "UPDATE git_commit SET author_email=?,committer_email='person@example.com' WHERE id=?",
+                authorEmail,
+                commit.getId());
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                commit.getId(),
+                pullRef.sourceId());
+        return resultOn(fixture, pullRef, person(fixture, "developer-" + digit));
+    }
+
+    /** A result that a later review reused: each review keeps its own record of the copied people. */
+    private Result reusedResultOn(
+            Fixture fixture, ItemRef pullRef, PersonCopyIdentity recorded, PersonCopyIdentity recordedLater) {
+        var scenario = parentScenario(fixture, pullRef);
+        var result =
+                resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
+        retainCustody(result, recorded);
+        var later = resultData.result(
+                new ReviewIntegrationData.Scenario(
+                        scenario.workspace(),
+                        resultData.member(pullRef.workspaceId()),
+                        scenario.practice(),
+                        scenario.item()),
+                ResultOutcome.MET,
+                Instant.now());
+        citeOnly(later, PullRequestContentSource.CORE);
+        retainCustody(later, recordedLater);
+        jdbc.update(
+                "UPDATE review_item SET state='REUSED',result_id=? WHERE workspace_id=? AND result_id=?",
+                result.getId(),
+                result.getWorkspaceId(),
+                later.getId());
+        return result;
+    }
+
+    private boolean stored(Result result) {
+        return results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
+                .isPresent();
+    }
+
+    private static PersonScope scopeOf(Fixture fixture, User person) {
+        return new PersonScope(null, List.of(identityOf(fixture, person)), List.of(person.getId()));
+    }
+
+    private static PersonIdentity identityOf(Fixture fixture, User person) {
+        return new PersonIdentity(
+                Objects.requireNonNull(fixture.provider().getId()), Long.toString(person.getNativeId()), null);
+    }
+
+    private void erase(Fixture fixture, User person) {
+        var administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long adminId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var erasure = personData
+                .preview(adminId, null, List.of(identityOf(fixture, person)))
+                .request();
+        personData.requestErasure(erasure.getId(), adminId, true, false);
+        personData.run(erasure.getId());
+        assertThat(personData.get(erasure.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private void retainCustody(Result result, PersonCopyIdentity copied) {
+        retainCompleteCustody(result);
+        practiceModel.copied(result, copied);
+    }
+
+    private boolean standing(Result result) {
+        return !authorization
+                .permitsHumanStanding(result.getWorkspaceId(), List.of(result.facts()))
+                .isEmpty();
+    }
+
     @Test
     void shouldHoldBackAResultWhosePracticeCouldReadTheDiffThoughItCitesOnlyTheDescription() {
         var fixture = fixture(IdentityProviderType.GITHUB);
@@ -1655,7 +1909,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 base.appliesWhen(),
                 base.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         Arrays.stream(kinds)
                                 .map(kind -> new PracticeReadSource(kind, ReadNeed.REQUIRED))
                                 .toList()),
@@ -1716,15 +1970,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var reviewRef = writer.upsert(new ItemRegistration(
                 pullRef.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId(), null));
         refuse(link(fixture, fixture.author(), resultData.member(pullRef.workspaceId())));
-        // A submitted review has its own event, and only its reviewer can be the person a practice is about.
-        var submitted = new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED), Map.of());
-        var aboutReviewer = DefinitionTestFixtures.withAbout(
-                DefinitionTestFixtures.withReviewOn(
-                        DefinitionTestFixtures.definition(
-                                reviewRef.kind(), "Explain the review", "Check the review.", null),
-                        submitted),
-                AboutRole.REVIEWER);
-        var scenario = scenario(fixture, reviewRef, aboutReviewer);
+        var scenario = parentScenario(fixture, reviewRef);
         link(fixture, reviewer, scenario.account());
         var result =
                 resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
@@ -1815,11 +2061,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewIntegrationData.Scenario parentScenario(Fixture fixture, ItemRef item) {
-        return scenario(
-                fixture,
-                item,
-                DefinitionTestFixtures.definition(
-                        item.kind(), "Track parent progress", "Check tracked progress.", null));
+        var definition = DefinitionTestFixtures.definition(
+                item.kind(), "Track parent progress", "Check tracked progress.", null);
+        // A submitted review has its own event, and only its reviewer can be the person a practice is about.
+        if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
+            definition = DefinitionTestFixtures.withAbout(
+                    DefinitionTestFixtures.withReviewOn(
+                            definition, new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED), Map.of())),
+                    AboutRole.REVIEWER);
+        return scenario(fixture, item, definition);
     }
 
     private ReviewIntegrationData.Scenario scenario(Fixture fixture, ItemRef item, PracticeDefinition definition) {
@@ -2219,7 +2469,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 new ItemRegistration(holder.workspaceId(), ScmItemEvents.PULL_REQUEST, pullId, holder.itemId(), null));
         var pinned = sources.pin(item, null);
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.CORE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.CORE), "3.2.0", 3);
 
         var before = Instant.now();
         var captured = sources.capture(pinned, request);
@@ -2544,7 +2794,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         try (var evidence = contexts.prepare(
                 snapshot,
                 new CaptureRequest(
-                        UUID.randomUUID(), UUID.randomUUID(), 0, kinds, "3.1.0", 3, null, kinds, occasion))) {
+                        UUID.randomUUID(), UUID.randomUUID(), 0, kinds, "3.2.0", 3, null, kinds, occasion))) {
             var captured = CapturedSourceFingerprints.of(mapper, evidence);
             assertThat(captured).isNotEmpty();
             // The sync then finishes without finding anything new: the work itself did not change.
@@ -2774,7 +3024,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
         var request = new CaptureRequest(
-                job.getId(), job.getRunId(), job.getAttempt(), Set.of(ReviewThreadContentSource.KIND), "3.1.0", 3);
+                job.getId(), job.getRunId(), job.getAttempt(), Set.of(ReviewThreadContentSource.KIND), "3.2.0", 3);
         evidenceFiles.beginPersonCapture(job);
         var capturedPath = "context/review_threads.json";
         Path file;
@@ -2801,18 +3051,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(file).exists();
 
         if (removeReview) reviews.deleteById(Objects.requireNonNull(saved.getId()));
-        var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        long adminId =
-                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        var identity = new PersonIdentity(
-                Objects.requireNonNull(fixture.provider().getId()), Long.toString(approver.getNativeId()), null);
-        var erasure = personData.preview(adminId, null, List.of(identity)).request();
-        personData.requestErasure(erasure.getId(), adminId, true, false);
-        personData.run(erasure.getId());
+        erase(fixture, approver);
         evidenceCopies.removeErasedFolders();
 
-        assertThat(personData.get(erasure.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, job.getId()))
                 .isEqualTo("ERASED");
@@ -2901,7 +3142,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             }
             erased.forEach((ref, source) -> softly.assertThatThrownBy(() -> sources.capture(
                             sources.pin(ref, null),
-                            new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.1.0", 3)))
+                            new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.2.0", 3)))
                     .as("capture of %s", ref.kind())
                     .isInstanceOfSatisfying(
                             ItemCaptureException.class,
@@ -2909,7 +3150,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
         readable.forEach((ref, source) -> assertThatCode(() -> sources.capture(
                         sources.pin(ref, null),
-                        new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.1.0", 3)))
+                        new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(source), "3.2.0", 3)))
                 .as("capture of the colleague's %s", ref.kind())
                 .doesNotThrowAnyException());
     }
@@ -2985,7 +3226,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         GeneralReviewCommentContentSource.KIND,
                         ReviewThreadContentSource.KIND,
                         RepositoryTreeContentSource.KIND),
-                "3.1.0",
+                "3.2.0",
                 3);
 
         evidenceFiles.beginPersonCapture(job);
@@ -3129,6 +3370,29 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         tuple("owned-" + address, profile.getId()));
     }
 
+    /** Only the committer of a commit by others wrote nothing in the change. */
+    @Test
+    void shouldTellTheAuthorsOfAChangeFromItsCommitters() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        long pull = Objects.requireNonNull(recordedPullRequest(fixture).sourceId());
+        var author = person(fixture, "author");
+        var committer = person(fixture, "committer");
+        var coAuthor = person(fixture, "co-author");
+        var rebased = commit(fixture, "a", author, committer);
+        contributors.upsertContributor(rebased.getId(), committer.getId(), "COMMITTER", "B", "b@example.com", 1);
+        contributors.upsertContributor(rebased.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "c@example.com", 2);
+        var both = person(fixture, "both");
+        var own = commit(fixture, "b", both, both);
+        for (var commit : List.of(rebased, own))
+            jdbc.update(
+                    "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", commit.getId(), pull);
+
+        assertThat(contributorQueries.diffContributors(pull))
+                .containsExactlyInAnyOrder(author.getId(), committer.getId(), coAuthor.getId(), both.getId());
+        assertThat(contributorQueries.diffAuthors(pull))
+                .containsExactlyInAnyOrder(author.getId(), coAuthor.getId(), both.getId());
+    }
+
     private User person(Fixture fixture, String login) {
         return users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
@@ -3136,14 +3400,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 fixture.provider()));
     }
 
-    private Commit commit(Fixture fixture, String digit, User author, @Nullable User committer) {
+    private Commit commit(Fixture fixture, String digit, @Nullable User author, @Nullable User committer) {
         var commit = new Commit();
         commit.setSha(digit.repeat(40));
         commit.setMessage("Work on the repository");
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
         commit.setRepository(fixture.repository());
-        commit.setAuthor(author);
+        if (author != null) commit.setAuthor(author);
         if (committer != null) commit.setCommitter(committer);
         return commits.saveAndFlush(commit);
     }

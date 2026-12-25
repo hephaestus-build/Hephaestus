@@ -17,7 +17,7 @@ Organization and feedback mode remain operational settings on the practice.
 
 Accounts identify people. Provider identities link accounts to provider logins.
 Membership joins an account to a workspace and retains its role and scope selection.
-A member who leaves has `left_at`. Leaving does not erase historical work.
+A member who leaves has `left_at`. `last_left_at` keeps the time of the last leave, also after the member joins again. Leaving does not erase historical work.
 
 An item has a domain kind, a workspace and an adapter-owned identity.
 A file item has a repository parent and a path.
@@ -163,7 +163,6 @@ Practice-page delivery uses the feedback record's first authenticated developer 
 Conversation delivery requires actual shown words in a completed turn.
 A result link alone is not delivery.
 
-Approval binds the exact proposal before any copy write begins.
 Withdrawal changes private card visibility without changing delivery history or result outcomes.
 A response keeps resolution and usefulness as independent dimensions.
 Its history is append-only, including a clear marker when the developer removes the response.

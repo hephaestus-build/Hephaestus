@@ -3,8 +3,11 @@ import { HttpResponse, http } from "msw";
 import type {
 	AccountAiChoice,
 	ActivityCounts,
+	ActivityWork,
+	ActivityWorkList,
 	ConsentStatus,
 	IdentityView,
+	MentoringPlan,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
@@ -45,7 +48,12 @@ import type {
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
-import { receivedShares } from "@/areas/mentor/support-share/fixtures";
+import {
+	DRAFT_PLAN,
+	PLAN_SUMMARIES,
+	TIMELINES,
+	VERSIONS,
+} from "@/areas/mentor/admin/plans/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -147,6 +155,16 @@ export function seedJoinLink(): void {
 	);
 }
 
+export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
+/** One row of each kind: more of them would only repeat the same controls. */
+const SWEPT_PLAN: MentoringPlan = {
+	...DRAFT_PLAN,
+	draft: {
+		...DRAFT_PLAN.draft,
+		milestones: DRAFT_PLAN.draft.milestones?.slice(0, 2),
+		moments: DRAFT_PLAN.draft.moments?.filter(({ key }) => key !== "before-the-talk"),
+	},
+};
 export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
 export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
 export const TEAM_VERSION_ID = "3b000000-0000-4000-8000-000000000001";
@@ -296,6 +314,9 @@ export const instanceHandlers = [
 	http.get("*/admin/llm/settings", () =>
 		HttpResponse.json({ allowWorkspaceConnections: true, allowedEgressHosts: "" }),
 	),
+	http.get("*/admin/llm/new-workspace-budget", () =>
+		HttpResponse.json({ choice: "LIMIT", monthlyBudgetUsd: 50 }),
+	),
 	http.get("*/admin/llm/personal", () => HttpResponse.json({ models: [], etag: '"1"' })),
 	http.get("*/admin/llm/usage", ({ request }) =>
 		HttpResponse.json(
@@ -303,7 +324,6 @@ export const instanceHandlers = [
 		),
 	),
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
-	http.get("*/admin/support-shares", () => HttpResponse.json(receivedShares)),
 ];
 
 /**
@@ -779,6 +799,12 @@ const publicActivity = {
 } satisfies PublicActivityWorkspaceSettings;
 
 const people = peopleOf(PEOPLE);
+
+/** The answer that the text to copy is made from: opening the dialog reads it. */
+function wholeRange(content: ActivityWork[]): ActivityWorkList {
+	return { content, coverage: people.coverage, from: people.from, to: people.to, tooLong: false };
+}
+
 const quiet = {
 	activeWeeks: 4,
 	comments: 6,
@@ -938,10 +964,6 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-groups", () =>
 			HttpResponse.json(practiceGroups),
 		),
-		http.get(
-			"*/workspaces/:workspaceSlug/practice-repository",
-			() => new HttpResponse(null, { status: 204 }),
-		),
 		http.get("*/workspaces/:workspaceSlug/practices/releases", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/practices/definition-options", () =>
 			HttpResponse.json(mockDefinitionOptions),
@@ -1083,6 +1105,18 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/mine`, () =>
 			HttpResponse.json([{ id: TEAM_PROJECT_ID, name: "Wayfinding" }]),
 		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans`, () =>
+			HttpResponse.json(PLAN_SUMMARIES),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}`, () =>
+			HttpResponse.json(SWEPT_PLAN),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/preview`, () =>
+			HttpResponse.json({ revision: DRAFT_PLAN.revision, problems: [], timelines: TIMELINES }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/mentoring-plans/${MENTORING_PLAN_ID}/versions`, () =>
+			HttpResponse.json(VERSIONS),
+		),
 		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects/${TEAM_PROJECT_ID}/join-link`, () =>
 			HttpResponse.json({
 				token: "made-up-token",
@@ -1109,6 +1143,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/me/work", () =>
 			HttpResponse.json({ content: WORK_LOG }),
 		),
+		http.get("*/workspaces/:workspaceSlug/activity/me/work/list", () =>
+			HttpResponse.json(wholeRange(WORK_LOG)),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(ownActivity)),
 		http.get("*/workspaces/:workspaceSlug/activity/members/:login/open-work", () =>
 			HttpResponse.json(OPEN_WORK),
@@ -1116,6 +1153,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
 			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
+		),
+		http.get("*/workspaces/:workspaceSlug/activity/work/list", () =>
+			HttpResponse.json(wholeRange(WORKSPACE_WORK_LOG)),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/facets", () =>
 			HttpResponse.json({ repositories: REPOSITORIES, teams: TEAMS }),

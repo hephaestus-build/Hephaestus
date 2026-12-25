@@ -9,6 +9,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { firstNonBlank } from "@/lib/text";
 
 export interface ForceSignOutDialogProps {
 	/** The account whose sessions end. */
@@ -32,7 +33,9 @@ export function ForceSignOutDialog({
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
 			<AlertDialogContent>
 				<AlertDialogHeader>
-					<AlertDialogTitle>Force sign out {user?.displayName ?? "this user"}?</AlertDialogTitle>
+					<AlertDialogTitle>
+						Force sign out {firstNonBlank(user?.displayName) ?? "this user"}?
+					</AlertDialogTitle>
 					<AlertDialogDescription>
 						This revokes all of the account’s active sessions immediately, so they will have to sign
 						in again. You cannot undo this.

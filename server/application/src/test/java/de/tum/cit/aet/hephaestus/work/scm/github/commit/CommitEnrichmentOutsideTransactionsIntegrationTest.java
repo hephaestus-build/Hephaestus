@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -128,7 +127,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(GitHubExceptionClassifier.class),
                 SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
-                new ErasedCommitActors(commits, context.getBean(PersonDataWriteFence.class)));
+                context.getBean(ErasedCommitActors.class));
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */
@@ -212,6 +211,35 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 .isZero();
     }
 
+    /**
+     * No contributor row can ever be stored for a commit whose only person is erased, so a missing row must not make
+     * each push and each sync ask GitHub again. The first question stays: its answer brings the pull request links.
+     */
+    @Test
+    void shouldAskGitHubOnlyOnceAboutACommitWhoseOnlyPersonIsErased() {
+        String sha = sha();
+        long commitId = commit(sha);
+        commits.markErased(commitId, true, false, true);
+        long erased = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
+        databaseTestUtils.erase(Objects.requireNonNull(repository.getProviderId()), Long.toString(erased), null);
+        Map<String, Object> person =
+                Map.of("name", "Gone", "email", "gone@example.com", "user", Map.of("databaseId", erased));
+        var answer = new HashMap<>(commitData(sha, "VALID"));
+        answer.put("authors", Map.of("nodes", List.of(person)));
+        answer.put("committer", person);
+        answer.put("parents", Map.of("totalCount", 0, "nodes", List.of()));
+        answer(sha, answer);
+
+        service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
+        assertThat(askedInTransaction).as("the first question").hasSize(1);
+        service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
+
+        assertThat(askedInTransaction).as("no second question").hasSize(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM commit_contributor WHERE commit_id = ?", Long.class, commitId))
+                .isZero();
+    }
+
     /** Applies the listener's own {@code @Transactional}, as its Spring proxy does. */
     private CommitEnrichmentEventListener transactional(CommitEnrichmentEventListener listener) {
         TransactionManager manager = transactionManager;
@@ -285,7 +313,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 null,
                 null,
                 "author@example.com",
-                "author@example.com",
+                "committer@example.com",
                 null,
                 false);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.getId())

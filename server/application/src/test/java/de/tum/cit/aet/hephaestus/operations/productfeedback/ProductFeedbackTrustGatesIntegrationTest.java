@@ -954,6 +954,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                             attempt.attempt(),
                             attempt.epoch(),
                             attempt.writeStarted(),
+                            attempt.lookFirst(),
                             attempt.readbackRef(),
                             proof -> {
                                 change.run();
@@ -1059,6 +1060,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(id.toString()), any()))
                 .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
                         92, "I_92", "https://github.com/acme/feedback-private/issues/92")));
+        ActionTestSupport.due(jdbc, "file_issue:" + id);
         ActionTestSupport.drain(executor, jdbc);
 
         assertThat(filings.findById(id).orElseThrow().getIssueNumber()).isEqualTo(92L);
@@ -1209,7 +1211,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         .orElseThrow())
                 .isInstanceOf(ActionResult.Defer.class);
         assertThat(jdbc.queryForObject(
-                        "SELECT write_started_at IS NULL FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
+                        "SELECT write_started_at IS NOT NULL FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
                         Boolean.class,
                         lane))
                 .isTrue();

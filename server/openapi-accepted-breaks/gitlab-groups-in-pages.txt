@@ -1,2 +1,0 @@
-# A list of groups can be longer than one answer, so the answer is a page with a cursor. A browser tab of the previous release cannot list the groups for a new GitLab workspace until it reloads. The API is internal, and the extension and the plugins do not call it. .changeset/gitlab-setup-says-why.md tells API clients.
-in API POST /workspaces/gitlab/groups the response's body `type` changed from `array<object>` to `object` for status `200`

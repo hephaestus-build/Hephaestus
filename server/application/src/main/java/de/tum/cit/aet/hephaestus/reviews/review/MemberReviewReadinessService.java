@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAiRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.util.List;
@@ -71,14 +71,15 @@ public class MemberReviewReadinessService {
         }
         // A requested review passes every rule below, so the automatic start is the last reason to name.
         var aiRefusal = ai.practiceReviewRefusal(workspace.id(), accountId).orElse(null);
-        if (aiRefusal == AiRefusalReason.PERSON_ERASED) return ReviewReadinessBlocker.PERSON_ERASED;
-        if (aiRefusal == AiRefusalReason.NO_AI) return ReviewReadinessBlocker.NO_AI;
+        if (aiRefusal == ReviewAiRefusal.PERSON_ERASED) return ReviewReadinessBlocker.PERSON_ERASED;
+        if (aiRefusal == ReviewAiRefusal.NO_AI) return ReviewReadinessBlocker.NO_AI;
         // Repository coverage is judged per piece of work: work without a repository, such as a Slack
         // thread, stays reviewable under any repository selection.
         if (!coverage.scope(workspace).admitsPerson(accountId)) return ReviewReadinessBlocker.OUTSIDE_REVIEW_SCOPE;
         if (!selection.eligibleAccountIds(workspace.id(), List.of(accountId)).contains(accountId))
             return ReviewReadinessBlocker.NOT_ELIGIBLE;
-        if (aiRefusal == AiRefusalReason.UNAVAILABLE) return ReviewReadinessBlocker.NO_MODEL;
+        if (aiRefusal == ReviewAiRefusal.IN_HOUSE_ONLY) return ReviewReadinessBlocker.NO_IN_HOUSE_MODEL;
+        if (aiRefusal == ReviewAiRefusal.UNAVAILABLE) return ReviewReadinessBlocker.NO_MODEL;
         if (!anyPractice) return ReviewReadinessBlocker.NO_PRACTICE;
         return onRequestOnly ? ReviewReadinessBlocker.ON_REQUEST_ONLY : null;
     }

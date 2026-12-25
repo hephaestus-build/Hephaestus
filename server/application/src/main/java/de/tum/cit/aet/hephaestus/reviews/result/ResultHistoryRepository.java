@@ -17,13 +17,13 @@ public interface ResultHistoryRepository extends Repository<Result, UUID> {
     String NEWEST_FIRST = " ORDER BY r.recorded_at DESC,r.id::text DESC";
 
     @Query(
-            value = HISTORY + " AND q." + TeamAudience.REVIEW + " AND r.person_account_id=:accountId"
+            value = HISTORY + " AND " + TeamAudience.REVIEW_Q + " AND r.person_account_id=:accountId"
                     + " AND r.recorded_at>=:since" + NEWEST_FIRST,
             nativeQuery = true)
     List<Result> forDeveloper(long workspaceId, long accountId, Instant since, Pageable page);
 
     @Query(
-            value = HISTORY + " AND q." + TeamAudience.REVIEW + " AND r.item_id=:itemId AND r.practice_id=:practiceId"
+            value = HISTORY + " AND " + TeamAudience.REVIEW_Q + " AND r.item_id=:itemId AND r.practice_id=:practiceId"
                     + NEWEST_FIRST,
             nativeQuery = true)
     List<Result> forItem(long workspaceId, long itemId, long practiceId, Pageable page);

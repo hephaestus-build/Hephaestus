@@ -25,7 +25,7 @@ import {
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
 import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
-import { CopyMarkdownButton } from "./CopyMarkdownButton";
+import { CopyWorkAction } from "./CopyWorkAction";
 import { personLevelLink } from "./people-links";
 
 /** What the team and repository pickers offer: the same in every scope. */
@@ -165,8 +165,8 @@ export function WorkspaceActivityPage({
 						actions={
 							timeline.status === "ready" &&
 							timeline.items.length > 0 &&
-							timeline.onCopy !== undefined ? (
-								<CopyMarkdownButton onCopy={timeline.onCopy} />
+							timeline.copy !== undefined ? (
+								<CopyWorkAction {...timeline.copy} />
 							) : undefined
 						}
 					>

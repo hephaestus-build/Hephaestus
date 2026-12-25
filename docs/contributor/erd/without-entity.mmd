@@ -54,15 +54,45 @@ erDiagram
         VARCHAR(255) locked_by "NOT NULL"
     }
 
+    SupportShare {
+        UUID id PK
+        BIGINT account_id FK "NOT NULL"
+        BIGINT recipient_account_id FK "NOT NULL"
+        BIGINT workspace_id FK "NOT NULL"
+        UUID turn_id "NOT NULL"
+        VARCHAR(64) text_digest
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+        TIMESTAMPTZ revoked_at
+        INTEGER read_count "NOT NULL"
+        TIMESTAMPTZ last_read_at
+    }
+
+    WorkspacePracticeRepository {
+        BIGINT workspace_id PK,FK
+        VARCHAR(255) directory "NOT NULL"
+        BIGINT repository_item_id "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        VARCHAR(64) sync_commit
+        JSONB sync_report
+        TIMESTAMPTZ synced_at
+    }
+
     Account["Account · Accounts"]
     MentorRequest["MentorRequest · Mentor"]
+    Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     Account ||--|| AccountPublicActivityHiddenByDefault : has
+    Workspace ||--|| WorkspacePracticeRepository : has
 
     %% One-to-Many relationships
     MentorRequest ||--o{ ReplyCoverage : references
+    Account ||--o{ SupportShare : account_id
+    Account ||--o{ SupportShare : recipient_account_id
+    Workspace ||--o{ SupportShare : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -72,3 +102,4 @@ erDiagram
 
     class Account referenceEntity
     class MentorRequest referenceEntity
+    class Workspace referenceEntity

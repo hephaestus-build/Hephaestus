@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import java.util.Collection;
 import java.util.HashMap;
@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TeamItemAttribution {
     private final TeamItems items;
-    private final PersonProcessingSuppression suppression;
+    private final SourceSuppressions suppressions;
 
     /** Reads each kind once. A missing item or a kind with no attribution owner cannot be read. */
     public Read check(long workspaceId, Collection<Long> itemIds) {
@@ -26,7 +26,7 @@ public class TeamItemAttribution {
         kinds.forEach((id, kind) ->
                 byKind.computeIfAbsent(kind, key -> new HashSet<>()).add(id));
         var readable = new HashSet<>(kinds.keySet());
-        byKind.forEach((kind, ids) -> readable.removeAll(suppression.suppressedSources(workspaceId, kind, ids)));
+        byKind.forEach((kind, ids) -> readable.removeAll(suppressions.suppressed(workspaceId, kind, ids)));
         return new Read(workspaceId, Set.copyOf(readable));
     }
 

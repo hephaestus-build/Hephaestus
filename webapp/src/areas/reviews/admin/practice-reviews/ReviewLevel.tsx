@@ -8,7 +8,6 @@ import type {
 	ReviewJob,
 	ReviewPractice,
 	ReviewResultCounts,
-	ReviewUsage,
 	ReviewUsageAttempt,
 } from "@/api/types.gen";
 import { formatTokens } from "@/areas/ai-models/admin/usage/usage-utils";
@@ -56,7 +55,6 @@ import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { durationText } from "@/lib/dates";
 import { itemKindNoun, itemName } from "@/lib/item-kinds";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
-import { formatCostUsd } from "@/lib/money";
 import { hasText } from "@/lib/text";
 
 import { firstStartedAt, jobPhases } from "./job-utils";
@@ -71,9 +69,9 @@ import {
 	type TechnicalFact,
 } from "./RecordSheet";
 import { RequestReviewAction } from "./RequestReviewAction";
-import { reviewCacheUsage } from "./review-cache-usage";
 import { resultLevel } from "./review-levels";
 import { feedbackSlots, type ReviewListTarget } from "./review-outcomes";
+import { attemptCostText, costText, inputFromCacheText, reviewCacheUsage } from "./review-usage";
 import { ReviewActions } from "./ReviewActions";
 import { ReviewStatusMark } from "./ReviewBadges";
 import { ReviewDayTime } from "./ReviewDayTime";
@@ -720,7 +718,6 @@ function ReviewPracticeList({
 											workspaceSlug={workspaceSlug}
 											practiceSlug={practice.practiceSlug}
 											practiceName={practice.practiceName}
-											editedIn={practice.editedIn}
 											reviewId={review.id}
 											run={practice.script}
 											details={false}
@@ -734,33 +731,6 @@ function ReviewPracticeList({
 			})}
 		</ul>
 	);
-}
-
-function costText(usage: ReviewUsage): string {
-	const { attempts, costUsd, priced } = usage;
-	if (attempts.length === 0) {
-		return "No usage recorded";
-	}
-	if (priced && costUsd !== null) {
-		// A cost that counts an unmeasured call's upper bound is a ceiling, never an exact cost.
-		const cost = `${usage.includesUpperBound ? "Up to " : ""}${formatCostUsd(Number(costUsd))}`;
-		return attempts.length > 1 ? `${cost} over ${attempts.length} attempts` : cost;
-	}
-	const unpriced = attempts.filter((attempt) => attempt.pricingState === "UNPRICED").length;
-	return unpriced === 1
-		? "Not known: 1 attempt has no price"
-		: `Not known: ${unpriced} attempts have no price`;
-}
-
-function attemptCostText(attempt: ReviewUsageAttempt): string {
-	if (attempt.pricingState === "NO_CHARGE") {
-		return "no charge";
-	}
-	if (attempt.costUsd === null) {
-		return "no price known";
-	}
-	const cost = formatCostUsd(Number(attempt.costUsd));
-	return attempt.includesUpperBound ? `up to ${cost}, usage of some calls not measured` : cost;
 }
 
 function UsageAttempts({ attempts }: { attempts: ReviewUsageAttempt[] }) {
@@ -855,28 +825,6 @@ function ReviewJobEntry({
 			)}
 		</li>
 	);
-}
-
-const cachePercent = new Intl.NumberFormat("en-US", {
-	style: "percent",
-	maximumFractionDigits: 1,
-});
-
-function inputFromCacheText({
-	read,
-	written,
-	input,
-	readShare,
-}: ReturnType<typeof reviewCacheUsage>): string {
-	if (readShare === undefined) {
-		return "No usage recorded";
-	}
-	if (read === 0 && written === 0) {
-		return "None reported";
-	}
-	const percentage =
-		readShare > 0 && readShare < 0.001 ? "Under 0.1%" : cachePercent.format(readShare);
-	return `${percentage} of ${formatTokens(input)} tokens`;
 }
 
 function technicalFacts(review: ReviewDetail): TechnicalFact[] {

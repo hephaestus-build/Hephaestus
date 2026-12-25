@@ -7,8 +7,8 @@ import java.util.UUID;
 
 /**
  * The mentor's named admission of feedback for a review that its seal closed (ADR 0160): an item review pinned to the
- * mentor, sealed, and complete or partial. It prepares the package as a running review's is prepared, then the gate,
- * approval and the delivery queue take it, with the copy deadline counted from the seal. The same package returns its
+ * mentor, sealed, and complete or partial. It prepares the package as a running review's is prepared, then the gate
+ * and the delivery queue take it, with the copy deadline counted from the seal. The same package returns its
  * receipt; a different package for the same feedback is refused. MANDATORY: it runs in the caller's transaction, which
  * a refusal rolls back.
  */

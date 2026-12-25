@@ -52,7 +52,7 @@ public class CatalogOriginPresenter {
 
     public List<PracticeVersionDTO> history(Practice practice) {
         long workspaceId = Objects.requireNonNull(practice.getWorkspace().getId());
-        var rows = versionRepository.findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(
+        var rows = versionRepository.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(
                 workspaceId, practice.getId());
         var creators = creators(workspaceId, rows);
         List<PracticeVersionDTO> history = new ArrayList<>();
@@ -123,6 +123,7 @@ public class CatalogOriginPresenter {
                 current,
                 practice.getGroup() == null ? null : practice.getGroup().getSlug(),
                 practice.getPosition(),
+                practice.getState(),
                 new FeedbackModeAssignmentDTO(
                         practice.getFeedbackMode(),
                         effective.mode(),
@@ -130,7 +131,6 @@ public class CatalogOriginPresenter {
                         practice.isWorkCopyEnabled(),
                         FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
                 origin(practice, effectiveCatalog),
-                practice.getEditedIn(),
                 identity,
                 identity != null && PracticeIdentities.portable(identity.key()),
                 practice.getCreatedAt(),

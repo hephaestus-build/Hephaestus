@@ -486,9 +486,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         jdbc.update(
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
-                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
+                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at, wanted, seen)
                 VALUES (uuidv7(), ?, 'EDIT_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED',
-                  jsonb_build_object('feedbackId', ?::text), ?, 8, now() - interval '1 second', now(), now())
+                  jsonb_build_object('feedbackId', ?::text), ?, 8, now() - interval '1 second', now(), now(), 'PRESENT', 'NOTHING')
                 """,
                 workspaceId,
                 lane,
@@ -967,9 +967,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private void retainFailedSend(long workspaceId, String idempotencyKey, String deliveryKey) {
         jdbc.update("""
             INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key,
-                state, attempts, max_attempts, stop_reason, ended_at, created_at, updated_at, next_attempt_at)
+                state, attempts, max_attempts, stop_reason, ended_at, created_at, updated_at, next_attempt_at, wanted, seen)
             VALUES (gen_random_uuid(), ?, 'DELIVER_FEEDBACK', ?, ?, ?, 'FAILED', 1, 3,
-                'REJECTED', now(), now(), now(), now())
+                'REJECTED', now(), now(), now(), now(), 'PRESENT', 'NOTHING')
             """, workspaceId, "feedback:" + feedbackId, idempotencyKey, deliveryKey);
     }
 

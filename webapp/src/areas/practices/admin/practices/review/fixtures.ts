@@ -11,7 +11,6 @@ export function reviewSettings(
 	return {
 		etag: '"0"',
 		generatedPaths: {},
-		revision: "0",
 		cooldownMinutes: 30,
 		cooldownMinutesOverride: null,
 		defaultFeedbackMode: "AUTOMATIC",

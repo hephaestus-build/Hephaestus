@@ -463,6 +463,34 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDeleteOnlyItsOwnNote() {
+        rest.answer(200, Map.of("id", 1, "username", "bot"));
+        rest.answer(200, restNote(5303062, "DiffNote", posted(item("fix", "result:a:0")), 1));
+        rest.answer(204, "");
+        var copy = copy("gid://gitlab/DiffNote/5303062");
+
+        assertThat(channel.delete(target(), List.of(copy)))
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.GONE));
+        assertThat(rest.calls())
+                .extracting(ScriptedGitLabRest.Call::method, ScriptedGitLabRest.Call::path)
+                .containsExactly(
+                        tuple(HttpMethod.GET, "/api/v4/user"),
+                        tuple(HttpMethod.GET, NOTES + "5303062"),
+                        tuple(HttpMethod.DELETE, NOTES + "5303062"));
+        verify(egressGuard).requireDeliveryAllowed("gitlab.delete-feedback-copy");
+
+        rest.answer(200, Map.of("id", 1, "username", "bot"));
+        rest.answer(200, restNote(5303062, "DiffNote", posted(item("fix", "result:a:0")), 2));
+        assertThat(channel.delete(target(), List.of(copy)))
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT));
+        assertThat(rest.calls())
+                .filteredOn(call -> HttpMethod.DELETE.equals(call.method()))
+                .hasSize(1);
+    }
+
+    @Test
     void shouldNotCallAnUnreadableMergeRequestAMissingCopy() {
         for (int status : List.of(403, 404, 200)) {
             rest.answer(200, Map.of("id", 1));

@@ -61,23 +61,17 @@ async function reviewByQuestions(
 	answers: readonly object[] = ANSWERS,
 	environment: Record<string, string> = {},
 	readsSources?: string[],
-	partial?: string,
+	captured?: { kind: string; state: object },
 ) {
 	const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-question-sessions-")));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	stagePractices(cwd, [{ slug: "test-practice", questions: QUESTIONS, readsSources }]);
-	if (partial !== undefined) {
+	if (captured !== undefined) {
 		const manifest = readJsonFile(cwd, "evidence/manifest.json");
 		const sources = field(manifest, "sources");
 		assert.ok(Array.isArray(sources));
-		for (const source of sources.filter((entry) => field(entry, "kind") === partial)) {
-			Object.assign(source, {
-				state: {
-					availability: "AVAILABLE",
-					completeness: "PARTIAL",
-					limitations: ["NOT_CAPTURED"],
-				},
-			});
+		for (const source of sources.filter((entry) => field(entry, "kind") === captured.kind)) {
+			Object.assign(source, { state: { availability: "AVAILABLE", ...captured.state } });
 		}
 		writeFileSync(path.join(cwd, "evidence/manifest.json"), JSON.stringify(manifest));
 	}
@@ -216,7 +210,10 @@ void test("a question session's brief is all that it can read, also when the rev
 });
 
 void test("a question session is told which source was captured only in part, and claims no absence from it", async (t) => {
-	const { cwd, exit } = await reviewByQuestions(t, ANSWERS, {}, undefined, "scm.pull-request.core");
+	const { cwd, exit } = await reviewByQuestions(t, ANSWERS, {}, undefined, {
+		kind: "scm.pull-request.core",
+		state: { completeness: "PARTIAL", limitations: ["NOT_CAPTURED"] },
+	});
 
 	const [call] = capturedLines(cwd, "model-requests");
 	const turn = String(field(call, "turn"));
@@ -236,6 +233,27 @@ void test("a question session is told which source was captured only in part, an
 		/captured only in part or too large to show\s+can hold more than you see: never say that something is absent from it/u,
 	);
 });
+
+for (const [extent, words] of [
+	[
+		"PART_OF_PAGE",
+		"Only a part of the board was sent. Nothing is known about the rest. Call something missing only in the part that was sent, never on the page or the board.",
+	],
+	["WHOLE_PAGE", "One whole page was sent. If the file has other pages, they were not sent."],
+] as const) {
+	void test(`a question session reads beside the work that its extent is ${extent}`, async (t) => {
+		const { cwd, exit } = await reviewByQuestions(t, ANSWERS, {}, undefined, {
+			kind: "scm.pull-request.core",
+			state: { completeness: "COMPLETE", extent },
+		});
+
+		const [call] = capturedLines(cwd, "model-requests");
+		const turn = String(field(call, "turn"));
+		assert.ok(turn.includes(`### \`evidence/metadata.json\`\n${words}\n\`\`\``), exit.stderr);
+		// The extent is no limit of the reading: what was sent was read whole.
+		assert.doesNotMatch(turn, /captured only in part/u);
+	});
+}
 
 /** The refusal that the second call of a question reads. */
 function correctionOf(cwd: string): string {
@@ -296,6 +314,7 @@ void test("an answer of no about a part that the review did not read asks only f
 
 for (const reason of [
 	"met_on_incomplete_capture",
+	"consulted_source_unread",
 	"absence_not_searched",
 	"absence_hits_unexplained",
 	"absence_unbounded",

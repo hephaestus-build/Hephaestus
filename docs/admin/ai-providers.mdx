@@ -240,11 +240,43 @@ A blocked test keeps the previous result. A blocked draft leaves the report to f
 
 Each workspace has two monthly budgets for each UTC calendar month. They are never added together:
 
-- **Shared-model budget**: caps the workspace's spend on the models that you share, which your provider account pays for. Set it in **Instance administration → AI usage** with **Set budget** or **Change budget** on the workspace's row.
+- **Shared-model budget**: caps the workspace's spend on the models that you share, which your provider account pays for. Set it in **Instance administration → AI usage** with **Choose budget** or **Change budget** on the workspace's row.
 - **Provider cap**: caps the workspace's spend on its own provider. A workspace admin sets it, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 
-Both are uncapped by default, and **Remove cap** clears one.
+Each budget is a choice: a monthly amount, or **No limit**.
+To choose, open the budget's dialog and save an amount, or select **No limit**.
 To stop shared-model spend in the middle of a month, set the budget to $0.
+
+Until someone chooses a budget, the model calls that it pays for wait.
+A practice review waits, and it is cancelled after 7 days.
+A repository review does not start, and a recurring check pauses until the choice.
+
+A conversation answer says who chooses the budget.
+Only a model with **No metered API cost** still runs, and **Test tool choice** still tests a model.
+You choose the shared-model budget. A workspace admin chooses the provider cap.
+
+You can set the shared-model budget that each new workspace starts with.
+Go to **Instance administration → AI models**, then use **Set default** or **Change default** in **Budget for new workspaces**.
+Save an amount, or select **No limit**.
+The default applies only to workspaces that are created after you save it.
+Existing workspaces keep their budgets.
+
+To remove the default, select **Clear default**.
+Without a default, a new workspace has no shared-model budget, and its row shows **Not chosen**.
+The provider cap of a new workspace has no default.
+It shows **Not chosen** until a workspace admin chooses it.
+
+The upgrade keeps every amount, including $0, and every explicit choice of **No limit**.
+It does not apply the instance default to existing workspaces.
+Each empty shared-model budget and provider cap keeps **No limit (not chosen by a person)**.
+Save an amount, or select **No limit** to confirm it.
+
+During a rolling upgrade, the previous release can create a workspace or remove a cap after the migration.
+Paid calls for a budget that still shows **Not chosen** wait until an admin chooses it.
+
+The API changes in the same way.
+Send `{"monthlyBudgetUsd": 50}` for a limit, or `{"unlimited": true}` for no limit.
+A request with a null or missing amount and without `"unlimited": true` gets 422 `budget-choice-required`, and nothing changes.
 To stop all AI work of a workspace, turn off its practice reviews and conversation models, not its budget.
 
 When a budget is reached, its work pauses, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
@@ -344,7 +376,43 @@ Click **Test tool choice** again after the provider changes it.
 On a **Messages API (Anthropic)** model, a feedback composition and the mentor's answer to a review send no value.
 A level that the model does not accept fails the call.
 
+### Temperature in conversations
+
+In a conversation, in the app or in Slack, Hephaestus asks the model for temperature 0.
+With it, the model varies its words less. You cannot set another value.
+
+Some models, often reasoning models, refuse such a call: they answer with status 400 or 422 and name the temperature.
+Hephaestus then sends the call again without the temperature, and does the same for the other calls of that answer.
+The person still gets an answer. For you, this means:
+
+- Each answer starts with one more, refused call. It uses no tokens. The server logs it as a failed model call with status 400 or 422.
+- The model writes at its own default temperature, so its words vary more. A reply to a person in distress can come in the wrong language, or lack a crisis line, more often.
+
+For conversations, prefer a model that accepts temperature 0.
+Through the Messages API, Hephaestus sends no temperature in two cases:
+
+- A **Reasoning effort** makes a known Claude model think.
+- Hephaestus knows that the Claude model takes no temperature.
+
+Every other model on this API gets temperature 0 and can refuse it, as described above.
+
 ## Troubleshooting
+
+### The provider refuses the API key
+
+**AI models** shows this message when a provider answered a model call with HTTP 401, for example because the key expired or was revoked.
+It says when the provider first refused the key.
+Until you repair the key, the models of the connection cannot answer: no practice review and no conversation can use them.
+
+1. At the provider, check that the key is still valid. If it is not, create a new one.
+2. Enter the new key, as [Rotate the API key](#rotate-the-api-key) describes.
+
+A new key clears the message. If the provider refuses the new key too, the message comes back with the next model call.
+If you repaired the same key at the provider, the next successful model call clears the message.
+**Test changes** and **Test and fetch models** do not clear it, because some providers list their models without a valid key.
+
+HTTP 403 does not cause this message, because some providers send it for one model that the key cannot use.
+For a workspace's own provider, only the **AI models** page of that workspace shows the message.
 
 ### Test and fetch models fails
 

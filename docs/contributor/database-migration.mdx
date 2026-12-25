@@ -363,7 +363,7 @@ A change can drop, rename and convert in one release. The operator returns to th
 
 If a server of the previous release can fail or write wrong data on the new schema, add a `.migration` fragment whose heading starts with `#### 🔴 Stop every role`.
 The reconciler of a pull-based host reads that heading. The compatibility guard does not ask for it.
-[A host that follows commits](../admin/pull-based-deployment#settings-for-the-chart) does not stop its server for it.
+[A host that follows commits](../admin/pull-based-deployment#settings-for-the-chart) stops its own server for it, then applies the commit.
 
 `stopEveryRoleEntries` in `scripts/lib/migration-guide.ts` holds the condition: the upgrade starts from a release before 1.0.0.
 While it is true, the compatibility guard reports its findings and does not fail for them. It still fails for an upgrade floor that the latest release does not have.
@@ -488,6 +488,8 @@ The 1.0 cutover dropped every earlier pending contraction.
 
 | Object                                                                           | Changelog that stopped writing it | Exclusion to remove               |
 | -------------------------------------------------------------------------------- | --------------------------------- | --------------------------------- |
+| `workspace_practice_repository` | `20261224131559-refactor-practices-live-in-hephaestus.xml` | `table:workspace_practice_repository` |
+| `git_commit.signature_signer_login` | None: the GitHub sync stopped writing it. The erasure, the person export and a trigger still use it. From 1.0.0 on, one release must end that use, and only a later one drops the column. | `column:signature_signer_login` |
 
 ## CI validation
 
@@ -519,13 +521,18 @@ The 1.0 cutover dropped every earlier pending contraction.
    It compares the fingerprint of the upgraded schema with a fresh install.
    It checks readiness, seeded relationships, the practice catalog and authenticated reads.
    Release publication depends on this upgrade. The same procedure runs weekly.
-   A merge group runs it on its own images when it changes a changelog or `UpgradeFloor`.
+   A merge group runs it on its own images when it changes an upgrade input, such as a changelog or `UpgradeFloor`.
+   [`ci:full`](./ci-cd.mdx#reproduce-a-queue-tier-failure) runs it on a pull request with such a change.
    Thus, a migration that breaks the upgrade fails before it merges.
    [Previous release on the new schema](#previous-release-on-the-new-schema) describes its other checks.
    A second job of the same workflow runs `scripts/postgres-major-upgrade-test.ts`.
    The latest release seeds a PostgreSQL 18 cluster.
    The candidate's image upgrades it to 19 as an operator does ([ADR 0189](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md)).
-   It checks each way back to 18, and that the latest release runs after each one.
+   It checks each way back to 18.
+   The return from a failed link upgrade and the return after a copy keep the old cluster.
+   Its dump, configuration files and passwords must not change.
+   After a restore into a new cluster, the latest release must run again.
+   Each part runs on its own copy of the seeded cluster. Up to three parts run at the same time.
    It measures the space that a link and a copy take on the volume.
    It fails if one takes more than the upgrade reserved.
 

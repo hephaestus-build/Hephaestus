@@ -81,6 +81,26 @@ class CompositionToolTraceTest {
         assertThat(tools.toString().length()).isLessThanOrEqualTo((int) JobEvidenceFiles.TRACE_BYTE_BUDGET);
     }
 
+    /** A draft can be refused because it repeats a key. The trace then keeps what was refused, not the key. */
+    @Test
+    void shouldKeepNoKeyOfARefusedDraftInTheTrace() {
+        var job = RuntimeReviewTestData.job();
+        var identity = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1L, 1, UUID.randomUUID());
+        when(admission.ownedJob(identity)).thenReturn(job);
+        var key = "glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0";
+
+        trace.record(
+                identity,
+                "check",
+                "check_package",
+                mapper.createObjectNode().put("body", "Revoke " + key + " first."),
+                "refused: " + key,
+                new CompositionToolTrace.Decision(FeedbackDestination.PRACTICE_PAGE, "draft", null, false, null));
+
+        assertThat(tools.at("/0/arguments/body").asString()).isEqualTo("Revoke glpat-*** first.");
+        assertThat(tools.at("/0/outcome").asString()).isEqualTo("refused: glpat-***");
+    }
+
     @Test
     void shouldCheckCustodyAndNeverReadTheRetainedFilesWhenItRecordsAndReadsACall() {
         var job = RuntimeReviewTestData.job();

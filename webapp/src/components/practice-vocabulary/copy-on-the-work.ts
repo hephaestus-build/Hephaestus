@@ -38,6 +38,8 @@ export type CopyOnTheWork =
 	| { copyState: "WITHHELD"; item: ItemRef; reason: string }
 	/** A later review of the same work updated the copy. Only that review's card has its commands. */
 	| { copyState: "UPDATED_LATER"; item: ItemRef }
+	/** The reader asked to remove the comment with a disagreement. It does not come back. */
+	| { copyState: "REMOVAL_ASKED" | "REMOVED"; item: ItemRef }
 	/** A state that this build does not know: an open code. It says only what is certain. */
 	| { copyState: "UNKNOWN"; item: ItemRef };
 
@@ -90,6 +92,9 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">
 	WITHHELD: "The copy was not posted on the work.",
 	UPDATED_LATER:
 		"A later review of this work updated the copy. Use the newer card for this work to manage it.",
+	REMOVAL_ASKED:
+		"You asked Hephaestus to remove its comment. Until the removal is confirmed, the comment can still be on your work.",
+	REMOVED: "Hephaestus removed its comment from your work, as you asked.",
 };
 
 /** How far an edit of a posted copy is; a state that this build does not know says nothing. */
@@ -118,6 +123,8 @@ export interface CopySummary {
 	copyState: CopyState;
 	/** Only a staged copy has one, and not every staged copy. */
 	deadlineAt?: Date;
+	/** Whether a disagreement with this card can also remove a comment. The server decides it. */
+	removable?: boolean;
 }
 
 /** The one line of a closed card: the sentences that the opened section says for the same state. */

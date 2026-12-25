@@ -102,6 +102,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
             // with the job. Only the time of acceptance stays with the review.
             "composition_record",
+            // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
+            // account.
+            // The people beside a plan are in the mentoring_plan_person store.
+            "mentoring_plan",
+            "mentoring_plan_version",
             "team_advice_source",
             "team_advice_decision_source",
             // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes
@@ -134,14 +139,15 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Which conversation entry an attempt read, and its revision: entry ids, no words and no person. A row
             // goes with the entry it names, so a person's erasure deletes it with their conversations.
             "basis_edge",
-            // Which advice revision an attempt read: ids, no words and no person. A row goes with the revision.
-            "basis_advice_edge",
             // Sources of an attempt (documents, repositories and team work). Only ids, paths and revisions are
             // stored. A person's erasure deletes these rows with the turns in their conversations.
             "basis_source_edge",
             "commit_pull_request",
             "connection",
             "connection_activity",
+            // Which issues, merge requests and comments a provider deleted: a repository and the provider's ID, no
+            // words and no author.
+            "deleted_item",
             "fx_rate",
             // One time: how far the next redelivery run reads back in the GitHub App's delivery list.
             "github_webhook_redelivery_position",
@@ -179,7 +185,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_setup",
             "review_setup_practice",
             "review_setup_team",
-            "team_feedback", // How a team review's feedback ended: a review, a state and a reason code.
             "workspace_practice_repository", // A repository item id and a directory.
             "review_scope_repository",
             "pull_request_closing_issue",
@@ -496,8 +501,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Pattern END = Pattern.compile("(?i)\\bEND\\b");
 
     /** The parameters of a person's frozen scope ({@code JdbcPersonDataStore#parameters}). */
-    private static final Set<String> SCOPE_PARAMETERS =
-            Set.of("account", "users", "identities", "conversations", "documents", "items", "derivedJobs");
+    private static final Set<String> SCOPE_PARAMETERS = Set.of(
+            "account", "users", "identities", "conversations", "documents", "items", "derivedJobs", "derivedResults");
 
     /** The {@code table.column} pairs that the registered stores and their catalogs erase. */
     private static Set<String> erasedColumns(List<? extends PersonDataContributor> stores, List<?> catalogs) {

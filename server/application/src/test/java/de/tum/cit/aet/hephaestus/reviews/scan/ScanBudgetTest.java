@@ -41,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -64,6 +65,7 @@ class ScanBudgetTest extends BaseUnitTest {
             ReviewStatus.RUNNING,
             BigDecimal.TEN,
             Instant.now(),
+            false,
             false,
             true,
             true,
@@ -99,7 +101,9 @@ class ScanBudgetTest extends BaseUnitTest {
                 .thenAnswer(
                         call -> Optional.of(BigDecimal.valueOf((long) call.getArgument(1) + (long) call.getArgument(2))
                                 .movePointLeft(6)));
-        when(monthly.verdict(eq(1L), any())).thenAnswer(call -> monthlyDecision.forFunding(call.getArgument(1)));
+        when(monthly.verdict(eq(1L), any()))
+                .thenAnswer(call -> monthlyDecision.forFunding(
+                        call.getArgument(1, ModelRoute.class).funding()));
     }
 
     @Test
@@ -138,6 +142,19 @@ class ScanBudgetTest extends BaseUnitTest {
         when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
         admitPricedModel(new LlmBudgetDecision(LlmBudgetBlockReason.EXHAUSTED, LlmBudgetBlockReason.NONE));
         assertThat(budget.permits(scan, List.of(assignment))).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"INSTANCE, An instance admin", "WORKSPACE, A workspace admin"})
+    void shouldNameWhoChoosesWhenAnUnchosenMonthlyBudgetHoldsAScan(UsageFundingSource funding, String chooser) {
+        when(modelUsage.reviewSpend(1L, scan.review().id())).thenReturn(new ReviewSpend(BigDecimal.ZERO, true));
+        admitPricedModel(
+                new LlmBudgetDecision(LlmBudgetBlockReason.NOT_CHOSEN, LlmBudgetBlockReason.NOT_CHOSEN), funding);
+
+        assertThatThrownBy(() -> budget.permits(scan, List.of(assignment)))
+                .isInstanceOf(ScanBudgetNotChosenException.class)
+                .hasMessageContainingAll("Nobody has chosen", chooser);
+        verify(admission, never()).cost(any(), any(Long.class), any(Long.class));
     }
 
     @Test

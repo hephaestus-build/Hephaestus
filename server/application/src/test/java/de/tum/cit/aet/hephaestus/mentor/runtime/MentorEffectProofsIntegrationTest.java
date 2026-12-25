@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
@@ -94,6 +95,9 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ReviewEndings endings;
+
+    @Autowired
     private ExhaustedClaims exhausted;
 
     @Autowired
@@ -107,6 +111,9 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentActions actions;
+
+    @Autowired
+    private ActionRevisions revisions;
 
     @Autowired
     private PersonDataCopyFence copies;
@@ -180,7 +187,15 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         when(basis.isCurrent(any(), any(), any(), any())).thenReturn(true);
         effects = new MentorEffects(
-                effectRows, places, actions, authorization, coverage, coverageRows, meters, Clock.systemUTC());
+                effectRows,
+                places,
+                actions,
+                revisions,
+                authorization,
+                coverage,
+                coverageRows,
+                meters,
+                Clock.systemUTC());
         var rules = new MessageKindRules(
                 authorization,
                 bases(),
@@ -199,7 +214,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 sourceEvidence,
                 List.of(rules),
                 signals,
-                exhausted);
+                exhausted,
+                endings);
     }
 
     @Test
@@ -623,12 +639,29 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     void shouldReArmAnUnconfirmedNoticeWhileItsQuestionIsStillBeingAnswered() {
         ask(message());
         UUID failed = notice();
-        endAction(noticeKey());
+        var action = effect(noticeKey()).get("action_id");
+        String marker =
+                owner.queryForObject("SELECT delivery_key FROM agent_action WHERE id = ?", String.class, action);
+        claimAction(noticeKey());
+        owner.update("""
+                UPDATE agent_action SET state = 'UNCERTAIN', seen = 'UNKNOWN', stop_reason = 'WRITE_UNCONFIRMED',
+                       payload = NULL, leased_until = NULL, ended_at = clock_timestamp()
+                 WHERE workspace_id = ? AND idempotency_key = ?
+                """, workspace, noticeKey());
 
         settle(failed, new EffectOutcome.Unconfirmed());
 
         assertThat(notice()).isNotEqualTo(failed);
-        assertThat(effect(noticeKey())).containsEntry("outcome", null);
+        assertThat(effect(noticeKey())).containsEntry("outcome", null).containsEntry("action_id", action);
+        assertThat(owner.queryForMap(
+                        "SELECT state, wanted_revision, seen, delivery_key, payload ->> 'effectId' AS effect FROM agent_action WHERE id = ?",
+                        action))
+                .as("the action of the first notice carries the new one, and still knows of the unclear write")
+                .containsEntry("state", "ADMITTED")
+                .containsEntry("wanted_revision", 2)
+                .containsEntry("seen", "UNKNOWN")
+                .containsEntry("delivery_key", marker)
+                .containsEntry("effect", notice().toString());
     }
 
     /**

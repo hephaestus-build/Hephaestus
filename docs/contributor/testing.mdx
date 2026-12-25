@@ -72,6 +72,28 @@ Behavior quality is a measurement on labelled cases ([Feedback quality evaluatio
 Label each failure mode pass or fail. Validate a model judge against human labels before you use its result.
 A safety rule, such as the rule that quoted instructions are data, gets labelled cases, not a wording pin.
 
+### Refused in a new test
+
+`vp run gate:test-faults` refuses these faults in the server tests and the component tests, and its message names the right way for each one:
+
+| Fault | What it is |
+| --- | --- |
+| `own-context` | An annotation for a configuration, a property or a mock bean, each of which can start the server once more |
+| `whole-table` | A test outside the `database` tier that clears or counts a whole table |
+| `real-wait` | A test that waits for time to pass, not for an event |
+| `own-process` | A process or a container that a test starts |
+| `mocked-entity` | A mock of an entity that the test can build, with `TestEntities` or its setters |
+| `only-mock-calls` | A test that checks only which calls a mock got |
+| `no-check` | A test that checks nothing |
+| `second-class` | A second test class for a product class in the same tier |
+| `beside-story` | A test in the `.test.tsx` of a web app component that has a story |
+
+An event that the code publishes is an outcome, so a check of the event publisher is not `only-mock-calls`.
+
+There is no list of exceptions.
+The tests on the base are the allowance: a change can move a fault to another test, but not add one.
+`vp run report:test-faults` counts what is left.
+
 ### Delete a test
 
 Delete a test when other tests catch the same faults, or when nobody depends on its behavior.
@@ -107,6 +129,8 @@ Maintainers run the report each month. They apply the two checks to the top entr
   The application connects as `hephaestus_app`, and Liquibase migrates as `hephaestus_owner`, as in production ([Database roles](../admin/helm-chart#database-roles)).
   The application role cannot change the schema. A fixture that changes it uses `PostgreSQLTestContainer.ownerJdbc()`.
 - For webhook tests, deserialize recorded fixtures into the handler's event DTO.
+- In this tier, Mockito makes each mock as a subclass. Thus it refuses a record, an enum, a final class and a static method.
+  Use a real object with the values that the test needs. The JDK's clock is final too: `SpiedClock` stands in for it.
 
 The `test` profile starts no background work: no scheduled task, provider-event claimer, startup thread or `LISTEN` subscriber that acts on its own.
 `hephaestus.background-work.enabled` is false there, as in the `specs` and `cds-training` profiles.
@@ -459,7 +483,7 @@ A skip that depends on the environment, such as missing live credentials, is not
 A test waits for an event, not for elapsed time.
 A fixed sleep makes a test slow when the event comes early and flaky when it comes late.
 Lint refuses `setTimeout` in a TypeScript test, also when it is imported from `node:timers/promises`.
-The PMD test rules refuse `Thread.sleep` and `TimeUnit.sleep` in a Java test.
+`vp run gate:test-faults` refuses `Thread.sleep` in a Java test.
 Wait with fake timers, `vi.waitFor`, `expect.poll`, Awaitility or a latch.
 
 A browser test waits for what proves the page is ready: an element, a response, or `settled(page)` from `webapp/e2e/screenshots/settled.ts`.
@@ -469,8 +493,8 @@ A browser test waits for what proves the page is ready: an element, a response, 
 Lint refuses `networkidle`.
 A poll or a request that never ends can hold that state off for the whole test, and the timeout then names no cause.
 
-When the elapsed time is the behavior under test, suppress the rule on that line and write the reason:
-`// oxlint-disable-next-line no-restricted-globals -- <reason>`, `// oxlint-disable-next-line no-restricted-imports -- <reason>` on the import, or `// NOPMD - <reason>`.
+When the elapsed time is the behavior under test in TypeScript, suppress the rule on that line and write the reason:
+`// oxlint-disable-next-line no-restricted-globals -- <reason>`, or `// oxlint-disable-next-line no-restricted-imports -- <reason>` on the import.
 In main code, PMD refuses an empty catch block that has no comment.
 In any Java file, it refuses a `TODO`, `FIXME`, `HACK` or `XXX` comment.
 

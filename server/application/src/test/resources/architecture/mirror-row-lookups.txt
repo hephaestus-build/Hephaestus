@@ -38,25 +38,44 @@ work.scm.domain.capture.ScmRepositoryCheckouts#reviewHead -> PullRequestReposito
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.CommitErasure#markActors -> CommitRepository#markErased | NO_REQUEST an erasure removes the person whom the provider named
+work.scm.domain.commit.CommitErasure#remove -> CommitErasureRepository#deleteContributorsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
+work.scm.domain.commit.CommitErasure#remove -> CommitErasureRepository#lockCommits | NO_REQUEST an erasure removes the person whom the provider named
+work.scm.domain.commit.CommitErasure#remove -> CommitErasureRepository#lockQuestions | NO_REQUEST an erasure removes the person whom the provider named
+work.scm.domain.commit.CommitErasure#remove -> CommitErasureRepository#markPlacesOfEmail | NO_REQUEST an erasure removes the person whom the provider named
+work.scm.domain.commit.CommitErasure#removeEmailExcept -> CommitErasureRepository#findCommitsWithEmail | NO_REQUEST an erasure removes the person whom the provider named
 work.scm.domain.commit.CommitObservation#store -> CommitRepository#upsertCommit | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitObservation#storePush -> CommitRepository#upsertPushedCommit | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.ErasedCommitActors#erased -> CommitRepository#nativeUserErased | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.ErasedCommitActors#holdNoneErased -> CommitRepository#providerIdOfCommit | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.ErasedCommitActors#removeEmail -> CommitRepository#providerIdOfCommit | NO_REQUEST an erasure removes the person whom the provider named
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#<init> -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#defer -> CommitIdentityResolutionRepository#defer | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#measure -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#pendingEmails -> CommitIdentityResolutionRepository#findPendingEmails | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedAuthors -> CommitIdentityResolutionRepository#findRepositoriesWithUnlinkedAuthors | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedAuthors -> CommitIdentityResolutionRepository#queueUnlinkedAuthors | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#run -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#apply -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionService#endErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.deleteditem.DeletedItems#add -> DeletedItemRepository#insert | NO_REQUEST a sync or webhook records the deletion that the provider reported
+work.scm.domain.deleteditem.DeletedItems#add -> DeletedItemRepository#lockToDelete | NO_REQUEST a sync or webhook records the deletion that the provider reported
+work.scm.domain.deleteditem.DeletedItems#contains -> DeletedItemRepository#count | NO_REQUEST a sync or webhook asks for the item that the provider named
+work.scm.domain.deleteditem.DeletedItems#contains -> DeletedItemRepository#lockToStore | NO_REQUEST a sync or webhook asks for the item that the provider named
+work.scm.domain.issue.DeletedIssues#erase -> IssueRepository#findAllById | NO_REQUEST the deletion sweep of a sync names the issues or merge requests
+work.scm.domain.issue.DeletedIssues#eraseOne -> IssueRepository#deleteClosingLinks | NO_REQUEST a deletion event of the provider, or the deletion sweep of a sync, names the issue
+work.scm.domain.issue.DeletedIssues#findIssues -> IssueRepository#findIssuesToProve | NO_REQUEST the deletion sweep of a sync names the repository
+work.scm.domain.issue.DeletedIssues#findPullRequests -> IssueRepository#findPullRequestsToProve | NO_REQUEST the deletion sweep of a sync names the repository
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#countChildrenByParentIssueId | HELD the version is of an item that the source access admitted
 work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#findByIdWithRepository | HELD the version is of an item that the source access admitted
 work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> IssueCommentRepository#findStoredByIssueId | HELD the version is of an item that the source access admitted
 work.scm.domain.item.PullRequestChecksSource#checks -> PullRequestRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffAuthors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffContributors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#issueCommentAuthors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#reviewAuthors | HELD the capture holds an item of the workspace that the source access admitted
@@ -67,6 +86,7 @@ work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#findById
 work.scm.domain.item.ScmItemEventRecorder#onDeleted -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#onDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#onIssue -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onPullRequestDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST the deletion sweep of a sync names the merge request; each item row carries its own workspace
 work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemMergeTimeQuery#mergedAt -> RepositoryRepository#findAllById | HELD the repositories are the containers of items that the workspace holds
 work.scm.domain.item.ScmItemService#captureTree -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace
@@ -83,6 +103,7 @@ work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#pr
 work.scm.domain.item.ScmRepositoryAccess#remote -> RepositoryRepository#findById | CHECKED the access checks that the workspace monitors the repository
 work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#claimForIndex | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
 work.scm.domain.item.ScmRepositoryItemLifecycle#index -> RepositoryRepository#findById | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
+work.scm.domain.item.ScmRepositoryItemLifecycle#stop -> RepositoryRepository#findById | HELD the workspace holds the item of the repository; only the ID at the provider goes into that item
 work.scm.domain.item.ScmWorkLookup#find -> IssueRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#find -> PullRequestRepository#findByIdWithAuthorAndRepository | HELD the source id comes from an item of the workspace
 work.scm.domain.item.ScmWorkLookup#review -> PullRequestReviewRepository#findById | HELD the source id comes from an item of the workspace

@@ -37,4 +37,18 @@ public record FeedbackSendDTO(
                 send.getUpdatedAt(),
                 awaitingWriteProof);
     }
+
+    /** This send as one that did not exist before {@code start}. */
+    public FeedbackSendDTO notBefore(Instant start) {
+        return new FeedbackSendDTO(
+                feedbackId,
+                action,
+                state,
+                attemptCount,
+                nextAttemptAt.isBefore(start) ? start : nextAttemptAt,
+                lastError,
+                createdAt.isBefore(start) ? start : createdAt,
+                updatedAt.isBefore(start) ? start : updatedAt,
+                awaitingWriteProof);
+    }
 }

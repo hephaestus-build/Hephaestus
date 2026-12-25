@@ -15,8 +15,9 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Instance-wide LLM settings: the egress allowlist, the workspace-provider-connection flag and the two monthly caps of
- * the personal purse, which pays for personal conversations of accounts with no workspace.
+ * Instance-wide LLM settings: the egress allowlist, the workspace-provider-connection flag, the two monthly caps of
+ * the personal purse, which pays for personal conversations of accounts with no workspace, and the shared-model budget
+ * that a new workspace starts with.
  * {@code id} is fixed to 1 (a DB CHECK enforces the singleton) and never generated — the changelog
  * seeds the row.
  */
@@ -55,6 +56,18 @@ public class InstanceLlmSettings {
     @Nullable
     @Column(name = "personal_account_monthly_budget_usd", precision = 10, scale = 2)
     private BigDecimal personalAccountMonthlyBudgetUsd;
+
+    /**
+     * The shared-model budget of a new workspace, in USD; {@code 0} pauses its paid calls. Without an amount,
+     * {@link #newWorkspaceBudgetUnlimited} chooses no limit, and neither leaves a new workspace without a choice.
+     */
+    @Nullable
+    @Column(name = "new_workspace_monthly_llm_budget_usd", precision = 10, scale = 2)
+    private BigDecimal newWorkspaceMonthlyBudgetUsd;
+
+    @ColumnDefault("false")
+    @Column(name = "new_workspace_llm_budget_unlimited", nullable = false)
+    private boolean newWorkspaceBudgetUnlimited;
 
     @Nullable
     @Column(name = "updated_at")

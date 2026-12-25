@@ -78,6 +78,9 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private ConnectionDataSweeper dataSweeper;
 
+    @Mock
+    private EndingTokens endingTokens;
+
     private CredentialBundleConverter credentialConverter;
     private ConnectionAdminService service;
 
@@ -97,7 +100,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 registrations,
                 namespaces,
                 connectable,
-                dataSweeper);
+                dataSweeper,
+                endingTokens);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
     }
@@ -116,7 +120,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         doThrow(lostRole).when(admins).require(42L, 9L);
 
         assertThatThrownBy(() -> service.disconnect(
-                        connection, 9L, ConnectionLifecycle.Cause.credentialReplaced(7L, 9L), null, locked -> {}))
+                        connection, 9L, ConnectionLifecycle.Cause.credentialReplaced(7L, 9L), null, null))
                 .isSameAs(lostRole);
         verifyNoInteractions(dataSweeper);
     }

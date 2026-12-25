@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
@@ -96,6 +97,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ReviewEndings endings;
+
+    @Autowired
     private ExhaustedClaims exhausted;
 
     @Autowired
@@ -109,6 +113,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AgentActions actions;
+
+    @Autowired
+    private ActionRevisions revisions;
 
     @Autowired
     private Clock clock;
@@ -196,7 +203,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         evidence = mock(MentorEvidenceBasis.class);
         when(evidence.isCurrentForAttempt(any(), any(), any(), any(), anyLong()))
                 .thenReturn(true);
-        effects = new MentorEffects(effectRows, places, actions, authorization, coverage, coverageRows, meters, clock);
+        effects = new MentorEffects(
+                effectRows, places, actions, revisions, authorization, coverage, coverageRows, meters, clock);
         // No personal admission is wired, so a prepare refuses the route and the question gets its fixed failure.
         var rules = new MessageKindRules(
                 authorization,
@@ -216,7 +224,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 sourceEvidence,
                 List.of(rules),
                 signals,
-                exhausted);
+                exhausted,
+                endings);
     }
 
     @Test
@@ -647,11 +656,21 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         when(busy.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Busy());
 
         assertThat(unprompted(
-                        new MentorEffects(effectRows, places, actions, refusing, coverage, coverageRows, meters, clock),
+                        new MentorEffects(
+                                effectRows,
+                                places,
+                                actions,
+                                revisions,
+                                refusing,
+                                coverage,
+                                coverageRows,
+                                meters,
+                                clock),
                         "refused"))
                 .isEmpty();
         assertThatThrownBy(() -> unprompted(
-                        new MentorEffects(effectRows, places, actions, busy, coverage, coverageRows, meters, clock),
+                        new MentorEffects(
+                                effectRows, places, actions, revisions, busy, coverage, coverageRows, meters, clock),
                         "busy"))
                 .as("a busy guard fails the transaction for a retry, and is no refusal")
                 .isInstanceOf(CannotAcquireLockException.class);

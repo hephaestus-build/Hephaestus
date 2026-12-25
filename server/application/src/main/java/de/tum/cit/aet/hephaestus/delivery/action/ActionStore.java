@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.io.Serial;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -27,7 +28,8 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * The outbox's short transactions: each one statement of {@link AgentActionRepository}, mapped to records.
+ * The outbox's short transactions over the statements of {@link AgentActionRepository}, mapped to records. {@link
+ * MessageRule} decides what an attempt's result or a lost lease means for its action.
  *
  * <p>The outbox runs the actions of every workspace and of the instance. Each adapter scopes its own work.
  */
@@ -46,6 +48,7 @@ class ActionStore {
             int attempts,
             long epoch,
             boolean writeStarted,
+            Seen seen,
             @Nullable String readbackRef,
             @Nullable String nativeRecipient) {}
 
@@ -132,6 +135,39 @@ class ActionStore {
         return add(request, delay);
     }
 
+    /** Starts a new revision of the action that ended in one of {@code ended}, or adds it when its key is free. */
+    @Transactional
+    public Optional<UUID> insertOrReopen(ActionRequest request, Duration delay, Collection<ActionState> ended) {
+        var revision = new AgentActionRepository.Revision(
+                request.kind().name(),
+                request.laneKey(),
+                request.idempotencyKey(),
+                request.deliveryKey(),
+                mapper.writeValueAsString(request.payload()),
+                request.subjectAccountId(),
+                request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
+                request.maxAttempts(),
+                request.expiresAt(),
+                delay.toSeconds(),
+                request.wanted().name());
+        return actions.reopen(
+                        request.workspaceId(),
+                        request.restoreTime(),
+                        request.restoreTarget(),
+                        revision,
+                        ended.stream().map(ActionState::name).toList())
+                .map(id -> {
+                    queued(request, id);
+                    return id;
+                })
+                .or(() -> add(request, delay));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockByKeys(long workspaceId, Collection<String> keys) {
+        actions.lockByKeys(workspaceId, keys);
+    }
+
     private Optional<UUID> add(ActionRequest request, Duration delay) {
         return actions.insertAdmitted(
                         TimeOrderedIds.next(),
@@ -147,7 +183,8 @@ class ActionStore {
                         request.expiresAt(),
                         delay.toSeconds(),
                         request.restoreTime(),
-                        request.restoreTarget())
+                        request.restoreTarget(),
+                        request.wanted().name())
                 .map(id -> {
                     queued(request, id);
                     return id;
@@ -210,7 +247,8 @@ class ActionStore {
                         request.expiresAt(),
                         lease.toSeconds(),
                         request.restoreTime(),
-                        request.restoreTarget())
+                        request.restoreTarget(),
+                        request.wanted().name())
                 .map(row -> {
                     queued(request, row.getId());
                     return claim(row);
@@ -251,30 +289,73 @@ class ActionStore {
      * ends, {@code onEnd} runs in this transaction, so the domain row ends with it.
      */
     @Transactional
-    public Optional<Settled> settle(UUID id, long epoch, ActionResult result, Consumer<ActionEnded> onEnd) {
-        Optional<AgentActionRepository.SettledRow> row = switch (result) {
-            case ActionResult.Done done ->
-                actions.end(id, epoch, "DONE", ActionStopReason.COMPLETED.name(), done.readbackRef());
-            case ActionResult.Retry retry ->
-                actions.retry(id, epoch, retry.after().toSeconds());
-            case ActionResult.Defer defer ->
-                actions.defer(id, epoch, defer.after().toSeconds(), false);
-            case ActionResult.Reread reread ->
-                actions.reread(id, epoch, reread.after().toSeconds());
-            case ActionResult.Unreadable unreadable ->
-                actions.defer(id, epoch, unreadable.after().toSeconds(), true);
-            case ActionResult.Uncertain uncertain ->
-                actions.end(id, epoch, "UNCERTAIN", uncertain.reason().name(), null);
-            case ActionResult.Failed failed ->
-                actions.end(id, epoch, "FAILED", failed.reason().name(), null);
-            case ActionResult.Cancelled cancelled ->
-                actions.end(id, epoch, "CANCELLED", cancelled.reason().name(), null);
-            case ActionResult.Abandoned abandoned -> Optional.empty();
-        };
-        Optional<Settled> settled = row.map(ActionStore::settled);
+    public Optional<Settled> settle(Claim claim, ActionResult result, Consumer<ActionEnded> onEnd) {
+        var row = actions.lockHeld(claim.id(), claim.epoch()).orElse(null);
+        var step = row == null ? null : MessageRule.after(message(row, claim.writeStarted(), claim.seen()), result);
+        if (step == null) return Optional.empty();
+        String ref = result instanceof ActionResult.Done done ? done.readbackRef() : null;
         String decisionCode = result instanceof ActionResult.Cancelled cancelled && cancelled.decision() != null
                 ? cancelled.decision().name()
                 : null;
+        return record(claim.id(), claim.epoch(), step, ref, decisionCode, onEnd);
+    }
+
+    private static MessageRule.Message message(AgentActionRepository.LiveRow row, boolean startedEarlier, Seen seen) {
+        return new MessageRule.Message(
+                ActionKind.valueOf(row.getKind()),
+                Wanted.valueOf(row.getWanted()),
+                row.getAttempts(),
+                row.getMaxAttempts(),
+                row.getWriteStarted(),
+                startedEarlier,
+                seen,
+                row.getLeasedUntil(),
+                row.getExpiresAt(),
+                row.getCheckPending(),
+                row.getRestored(),
+                row.getNow());
+    }
+
+    private Optional<Settled> record(
+            UUID id,
+            long epoch,
+            MessageRule.Step step,
+            @Nullable String readbackRef,
+            @Nullable String decisionCode,
+            Consumer<ActionEnded> onEnd) {
+        Optional<Settled> settled = (switch (step) {
+                    case MessageRule.Step.End end ->
+                        actions.end(
+                                id,
+                                epoch,
+                                end.state().name(),
+                                end.reason().name(),
+                                end.seen().name(),
+                                readbackRef);
+                    case MessageRule.Step.Wait wait ->
+                        actions.pause(
+                                id,
+                                epoch,
+                                new AgentActionRepository.Pause(
+                                        wait.after().toSeconds(),
+                                        wait.keepsMark(),
+                                        wait.counts(),
+                                        wait.seen().name(),
+                                        false));
+                    case MessageRule.Step.Check check ->
+                        actions.pause(
+                                id,
+                                epoch,
+                                new AgentActionRepository.Pause(
+                                        check.after().toSeconds(),
+                                        check.keepsMark(),
+                                        false,
+                                        check.seen().name(),
+                                        true));
+                    case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
+                        Optional.<AgentActionRepository.SettledRow>empty();
+                })
+                .map(ActionStore::settled);
         settled.flatMap(ended -> ended.ended(decisionCode)).ifPresent(onEnd);
         if (evaluation != null && settled.isPresent()) {
             Settled outcome = settled.get();
@@ -302,6 +383,10 @@ class ActionStore {
 
     Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
+    }
+
+    Optional<LaneAction> newestWithKeyPrefixBefore(long workspaceId, String prefix, Instant before) {
+        return actions.newestWithKeyPrefixBefore(workspaceId, prefix, before).map(ActionStore::lane);
     }
 
     void absorbAccount(long claimedAccountId, long unclaimedAccountId) {
@@ -361,30 +446,29 @@ class ActionStore {
 
     /**
      * Ends one action that can no longer run: it expired before it started or before a lost lease wrote anything, or
-     * lost its lease for good. Expiry goes first, so an expired action that wrote nothing ends EXPIRED even at its last
-     * attempt. {@code onEnd} runs in this transaction, so a failing domain row holds back only its own action.
+     * lost its lease for good. {@code onEnd} runs in this transaction, so a failing domain row holds back only its own
+     * action.
      */
     @Transactional
     public Optional<Settled> endStale(UUID id, ActionAdmission admission, Consumer<ActionEnded> onEnd) {
-        Optional<Settled> settled = actions.endExpired(id, admission.json())
-                .or(() -> actions.endLost(id, AT_MOST_ONCE, admission.json()))
-                .map(ActionStore::settled);
-        settled.flatMap(Settled::ended).ifPresent(onEnd);
-        if (evaluation != null && settled.isPresent()) {
-            Settled outcome = settled.get();
-            if (outcome.state() == ActionState.CANCELLED && outcome.reason() != null)
-                evaluation.record(new EvaluationObservations.Silence(outcome.workspaceId(), id, outcome.reason()));
-            else TransactionCallbacks.afterCommit(evaluation::changed);
-        }
-        return settled;
+        return actions.lockLive(id, admission.json())
+                .flatMap(row -> MessageRule.due(message(row, row.getWriteStarted(), Seen.valueOf(row.getSeen())))
+                                instanceof MessageRule.Step.End end
+                        ? record(id, row.getEpoch(), end, null, null, onEnd)
+                        : Optional.empty());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void forgetEnded(long workspaceId, Collection<String> keys) {
-        if (keys.isEmpty()) return;
+    public Map<String, String> forgetEnded(long workspaceId, Collection<String> keys) {
+        if (keys.isEmpty()) return Map.of();
         // Redaction may commit while a terminal action is still uncommitted. Read its state after that end commits.
         actions.lockByKeys(workspaceId, keys);
-        actions.deleteEndedByKeys(workspaceId, keys);
+        var receipts = new HashMap<String, String>();
+        for (var row : actions.deleteEndedByKeys(workspaceId, keys)) {
+            String receipt = row.getReadbackRef();
+            if (receipt != null) receipts.put(row.getIdempotencyKey(), receipt);
+        }
+        return receipts;
     }
 
     /** Deletes what ended more than {@code retention} ago. */
@@ -416,6 +500,7 @@ class ActionStore {
                 row.getAttempts(),
                 row.getEpoch(),
                 row.getWriteStarted(),
+                Seen.valueOf(row.getSeen()),
                 row.getReadbackRef(),
                 row.getNativeRecipient());
     }

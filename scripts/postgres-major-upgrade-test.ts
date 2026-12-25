@@ -2,8 +2,8 @@
  * The upgrade of a bundled PostgreSQL 18 cluster to 19, and each way back, with the images and scripts of
  * docs/admin/upgrade.mdx § Upgrade the bundled PostgreSQL to 19 (ADR 0189). It runs neither Helm nor pgBackRest. The old release installs and seeds the cluster. In one
  * stopped window, the final archive is taken on 18, the candidate's image upgrades the cluster as the chart's init
- * container does, and the candidate migrates and runs on 19. Each way back ends with the old release running on 18
- * with the data of the final archive:
+ * container does, and the candidate migrates and runs on 19. Each way back ends on 18 with the data of the final
+ * archive:
  *
  * - A link upgrade that failed, or that stopped before its commit: PostgreSQL 18 is unchanged, and the return mode
  *   renames pg_control.old back.
@@ -11,11 +11,16 @@
  *   cluster, and the final archive restores into it.
  * - After a copy: the return mode goes back to the unchanged 18 cluster.
  *
+ * The first and the last keep the cluster that the old release already ran on. There a dump of the whole cluster, its
+ * configuration files and its passwords must equal those from the window, and the release does not start again. The
+ * second builds a new cluster, so there it does.
+ *
  * The candidate's image can have another glibc than the old one. It then rebuilds the indexes of each cluster that
  * it starts, and the old image must never run on them. Each way back thus runs on a cluster that no server of the
  * candidate started, and each start checks that the indexes belong to the glibc that runs.
  *
- * Each part runs on its own copy of the seeded cluster, so a part that fails does not hide the result of another.
+ * Each part runs in a process of its own, on its own copy of the seeded cluster and in its own network. So the parts run
+ * side by side, and a part that fails does not hide the result of another.
  *
  * It also stops the upgrade on each side of the rename that commits it, and measures the space that a link and a copy
  * take on the volume beside the cluster, with one database and with eight.
@@ -31,12 +36,20 @@ import { fileURLToPath } from "node:url";
 
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
 import { flattenOr } from "./lib/flatten-or.ts";
+import { asRecord, asString, isRecord } from "./lib/json.ts";
 import { waitForFinalServer } from "./lib/postgres-container.ts";
-import { bounded, CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { bounded, CAPTURE_LIMIT_BYTES, output as outputOf } from "./lib/process.ts";
 import { retryRegistryRead } from "./lib/registry.ts";
 
-const [oldApplication = "", oldPostgres = "", candidateApplication = "", candidatePostgres = ""] =
-	process.argv.slice(2);
+// Only the run itself passes the last two, to the process of a part.
+const [
+	oldApplication = "",
+	oldPostgres = "",
+	candidateApplication = "",
+	candidatePostgres = "",
+	partNumber,
+	stateDirectory = "",
+] = process.argv.slice(2);
 if ([oldApplication, oldPostgres, candidateApplication, candidatePostgres].includes("")) {
 	throw new Error(
 		"Usage: node scripts/postgres-major-upgrade-test.ts <old-app-image> <old-postgres-image> <candidate-app-image> <candidate-postgres-image>",
@@ -58,14 +71,53 @@ const SCHEMA_FINGERPRINT = readFileSync(
 	"utf8",
 );
 
-const runId = `major-upgrade-${randomUUID().slice(0, 8)}`;
+/** What the run hands to its parts about the stopped 18 cluster that the old release seeded. */
+interface Seeded {
+	readonly runId: string;
+	readonly credentials: ReturnType<typeof databaseRolePasswords>;
+	readonly contents: string;
+	/** The checksum of the final archive. The files ARCHIVE and WHOLE_CLUSTER are beside this one. */
+	readonly archiveSha256: string;
+}
+
+const STATE = "seeded.json";
+const ARCHIVE = "window.dump";
+const WHOLE_CLUSTER = "cluster.sql";
+
+function readSeeded(directory: string): Seeded {
+	const state = asRecord(
+		JSON.parse(readFileSync(path.join(directory, STATE), "utf8")),
+		"the seeded cluster",
+	);
+	const passwords = asRecord(state.credentials, "credentials");
+	return {
+		runId: asString(state.runId, "runId"),
+		credentials: {
+			DATABASE_OWNER_PASSWORD: asString(passwords.DATABASE_OWNER_PASSWORD, "owner password"),
+			DATABASE_APP_PASSWORD: asString(passwords.DATABASE_APP_PASSWORD, "app password"),
+		},
+		contents: asString(state.contents, "contents"),
+		archiveSha256: asString(state.archiveSha256, "archiveSha256"),
+	};
+}
+
+/** Only a part has it: the run itself seeds the cluster. */
+const seeded = partNumber === undefined ? undefined : readSeeded(stateDirectory);
+const credentials = seeded?.credentials ?? databaseRolePasswords();
+
+/** The prefix of every container, network and volume of a part. The run knows it, so it can clean up after a killed part. */
+const partId = (id: string, number: number | string) => `${id}-${number}`;
+/** The volume of a cluster. Each part runs on a copy of the run's. */
+const volumeOf = (id: string) => `${id}-data`;
+const postgresOf = (id: string) => `${id}-postgres`;
+
+const runId =
+	seeded === undefined
+		? `major-upgrade-${randomUUID().slice(0, 8)}`
+		: partId(seeded.runId, String(partNumber));
 const network = runId;
-const postgres = `${runId}-postgres`;
-/** The stopped 18 cluster that the old release seeded. Each part runs on a copy of it. */
-const seeded = `${runId}-data`;
-/** The volume that the functions below work on. */
-let volume = seeded;
-const credentials = databaseRolePasswords();
+const postgres = postgresOf(runId);
+const volume = volumeOf(runId);
 
 interface Ended {
 	status: number | null;
@@ -251,6 +303,8 @@ function onVolume(script: string): string {
 	return docker(
 		"run",
 		"--rm",
+		"--name",
+		`${runId}-shell`,
 		"--user",
 		"999:999",
 		"--volume",
@@ -536,48 +590,95 @@ function contents(): string {
 	].join("\n");
 }
 
+/**
+ * A dump of every role, grant, object and row of the whole 18 cluster, which also reads each table in full. A dump
+ * leaves out the configuration files of the server, which decide who can connect, so their checksums follow.
+ */
+function wholeCluster(): string {
+	const dump = capture([
+		"exec",
+		postgres,
+		`${TOOLS_18}/pg_dumpall`,
+		"--username=root",
+		// A difference is printed. The checksum below covers the passwords.
+		"--no-role-passwords",
+		// Without a fixed key, each dump has a random one.
+		"--restrict-key=drill",
+	]).toString("utf8");
+	const configuration = sql(
+		"SELECT file || ' ' || md5(pg_read_file(file)) FROM pg_ls_dir('.') file WHERE file LIKE '%.conf' ORDER BY file",
+	);
+	const passwords = sql(
+		"SELECT 'passwords ' || md5(string_agg(rolname || ':' || coalesce(rolpassword, ''), ',' ORDER BY rolname)) FROM pg_authid",
+	);
+	return [dump, configuration, passwords].join("\n");
+}
+
 function assertContents(expected: string, why: string): void {
-	const actual = contents();
+	assertSame(expected, contents(), why);
+}
+
+/** The way back kept the cluster of the window unchanged, and it takes writes. */
+function assertReturned({ cluster }: WindowDump, why: string): void {
+	assertSame(cluster, wholeCluster(), why);
+	write(5);
+}
+
+function assertSame(expected: string, actual: string, why: string): void {
 	if (actual !== expected) {
 		const before = new Set(expected.split("\n"));
 		const after = new Set(actual.split("\n"));
 		const lost = [...before].filter((line) => !after.has(line));
 		const gained = [...after].filter((line) => !before.has(line));
 		throw new Error(
-			`${why}: the data or schema changed.\nLost:\n${lost.join("\n")}\nGained:\n${gained.join("\n")}`,
+			`${why}: the cluster changed.\nLost:\n${lost.join("\n")}\nGained:\n${gained.join("\n")}`,
 		);
 	}
 }
 
-function removeContainers(): void {
-	for (const name of ["postgres", "application", "migration", "upgrade", "sampler", "refused"]) {
-		spawnSync("docker", ["rm", "--force", `${runId}-${name}`], {
-			stdio: "ignore",
-			...bounded(60_000),
-		});
+function remove(...args: string[]): void {
+	spawnSync("docker", args, { stdio: "ignore", ...bounded(60_000) });
+}
+
+/** Removes every container, volume and network of a process of the drill. A container in use would keep the volume. */
+function removeEverything(id: string): void {
+	const containers = attempt(
+		["ps", "--all", "--quiet", `--filter=name=^${id}-`],
+		undefined,
+		60_000,
+	);
+	for (const container of containers.stdout.split("\n").filter(Boolean)) {
+		remove("rm", "--force", "--volumes", container);
 	}
+	remove("volume", "rm", "--force", volumeOf(id));
+	remove("network", "rm", id);
 }
 
-function removeVolume(name: string): void {
-	spawnSync("docker", ["volume", "rm", "--force", name], { stdio: "ignore", ...bounded(60_000) });
+interface Part {
+	readonly name: string;
+	readonly run: (before: string, window: WindowDump) => Promise<void>;
 }
 
-const results: { name: string; passed: boolean }[] = [];
+const parts: Part[] = [];
 
-/** Runs one part on its own copy of the seeded cluster. A part that fails does not stop the next one. */
-async function part(name: string, run: () => Promise<void>): Promise<void> {
-	step(name);
-	volume = `${runId}-part-${results.length + 1}`;
-	let passed = false;
+function part(name: string, run: Part["run"]): void {
+	parts.push({ name, run });
+}
+
+/** Runs one part on its own copy of the seeded cluster. */
+async function runPart({ run }: Part, from: Seeded): Promise<void> {
 	try {
+		docker("network", "create", network);
 		docker("volume", "create", volume);
 		docker(
 			"run",
 			"--rm",
+			"--name",
+			`${runId}-shell`,
 			"--user",
 			"0:0",
 			"--volume",
-			`${seeded}:/from:ro`,
+			`${volumeOf(from.runId)}:/from:ro`,
 			"--volume",
 			`${volume}:/to`,
 			"--entrypoint",
@@ -586,17 +687,83 @@ async function part(name: string, run: () => Promise<void>): Promise<void> {
 			"-c",
 			"cp -a /from/. /to/ && chown --reference=/from /to && chmod --reference=/from /to",
 		);
-		await run();
-		passed = true;
+		await run(from.contents, {
+			dump: readFileSync(path.join(stateDirectory, ARCHIVE)),
+			sha256: from.archiveSha256,
+			cluster: readFileSync(path.join(stateDirectory, WHOLE_CLUSTER), "utf8"),
+		});
 	} catch (error) {
-		console.log(logs(postgres));
-		console.error(error);
+		report(error);
 	} finally {
-		results.push({ name, passed });
-		removeContainers();
-		removeVolume(volume);
-		volume = seeded;
+		removeEverything(runId);
 	}
+}
+
+/**
+ * Prints why a process of the drill fails, and lets it end by itself. An uncaught error ends the process at once, and
+ * drops the output that its pipe has not taken yet.
+ */
+function report(error: unknown): void {
+	console.log(logs(postgres));
+	console.error(error);
+	process.exitCode = 1;
+}
+
+/** The parts that run at the same time. Each one runs at most one PostgreSQL server and one application at a time. */
+const LANES = 3;
+/** The end of a part that hangs. The job's own limit would end the job without the name and the log of the part. */
+const PART_LIMIT_MS = 600_000;
+
+/** Runs every part in a process of its own, and returns the names of those that passed. */
+async function runParts(directory: string): Promise<string[]> {
+	const passed: string[] = [];
+	const waiting = parts.entries();
+	await Promise.all(
+		Array.from({ length: LANES }, async () => {
+			// The lanes share one iterator, so each takes the next part that no other lane has.
+			for (const [number, { name }] of waiting) {
+				const startedAt = Date.now();
+				console.log(`Started: ${name}`);
+				let log: string;
+				try {
+					log = await outputOf(
+						process.execPath,
+						[
+							import.meta.filename,
+							oldApplication,
+							oldPostgres,
+							candidateApplication,
+							candidatePostgres,
+							String(number),
+							directory,
+						],
+						{ signal: AbortSignal.timeout(PART_LIMIT_MS) },
+					);
+					passed.push(name);
+				} catch (error) {
+					const ended = isRecord(error) ? error : {};
+					const late = ended.code === "ABORT_ERR";
+					const killed = late || typeof ended.signal === "string";
+					const reason = late
+						? `at its limit of ${String(PART_LIMIT_MS / 1000)} s`
+						: `with ${killed ? String(ended.signal) : `code ${String(ended.code ?? error)}`}`;
+					log = [
+						ended.stdout,
+						ended.stderr,
+						// A killed part did not print the log of its server.
+						killed ? logs(postgresOf(partId(runId, number))) : "",
+						`\nThe part ended ${reason}.`,
+					].join("");
+				}
+				// A killed part did not clean up.
+				removeEverything(partId(runId, number));
+				// One part's log stays in one piece.
+				step(`${name} (${((Date.now() - startedAt) / 1000).toFixed(0)} s)`);
+				console.log(log);
+			}
+		}),
+	);
+	return passed;
 }
 
 function write(id: number): void {
@@ -612,6 +779,8 @@ const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 interface WindowDump {
 	readonly dump: Buffer;
 	readonly sha256: string;
+	/** What {@link wholeCluster} gave in the same window. */
+	readonly cluster: string;
 }
 
 function dumpWindow(): WindowDump {
@@ -633,7 +802,7 @@ function dumpWindow(): WindowDump {
 		throw new Error(`The window dump is unreadable:\n${listing.stderr}${read.stderr}`);
 	}
 	console.log(`The window dump holds ${dump.length} bytes.`);
-	return { dump, sha256: sha256(dump) };
+	return { dump, sha256: sha256(dump), cluster: wholeCluster() };
 }
 
 /**
@@ -780,328 +949,356 @@ async function measuredUpgrade(mode: "copy" | "link"): Promise<number> {
 	return peak - baseline;
 }
 
-try {
-	for (const image of [oldApplication, oldPostgres, candidateApplication, candidatePostgres]) {
-		if (
-			spawnSync("docker", ["image", "inspect", image], { stdio: "ignore", ...bounded(60_000) })
-				.status !== 0
-		) {
-			await retryRegistryRead(image, async () => docker("pull", "--quiet", image));
+part(
+	"Way back A: a link upgrade that failed, and one that was killed before its commit",
+	async (before, window) => {
+		// pg_upgrade refuses a user column of a reg* type, because the object identifiers behind it change.
+		await startPostgres(oldPostgres, "18");
+		sql("CREATE TABLE major_upgrade_refused(reference regproc)");
+		stopPostgres();
+		if (!/the upgrade failed, and PostgreSQL 18 is unchanged/u.test(failedUpgrade("link"))) {
+			throw new Error("The failed upgrade did not say that PostgreSQL 18 is unchanged");
 		}
-	}
-	docker("network", "create", network);
-	docker("volume", "create", volume);
+		upgrade("return");
+		await startPostgres(oldPostgres, "18");
+		sql("DROP TABLE major_upgrade_refused");
+		assertContents(before, "The failed link upgrade");
+		stopPostgres();
+		await killedUpgrade("link", "before the commit");
+		onVolume(`test -e ${DATA}/18/docker/global/pg_control.old && test ! -e ${DATA}/19/docker`);
+		// The old image cannot undo the unfinished upgrade: its PostgreSQL 18 does not start without pg_control.
+		if (!/the unfinished link upgrade is undone/u.test(upgrade("return"))) {
+			throw new Error("The return did not say that it undid the unfinished link upgrade");
+		}
+		await startPostgres(oldPostgres, "18");
+		assertReturned(window, "The 18 cluster after way back A");
+		stopPostgres();
+	},
+);
 
-	step("The old release installs PostgreSQL 18 and writes to it");
-	// A release that already carries both majors would give an empty volume 19.
-	await startPostgres(oldPostgres, "18");
-	assertMajor("18", "the old release");
-	await assertReleaseRuns(oldApplication, "The old release");
-	sql("CREATE TABLE major_upgrade_probe(id bigint PRIMARY KEY, written_on text NOT NULL)");
-	// The procedure commits, so it runs in no other statement's transaction.
+part("The link upgrade, then the candidate migrates on PostgreSQL 19", async (before) => {
+	await measuredUpgrade("link");
+	const linked = volumeKib();
+	await startPostgres(candidatePostgres, "19");
+	assertMajor("19", "the link upgrade");
+	console.log(
+		`The first start of PostgreSQL 19, with any index rebuild, took ${volumeKib() - linked} KiB, and its indexes hold ${sql("SELECT sum(pg_relation_size(indexrelid))::bigint / 1024 FROM pg_index")} KiB.`,
+	);
+	assertContents(before, "The link upgrade");
+	console.log(
+		`Extensions on PostgreSQL 19: ${sql("SELECT string_agg(extname || ' ' || extversion, ', ' ORDER BY extname) FROM pg_extension")}`,
+	);
+	await assertReleaseRuns(candidateApplication, "The candidate on PostgreSQL 19");
 	sql("CALL partman.run_maintenance_proc()");
-	write(1);
+	write(2);
 	stopPostgres();
+	// Without a value, the image keeps running the upgraded cluster.
+	await startPostgres(candidatePostgres);
+	assertMajor("19", "the volume's record after the upgrade");
+	stopPostgres();
+});
 
-	step("The window: every writer stopped, and the final archive verified");
+part("A link upgrade of eight databases stays within its reserve", async (before, window) => {
+	// One reserve for the whole cluster, as for one database, is too small for this many.
+	const copies = Array.from({ length: 7 }, (_, index) => `major_upgrade_copy_${index + 1}`);
+	const probe =
+		"SELECT string_agg(id || ':' || written_on, ',' ORDER BY id) FROM major_upgrade_probe";
 	await startPostgres(oldPostgres, "18");
-	const before = contents();
-	const window = dumpWindow();
-	if (/pg_upgrade refuses/u.test(checkSpace(window.dump.length))) {
-		throw new Error("The space check refused a cluster that pg_upgrade accepts");
+	for (const copy of copies) {
+		sql(`CREATE DATABASE ${copy} TEMPLATE hephaestus`, "postgres");
+	}
+	if (!/-2\.00 GiB {2}link upgrade \(databases: 8\)/u.test(checkSpace(window.dump.length))) {
+		throw new Error("The space check did not reserve the space of eight databases");
 	}
 	stopPostgres();
-
-	await part(
-		"Way back A: a link upgrade that failed, and one that was killed before its commit",
-		async () => {
-			// pg_upgrade refuses a user column of a reg* type, because the object identifiers behind it change.
-			await startPostgres(oldPostgres, "18");
-			sql("CREATE TABLE major_upgrade_refused(reference regproc)");
-			stopPostgres();
-			if (!/the upgrade failed, and PostgreSQL 18 is unchanged/u.test(failedUpgrade("link"))) {
-				throw new Error("The failed upgrade did not say that PostgreSQL 18 is unchanged");
-			}
-			upgrade("return");
-			await startPostgres(oldPostgres, "18");
-			sql("DROP TABLE major_upgrade_refused");
-			assertContents(before, "The failed link upgrade");
-			stopPostgres();
-			await killedUpgrade("link", "before the commit");
-			onVolume(`test -e ${DATA}/18/docker/global/pg_control.old && test ! -e ${DATA}/19/docker`);
-			// The old image cannot undo the unfinished upgrade: its PostgreSQL 18 does not start without pg_control.
-			if (!/the unfinished link upgrade is undone/u.test(upgrade("return"))) {
-				throw new Error("The return did not say that it undid the unfinished link upgrade");
-			}
-			await startPostgres(oldPostgres, "18");
-			await assertReleaseRuns(oldApplication, "The old release after way back A");
-			assertContents(before, "The old release after way back A");
-			stopPostgres();
-		},
-	);
-
-	await part("The link upgrade, then the candidate migrates on PostgreSQL 19", async () => {
-		await measuredUpgrade("link");
-		const linked = volumeKib();
-		await startPostgres(candidatePostgres, "19");
-		assertMajor("19", "the link upgrade");
-		console.log(
-			`The first start of PostgreSQL 19, with any index rebuild, took ${volumeKib() - linked} KiB, and its indexes hold ${sql("SELECT sum(pg_relation_size(indexrelid))::bigint / 1024 FROM pg_index")} KiB.`,
+	const taken = await measuredUpgrade("link");
+	if (taken <= 256 * 1024) {
+		throw new Error(
+			`Eight databases took ${taken} KiB, so this part does not show that they need more than one reserve`,
 		);
-		assertContents(before, "The link upgrade");
-		console.log(
-			`Extensions on PostgreSQL 19: ${sql("SELECT string_agg(extname || ' ' || extversion, ', ' ORDER BY extname) FROM pg_extension")}`,
-		);
-		await assertReleaseRuns(candidateApplication, "The candidate on PostgreSQL 19");
-		sql("CALL partman.run_maintenance_proc()");
-		write(2);
-		stopPostgres();
-		// Without a value, the image keeps running the upgraded cluster.
-		await startPostgres(candidatePostgres);
-		assertMajor("19", "the volume's record after the upgrade");
-		stopPostgres();
-	});
-
-	await part("A link upgrade of eight databases stays within its reserve", async () => {
-		// One reserve for the whole cluster, as for one database, is too small for this many.
-		const copies = Array.from({ length: 7 }, (_, index) => `major_upgrade_copy_${index + 1}`);
-		const probe =
-			"SELECT string_agg(id || ':' || written_on, ',' ORDER BY id) FROM major_upgrade_probe";
-		await startPostgres(oldPostgres, "18");
-		for (const copy of copies) {
-			sql(`CREATE DATABASE ${copy} TEMPLATE hephaestus`, "postgres");
+	}
+	await startPostgres(candidatePostgres, "19");
+	assertContents(before, "The link upgrade of eight databases");
+	const expected = sql(probe);
+	for (const copy of copies) {
+		if (sql(probe, copy) !== expected) {
+			throw new Error(`The link upgrade of eight databases changed ${copy}`);
 		}
-		if (!/-2\.00 GiB {2}link upgrade \(databases: 8\)/u.test(checkSpace(window.dump.length))) {
-			throw new Error("The space check did not reserve the space of eight databases");
-		}
-		stopPostgres();
-		const taken = await measuredUpgrade("link");
-		if (taken <= 256 * 1024) {
-			throw new Error(
-				`Eight databases took ${taken} KiB, so this part does not show that they need more than one reserve`,
-			);
-		}
-		await startPostgres(candidatePostgres, "19");
-		assertContents(before, "The link upgrade of eight databases");
-		const expected = sql(probe);
-		for (const copy of copies) {
-			if (sql(probe, copy) !== expected) {
-				throw new Error(`The link upgrade of eight databases changed ${copy}`);
-			}
-		}
-		stopPostgres();
-	});
+	}
+	stopPostgres();
+});
 
-	await part(
-		"Way back B: after PostgreSQL 19 started, a new 18 cluster and the final archive",
-		async () => {
-			upgrade("link");
-			await startPostgres(candidatePostgres, "19");
-			write(2);
-			stopPostgres();
-			if (
-				!/became part of the PostgreSQL 19 cluster in a link upgrade/u.test(failedUpgrade("return"))
-			) {
-				throw new Error("The return after a link did not refuse the 18 cluster");
-			}
-			// Both clusters and the record of the active major move aside. Only an explicit approval deletes them, at the end.
-			const aside = `${DATA}/failed-upgrade`;
-			onVolume(`mkdir ${aside} && mv ${DATA}/18 ${DATA}/19 ${DATA}/hephaestus-major ${aside}/`);
-			await startPostgres(oldPostgres, "18");
-			assertMajor("18", "the new cluster of way back B");
-			restoreWindow(window);
-			assertContents(before, "The restored final archive");
-			await assertReleaseRuns(oldApplication, "The old release after way back B");
-			assertContents(before, "The old release after way back B");
-			// The database that the restore retained stops the next upgrade until the operator drops it.
-			if (!checkSpace(window.dump.length).includes(RETAINED)) {
-				throw new Error("The space check did not name the database that pg_upgrade refuses");
-			}
-			stopPostgres();
-			if (!/must allow connections/u.test(failedUpgrade("copy"))) {
-				throw new Error("pg_upgrade did not refuse the retained database");
-			}
-			upgrade("return");
-			await startPostgres(oldPostgres, "18");
-			sql(`DROP DATABASE ${RETAINED}`, "postgres");
-			stopPostgres();
-			// The step that needs the approval of the data's owner.
-			onVolume(`rm -rf ${aside}`);
-		},
-	);
-
-	await part("Way back C: after a copy, the unchanged 18 cluster", async () => {
-		await measuredUpgrade("copy");
-		await startPostgres(candidatePostgres, "19");
-		assertMajor("19", "the copy upgrade");
-		write(3);
-		const upgraded = contents();
-		stopPostgres();
-		// A selected 18 that stays behind in the values does not hide the writes to 19.
-		await startPostgres(candidatePostgres, "18");
-		assertMajor("19", "a selected 18 without a return");
-		assertContents(upgraded, "A selected 18 without a return");
-		stopPostgres();
-		upgrade("return");
-		await startPostgres(oldPostgres, "18");
-		assertContents(before, "The way back after a copy");
-		await assertReleaseRuns(oldApplication, "The old release after way back C");
-		assertContents(before, "The old release after way back C");
-		stopPostgres();
-	});
-
-	await part("The candidate's image keeps the 18 cluster, also after a loss of power", async () => {
-		await startPostgres(candidatePostgres);
-		assertMajor("18", "an image change without a selected major");
-		stopPostgres();
-		await startPostgres(candidatePostgres, "19");
-		assertMajor("18", "a selected 19 while the writers run");
-		if (!/PostgreSQL 18 keeps running/u.test(stopPostgres())) {
-			throw new Error("The image did not say why PostgreSQL 18 keeps running");
-		}
-		// A copy that was killed before the volume recorded it leaves 18 active.
-		await killedUpgrade("copy", "after the commit");
-		await startPostgres(candidatePostgres);
-		assertMajor("18", "the unrecorded copy");
-		assertContents(before, "The unrecorded copy");
-		write(4);
-		const returned = contents();
-		// 18 ends without a checkpoint of its own, as at a loss of power.
-		docker("kill", "--signal", "KILL", postgres);
-		docker("rm", postgres);
-		// The 19 copy is now older than the 18 cluster, so it never starts, even if the record names it.
-		onVolume(`echo 19 >${DATA}/hephaestus-major`);
-		assertRefuses(undefined, /is a copy of an older state of the PostgreSQL 18 cluster/u);
-		onVolume(`echo 18 >${DATA}/hephaestus-major`);
-		if (!/did not stop cleanly .* starts once to recover/u.test(upgrade("link"))) {
-			throw new Error("The upgrade did not say that it recovered the 18 cluster");
-		}
-		await startPostgres(candidatePostgres);
-		assertMajor("19", "the upgrade after a loss of power");
-		assertContents(returned, "The recovered and upgraded cluster");
-		stopPostgres();
-	});
-
-	await part(
-		"A link upgrade that was killed inside pg_upgrade continues at the next try",
-		async () => {
-			await killedInProgram("link", "inside pg_upgrade");
-			onVolume(`test -e ${DATA}/18/docker/global/pg_control && test ! -e ${DATA}/19/docker`);
-			// Kubernetes runs the init container again.
-			if (!/did not stop cleanly .* starts once to recover/u.test(upgrade("link"))) {
-				throw new Error("The next try did not recover the 18 cluster that pg_upgrade had started");
-			}
-			await startPostgres(candidatePostgres);
-			assertMajor("19", "the second try of the upgrade");
-			assertContents(before, "The upgrade after a kill inside pg_upgrade");
-			stopPostgres();
-		},
-	);
-
-	await part(
-		"A copy upgrade that was killed inside pg_upgrade, and again while it recovered 18, continues",
-		async () => {
-			const recovers = /did not stop cleanly .* starts once to recover/u;
-			await killedInProgram("copy", "inside pg_upgrade");
-			if (
-				!recovers.test(await killedInProgram("copy", "during the recovery of PostgreSQL 18")) ||
-				!recovers.test(upgrade("copy"))
-			) {
-				throw new Error("A try after a kill did not recover the 18 cluster");
-			}
-			await startPostgres(candidatePostgres);
-			assertMajor("19", "the third try of the upgrade");
-			assertContents(before, "The copy after two kills");
-			stopPostgres();
-			// The copy left 18 as the recovery did, so the way back still works.
-			upgrade("return");
-			await startPostgres(oldPostgres, "18");
-			assertContents(before, "The 18 cluster after two kills and a copy");
-			stopPostgres();
-		},
-	);
-
-	await part("A link upgrade that was killed after its commit keeps PostgreSQL 19", async () => {
-		upgrade("copy");
-		upgrade("return");
-		// It first sets the old copy aside. The 18 cluster is then part of the 19 one, whatever the volume records.
-		if (!/moved to .*superseded\/19-/u.test(await killedUpgrade("link", "after the commit"))) {
-			throw new Error("The link upgrade did not set the earlier copy aside");
-		}
-		onVolume(`test "$(cat ${DATA}/hephaestus-major)" = 18`);
-		// Kubernetes runs the init container again.
-		if (!/nothing to upgrade \(active 19/u.test(upgrade("link"))) {
-			throw new Error("The second run of a committed upgrade changed the volume");
-		}
-		await startPostgres(candidatePostgres);
-		assertMajor("19", "the link upgrade that was killed after its commit");
-		assertContents(before, "The link upgrade that was killed after its commit");
-		stopPostgres();
-	});
-
-	await part("A backup that is restored over a linked 18 cluster stops both majors", async () => {
+part(
+	"Way back B: after PostgreSQL 19 started, a new 18 cluster and the final archive",
+	async (before, window) => {
 		upgrade("link");
 		await startPostgres(candidatePostgres, "19");
+		write(2);
 		stopPostgres();
-		// A backup that is restored into the old directory writes into the files of the 19 cluster.
-		onVolume(
-			`cp ${DATA}/18/docker/global/pg_control.old ${DATA}/18/docker/global/pg_control && echo 19 >${DATA}/hephaestus-major`,
-		);
-		assertRefuses(undefined, /a restore wrote a PostgreSQL 18 cluster into the files/u);
 		if (
 			!/became part of the PostgreSQL 19 cluster in a link upgrade/u.test(failedUpgrade("return"))
 		) {
-			throw new Error("The return did not refuse an 18 cluster whose pg_control came back");
+			throw new Error("The return after a link did not refuse the 18 cluster");
 		}
-	});
-
-	await part("Started as root, the image upgrades and runs as the postgres user", async () => {
-		// The image's own entrypoint and user, as Docker runs it without the chart.
-		const output = docker(
-			"run",
-			"--rm",
-			"--name",
-			`${runId}-upgrade`,
-			"--volume",
-			`${volume}:${DATA}`,
-			"--env",
-			"POSTGRES_USER=root",
-			"--env",
-			"HEPHAESTUS_POSTGRES_MAJOR=19",
-			"--env",
-			"HEPHAESTUS_POSTGRES_UPGRADE_MODE=link",
-			candidatePostgres,
-			"sh",
-			"-c",
-			'echo "The upgrade starts as uid $(id -u)"; exec upgrade-cluster.sh',
-		);
-		console.log(output);
-		if (!/starts as uid 0$/mu.test(output)) {
-			throw new Error("The image did not start as root");
+		// Both clusters and the record of the active major move aside. Only an explicit approval deletes them, at the end.
+		const aside = `${DATA}/failed-upgrade`;
+		onVolume(`mkdir ${aside} && mv ${DATA}/18 ${DATA}/19 ${DATA}/hephaestus-major ${aside}/`);
+		await startPostgres(oldPostgres, "18");
+		assertMajor("18", "the new cluster of way back B");
+		restoreWindow(window);
+		assertContents(before, "The restored final archive");
+		await assertReleaseRuns(oldApplication, "The old release after way back B");
+		assertContents(before, "The old release after way back B");
+		// The database that the restore retained stops the next upgrade until the operator drops it.
+		if (!checkSpace(window.dump.length).includes(RETAINED)) {
+			throw new Error("The space check did not name the database that pg_upgrade refuses");
 		}
-		const ownedByPostgres = `test -z "$(find ${DATA}/19 ${DATA}/hephaestus-major ! -user postgres)"`;
-		onVolume(ownedByPostgres);
-		await startPostgres(candidatePostgres, undefined, "0:0");
-		assertMajor("19", "the upgrade that root started");
-		assertContents(before, "The upgrade that root started");
 		stopPostgres();
-		onVolume(ownedByPostgres);
-		console.log("Root started the upgrade and the server, and the postgres user owns every file.");
-	});
+		if (!/must allow connections/u.test(failedUpgrade("copy"))) {
+			throw new Error("pg_upgrade did not refuse the retained database");
+		}
+		upgrade("return");
+		await startPostgres(oldPostgres, "18");
+		sql(`DROP DATABASE ${RETAINED}`, "postgres");
+		stopPostgres();
+		// The step that needs the approval of the data's owner.
+		onVolume(`rm -rf ${aside}`);
+	},
+);
 
-	step("Results");
-	for (const { name, passed } of results) {
-		console.log(`${passed ? "passed" : "FAILED"}: ${name}`);
+part("Way back C: after a copy, the unchanged 18 cluster", async (_before, window) => {
+	await measuredUpgrade("copy");
+	await startPostgres(candidatePostgres, "19");
+	assertMajor("19", "the copy upgrade");
+	write(3);
+	const upgraded = contents();
+	stopPostgres();
+	// A selected 18 that stays behind in the values does not hide the writes to 19.
+	await startPostgres(candidatePostgres, "18");
+	assertMajor("19", "a selected 18 without a return");
+	assertContents(upgraded, "A selected 18 without a return");
+	stopPostgres();
+	upgrade("return");
+	await startPostgres(oldPostgres, "18");
+	assertReturned(window, "The 18 cluster after way back C");
+	stopPostgres();
+});
+
+part("The candidate's image keeps the 18 cluster, also after a loss of power", async (before) => {
+	await startPostgres(candidatePostgres);
+	assertMajor("18", "an image change without a selected major");
+	stopPostgres();
+	await startPostgres(candidatePostgres, "19");
+	assertMajor("18", "a selected 19 while the writers run");
+	if (!/PostgreSQL 18 keeps running/u.test(stopPostgres())) {
+		throw new Error("The image did not say why PostgreSQL 18 keeps running");
 	}
-	if (results.some(({ passed }) => !passed)) {
-		throw new Error("A part of the PostgreSQL 19 upgrade failed. Its error is above.");
+	// A copy that was killed before the volume recorded it leaves 18 active.
+	await killedUpgrade("copy", "after the commit");
+	await startPostgres(candidatePostgres);
+	assertMajor("18", "the unrecorded copy");
+	assertContents(before, "The unrecorded copy");
+	write(4);
+	const returned = contents();
+	// 18 ends without a checkpoint of its own, as at a loss of power.
+	docker("kill", "--signal", "KILL", postgres);
+	docker("rm", postgres);
+	// The 19 copy is now older than the 18 cluster, so it never starts, even if the record names it.
+	onVolume(`echo 19 >${DATA}/hephaestus-major`);
+	assertRefuses(undefined, /is a copy of an older state of the PostgreSQL 18 cluster/u);
+	onVolume(`echo 18 >${DATA}/hephaestus-major`);
+	if (!/did not stop cleanly .* starts once to recover/u.test(upgrade("link"))) {
+		throw new Error("The upgrade did not say that it recovered the 18 cluster");
 	}
-	console.log("\nThe PostgreSQL 19 upgrade and each way back hold.");
-} catch (error) {
-	console.log(logs(postgres));
-	throw error;
-} finally {
-	removeContainers();
-	removeVolume(seeded);
-	spawnSync("docker", ["network", "rm", network], { stdio: "ignore", ...bounded(60_000) });
+	await startPostgres(candidatePostgres);
+	assertMajor("19", "the upgrade after a loss of power");
+	assertContents(returned, "The recovered and upgraded cluster");
+	stopPostgres();
+});
+
+part(
+	"A link upgrade that was killed inside pg_upgrade continues at the next try",
+	async (before) => {
+		await killedInProgram("link", "inside pg_upgrade");
+		onVolume(`test -e ${DATA}/18/docker/global/pg_control && test ! -e ${DATA}/19/docker`);
+		// Kubernetes runs the init container again.
+		if (!/did not stop cleanly .* starts once to recover/u.test(upgrade("link"))) {
+			throw new Error("The next try did not recover the 18 cluster that pg_upgrade had started");
+		}
+		await startPostgres(candidatePostgres);
+		assertMajor("19", "the second try of the upgrade");
+		assertContents(before, "The upgrade after a kill inside pg_upgrade");
+		stopPostgres();
+	},
+);
+
+part(
+	"A copy upgrade that was killed inside pg_upgrade, and again while it recovered 18, continues",
+	async (before) => {
+		const recovers = /did not stop cleanly .* starts once to recover/u;
+		await killedInProgram("copy", "inside pg_upgrade");
+		if (
+			!recovers.test(await killedInProgram("copy", "during the recovery of PostgreSQL 18")) ||
+			!recovers.test(upgrade("copy"))
+		) {
+			throw new Error("A try after a kill did not recover the 18 cluster");
+		}
+		await startPostgres(candidatePostgres);
+		assertMajor("19", "the third try of the upgrade");
+		assertContents(before, "The copy after two kills");
+		stopPostgres();
+		// The copy left 18 as the recovery did, so the way back still works.
+		upgrade("return");
+		await startPostgres(oldPostgres, "18");
+		assertContents(before, "The 18 cluster after two kills and a copy");
+		stopPostgres();
+	},
+);
+
+part("A link upgrade that was killed after its commit keeps PostgreSQL 19", async (before) => {
+	upgrade("copy");
+	upgrade("return");
+	// It first sets the old copy aside. The 18 cluster is then part of the 19 one, whatever the volume records.
+	if (!/moved to .*superseded\/19-/u.test(await killedUpgrade("link", "after the commit"))) {
+		throw new Error("The link upgrade did not set the earlier copy aside");
+	}
+	onVolume(`test "$(cat ${DATA}/hephaestus-major)" = 18`);
+	// Kubernetes runs the init container again.
+	if (!/nothing to upgrade \(active 19/u.test(upgrade("link"))) {
+		throw new Error("The second run of a committed upgrade changed the volume");
+	}
+	await startPostgres(candidatePostgres);
+	assertMajor("19", "the link upgrade that was killed after its commit");
+	assertContents(before, "The link upgrade that was killed after its commit");
+	stopPostgres();
+});
+
+part("A backup that is restored over a linked 18 cluster stops both majors", async () => {
+	upgrade("link");
+	await startPostgres(candidatePostgres, "19");
+	stopPostgres();
+	// A backup that is restored into the old directory writes into the files of the 19 cluster.
+	onVolume(
+		`cp ${DATA}/18/docker/global/pg_control.old ${DATA}/18/docker/global/pg_control && echo 19 >${DATA}/hephaestus-major`,
+	);
+	assertRefuses(undefined, /a restore wrote a PostgreSQL 18 cluster into the files/u);
+	if (
+		!/became part of the PostgreSQL 19 cluster in a link upgrade/u.test(failedUpgrade("return"))
+	) {
+		throw new Error("The return did not refuse an 18 cluster whose pg_control came back");
+	}
+});
+
+part("Started as root, the image upgrades and runs as the postgres user", async (before) => {
+	// The image's own entrypoint and user, as Docker runs it without the chart.
+	const output = docker(
+		"run",
+		"--rm",
+		"--name",
+		`${runId}-upgrade`,
+		"--volume",
+		`${volume}:${DATA}`,
+		"--env",
+		"POSTGRES_USER=root",
+		"--env",
+		"HEPHAESTUS_POSTGRES_MAJOR=19",
+		"--env",
+		"HEPHAESTUS_POSTGRES_UPGRADE_MODE=link",
+		candidatePostgres,
+		"sh",
+		"-c",
+		'echo "The upgrade starts as uid $(id -u)"; exec upgrade-cluster.sh',
+	);
+	console.log(output);
+	if (!/starts as uid 0$/mu.test(output)) {
+		throw new Error("The image did not start as root");
+	}
+	const ownedByPostgres = `test -z "$(find ${DATA}/19 ${DATA}/hephaestus-major ! -user postgres)"`;
+	onVolume(ownedByPostgres);
+	await startPostgres(candidatePostgres, undefined, "0:0");
+	assertMajor("19", "the upgrade that root started");
+	assertContents(before, "The upgrade that root started");
+	stopPostgres();
+	onVolume(ownedByPostgres);
+	console.log("Root started the upgrade and the server, and the postgres user owns every file.");
+});
+
+async function seedAndRunParts(): Promise<void> {
+	const directory = mkdtempSync(path.join(tmpdir(), "heph-major-upgrade-"));
+	try {
+		await Promise.all(
+			[oldApplication, oldPostgres, candidateApplication, candidatePostgres].map(async (image) => {
+				if (
+					spawnSync("docker", ["image", "inspect", image], { stdio: "ignore", ...bounded(60_000) })
+						.status !== 0
+				) {
+					await retryRegistryRead(image, async () =>
+						outputOf("docker", ["pull", "--quiet", image], {
+							signal: AbortSignal.timeout(600_000),
+						}),
+					);
+				}
+			}),
+		);
+		docker("network", "create", network);
+		docker("volume", "create", volume);
+
+		step("The old release installs PostgreSQL 18 and writes to it");
+		// A release that already carries both majors would give an empty volume 19.
+		await startPostgres(oldPostgres, "18");
+		assertMajor("18", "the old release");
+		await assertReleaseRuns(oldApplication, "The old release");
+		sql("CREATE TABLE major_upgrade_probe(id bigint PRIMARY KEY, written_on text NOT NULL)");
+		// The procedure commits, so it runs in no other statement's transaction.
+		sql("CALL partman.run_maintenance_proc()");
+		write(1);
+		stopPostgres();
+
+		step("The window: every writer stopped, and the final archive verified");
+		await startPostgres(oldPostgres, "18");
+		const before = contents();
+		const window = dumpWindow();
+		if (/pg_upgrade refuses/u.test(checkSpace(window.dump.length))) {
+			throw new Error("The space check refused a cluster that pg_upgrade accepts");
+		}
+		stopPostgres();
+		writeFileSync(path.join(directory, ARCHIVE), window.dump);
+		writeFileSync(path.join(directory, WHOLE_CLUSTER), window.cluster);
+		writeFileSync(
+			path.join(directory, STATE),
+			JSON.stringify({
+				runId,
+				credentials,
+				contents: before,
+				archiveSha256: window.sha256,
+			} satisfies Seeded),
+			// It holds the passwords of this run's databases.
+			{ mode: 0o600 },
+		);
+
+		const passed = await runParts(directory);
+		step("Results");
+		for (const { name } of parts) {
+			console.log(`${passed.includes(name) ? "passed" : "FAILED"}: ${name}`);
+		}
+		if (passed.length < parts.length) {
+			throw new Error("A part of the PostgreSQL 19 upgrade failed. Its error is above.");
+		}
+		console.log("\nThe PostgreSQL 19 upgrade and each way back hold.");
+	} catch (error) {
+		report(error);
+	} finally {
+		removeEverything(runId);
+		rmSync(directory, { recursive: true, force: true });
+	}
+}
+
+if (seeded === undefined) {
+	await seedAndRunParts();
+} else {
+	const selected = parts[Number(partNumber)];
+	if (selected === undefined) {
+		throw new Error(`The upgrade has no part ${String(partNumber)}`);
+	}
+	await runPart(selected, seeded);
 }

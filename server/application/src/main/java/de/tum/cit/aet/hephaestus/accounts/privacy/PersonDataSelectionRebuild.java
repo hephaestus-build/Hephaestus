@@ -51,7 +51,9 @@ final class PersonDataSelectionRebuild {
                 union(resolved, PersonScope::conversationIds),
                 union(resolved, PersonScope::outlineDocumentIds),
                 union(resolved, PersonScope::scmArtifactIds),
-                union(resolved, PersonScope::derivedJobIds)));
+                union(resolved, PersonScope::derivedJobIds),
+                union(resolved, PersonScope::names),
+                union(resolved, PersonScope::derivedResultIds)));
         var fresh = registry.select(person);
         // The request keeps its own identities. The lists keep the sources at the other addresses: once a step took the
         // person off a document, no later step can find that document by the person.
@@ -62,7 +64,9 @@ final class PersonDataSelectionRebuild {
                 person.conversationIds(),
                 person.outlineDocumentIds(),
                 person.scmArtifactIds(),
-                person.derivedJobIds());
+                person.derivedJobIds(),
+                person.names(),
+                person.derivedResultIds());
         // A frozen store that this release does not know keeps its selection. The erasure pass then stops with
         // STORE_ERASURE_FAILED, and a Resume on a release that knows the store erases it.
         Map<String, PersonDataSelection> merged = new TreeMap<>(frozen);

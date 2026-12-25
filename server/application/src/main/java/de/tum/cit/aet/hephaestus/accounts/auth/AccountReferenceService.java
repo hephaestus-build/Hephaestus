@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Collection;
@@ -27,12 +27,12 @@ public class AccountReferenceService {
     private final AccountIdentityQuery identities;
     private final AccountDirectory accounts;
     private final GitProviderRegistry providers;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     @Transactional(readOnly = true)
     public AccountRefDTO reference(long workspaceId, long accountId) {
         var account = accounts.find(accountId).orElseThrow(() -> new EntityNotFoundException("Account", accountId));
-        if (suppression.suppressedAccountIds(List.of(accountId)).contains(accountId)) {
+        if (removals.removedAccounts(List.of(accountId)).contains(accountId)) {
             return suppressedReference(account);
         }
         var links = identities.activeLinksForAccount(accountId);
@@ -44,7 +44,7 @@ public class AccountReferenceService {
     public Map<Long, AccountRefDTO> references(long workspaceId, Collection<Long> accountIds) {
         if (accountIds.isEmpty()) return Map.of();
         var pageAccounts = accounts.findAll(accountIds);
-        var suppressed = suppression.suppressedAccountIds(accountIds);
+        var suppressed = removals.removedAccounts(accountIds);
         var visibleAccountIds =
                 accountIds.stream().filter(id -> !suppressed.contains(id)).toList();
         var pageIdentities = identities.activeLinksForAccounts(visibleAccountIds);

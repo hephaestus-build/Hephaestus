@@ -123,7 +123,7 @@ class SlackJoinAdapter implements ActionAdapter {
                 || found.info().archived()) return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
         if (found.info().member()) return new ActionResult.Done(join.channelId());
         if (found.info().privateChannel()) return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
-        if (attempt.writeStarted()) return new ActionResult.Retry(Duration.ZERO);
+        if (attempt.writeStarted()) return new ActionResult.Absent(Duration.ZERO, true);
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
         try {
             client.joinPublicChannel(workspace, join.channelId());
@@ -132,9 +132,9 @@ class SlackJoinAdapter implements ActionAdapter {
             if ("silent_mode_engaged".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             // The workspace stopped during this attempt, before anything left.
-            if (failed.isNotConnected() && !active(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
+            if (failed.isNotConnected() && !active(workspace)) return new ActionResult.NotWritten(UNTIL_RESUME);
             if (failed.isRateLimited())
-                return new ActionResult.Defer(
+                return new ActionResult.NotWritten(
                         Duration.ofMillis(Math.max(REREAD.toMillis(), failed.retryAfterMillis())));
             return failed.isOutcomeUnknown()
                     ? new ActionResult.Reread(REREAD)

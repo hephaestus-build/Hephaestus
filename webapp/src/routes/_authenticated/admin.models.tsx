@@ -13,11 +13,14 @@ import { toast } from "@/lib/toast";
 import {
 	adminCompleteLlmModelPriceMutation,
 	adminCreateLlmConnectionMutation,
+	adminClearNewWorkspaceLlmBudgetMutation,
 	adminCreateLlmModelMutation,
 	adminDeleteLlmConnectionMutation,
 	adminDeleteLlmModelMutation,
 	adminGetLlmSettingsOptions,
 	adminGetLlmSettingsQueryKey,
+	adminGetNewWorkspaceLlmBudgetOptions,
+	adminGetNewWorkspaceLlmBudgetQueryKey,
 	adminGetPersonalAiSettingsOptions,
 	adminGetPersonalAiSettingsQueryKey,
 	adminListIncompleteLlmModelPricesOptions,
@@ -35,12 +38,14 @@ import {
 	adminUpdateLlmModelPriceMutation,
 	adminUpdateLlmModelSharingMutation,
 	adminUpdateLlmSettingsMutation,
+	adminUpdateNewWorkspaceLlmBudgetMutation,
 	adminUpdatePersonalAiSettingsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	CreateLlmConnectionRequest,
 	LlmConnection,
 	LlmModel,
+	NewWorkspaceBudget,
 	UpdateInstanceLlmSettingsRequest,
 	UpdateLlmConnectionRequest,
 	UpdateLlmModelSharingRequest,
@@ -53,6 +58,11 @@ import { AdminLlmModelCacheRatesDialog } from "@/areas/ai-models/admin/instance-
 import { AdminLlmModelFormDialog } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelFormDialog";
 import { AdminLlmModelsSection } from "@/areas/ai-models/admin/instance-llm/AdminLlmModelsSection";
 import { InstanceLlmSettingsCard } from "@/areas/ai-models/admin/instance-llm/InstanceLlmSettingsCard";
+import {
+	InstanceNewWorkspaceBudgetCard,
+	type NewWorkspaceBudgetState,
+} from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetCard";
+import { InstanceNewWorkspaceBudgetDialog } from "@/areas/ai-models/admin/instance-llm/InstanceNewWorkspaceBudgetDialog";
 import {
 	PersonalAiSettingsCard,
 	type PersonalAiSettingsState,
@@ -172,10 +182,19 @@ function AdminLlmPage() {
 	const selectedConnection =
 		connections.find((c) => c.id === selectedConnectionId) ?? connections[0];
 
+	const invalidateConnections = async () =>
+		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
+	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
+	const invalidateModels = async () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
+		]);
+
 	const capabilityProbe = useMutation({
 		...adminProbeLlmModelCapabilitiesMutation(),
-		onSuccess: async () =>
-			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+		// The test calls the provider, which can refuse the connection's key or accept it again.
+		onSuccess: async () => Promise.all([invalidateModels(), invalidateConnections()]),
 	});
 	const modelsQuery = useQuery(adminListLlmModelsOptions());
 	const allModels = modelsQuery.data ?? [];
@@ -196,15 +215,6 @@ function AdminLlmPage() {
 	}));
 
 	const settingsQuery = useQuery(adminGetLlmSettingsOptions());
-
-	const invalidateConnections = async () =>
-		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
-	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
-	const invalidateModels = async () =>
-		Promise.all([
-			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
-		]);
 
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 
@@ -370,6 +380,8 @@ function AdminLlmPage() {
 				body,
 			});
 			void invalidateModels();
+			// A saved model can be tested, and the test says whether the provider accepts the key.
+			void invalidateConnections();
 			setDialog(closedIf(saved));
 			toast.success(editing ? "Model updated" : "Model added");
 			warnUntestedToolChoice(testError, "instance");
@@ -490,6 +502,8 @@ function AdminLlmPage() {
 					onSave={(body: UpdateInstanceLlmSettingsRequest) => updateSettings.mutate({ body })}
 				/>
 			)}
+
+			<NewWorkspaceBudgetSection />
 
 			<PersonalAiSettingsSection />
 
@@ -726,4 +740,72 @@ function PersonalAiSettingsSection() {
 	}
 
 	return <PersonalAiSettingsCard state={personalState} />;
+}
+
+function NewWorkspaceBudgetSection() {
+	const queryClient = useQueryClient();
+	const budgetQuery = useQuery(adminGetNewWorkspaceLlmBudgetOptions());
+	const [editing, setEditing] = useState<NewWorkspaceBudget | null>(null);
+	const show = async (saved: NewWorkspaceBudget) => {
+		// A read that started before the write ended can hold the old default: it must not land after it.
+		await queryClient.cancelQueries({ queryKey: adminGetNewWorkspaceLlmBudgetQueryKey() });
+		queryClient.setQueryData(adminGetNewWorkspaceLlmBudgetQueryKey(), saved);
+	};
+	const choose = useMutation({
+		...adminUpdateNewWorkspaceLlmBudgetMutation(),
+		onSuccess: async (saved) => {
+			await show(saved);
+			setEditing(null);
+			toast.success("Default saved. It applies to workspaces created from now on.");
+		},
+	});
+	const clear = useMutation({
+		...adminClearNewWorkspaceLlmBudgetMutation(),
+		onSuccess: async (saved) => {
+			await show(saved);
+			toast.success("Default cleared. New workspaces start without a budget.");
+		},
+		onError: (error) =>
+			toast.error("We could not clear the default", { description: problemDetailOf(error) }),
+	});
+
+	let state: NewWorkspaceBudgetState = { status: "loading" };
+	const budget = budgetQuery.data;
+	if (budget) {
+		state = {
+			status: "ready",
+			budget,
+			clearing: clear.isPending,
+			onChoose: () => setEditing(budget),
+			onClear: () => clear.mutate({}),
+		};
+	} else if (budgetQuery.isError) {
+		state = { status: "error", error: budgetQuery.error, ...readRetry(budgetQuery) };
+	}
+
+	return (
+		<>
+			<InstanceNewWorkspaceBudgetCard state={state} />
+			<InstanceNewWorkspaceBudgetDialog
+				budget={editing}
+				pending={choose.isPending}
+				serverError={
+					choose.error == null
+						? null
+						: problemDetailOf(choose.error, "We could not save the default")
+				}
+				onOpenChange={(open) => {
+					if (!open) {
+						setEditing(null);
+						choose.reset();
+					}
+				}}
+				onSubmit={(monthlyBudgetUsd) =>
+					choose.mutate({
+						body: monthlyBudgetUsd == null ? { unlimited: true } : { monthlyBudgetUsd },
+					})
+				}
+			/>
+		</>
+	);
 }

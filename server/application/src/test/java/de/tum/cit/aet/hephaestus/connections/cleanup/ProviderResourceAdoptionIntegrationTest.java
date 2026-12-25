@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubRe
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
@@ -1441,7 +1442,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 inspect();
                 if (!live.contains(call.getArgument(0, Long.class).toString()))
                     throw new InstallationNotFoundException(call.getArgument(0, Long.class));
-                return mock(GitHubAppTokenService.AppInstallation.class);
+                return new GitHubAppTokenService.AppInstallation(
+                        call.getArgument(0, Long.class), "Organization", null, "selected", null);
             });
             doAnswer(call -> {
                         accept(call.getArgument(0, Long.class).toString());
@@ -1470,7 +1472,10 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             var factory = new StaticListableBeanFactory();
             factory.addBean("client", client);
             return new GitLabResourceAdapter(
-                    factory.getBeanProvider(GitLabWebhookClient.class), resources, new InstanceWebhooksFixture(URLS));
+                    factory.getBeanProvider(GitLabWebhookClient.class),
+                    factory.getBeanProvider(GitLabTokenRotationClient.class),
+                    resources,
+                    new InstanceWebhooksFixture(URLS));
         }
 
         private ProviderResourceAdapter outline(ConnectionResources resources) {

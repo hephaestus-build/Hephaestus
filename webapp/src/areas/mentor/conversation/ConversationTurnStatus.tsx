@@ -123,11 +123,7 @@ export function ConversationTurnStatus({ turn, stop }: ConversationTurnStatusPro
 			)}
 			<Marker>
 				<MarkerIcon>
-					<HephaestusMark
-						size={16}
-						pad={1}
-						state={turn.status === "QUEUED" ? "quiet" : "working"}
-					/>
+					<HephaestusMark size={16} state={turn.status === "QUEUED" ? "quiet" : "working"} />
 				</MarkerIcon>
 				<MarkerContent aria-hidden>
 					<span key={label} className="shimmer shimmer-once">

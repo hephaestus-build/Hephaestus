@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -64,6 +65,9 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
+    private IdentityProviderLookup identityProviders;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -116,6 +120,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 new ActivityPersonWriteAdmission(users, fence),
                 transactions,
                 actorSelector,
+                identityProviders,
                 workspaceLocks);
     }
 
@@ -266,6 +271,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 new ActivityPersonWriteAdmission(users, observedFence),
                 transactions,
                 actorSelector,
+                identityProviders,
                 workspaceLocks);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -328,6 +334,23 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
         assertThat(jdbc.queryForList("SELECT id FROM activity_event WHERE workspace_id=?", UUID.class, workspaceId))
                 .isEmpty();
+    }
+
+    /** The write admission leaves an erased author out before. The statement refuses them also without it. */
+    @Test
+    void shouldInsertNothingForAnErasedAuthorThatTheAdmissionLetThrough() {
+        issue("ISSUE", 1, authorId);
+        long otherAuthor = author(3, "other");
+        long last = issue("ISSUE", 2, otherAuthor);
+        databaseTestUtils.erase(providerId, "2", "");
+        var chunk = new ActivityLedgerRepository.Chunk("GITHUB", "ISSUE", 0, last);
+        Integer inserted = new TransactionTemplate(transactions)
+                .execute(status ->
+                        ledgerRepository.insertChunk(workspaceId, repositoryId, chunk, List.of(authorId, otherAuthor)));
+        assertThat(inserted).isOne();
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_id FROM activity_event WHERE workspace_id=?", Long.class, workspaceId))
+                .containsExactly(otherAuthor);
     }
 
     private String event(long workspace, ActivityEventType type, String targetType, long target) {
@@ -444,6 +467,39 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                         ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, converted, at),
                         approval,
                         deletedIssue);
+    }
+
+    @Test
+    void shouldReplaceTheCloseOfMergedWorkByItsMergeAndKeepEveryOtherClose() {
+        long pr = issue("PULL_REQUEST", 1, authorId);
+        long declined = issue("PULL_REQUEST", 2, authorId);
+        for (long id : new long[] {pr, declined}) {
+            jdbc.update(
+                    "UPDATE issue SET state='CLOSED',closed_at=? WHERE id=?", Timestamp.from(at.plusSeconds(1)), id);
+        }
+        reconciler.reconcileRepository(workspaceId, repositoryId);
+        // Reopened, and merged later. A partial payload stored the merge without its flag.
+        jdbc.update("UPDATE issue SET closed_at=? WHERE id=?", Timestamp.from(at.plusSeconds(5)), pr);
+        jdbc.update(
+                "INSERT INTO activity_event SELECT (jsonb_populate_record(e, jsonb_build_object("
+                        + "'id', gen_random_uuid(), 'event_key', ?::text, 'occurred_at', ?::timestamptz))).*"
+                        + " FROM activity_event e WHERE e.workspace_id=? AND e.event_key=?",
+                ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(5)),
+                Timestamp.from(at.plusSeconds(5)),
+                workspaceId,
+                ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(1)));
+        jdbc.update("UPDATE issue SET merged_at=? WHERE id=?", Timestamp.from(at.plusSeconds(5)), pr);
+
+        reconciler.reconcileRepository(workspaceId, repositoryId);
+        assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
+
+        assertThat(keys(workspaceId))
+                .containsExactlyInAnyOrder(
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, pr, at),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(1)),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_MERGED, pr, at.plusSeconds(5)),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, declined, at),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, declined, at.plusSeconds(1)));
     }
 
     @Test

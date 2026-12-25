@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -94,6 +96,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.LongPredicate;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -109,6 +112,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final PracticeCatalogInjector catalog = mock(PracticeCatalogInjector.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
+    private final ReviewWriters writers = mock(ReviewWriters.class);
+    private final ReviewMemberAiPolicy memberAi = mock(ReviewMemberAiPolicy.class);
     // The registered descriptors: the execution check reads the same offered events and roles as authoring.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
             new DocumentItemDescriptor(),
@@ -122,7 +127,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
     private final DefaultReviewExecutionHandler handler = new DefaultReviewExecutionHandler(
             assignments,
-            List.of(source),
+            new AttemptItems(List.of(source), writers, memberAi),
             context,
             files,
             members,
@@ -156,7 +161,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         original.practice().practiceId(),
                         original.practiceSlug(),
                         new PracticeReads(
-                                "3.1.0",
+                                "3.2.0",
                                 List.of(
                                         new PracticeReadSource(primary, ReadNeed.REQUIRED),
                                         new PracticeReadSource(
@@ -166,7 +171,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         original.item(),
                         original.practice().practiceId(),
                         original.practiceSlug(),
-                        new PracticeReads("3.1.0", List.of(new PracticeReadSource(primary, need))));
+                        new PracticeReads("3.2.0", List.of(new PracticeReadSource(primary, need))));
         var review = RuntimeReviewTestData.review(ReviewKind.ITEM, assignment);
         when(assignments.review(job)).thenReturn(review);
         when(assignments.load(job)).thenReturn(List.of(assignment));
@@ -202,7 +207,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                                 ? List.of(new CapturedSource("context/body.txt", "text/plain", "a".repeat(64), 1))
                                 : List.of()));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 NOW,
@@ -296,6 +301,27 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         verify(files, never()).prepare(any(), any(), any());
     }
 
+    /** The writer chose after the review was planned, and no practice needs to be about them. */
+    @Test
+    void shouldReadNothingWhenTheWritersAiChoiceNowRefusesTheWork() {
+        var job = prepare(true);
+        when(memberAi.choiceExcludesModel(job, 5L)).thenReturn(true);
+        when(writers.refusing(eq(source), any(), any()))
+                .thenAnswer(call -> call.<LongPredicate>getArgument(2).test(5L) ? Set.of(5L) : Set.of());
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+            assertThat(prepared.automatedReviewReadinessReport()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        verify(context, never()).prepare(any(), any());
+        verify(files, never()).prepare(any(), any(), any());
+    }
+
     /** One person's refusal covers the sources that hold their work, so a practice that reads others is reviewed. */
     @Test
     void shouldReviewThePracticesThatDoNotReadTheRefusedSource() {
@@ -353,7 +379,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 63L,
                 "read-both",
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(
                                 read("scm.pull-request.core", ReadNeed.REQUIRED),
                                 read("scm.pull-request.comments", ReadNeed.OPTIONAL),
@@ -498,7 +524,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
         var itemHandler = new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), writers, memberAi),
                 context,
                 files,
                 members,
@@ -545,7 +571,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .thenReturn(List.of("docs/rules.md"));
         var scanHandler = new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), writers, memberAi),
                 context,
                 files,
                 members,
@@ -627,7 +653,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         "The change touches no Swift file."),
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
@@ -660,7 +686,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         new SourceCaptureFacts(NOW, null, null, "base:head"))
                 : new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER);
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 NOW,
@@ -764,13 +790,13 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.1.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
         var withheld = practice(
                 original,
                 PULL_REQUEST,
                 41L,
                 "repository-practice",
-                new PracticeReads("3.1.0", List.of(new PracticeReadSource(tree, ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(new PracticeReadSource(tree, ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(available, withheld));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, available));
         when(source.supports(available.item())).thenReturn(true);
@@ -779,7 +805,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(source.record(eq(snapshot), any()))
                 .thenReturn(mapper.createObjectNode().put("title", "Captured work"));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 available.item().kind().value(),
                 NOW,
@@ -842,13 +868,13 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.1.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
         var readsThreads = practice(
                 original,
                 PULL_REQUEST,
                 41L,
                 "discussion-practice",
-                new PracticeReads("3.1.0", List.of(new PracticeReadSource(threads, ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(new PracticeReadSource(threads, ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(readsCore, readsThreads));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, readsCore));
         when(source.supports(readsCore.item())).thenReturn(true);
@@ -857,7 +883,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(source.record(eq(snapshot), any()))
                 .thenReturn(mapper.createObjectNode().put("title", "Captured work"));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 readsCore.item().kind().value(),
                 NOW,
@@ -936,7 +962,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         var core = new SourceKind("scm.pull-request.core");
         var diff = new SourceKind("scm.pull-request.diff");
         var reads = new PracticeReads(
-                "3.1.0",
+                "3.2.0",
                 List.of(
                         new PracticeReadSource(core, ReadNeed.REQUIRED),
                         new PracticeReadSource(diff, ReadNeed.REQUIRED)));
@@ -948,7 +974,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 43L,
                 "merges-only-after-approval",
-                new PracticeReads("3.1.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(confirmsOutcome, defersAsks, onlyAfterApproval));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, confirmsOutcome));
         when(source.supports(confirmsOutcome.item())).thenReturn(true);
@@ -957,7 +983,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(source.record(eq(snapshot), any()))
                 .thenReturn(mapper.createObjectNode().put("title", "Captured work"));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 confirmsOutcome.item().kind().value(),
                 NOW,
@@ -1052,7 +1078,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.item(),
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.1.0", List.of(read("docs.document.core", ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(read("docs.document.core", ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(assignment));
         when(assignments.review(job))
                 .thenReturn(new ReviewSnapshot(
@@ -1066,7 +1092,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         List.of(assignment.practice())));
         var trial = new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), writers, memberAi),
                 context,
                 files,
                 members,
@@ -1135,7 +1161,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 41L,
                 "keep-linked-wiki-docs-consistent",
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(
                                 read("scm.pull-request.core", ReadNeed.COMPLETE),
                                 read("scm.pull-request.diff", ReadNeed.COMPLETE),
@@ -1158,7 +1184,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         });
         return new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), writers, memberAi),
                 new ItemEvidenceCapture(
                         List.of(source), sourceCatalog, new JobFolderIndexBuilder(sourceCatalog, mapper, clock)),
                 files,
@@ -1180,7 +1206,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 practiceId,
                 slug,
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(read("scm.pull-request.core", ReadNeed.REQUIRED), read(source, ReadNeed.OPTIONAL))));
     }
 
@@ -1245,7 +1271,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.1.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
         var legacy = legacyWikiPractice(original);
         when(assignments.load(job)).thenReturn(List.of(valid, legacy));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, valid));
@@ -1290,7 +1316,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.1.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
         var olderContract = practice(
                 original,
                 PULL_REQUEST,
@@ -1302,7 +1328,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 61L,
                 "issue-practice",
-                new PracticeReads("3.1.0", List.of(read("scm.issue.core", ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(read("scm.issue.core", ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(valid, olderContract, otherItemKind));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, valid));
 
@@ -1319,7 +1345,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .orElseThrow();
         assertThat(older.reason()).isEqualTo(ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED);
         assertThat(older.facts().path("sourceContract").asString()).isEqualTo("1.3.0");
-        assertThat(older.facts().path("currentSourceContract").asString()).isEqualTo("3.1.0");
+        assertThat(older.facts().path("currentSourceContract").asString()).isEqualTo("3.2.0");
         var issue = decisions.stream()
                 .filter(d -> d.practiceId() == 61L)
                 .findFirst()
@@ -1373,7 +1399,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         scan.include(),
                         scan.exclude(),
                         scan.context(),
-                        new PracticeReads("3.1.0", List.of(read("outline.documents", ReadNeed.OPTIONAL)))),
+                        new PracticeReads("3.2.0", List.of(read("outline.documents", ReadNeed.OPTIONAL)))),
                 d.lineNotes(),
                 d.guidance(),
                 null);
@@ -1414,7 +1440,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 item,
                 practiceId,
                 slug,
-                new PracticeReads("3.1.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
+                new PracticeReads("3.2.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
         var p = original.practice();
         var definition = DefinitionTestFixtures.withAbout(
                 DefinitionTestFixtures.withReviewOn(

@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,14 +11,11 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
@@ -82,7 +76,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     private ApplicationContext context;
 
     private final MentorEffectProof runtime = mock();
-    private final SlackMessageService.BoundRoute bound = mock();
+    private final SlackDm slack = new SlackDm(ROUTE);
 
     @AfterEach
     void lowerTheBarrier() {
@@ -98,10 +92,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
         UUID original = live(EffectKind.ANSWER, "original-key", null);
         String removedPost = SlackTs.ofInstant(Instant.now().minus(Duration.ofHours(1)));
         UUID retract = live(EffectKind.RETRACT, "removed-key", removedPost);
-        when(bound.readPost("original-key", MentorSlackWire.READBACK_PAGES))
-                .thenReturn(new SlackMessageService.Matches(List.of("101.000001"), false));
-        when(bound.readPost("removed-key", MentorSlackWire.READBACK_PAGES))
-                .thenReturn(new SlackMessageService.Matches(List.of(), false));
+        slack.holdsPost("original-key", "101.000001");
         raise(List.of(original, retract));
 
         restoreChecks().runDue();
@@ -116,8 +107,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("readback_ref", removedPost);
         verify(runtime).settleAction(original, new EffectOutcome.Delivered("101.000001"));
         verify(runtime).settleAction(retract, new EffectOutcome.Delivered(removedPost));
-        verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
-        verify(bound, never()).delete(anyString(), any());
+        assertThat(slack.requests()).containsOnly(SlackDm.READ);
 
         restoreChecks().runDue();
 
@@ -128,8 +118,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheBarrierAndTheEffectPendingWhileSlackCannotBeRead() {
         workspace();
         UUID original = live(EffectKind.RECEIPT, "unread-key", null);
-        when(bound.readPost("unread-key", MentorSlackWire.READBACK_PAGES))
-                .thenThrow(new SlackSendException(WORKSPACE, "D1", "ratelimited", 30_000));
+        slack.limitsReads(Duration.ofMinutes(10));
         raise(List.of(original));
 
         restoreChecks().runDue();
@@ -149,8 +138,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     void shouldEndAnEffectWhoseTokenSlackRevokedAndLiftTheBarrier() {
         workspace();
         UUID original = live(EffectKind.ANSWER, "revoked-key", null);
-        when(bound.readPost("revoked-key", MentorSlackWire.READBACK_PAGES))
-                .thenThrow(new SlackSendException(WORKSPACE, "D1", "token_revoked"));
+        slack.refusesReads("token_revoked");
         raise(List.of(original));
 
         restoreChecks().runDue();
@@ -197,10 +185,8 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private MentorSlackEffectAdapter adapter() {
-        SlackMessageService slack = mock();
-        when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.of(bound));
         return new MentorSlackEffectAdapter(
-                provider(slack),
+                provider(slack.messages()),
                 provider(mock(SlackHephaestusUiLinks.class)),
                 provider(runtime),
                 linkHosts,

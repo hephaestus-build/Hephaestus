@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -54,6 +56,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
@@ -91,6 +94,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private IssueRepository issueRepository;
 
     @Mock
+    private GitHubDeletedIssues deletedIssues;
+
+    @Mock
     private RepositoryRepository repositoryRepository;
 
     @Mock
@@ -120,6 +126,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     void setUp() {
         // The handle's checkpoint is the code under test, over the stubbed request flag.
         lenient().doCallRealMethod().when(handle).stopsHere();
+        // Default: GitHub names no missing issue as deleted, so it only gets a mark.
+        lenient().when(deletedIssues.erase(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(true));
         service = service();
 
         lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
@@ -140,6 +148,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 10);
         return new GitHubDeletionSweepService(
                 issueRepository,
+                deletedIssues,
                 repositoryRepository,
                 graphQlClientProvider,
                 graphQlSyncHelper,
@@ -356,6 +365,24 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         }
 
         @Test
+        void shouldShowOnlyWhatWasHiddenBeforeTheListBegan() {
+            AtomicReference<Instant> asked = new AtomicReference<>();
+            var issues = issues(1);
+            scriptedResponses.add(Mono.fromSupplier(() -> {
+                asked.set(Instant.now());
+                return issues;
+            }));
+            scriptedResponses.add(Mono.just(pullRequests()));
+            stubHidden();
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            ArgumentCaptor<Instant> before = ArgumentCaptor.captor();
+            verify(issueRepository).showIssues(eq(REPO_ID), eq(PROVIDER_ID), eq(List.of(9_002L)), before.capture());
+            assertThat(before.getValue()).isBeforeOrEqualTo(asked.get());
+        }
+
+        @Test
         void shouldShowNothingWhenTheListIsIncomplete() {
             scriptedResponses.add(Mono.just(issues(2)));
             scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
@@ -365,6 +392,64 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             verify(issueRepository, never()).showIssues(anyLong(), anyLong(), anyCollection(), any());
             verify(issueRepository, never()).showPullRequests(anyLong(), anyLong(), anyCollection(), any());
+        }
+    }
+
+    @Nested
+    class ErasesWhatGitHubCallsDeleted {
+
+        @Test
+        void shouldMarkOnlyTheMissingIssuesThatWereNotErased() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 1)));
+            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 2, 3), List.of());
+            when(deletedIssues.erase(any(), any(), eq(Set.of(1)), any()))
+                    .thenReturn(DeletedIssuesFixture.found(true, 2));
+            when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+                    .thenReturn(1);
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(issueRepository)
+                    .tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(3)), any(Instant.class));
+            assertThat(outcome.issuesTombstoned()).isEqualTo(2);
+            assertThat(outcome.skipped()).isFalse();
+        }
+
+        @Test
+        void shouldEraseTheLastIssueOfAnEmptyList() {
+            scriptEmptyUpstream();
+            stubLocalNumbers(List.of(2), List.of());
+            when(deletedIssues.erase(any(), any(), eq(Set.of()), any()))
+                    .thenReturn(DeletedIssuesFixture.found(true, 2));
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verifyNothingTombstoned();
+            assertThat(outcome.issuesTombstoned()).isEqualTo(1);
+            assertThat(outcome.skipped()).isFalse();
+        }
+
+        @Test
+        void shouldAskForNoIssueWhenTheListIsShort() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 900)));
+            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 2), List.of());
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(deletedIssues, never()).erase(any(), any(), any(), any());
+        }
+
+        @Test
+        void shouldReportASkippedPartWhenGitHubDidNotAnswer() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 1)));
+            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 2), List.of());
+            when(deletedIssues.erase(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(false));
+
+            assertThat(service.sweepRepository(SCOPE_ID, repository(), handle).skipped())
+                    .isTrue();
         }
     }
 

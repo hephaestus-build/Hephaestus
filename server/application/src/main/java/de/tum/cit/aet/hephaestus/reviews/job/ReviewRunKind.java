@@ -4,13 +4,13 @@ import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -24,13 +24,19 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +45,6 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Review jobs on runs: one run per job, keyed to its review. A job moves with its run in one transaction: queued with
@@ -49,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @NamedInterface(name = "jobs", propagate = false)
-public class ReviewRunKind implements AgentRunHandler {
+public class ReviewRunKind implements WorkspaceRunHandler {
 
     /** How many attempts past the retry limit may withhold what an admitted review still has open. */
     static final int WITHHOLD_ATTEMPTS = 3;
@@ -61,8 +66,13 @@ public class ReviewRunKind implements AgentRunHandler {
     static final String RETRIES_EXHAUSTED =
             "The review's attempts ended without a result more often than its retry limit allows.";
 
-    /** A review whose workspace authority narrowed while it ran (ADR 0134). */
-    static final String AUTHORITY_CHANGED = "Access to the workspace changed while the review ran, so it stopped.";
+    /** A review that may no longer go on (ADR 0134). It names no cause: some causes are private to one person. */
+    static final String AUTHORITY_CHANGED = "Something changed while the review ran, so it stopped.";
+
+    static final String PRACTICES_DISABLED = "Practice reviews were turned off while the review ran, so it stopped.";
+
+    static final String TEAM_AI_NOT_PERMITTED =
+            "AI review of team work was turned off while the review ran, so it stopped.";
 
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
 
@@ -72,7 +82,6 @@ public class ReviewRunKind implements AgentRunHandler {
     private final PracticeReviewProperties properties;
     private final ReviewJobAssignments assignments;
     private final AttemptCopyReceipts receipts;
-    private final ObjectMapper mapper;
     private final ReviewStart reviewStart;
     private final ReviewFeedbackRepairs repairs;
     private final MeterRegistry meters;
@@ -86,7 +95,6 @@ public class ReviewRunKind implements AgentRunHandler {
             PracticeReviewProperties properties,
             ReviewJobAssignments assignments,
             AttemptCopyReceipts receipts,
-            ObjectMapper mapper,
             ReviewStart reviewStart,
             ReviewFeedbackRepairs repairs,
             MeterRegistry meters,
@@ -98,7 +106,6 @@ public class ReviewRunKind implements AgentRunHandler {
         this.properties = properties;
         this.assignments = assignments;
         this.receipts = receipts;
-        this.mapper = mapper;
         this.reviewStart = reviewStart;
         this.repairs = repairs;
         this.meters = meters;
@@ -106,6 +113,27 @@ public class ReviewRunKind implements AgentRunHandler {
         this.lifecycle = lifecycle;
         compositionUnconfirmed(AgentRunStopReason.ATTEMPTS_EXHAUSTED);
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
+    }
+
+    /**
+     * Only the people whose work the job reviews. Who started the review does not count: the workspace asked for it. For
+     * a private review the person who asked for it counts, and it stops when they leave. Empty for a private review
+     * whose requester an erasure removed, so it stops too.
+     */
+    @Override
+    public Optional<Members.Work> work(AgentRunRef run) {
+        var rows = jobs.findReviewedPeople(run.id(), run.workspaceId());
+        if (rows.isEmpty()) return Optional.empty();
+        var review = rows.getFirst();
+        var people = rows.stream()
+                .map(ReviewJobRepository.ReviewedPerson::getAccountId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
+        Members.Audience audience = review.getAudience() == ReviewAudience.TEAM
+                ? new Members.Team()
+                : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
+        return Optional.of(
+                new Members.Work(run.workspaceId(), audience, ServingUse.STARTED_REVIEW, review.getRequestedAt()));
     }
 
     /** The band of a review's model calls: scheduled and backfilled reviews wait behind the ones that work or a person started. */
@@ -203,32 +231,48 @@ public class ReviewRunKind implements AgentRunHandler {
         return new Requeue();
     }
 
+    /** Records what the workspace turned off, because an admin did that for everybody. Any other cause stays unnamed. */
+    @Override
+    public void refused(AgentRunRef run, int lastEpoch, ServingAnswer.@Nullable EndReason cause) {
+        ReviewJob job = jobs.lockByRun(run.id(), run.workspaceId()).orElse(null);
+        if (job == null) return;
+        // AgentRunAuthority checks the claim under this lock first; this keeps the job unchanged if the domain ever
+        // reaches here for a job that no longer holds the run.
+        if (!run.id().equals(job.getRunId())
+                || (job.getStatus() != ReviewJobStatus.RUNNING && job.getStatus() != ReviewJobStatus.QUEUED)) return;
+        var outcome = cause == ServingAnswer.EndReason.SWITCHED_OFF
+                ? RefusalOutcome.PRACTICES_DISABLED
+                : cause == ServingAnswer.EndReason.TEAM_AI_OFF
+                        ? RefusalOutcome.TEAM_AI_NOT_PERMITTED
+                        : RefusalOutcome.AUTHORITY_CHANGED;
+        // Settlement reads the outcome: the review stops for it, and its admitted results stay.
+        jobs.failForAuthority(
+                job.getId(),
+                run.workspaceId(),
+                run.id(),
+                Instant.now(),
+                switch (outcome) {
+                    case PRACTICES_DISABLED -> PRACTICES_DISABLED;
+                    case TEAM_AI_NOT_PERMITTED -> TEAM_AI_NOT_PERMITTED;
+                    default -> AUTHORITY_CHANGED;
+                },
+                outcome);
+        // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
+        // repair was for stops waiting for it.
+        if (job.getProcessingStatus() == ProcessingStatus.DONE)
+            repairs.stop(job.getWorkspaceId(), job.getReviewId(), outcome.name());
+        log.info("Review run ended because it may no longer go on: jobId={}, outcome={}", job.getId(), outcome);
+    }
+
     @Override
     public void ended(AgentRunRef run, int lastEpoch, AgentRunStopReason reason) {
+        if (reason == AgentRunStopReason.AUTHORITY_CHANGED) {
+            refused(run, lastEpoch, null);
+            return;
+        }
         ReviewJob job = jobs.lockByRun(run.id(), run.workspaceId()).orElse(null);
         if (job == null) return;
         Instant now = Instant.now();
-        if (reason == AgentRunStopReason.AUTHORITY_CHANGED) {
-            // AgentRunAuthority checks the claim under this lock first; this keeps the job unchanged if the domain ever
-            // reaches here for a job that no longer holds the run.
-            if (!run.id().equals(job.getRunId())
-                    || (job.getStatus() != ReviewJobStatus.RUNNING && job.getStatus() != ReviewJobStatus.QUEUED))
-                return;
-            // Settlement reads the outcome: the review stops for its access, and its admitted results stay.
-            jobs.failForAuthority(
-                    job.getId(),
-                    run.workspaceId(),
-                    run.id(),
-                    now,
-                    AUTHORITY_CHANGED,
-                    mapper.createObjectNode().put("outcome", RefusalOutcome.AUTHORITY_CHANGED.name()));
-            // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
-            // repair was for stops waiting for it.
-            if (job.getProcessingStatus() == ProcessingStatus.DONE)
-                repairs.stop(job.getWorkspaceId(), job.getReviewId(), RefusalOutcome.AUTHORITY_CHANGED.name());
-            log.info("Review run ended because its access narrowed: jobId={}", job.getId());
-            return;
-        }
         boolean queued = job.getStatus() == ReviewJobStatus.QUEUED;
         if (queued && !ResultAdmissionService.isAdmitted(job)) {
             jobs.transitionStatus(
@@ -254,11 +298,7 @@ public class ReviewRunKind implements AgentRunHandler {
         if (ResultAdmissionService.isAdmitted(job)) {
             // Its results stay. Settlement closes the review as partial: nothing confirms each destination's decision.
             jobs.failCompositionUnconfirmed(
-                    job.getId(),
-                    run.id(),
-                    job.getAttempt(),
-                    now,
-                    mapper.createObjectNode().put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name()));
+                    job.getId(), run.id(), job.getAttempt(), now, RefusalOutcome.COMPOSITION_UNCONFIRMED);
             // Counted and logged once the reaper's take-back commits; a run that another replica took back rolls this
             // back.
             var counter = compositionUnconfirmed(reason);
@@ -365,9 +405,9 @@ public class ReviewRunKind implements AgentRunHandler {
         jobs.lockParentOfJob(jobId);
         var job = jobs.lockById(jobId).orElse(null);
         if (job == null || !holds(job, fence) || !ResultAdmissionService.isAdmitted(job)) return false;
-        var output = mapper.createObjectNode().put("outcome", RefusalOutcome.PROVIDER_UNAVAILABLE.name());
-        if (jobs.failCompositionUnconfirmed(jobId, fence.runId(), job.getAttempt(), Instant.now(), output) == 0)
-            return false;
+        if (jobs.failCompositionUnconfirmed(
+                        jobId, fence.runId(), job.getAttempt(), Instant.now(), RefusalOutcome.PROVIDER_UNAVAILABLE)
+                == 0) return false;
         repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.PROVIDER.name());
         ReviewJobTerminal.endRun(runs, fence, ReviewJobStatus.FAILED);
         events.publishEvent(new CompositionAttemptEnded(job.getWorkspaceId(), jobId));

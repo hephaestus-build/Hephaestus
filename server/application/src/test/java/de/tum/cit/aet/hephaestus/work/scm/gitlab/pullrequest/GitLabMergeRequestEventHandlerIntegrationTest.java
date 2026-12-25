@@ -23,6 +23,9 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -45,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
@@ -136,6 +140,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private GitLabMergeRequestProcessor mergeRequestProcessor;
+
+    @Autowired
+    private DeletedIssues deletedIssues;
 
     @Autowired
     private GitLabMergeRequestReadiness mergeRequestReadiness;
@@ -264,6 +271,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 assertThat(pr.getAuthor().getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
 
                 assertThat(pr.isPullRequest()).isTrue();
+                assertThat(pr.countsKnown()).isFalse();
             });
 
             // Domain event
@@ -285,6 +293,25 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                             String.class,
                             NATIVE_MR3_ID))
                     .containsExactly("ISSUE", "PULL_REQUEST");
+        }
+
+        @Test
+        void shouldKnowTheCountsOnceASyncReadTheVersionThatAWebhookStored() throws Exception {
+            receive(update("2026-01-31 19:10:00 +0100", null));
+            PullRequest received = pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                    .orElseThrow();
+            assertThat(received.getUpdatedAt()).isEqualTo("2026-01-31T18:10:00Z");
+            assertThat(received.countsKnown()).isFalse();
+
+            PullRequest synced = Objects.requireNonNull(mergeRequestProcessor
+                    .processFromSync(
+                            syncedMergeRequest(true, "MERGEABLE", List.of(), List.of()),
+                            ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB))
+                    .item());
+
+            assertThat(synced.countsKnown()).isTrue();
+            assertThat(synced.getCommits()).isOne();
         }
 
         @Test
@@ -312,6 +339,44 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             assertThat(after.getAdditions()).isEqualTo(13);
             assertThat(after.getDeletions()).isEqualTo(5);
             assertThat(after.getChangedFiles()).isEqualTo(3);
+        }
+
+        @Test
+        void shouldNotStoreAnErasedMergeRequestAgainWhenAnEventOrASyncIsLate() throws Exception {
+            receive(update("2026-01-31 19:04:04 +0100", null));
+            var erased = DeletedIssuesFixture.found(pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                    .orElseThrow());
+            long workspaceId = Objects.requireNonNull(savedWorkspace.getId());
+            transactionTemplate.executeWithoutResult(status -> deletedIssues.erase(
+                    workspaceId, savedRepo, IdentityProviderType.GITLAB, DeletedItemKind.MERGE_REQUEST, erased));
+
+            receive(update("2026-01-31 19:10:00 +0100", "Edited description"));
+            assertThat(storedItems()).isEmpty();
+
+            var written = mergeRequestProcessor.processFromSync(
+                    syncedMergeRequest(true, "MERGEABLE", List.of(), List.of()),
+                    ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB));
+            assertThat(written).isInstanceOf(GitLabItemWrite.Skipped.class);
+            assertThat(storedItems()).isEmpty();
+        }
+
+        @Test
+        void shouldStoreAMergeRequestWhenAnErasedIssueHadItsNumberAndItsId() throws Exception {
+            jdbcTemplate.update("""
+                    INSERT INTO issue (issue_type, native_id, provider_id, repository_id, number, state, is_locked, comments_count)
+                    VALUES ('ISSUE', ?, ?, ?, ?, 'OPEN', false, 0)
+                    """, NATIVE_MR3_ID, savedRepo.getProviderId(), savedRepo.getId(), MR3_IID);
+            var erased = DeletedIssuesFixture.found(issueRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
+                    .orElseThrow());
+            long workspaceId = Objects.requireNonNull(savedWorkspace.getId());
+            transactionTemplate.executeWithoutResult(status -> deletedIssues.erase(
+                    workspaceId, savedRepo, IdentityProviderType.GITLAB, DeletedItemKind.ISSUE, erased));
+
+            receive(loadPayload("merge_request.open"));
+
+            assertThat(storedItems()).containsExactly("PULL_REQUEST");
         }
 
         @Test
@@ -2787,5 +2852,11 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             handle(receiver, event, arrivedAt);
             return null;
         });
+    }
+
+    /** Every issue and merge request of the test's repository, a hidden one included. */
+    private List<@Nullable String> storedItems() {
+        return jdbcTemplate.queryForList(
+                "SELECT issue_type FROM issue WHERE repository_id = ?", String.class, savedRepo.getId());
     }
 }

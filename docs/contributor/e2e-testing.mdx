@@ -72,6 +72,8 @@ vp run dev:e2e:setup \
   --model example-model
 ```
 
+If nobody has chosen the workspace's provider cap, the script selects **No limit**.
+
 The script is idempotent. It creates or validates the workspace and connection, configures the model,
 disables the review cooldown, and leaves three focused practices active. It requires an explicit cost
 declaration: use `PRICED` with contract rates, or `NO_CHARGE` with `E2E_LLM_PRICE_NOTE`. Set
@@ -160,22 +162,137 @@ Thus, a test stays valid when a module of the server is written again.
 
 | File         | What it holds                                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `*.test.ts`  | One promise each. A test makes its own workspace, its own people, and a marker for each secret, so all promises run at the same time.          |
-| `routes.ts`  | Asks, as one person, every `GET` route of `server/openapi.yaml` whose required parameters the test can fill. The test prints the routes that it did not ask, and the ones that gave no reader an answer.                                |
+| `*.test.ts`  | One promise each, or two that need the same requests. A test makes its own workspace, its own people, and a marker for each secret, so all promises run at the same time.          |
+| `routes.ts`  | Asks, as one person, every `GET` route of `server/openapi.yaml` whose required parameters the test can fill. The test prints the routes that it did not ask, and the ones that gave no reader an answer. It also sends one operation with two values, and compares the answers.                                |
 | `stand-in.ts` | Answers as GitLab and as a model provider, and keeps each request that the server sends.                                                       |
-| `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review. A rewrite of the server replaces only this file. |
+| `api-description.ts` | Reads the operations and their inputs from `server/openapi.yaml`, and makes a well-formed request for each.                             |
+| `reviewed-workspace.ts` | Makes a workspace with people, a merge request and its finished review. It also makes a board with its private review. Each private text in it has a marker. |
+| `every-record.ts` | Adds one record of each other kind to that workspace.                                                                                       |
+| `ai-client.ts` | Is an AI client that a person let into one workspace. It reads the list of tools from the server and calls them (MCP). |
+| `workspace-inputs.ts` | Says which kind of record each input of a workspace route names.                                                                        |
+| `own-data.ts` | Gets what the server holds about a person, deletes their account, and waits until no table has a text. |
+| `gitlab-events.ts` | Sends events as GitLab does, to the webhook that the server registered. |
+| `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review, and it searches the database for a text. A rewrite of the server replaces only this file. |
+| `restarts/`  | The one test that stops the server and restores its database. It has a server of its own. |
 
 The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
-A test starts no server, no Spring context and no database.
-Keep the whole run below 30 seconds.
+The job **Browser tests / Restarts** runs the test in `restarts/` on a server and a database of its own.
+All other tests start no server, no Spring context and no database.
+Keep their run below 60 seconds.
 
 `Private stays private` is the first promise.
 A developer asks a question, writes a goal and gets private feedback.
 A colleague, an owner, a workspace admin and an instance admin then ask these routes, and no answer holds one of the markers.
 An owner sends the public feedback again, and the comment that arrives at the stand-in holds none of them.
 
-To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN=http://127.0.0.1:8099`.
+`Workspaces cannot see each other` sends each operation of a workspace two times for each input that names a record.
+The first request names a record of another workspace, and the second one names a record that does not exist.
+The two answers must be the same.
+For a read, the test also shows that the answer is another one for a record of the own workspace. `NO_CONTROL` lists the exceptions.
+For a write, it does not show that.
+
+If a request can have more than one form, the test sends the first form only.
+
+A new route usually needs no change to the test, because the test makes the requests from the API description.
+If the server refuses such a request for its form, add the missing value to `CORRECTIONS` in `api-description.ts`.
+If the test does not know the name of a new input, `vp run gate:promise-inputs` fails and lists each such input. It needs no server, so the pull request shows it. Add the input to `workspace-inputs.ts`:
+
+- `KIND` or `AT`, if the input names a record. For a new kind of record, also make one in `every-record.ts`.
+- `NAMES_NOTHING`, if it names no record, below its reason.
+- `NOT_COVERED`, if this server cannot make the record, below its reason. The test does not ask such an input, so an entry there is work that is left.
+
+`An AI client stays in its workspace` does the same with each argument of an MCP tool that names a thing, for reads and for changes.
+The tools come from the running server.
+The test also looks for the names of the other workspace in each read that needs no argument.
+It prints the tools that have no argument which names a thing.
+
+The person of the client also works in the other workspace, as an admin or as a member.
+The test also shows that each of these calls finds the thing in its own workspace.
+
+The test asks a new tool without a change, unless the tool needs more than names. Add what it needs to `prepared`.
+If the test does not know the name of a new text argument, it fails and names the argument.
+Add the argument to `NAMES` or `NAMES_NOTHING` in that test. `NOT_COVERED` lists what is left to prove.
+
+`The sync stream of a workspace says nothing about another one` starts a sync in one workspace, and then in the watched one.
+The watching people hear only the second one.
+
+`Signed out means out` ends all other sessions of a person, and then uses each of them again: in the browser, the extension and the editor.
+
+`Only the right role changes things` sends the changes of a workspace as a member, and the requests of the instance administration as the owner of a workspace.
+The server must refuse each one, except for the changes in `MEMBER_MAY`.
+If a new route is for members, add it there. If it is for the owner only, add it to `ONLY_THE_OWNER`: the test does not notice an owner-only route that is not in that list.
+If it is a route of a workspace for instance admins only, add it to `FOR_THE_INSTANCE_ADMIN`.
+
+The test does not send the routes of the features in `NOT_HERE`, because this server runs without them.
+It leaves out the routes of the editor below `/host/`, because they take another kind of session.
+It also leaves out the request with which a member leaves the workspace.
+
+`Secrets stay secret` belongs to the same test as `Private stays private`, because both read every route as the same people.
+The owner saves a model key and a GitLab token before, and no answer to anybody holds one of them.
+
+`Strangers are refused` sends events in the name of GitHub: only the event with the correct signature has an effect.
+
+`Off means silent` stops the feedback of one workspace and pauses another one, both during the send of a comment.
+GitLab gets no comment from them, but it gets the comment of a third workspace.
+The test does not cover Silent Mode, which is one setting for the instance and would stop the other tests.
+
+`The export has everything` and `Deleted means gone` put a marker into a question, a goal, a report, a review result and its feedback.
+They also put one into a board that the developer captured for themselves, and one into the result of its review.
+
+The first test finds each marker in the export of the developer or in the records that an instance admin sends them.
+After the deletion of the account, the second test finds none of them, and no name, in the answers and in the database.
+The search of the database reads every column of every table. It does not find a text that is encrypted or compressed.
+For a new store of personal text, add its marker to both tests.
+
+`Who is deleted does not come back` belongs to the same test, because the server deletes one account at a time.
+It lets GitLab send events about a person after they deleted their account.
+The events are about a merge request that the server knew, one that it never got, and a team membership.
+No answer holds the name of the person or the title of their work, but the same events about a colleague arrive.
+It covers these events of GitLab only, not commits, comments, a sync or another provider.
+
+`A deleted workspace is gone` finds no text of a workspace that its owner deleted, also not in the database or in what the server holds about a person.
+An instance admin still reads that the workspace was there.
+The webhook that the server registered at GitLab for it is also gone.
+Another workspace keeps its webhook and all of its texts.
+
+`Who is removed is gone, also after a stop and after a restore` is in `restarts/`.
+Two people leave the same traces in one workspace, and one of them deletes their account.
+The test kills the server in the middle of the removal and starts it again.
+Then it restores a backup from before the removal, with the facts of the privacy journal, as [Reapply erasures after a restore](/admin/erasure-recovery) describes.
+
+Each time, it searches every column of every table for the words, the name, the address and the provider number of both people.
+Of the removed person, it finds only what `KEPT` lists, and no account ID column and no foreign key to a provider user holds their ID. The other person has all of theirs in the same places, and as many rows with their IDs.
+After the restore, it looks first when the recovery has ended and no server runs.
+A normal server also ends a removal that is only recorded, so a later look would not prove the recovery.
+`personal-tables.ts` holds four lists:
+
+- `KEPT`: what stays of a removed person.
+- `WITHOUT_A_ROW`: the tables of the [personal-data map](/admin/dsms/personal-data-map) that this run can leave empty.
+- `SHORT_LIVED`: the tables whose rows the server deletes again soon.
+- `UNREADABLE`: the columns of bytes in which the search finds nothing.
+
+For a new personal table, the test fails until the run makes a row of it or the list names it.
+Prefer a row: add the request to `traces.ts`. If the run makes a row of a table on `WITHOUT_A_ROW`, the test fails until you take the table off the list.
+After the restore, GitLab sends the work and the membership of the removed person again, and they do not come back.
+The test does not cover the files of a server, or what a model writes, because no agent runs in this job.
+
+`"No AI" means that no agent runs` asks a question as a person who chose "No AI" and as one who did not choose yet.
+It also requests a review of the work of the person who chose "No AI", as that person and as the owner.
+The server plans no run for the questions, and no review waits for an agent.
+After the choice allows it, their own question plans a run, and their own review waits.
+This server runs no agent, so the test does not show what happens to an answer that is already being written.
+
+`A deleted question is gone` finds the question in the database before its deletion, and nowhere after it.
+`Private stays private` shows that the answers to the person hold such a question.
+That no later model request holds the question needs a model. The `turn-removal` drill in `scripts/kubernetes-cluster.ts` shows it.
+
+To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
+Set `HEPHAESTUS_MCP_ENABLED` to `true`.
+Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
+Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`.
+
 Set the `PG*` variables for the database, then run the command of the job.
+For the test in `restarts/`, use the command and the variables of its job. It also needs Docker and the `java` command.
 Use a throwaway server: the setup releases Silent Mode for the instance.
 
 ## Caveats

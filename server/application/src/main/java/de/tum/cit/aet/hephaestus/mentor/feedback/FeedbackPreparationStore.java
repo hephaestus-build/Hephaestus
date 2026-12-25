@@ -249,6 +249,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             review.setChecks(checks);
             reviews.saveAndFlush(review);
         }
+        // Last, after every feedback row and after the delivery policy, which can withhold a new row.
+        ledger.recordForReview(workspaceId, reviewId, drafts);
         return new PreparedPackage(
                 packageDigest,
                 preparedAt,
@@ -468,7 +470,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             return preparedReceipt(existing.get(), preparedAt);
         }
         ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
-        // The repair service binds the original copies and approval before the policy queues its one edit.
+        // The repair service binds the original copies before the policy queues its one edit.
         if (!repair) policy.prepared(row, copyDeadline(review, preparedAt));
         preparation.recorded(
                 prepared,

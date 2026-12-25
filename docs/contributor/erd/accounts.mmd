@@ -32,6 +32,7 @@ erDiagram
         BIGINT authority_generation "NOT NULL"
         TIMESTAMPTZ first_agreement_answered_at
         TIMESTAMPTZ restore_notice_dismissed_at
+        VARCHAR(32) ai_choice_wording
     }
 
     AccountExport {
@@ -290,13 +291,6 @@ erDiagram
         TEXT listed_copies_json
     }
 
-    PersonalGoal {
-        BIGINT account_id PK,FK
-        UUID goal_id UK
-        VARCHAR(500) words
-        BIGINT revision "NOT NULL"
-    }
-
     PrivacyJournal {
         BIGINT id PK
         TIMESTAMPTZ recorded_at "NOT NULL"
@@ -325,9 +319,6 @@ erDiagram
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
-    %% One-to-One relationships
-    Account ||--|| PersonalGoal : has
-
     %% One-to-Many relationships
     Account ||--o{ AccountExport : has
     Account ||--o{ AccountFeature : has

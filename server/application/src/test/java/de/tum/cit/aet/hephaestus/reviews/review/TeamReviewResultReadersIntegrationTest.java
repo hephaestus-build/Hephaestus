@@ -5,6 +5,11 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows;
+import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCounts;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
@@ -18,14 +23,18 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.hibernate.SessionFactory;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +44,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The admin result readers serve a team review's results to the readers that the content audience guard lets read the
@@ -64,6 +74,12 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private List<UsageCounts> figures;
+
+    @Autowired
+    private List<ResearchDatasetSource> researchSources;
 
     @Autowired
     private AccountRepository accounts;
@@ -389,6 +405,14 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         for (var path : List.of(
                 "/practices/reviews/results/" + ofTeam.getId(), "/practices/reviews/problems/" + teamProblem.getId()))
             get(path).expectStatus().isOk().expectBody(Void.class);
+        get("/practices/reviews/" + ofTeam.getReviewId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results.notMet")
+                .isEqualTo(1)
+                .jsonPath("$.practices[0].results.notMet")
+                .isEqualTo(1);
         assertThat(body("/practices/reviews/results/" + ofTeam.getId() + "/marks"))
                 .contains(mark.getId().toString());
         readsAsUnknown("/practices/results/%s", ofTeam.getId());
@@ -527,6 +551,87 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         assertThat(results.developersSince(ws, Instant.EPOCH))
                 .contains(developer)
                 .doesNotContain(other);
+    }
+
+    /**
+     * A member's private review counts nowhere: in no standing and its trend, no list of the person, no cohort of the
+     * workspace, no public figure and no research export. The same review moves each of them while it is an ordinary
+     * one. Its results name nobody; the first check keeps the person, so the audience alone must leave it out.
+     */
+    @Test
+    void shouldCountAPrivateReviewInNoStandingTrendActivityFigureOrResearchExport() {
+        var member = data.member(ws);
+        long person = Objects.requireNonNull(member.getId());
+        var at = Instant.parse("2025-06-01T10:00:00Z");
+        var none = countsWith(person, at);
+        var result = data.result(
+                new Scenario(
+                        scm.workspace(),
+                        member,
+                        scm.practice(),
+                        data.onOtherWork(scm).item()),
+                ResultOutcome.NOT_MET,
+                at);
+
+        var ordinary = countsWith(person, at);
+        assertThat(ordinary.keySet()).isEqualTo(none.keySet());
+        ordinary.forEach((reader, value) ->
+                assertThat(value).as("%s reads an ordinary review", reader).isNotEqualTo(none.get(reader)));
+
+        rows.audience(result.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.PERSONAL, null);
+        assertThat(countsWith(person, at)).as("a private review").isEqualTo(none);
+
+        jdbc.sql("SET LOCAL session_replication_role = replica;"
+                        + " UPDATE result SET person_account_id = NULL WHERE id = :id;"
+                        + " SET LOCAL session_replication_role = origin")
+                .param("id", result.getId())
+                .update();
+        assertThat(countsWith(person, at))
+                .as("a private review whose result names nobody")
+                .isEqualTo(none);
+    }
+
+    /** What each reader that counts or lists results holds of the person's reviews. */
+    private Map<String, Object> countsWith(long person, Instant at) {
+        var period = LocalDateTime.parse("2025-04-01T00:00:00");
+        var window = new ResearchWindow(ws, List.of(person), at.minusSeconds(600), at.plusSeconds(600));
+        var research = ResearchRows.NONE;
+        for (var source : researchSources.stream()
+                .sorted(Comparator.comparing(ResearchDatasetSource::phase))
+                .toList()) research = source.read(window, research);
+        var token = "mock-jwt-member-" + person;
+        return Map.of(
+                "standing and trend",
+                results.forDevelopersSince(ws, List.of(person), Instant.EPOCH, false, false).stream()
+                        .map(row -> row.id())
+                        .toList(),
+                "first opportunities",
+                profile.firstOpportunities(ws, person).size(),
+                "the person's results",
+                ids(body("/practices/results?size=100", token), "/id"),
+                "the person's reviews",
+                ids(body("/practice-profile/reviews?size=100", token), "/review/id"),
+                "activity of the workspace",
+                results.developersSince(ws, Instant.EPOCH).contains(person),
+                "public figures",
+                figures.stream()
+                        .flatMap(owner -> owner.count(period, period).stream())
+                        .filter(count -> count.total() > 0)
+                        .collect(Collectors.toMap(UsageCount::figure, UsageCount::total)),
+                "research results",
+                research.results().stream().map(ResearchRows.ResultRow::id).toList(),
+                "research reviews",
+                research.reviews().stream().map(ResearchRows.ReviewRow::id).toList());
+    }
+
+    /** The ids of a page, because its other values can change between two reads. */
+    private static List<String> ids(String page, String id) {
+        return JsonMapper.shared()
+                .readTree(page)
+                .path("content")
+                .valueStream()
+                .map(row -> row.at(id).asString())
+                .toList();
     }
 
     @Test

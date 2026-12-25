@@ -49,7 +49,7 @@ class TeamAiReviewCheckService implements TeamAiReviewCheck {
                 return permission.permitsTeamWork(workspaceId);
             }
         }
-        return !isTeamItem(workspaceId, shape.getItemId()) || permission.permitsTeamWork(workspaceId);
+        return !isSubmittedItem(workspaceId, shape.getItemId()) || permission.permitsTeamWork(workspaceId);
     }
 
     private static boolean scansTeamItems(ReviewPracticeAssignments.ScanScope scope) {
@@ -57,9 +57,9 @@ class TeamAiReviewCheckService implements TeamAiReviewCheck {
         return kind != null && kind.startsWith(ItemKind.TEAM_WORK_PREFIX);
     }
 
-    private boolean isTeamItem(long workspaceId, long itemId) {
+    private boolean isSubmittedItem(long workspaceId, long itemId) {
         return items.find(workspaceId, itemId)
-                .map(item -> item.ref().kind().isTeamWork())
+                .map(item -> item.ref().kind().isSubmittedWork())
                 .orElse(false);
     }
 }

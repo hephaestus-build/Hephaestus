@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
@@ -105,7 +105,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private GitProviderRegistry providers;
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     @Autowired
     private SlackParticipantConsentRepository participantConsentRepository;
@@ -214,7 +214,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     }
 
     private SlackParticipantConsentGate consentGate() {
-        return new SlackParticipantConsentGate(participantConsentRepository, providers, suppression);
+        return new SlackParticipantConsentGate(participantConsentRepository, providers, removals);
     }
 
     @Test

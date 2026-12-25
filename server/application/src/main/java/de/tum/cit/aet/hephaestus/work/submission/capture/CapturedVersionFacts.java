@@ -1,0 +1,41 @@
+package de.tum.cit.aet.hephaestus.work.submission.capture;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * Which captured work a workspace holds, whose it is and whether each version is available. The database function
+ * {@code captured_version_facts} answers without one bound owner, and it never returns a title or content.
+ */
+@Component
+@RequiredArgsConstructor
+public class CapturedVersionFacts {
+    private final CapturedVersionRepository versions;
+
+    /** The row lock on each version that the read finds; a lock lasts until the caller's transaction ends. */
+    public enum Lock {
+        NONE,
+        SHARE,
+        UPDATE
+    }
+
+    public record Fact(long workId, String kind, long accountId, UUID versionId, int sequence, boolean available) {}
+
+    public List<Fact> ofWorks(long workspaceId, Collection<Long> workIds) {
+        return workIds.isEmpty() ? List.of() : versions.factsOfWorks(workspaceId, workIds.toArray(Long[]::new));
+    }
+
+    public List<Fact> ofVersions(long workspaceId, Collection<UUID> versionIds, Lock lock) {
+        return versionIds.isEmpty()
+                ? List.of()
+                : versions.factsOfVersions(workspaceId, versionIds.toArray(UUID[]::new), lock.name());
+    }
+
+    /** Locks every captured version of the workspace for update, in id order. */
+    public void lockWorkspace(long workspaceId) {
+        versions.lockWorkspace(workspaceId);
+    }
+}

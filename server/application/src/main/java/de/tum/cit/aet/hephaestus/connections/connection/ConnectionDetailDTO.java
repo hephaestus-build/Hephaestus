@@ -28,7 +28,7 @@ public record ConnectionDetailDTO(
         @NonNull
         @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
         String etag) {
-    static ConnectionDetailDTO from(Connection c, @Nullable ConnectionProblemDTO problem) {
+    static ConnectionDetailDTO from(Connection c, boolean tokenEnds, @Nullable ConnectionProblemDTO problem) {
         var tokenMetadata = c.getConfig().tokenMetadata();
         return new ConnectionDetailDTO(
                 c.getId(),
@@ -41,6 +41,6 @@ public record ConnectionDetailDTO(
                 tokenMetadata == null ? null : tokenMetadata.expiresAt(),
                 tokenMetadata == null ? null : tokenMetadata.checkedAt(),
                 problem,
-                EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
+                EntityTagPrecondition.format(EndingTokens.disconnectTag(c.getLifecycleGeneration(), tokenEnds)));
     }
 }

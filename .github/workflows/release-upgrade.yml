@@ -1,9 +1,12 @@
 name: Release / Seeded upgrade
+# The main status issue reads this title: a manual run with other inputs says nothing about main.
+run-name: Release / Seeded upgrade${{ (inputs.candidate-sha || inputs.previous-tag) && ' with other inputs' || '' }}
 
 on:
   workflow_call:
-    # A release passes all four; the merge group passes none, so the resolver takes the last release
-    # from the tags and the images of this commit.
+    # A release passes the first four. CI passes the digests that its build pushed (`built-images`), the
+    # commit that tags every other image (`candidate-sha`) and the commit they were built from
+    # (`candidate-source-sha`), so the resolver takes the last release from the tags in that source.
     inputs:
       previous-version:
         description: >-
@@ -19,6 +22,12 @@ on:
         type: string
         required: false
       candidate-source-sha:
+        type: string
+        required: false
+      candidate-sha:
+        type: string
+        required: false
+      built-images:
         type: string
         required: false
   workflow_dispatch:
@@ -82,6 +91,7 @@ jobs:
           INPUT_POSTGRES: ${{ inputs.postgres-image }}
           REQUESTED_PREVIOUS: ${{ inputs.previous-tag }}
           REQUESTED_CANDIDATE: ${{ inputs.candidate-sha }}
+          BUILT_IMAGES: ${{ inputs.built-images }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
         run: node scripts/resolve-release-upgrade-images.ts
@@ -111,8 +121,8 @@ jobs:
           POSTGRES_IMAGE: ${{ steps.images.outputs.postgres }}
         run: node scripts/release-upgrade-test.ts "$PREVIOUS_APP" "$CANDIDATE_APP" "$POSTGRES_IMAGE"
 
-  # The bundled PostgreSQL's major upgrade and each way back, to the release that installations run now. It takes as
-  # long as the seeded upgrades, so it has a runner of its own.
+  # The bundled PostgreSQL's major upgrade and each way back, to the release that installations run now. It has a
+  # runner of its own, so it runs beside the seeded upgrades.
   postgres-major:
     name: Upgrade PostgreSQL 18 to 19
     runs-on: ubuntu-latest

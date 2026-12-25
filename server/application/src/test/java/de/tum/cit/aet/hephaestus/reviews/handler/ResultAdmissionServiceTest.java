@@ -643,6 +643,16 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @Test
     void shouldAdmitWithAKeptBasisWithoutBuildingTheMissingFolder() {
         var request = admissionWithRetainedInputs(null);
+        var earlierCopy = UUID.randomUUID();
+        var candidate = mock(ResultCandidate.class);
+        var staged = stagedCandidate(
+                RuntimeReviewTestData.assignment(5L, null),
+                candidate,
+                earlierCopy,
+                Instant.now().plusSeconds(3600));
+        when(stagingStore.staged(1, job.getReviewId(), job.getId())).thenReturn(List.of(staged));
+        when(receipts.vouchesForOriginalCopy(earlierCopy, job.getId(), 1L, 0)).thenReturn(true);
+        when(output.seal(job, List.of(candidate))).thenReturn(new AdmissionReceipt(List.of(), List.of()));
         var basis = new ReviewCompositionBasis();
         basis.setCopyId(UUID.randomUUID());
         basis.setExpiresAt(Instant.now().plusSeconds(3600));
@@ -664,6 +674,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
         assertThat(basis.getAdmissionDigest()).isEqualTo(job.getAdmissionDigest());
         verify(receipts, never()).ensureAttemptFolder(any(ResultAdmissionService.AdmissionIdentity.class));
+        // Later calls read the kept files and what the staged copy cited, so the seal's receipt names both captures'
+        // writers.
+        verify(receipts).adoptWriters(identity(), List.of(basis.getCopyId(), earlierCopy));
     }
 
     private SealResultsRequestDTO admissionWithRetainedInputs(@Nullable Instant deadline) {
@@ -1002,6 +1015,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         verify(stagingStore, never()).refuseCopy(anyLong(), any(), anyInt(), any());
         assertThat(response.withheld()).isEmpty();
         assertThat(ResultAdmissionService.isAdmitted(job)).isTrue();
+        // The seal kept no basis, but its result still quotes the copy.
+        verify(receipts).adoptWriters(identity(), List.of(copy));
     }
 
     /**

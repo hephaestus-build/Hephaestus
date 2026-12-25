@@ -21,13 +21,6 @@ public interface FeedbackDecisionRepository extends JpaRepository<FeedbackDecisi
 
     @Query(value = """
         SELECT * FROM feedback_decision WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId
-          AND action IN ('APPROVE','REJECT') ORDER BY decided_at DESC, id::text DESC LIMIT 1
-        """, nativeQuery = true)
-    Optional<FeedbackDecision> findLatestApproval(
-            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
-
-    @Query(value = """
-        SELECT * FROM feedback_decision WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId
           AND action IN ('WITHDRAW','RESTORE') ORDER BY decided_at DESC, id::text DESC LIMIT 1
         """, nativeQuery = true)
     Optional<FeedbackDecision> findLatestVisibility(

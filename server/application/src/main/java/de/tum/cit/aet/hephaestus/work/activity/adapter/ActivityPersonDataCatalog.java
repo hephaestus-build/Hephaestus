@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.work.activity.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +57,14 @@ public class ActivityPersonDataCatalog implements PersonDataCatalog {
                         "id,event_key,event_type,occurred_at,actor_id,workspace_id,repository_id,target_type,target_id,ingested_at",
                         "id",
                         "",
-                        -50));
+                        -50) {
+                    // While an erasure waits, a corrected commit link can give a selected event to another person.
+                    // That event stays. An event whose actor was only cleared can still be the erased person's.
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        return eraseSelectedWhere(
+                                selection, frozenScope, "t.actor_id IS NULL OR t.actor_id = ANY(:users)");
+                    }
+                });
     }
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
@@ -182,6 +183,18 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAnswerAsForADocumentItsPeopleWithheldWhenItsCreatorRefuses() {
+        readyDocument();
+        var pinned = source.pin(item, null);
+        when(permission.permits(7L, 19L)).thenReturn(false);
+        var withheld = catchThrowableOfType(ItemCaptureException.class, () -> source.pin(item, null));
+
+        assertThat(catchThrowableOfType(ItemCaptureException.class, () -> source.hasOtherWriters(pinned, Set.of())))
+                .hasMessage(withheld.getMessage())
+                .returns(withheld.code(), ItemCaptureException::code);
+    }
+
+    @Test
     void shouldSayADocumentOfADisconnectedOutlineIsNotVisible() {
         readyDocument();
         when(connections.find(7L, 21L)).thenReturn(Optional.empty());
@@ -340,6 +353,6 @@ class DocumentItemSourceTest extends BaseUnitTest {
 
     private static CaptureRequest request() {
         return new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.1.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(DocumentContentSource.SOURCE), "3.2.0", 3);
     }
 }

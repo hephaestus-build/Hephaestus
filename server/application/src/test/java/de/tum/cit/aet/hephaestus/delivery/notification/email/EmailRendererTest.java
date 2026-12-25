@@ -76,8 +76,6 @@ class EmailRendererTest extends BaseUnitTest {
                         Map.of(
                                 "summary",
                                 "The workspace “Delivery team” closed on 10 November 2026 at 14:05 UTC.",
-                                "reopen",
-                                "To use the workspace again, install the app again.",
                                 "workspaceSlug",
                                 "delivery-team");
                     case WORKSPACE_ALERT ->

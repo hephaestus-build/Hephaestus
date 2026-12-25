@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -28,7 +29,7 @@ import tools.jackson.databind.node.ObjectNode;
  * saves a whole definition. The service checks the expected version and keeps criteria edits beside it (ADR 0118).
  */
 @Component
-@McpToolFor(controller = PracticeCatalogController.class, method = "update")
+@McpToolFor(controller = PracticeCatalogController.class, method = "update", scope = McpScope.PRACTICES_WRITE)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class UpdatePracticeTool implements McpTool {
@@ -62,15 +63,16 @@ class UpdatePracticeTool implements McpTool {
                         "Changes to the name, guidance.whyItMatters, criteria, evidence, applicability, attribution,"
                                 + " scripts, scans or review limits save the whole edit beside the current version."
                                 + " Pass proposedVersionId as practiceVersionId to try_practice. It is null when the edit"
-                                + " applied directly, such as a stop; an earlier saved edit then stays, and"
+                                + " applied directly; an earlier saved edit then stays, and"
                                 + " list_practice_proposals lists it."
                                 + " An admin approves it in Practice setup in the web app: this client cannot approve"
                                 + " it, and the current version stays in use until then. The saved edit takes the next"
                                 + " version number, so the next version in use can skip a number. Other edits apply directly. Name"
                                 + " the expectedVersionId from get_practice; if the practice changed since, nothing is saved."
-                                + " Set reviewedBy.by to NOBODY, with humanReason null and the current limits, to stop"
-                                + " reviewing a practice: it keeps its reads, script, scan and limits unused. Undo it by"
-                                + " setting reviewedBy.by to HEPHAESTUS again, or with reset_practice for a catalog practice."),
+                                + " Set reviewedBy.by to NOBODY, with humanReason null and the current limits, when"
+                                + " nobody reviews the practice: it keeps its reads, script, scan and limits unused. Undo it by"
+                                + " setting reviewedBy.by to HEPHAESTUS again, or with reset_practice for a catalog practice."
+                                + " To pause a practice without changing it, use set_practice_state."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,
                 McpTools.Effect.CHANGES);
@@ -79,11 +81,6 @@ class UpdatePracticeTool implements McpTool {
     @Override
     public McpSchema.Tool definition() {
         return definition;
-    }
-
-    @Override
-    public boolean writes() {
-        return true;
     }
 
     @Override

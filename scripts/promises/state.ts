@@ -2,7 +2,8 @@
  * THE PART THAT A REWRITE OF THE SERVER REPLACES. Everything else in this tree knows HTTP only.
  *
  * It writes the states that no request can prepare: a team workspace with members and synchronized work, and the output
- * of a finished practice review, which a sandbox and a model make. `pg` reads the address and the administrator from the
+ * of a finished practice review, which a sandbox and a model make. It also searches the database for a text, because a
+ * copy that no answer shows is still a copy. `pg` reads the address and the administrator from the
  * `PG*` variables.
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -28,6 +29,18 @@ async function insert(text: string, values: readonly unknown[]): Promise<string>
 	return String(row?.id);
 }
 
+/** The person now works in the workspace. */
+export async function join(
+	workspace: Pick<TeamWorkspace, "id">,
+	person: Person,
+	role: "OWNER" | "ADMIN" | "MEMBER",
+): Promise<void> {
+	await query(
+		"INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES ($1, $2, $3, 'PERSON')",
+		[workspace.id, await accountOf(person), role],
+	);
+}
+
 /** The person's account id. */
 export async function accountOf(person: Person): Promise<string> {
 	const [row] = await query("SELECT id FROM account WHERE primary_email = $1", [person.email]);
@@ -35,6 +48,59 @@ export async function accountOf(person: Person): Promise<string> {
 		throw new Error(`no account of ${person.name}`);
 	}
 	return String(row.id);
+}
+
+/** How many runs of an agent the server has planned in the workspace. A run is what calls the model. */
+export async function runsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
+	const [row] = await query("SELECT count(*) AS runs FROM agent_run WHERE workspace_id = $1", [
+		workspace.id,
+	]);
+	return Number(row?.runs);
+}
+
+/**
+ * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
+ * column of every table. In text it takes capital and small letters as the same, and in bytes it finds the text only as
+ * it is written here. A text of digits is an ID, so it does not count as a part of a longer number. It does not find a
+ * text that is encrypted or compressed.
+ */
+export async function places(
+	texts: Readonly<Record<string, string>>,
+): Promise<Map<string, number>> {
+	const tables = await query(
+		`SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
+		WHERE schemaname NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`,
+	);
+	const patterns = Object.values(texts).map((text) => {
+		const bytes = Buffer.from(text).toString("hex");
+		// The bytes of the ten digits are 30 to 39.
+		return /^\d+$/u.test(text)
+			? `(?<!\\d)${text}(?!\\d)|(?<!3\\d)${bytes}(?!3\\d)`
+			: `${text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}|${bytes}`;
+	});
+	const search = tables
+		.map(
+			({
+				name,
+			}) => `SELECT '${String(name)}' AS place, field.key, text.name, count(*) AS rows FROM ${String(name)} AS record
+				CROSS JOIN LATERAL jsonb_each_text(to_jsonb(record)) AS field
+				JOIN unnest($1::text[], $2::text[]) AS text(name, pattern) ON field.value ~* text.pattern
+				GROUP BY 1, 2, 3`,
+		)
+		.join(" UNION ALL ");
+	const found = await query(`${search} ORDER BY 1, 2, 3`, [Object.keys(texts), patterns]);
+	return new Map(
+		found.map(({ place, key, name, rows }) => [
+			`${String(name)}: ${String(place)}.${String(key)}`,
+			Number(rows),
+		]),
+	);
+}
+
+/** The places of the texts, without the number of rows. */
+export async function stored(texts: Readonly<Record<string, string>>): Promise<string[]> {
+	const found = await places(texts);
+	return [...found.keys()];
 }
 
 export interface TeamWorkspace {
@@ -46,6 +112,8 @@ export interface TeamWorkspace {
 	project: string;
 	projectId: string;
 	providerId: string;
+	/** The members as the provider knows them. */
+	people: { id: string; username: string }[];
 }
 
 /** An active workspace that follows one GitLab project, with these people in it. */
@@ -71,6 +139,12 @@ export async function teamWorkspace(
 		[gitlab],
 	);
 	const providerId = String(provider?.id);
+	const group = await insert(
+		`INSERT INTO organization (login, name, html_url, native_id, provider_id, created_at, updated_at)
+		VALUES ($1::text, $1::text, $2, $3, $4, now(), now())`,
+		[slug, `${gitlab}/${slug}`, native, providerId],
+	);
+	await query("UPDATE workspace SET organization_id = $2 WHERE id = $1", [id, group]);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
 			gitlab_group_id, config, created_at, updated_at, version)
@@ -93,12 +167,10 @@ export async function teamWorkspace(
 		"INSERT INTO item (workspace_id, kind, source_id) VALUES ($1, 'scm.repository', $2)",
 		[id, mirrored],
 	);
+	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
 		const account = await accountOf(person);
-		await query(
-			"INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES ($1, $2, $3, 'PERSON')",
-			[id, account, role],
-		);
+		await join({ id }, person, role);
 		const nativeUser = String(200_000_000 + Number(account));
 		await query(
 			`INSERT INTO "user" (native_id, provider_id, login, name, type, avatar_url, html_url, created_at, updated_at)
@@ -110,8 +182,30 @@ export async function teamWorkspace(
 			VALUES ($1, $2, $3, 'SIGN_IN', now())`,
 			[account, providerId, nativeUser],
 		);
+		people.push({ id: nativeUser, username: person.name });
 	}
-	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId };
+	return { id, slug, connectionId, repositoryId, project, projectId: native, providerId, people };
+}
+
+/** GitLab refused the webhook of the workspace before, so a new token makes the server ask for it again. */
+export async function missesItsWebhook(workspace: TeamWorkspace): Promise<void> {
+	await query(
+		`UPDATE connection SET problems_revision = 1, problems =
+			'{"WEBHOOK_UNAVAILABLE":{"since":"2026-01-01T00:00:00Z","revision":1,"projectIds":[],"announced":true}}'::jsonb
+		WHERE id = $1`,
+		[workspace.connectionId],
+	);
+}
+
+/** The workspace now gets its work through this installation of the GitHub App, not from GitLab. */
+export async function useGitHubApp(workspace: TeamWorkspace, installation: number): Promise<void> {
+	await query(
+		`UPDATE connection SET kind = 'GITHUB', server_url = 'https://github.com', origin = 'https://github.com',
+			gitlab_group_id = NULL, github_app_id = 1, github_installation_id = $2,
+			config = '{"mode":"GITHUB_APP"}'::jsonb
+		WHERE id = $1`,
+		[workspace.connectionId, installation],
+	);
 }
 
 export interface ReviewTexts {
@@ -127,7 +221,6 @@ export interface MergeRequest {
 	itemId: string;
 	/** Its id, number and head commit at the provider. */
 	provider: { id: string; number: number; head: string };
-	url: string;
 	userId: string;
 }
 
@@ -135,13 +228,13 @@ export interface MergeRequest {
 export async function openMergeRequest(
 	workspace: TeamWorkspace,
 	developer: Person,
+	number = 4,
 ): Promise<MergeRequest> {
 	const [author] = await query('SELECT id FROM "user" WHERE provider_id = $1 AND login = $2', [
 		workspace.providerId,
 		developer.name,
 	]);
-	const number = 4;
-	const native = String(300_000_000 + Number(workspace.id));
+	const native = String((number - 1) * 100_000_000 + Number(workspace.id));
 	const [base, head] = [commit(), commit()];
 	const [work] = await query(
 		`INSERT INTO issue (issue_type, created_at, updated_at, comments_count, html_url, is_locked, number, state,
@@ -150,7 +243,7 @@ export async function openMergeRequest(
 		SELECT 'PULL_REQUEST', now(), now(), 0, r.html_url || '/-/merge_requests/' || $1::int, false, $1::int, 'OPEN',
 			'Add the login screen', false, false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.provider_id
 		FROM repository r JOIN item i ON i.source_id = r.id WHERE i.id = $6
-		RETURNING id, html_url`,
+		RETURNING id`,
 		[number, base, head, author?.id, native, workspace.repositoryId],
 	);
 	const itemId = await insert(
@@ -160,7 +253,6 @@ export async function openMergeRequest(
 	return {
 		itemId,
 		provider: { id: native, number, head },
-		url: String(work?.html_url),
 		userId: String(author?.id),
 	};
 }
@@ -174,20 +266,11 @@ export interface FinishedReview {
 	privateIds: string[];
 }
 
-/** Ends the queued review as its sandbox and the delivery would: a result that cites `source`, its problem, and feedback
- * in each place. */
-export async function finishReview(
+/** The result of a review that is not met, with its one problem, both with the text `summary`. */
+async function endReview(
 	reviewId: string,
-	developer: Person,
-	source: string,
-	texts: ReviewTexts,
-): Promise<FinishedReview> {
-	const account = await accountOf(developer);
-	const [review] = await query("SELECT workspace_id, item_id FROM review WHERE id = $1", [
-		reviewId,
-	]);
-	const workspace = review?.workspace_id;
-	const itemId = review?.item_id;
+	{ person, source, summary }: { person: string | null; source: string; summary: string },
+): Promise<{ resultId: string; problemId: string }> {
 	const resultId = randomUUID();
 	const problemId = randomUUID();
 	const quote = "A comment on the change";
@@ -215,27 +298,32 @@ export async function finishReview(
 		[reviewId],
 	);
 	await query("UPDATE review_practice SET status = 'DONE' WHERE review_id = $1", [reviewId]);
-	await query("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = $1", [
-		reviewId,
-	]);
+	await query(
+		`UPDATE review SET status = 'COMPLETE', completed_at = now(),
+			sealed_at = CASE WHEN audience = 'TEAM' THEN now() END,
+			feedback_producer = CASE WHEN audience = 'TEAM' THEN 'TEAM' ELSE feedback_producer END
+		WHERE id = $1`,
+		[reviewId],
+	);
 	// One statement, because a result that is not met needs its problem when the transaction ends.
 	await query(
 		`WITH found AS (
 			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version,
-				person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds, recorded_at)
+				lineage_setup_id, person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds,
+				recorded_at)
 			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_version,
-				$3::bigint, 'NOT_MET', $4::text, $4::text,
+				r.lineage_setup_id, $3::bigint, 'NOT_MET', $4::text, $4::text,
 				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
 				'{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}'::jsonb,
 				ARRAY[$7::text], now()
 			FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
 			RETURNING id, workspace_id
 		)
-		INSERT INTO problem (id, workspace_id, result_id, position, severity, summary, explanation, citations, basis)
-		SELECT $6::uuid, workspace_id, id, 0, 'MAJOR', $4::text, $4::text, $5::jsonb,
+		INSERT INTO problem (id, workspace_id, result_id, key, identity, position, severity, summary, explanation, citations, basis)
+		SELECT $6::uuid, workspace_id, id, 'no-reason', 'no-reason', 0, 'MAJOR', $4::text, $4::text, $5::jsonb,
 			'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
 		FROM found`,
-		[resultId, reviewId, account, texts.result, citations, problemId, source],
+		[resultId, reviewId, person, summary, citations, problemId, source],
 	);
 	await query(
 		`UPDATE review_item SET state = 'JUDGED', result_id = $1, attempted_at = now(),
@@ -244,6 +332,109 @@ export async function finishReview(
 		WHERE review_id = $2`,
 		[resultId, reviewId],
 	);
+	return { resultId, problemId };
+}
+
+/** Ends the queued private review of a board. Its result names no person, because others can have written on the board. */
+export async function finishBoardReview(
+	reviewId: string,
+	source: string,
+	summary: string,
+): Promise<void> {
+	await endReview(reviewId, { person: null, source, summary });
+}
+
+/** Ends the queued review of a team's work with a result about the work, and with a question of `member` about it. */
+export async function finishTeamReview(
+	reviewId: string,
+	member: Person,
+	source: string,
+): Promise<{ resultId: string; problemId: string; questionId: string }> {
+	const ended = await endReview(reviewId, {
+		person: null,
+		source,
+		summary: "The plan has no owner.",
+	});
+	await query(
+		`INSERT INTO team_result (result_id, team_id, workspace_id)
+		SELECT $1, audience_team_id, workspace_id FROM review WHERE id = $2`,
+		[ended.resultId, reviewId],
+	);
+	const questionId = randomUUID();
+	await query(
+		`INSERT INTO team_thread (id, workspace_id, team_id, kind, review_id, last_seq, created_at)
+		SELECT $1, workspace_id, audience_team_id, 'REVIEW', id, 1, now() FROM review WHERE id = $2`,
+		[randomUUID(), reviewId],
+	);
+	await query(
+		`INSERT INTO team_message (id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body, created_at)
+		SELECT $1, workspace_id, team_id, id, 1, 'MEMBER', $2, 'Why?', now() FROM team_thread WHERE review_id = $3`,
+		[questionId, await accountOf(member), reviewId],
+	);
+	return { ...ended, questionId };
+}
+
+/** A team at the provider with `member`, with one label and the workspace's repository. */
+export async function teamAtProvider(
+	workspace: TeamWorkspace,
+	member: Person,
+): Promise<{
+	id: string;
+	name: string;
+	labelId: string;
+	repositoryId: string;
+	provider: { id: string; path: string };
+}> {
+	const name = `team-${workspace.id}`;
+	const native = String(400_000_000 + Number(workspace.id));
+	const id = await insert(
+		`INSERT INTO team (name, slug, organization_id, privacy, native_id, provider_id, created_at, updated_at)
+		SELECT $1::text, $1::text, organization_id, 'VISIBLE', $2, $3, now(), now() FROM workspace WHERE id = $4`,
+		[name, native, workspace.providerId, workspace.id],
+	);
+	const [repository] = await query("SELECT source_id FROM item WHERE id = $1", [
+		workspace.repositoryId,
+	]);
+	const repositoryId = String(repository?.source_id);
+	await query(
+		"INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES ($1, $2, 'WRITE')",
+		[id, repositoryId],
+	);
+	await query(
+		`INSERT INTO team_membership (team_id, user_id, role)
+		SELECT $1, id, 'MEMBER' FROM "user" WHERE provider_id = $2 AND login = $3`,
+		[id, workspace.providerId, member.name],
+	);
+	const labelId = await insert(
+		`INSERT INTO label (name, color, repository_id, native_id, provider_id, created_at, updated_at)
+		VALUES ($1, 'ffffff', $2, $3, $4, now(), now())`,
+		[name, repositoryId, native, workspace.providerId],
+	);
+	const provider = { id: native, path: `${workspace.slug}/${name}` };
+	return { id, name, labelId, repositoryId, provider };
+}
+
+/**
+ * Ends the queued review as its sandbox and the delivery would: a result that cites `source`, its problem, and feedback
+ * in each place.
+ */
+export async function finishReview(
+	reviewId: string,
+	developer: Person,
+	source: string,
+	texts: ReviewTexts,
+): Promise<FinishedReview> {
+	const account = await accountOf(developer);
+	const [review] = await query("SELECT workspace_id, item_id FROM review WHERE id = $1", [
+		reviewId,
+	]);
+	const workspace = review?.workspace_id;
+	const itemId = review?.item_id;
+	const { resultId, problemId } = await endReview(reviewId, {
+		person: account,
+		source,
+		summary: texts.result,
+	});
 
 	const feedback = async (destination: string, state: string, body: string) => {
 		const id = randomUUID();
@@ -278,6 +469,13 @@ export async function finishReview(
 		VALUES ($1, $2, $3, 'SUMMARY', 0, 'FAILED', $4, 'GitLab did not answer.', now())`,
 		[copyId, workspace, onWorkId, copyId],
 	);
+	// The server also records for whom the review has feedback: one row for the person, and one for the work.
+	await query(
+		`INSERT INTO review_feedback (id, workspace_id, review_id, audience, account_id, state)
+		SELECT gen_random_uuid(), $1::bigint, $2::uuid, audience, account_id, 'FEEDBACK'
+		FROM (VALUES ('PERSON', $3::bigint), ('WORK', NULL)) AS row(audience, account_id)`,
+		[workspace, reviewId, account],
+	);
 	return { resultId, problemId, onWorkId, privateIds: [practicePageId, conversationId] };
 }
 
@@ -286,4 +484,135 @@ const commit = () => sha256(randomUUID()).slice(0, 40);
 
 function sha256(text: string): string {
 	return createHash("sha256").update(text).digest("hex");
+}
+
+/**
+ * The columns with the ID of the person's account or of what the server knows of them from the provider, as
+ * `account: table.column` or `user: table.column`, each with its number of rows. `number` is their ID at the provider.
+ */
+export async function pointersTo(account: string, number: string): Promise<Map<string, number>> {
+	const columns = await query(
+		`SELECT DISTINCT target.name AS target, c.relname AS place, a.attname AS key FROM pg_class c
+		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid = 'bigint'::regtype
+		CROSS JOIN (VALUES ('account', 'public.account'::regclass), ('user', 'public."user"'::regclass)) AS target(name, id)
+		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace
+			AND ((target.name = 'account' AND a.attname LIKE '%account\\_id') OR EXISTS (
+				SELECT 1 FROM pg_constraint f CROSS JOIN LATERAL unnest(f.conkey, f.confkey) AS pair(here, there)
+				JOIN pg_attribute id ON id.attrelid = f.confrelid AND id.attnum = pair.there AND id.attname = 'id'
+				WHERE f.contype = 'f' AND f.conrelid = c.oid AND f.confrelid = target.id AND pair.here = a.attnum))`,
+	);
+	const search = columns.map(({ target, place, key }) => {
+		const ids =
+			target === "account"
+				? "= $1::bigint"
+				: `IN (SELECT id FROM "user" WHERE native_id = $2::bigint)`;
+		return `SELECT '${String(target)}: ${String(place)}.${String(key)}' AS place, count(*) AS rows
+			FROM "${String(place)}" WHERE "${String(key)}" ${ids}`;
+	});
+	const found = await query(search.join(" UNION ALL "), [account, number]);
+	return new Map(
+		found
+			.map(({ place, rows }) => [String(place), Number(rows)] as const)
+			.filter(([, rows]) => rows > 0),
+	);
+}
+
+/** The next transaction of the database. A row that is written from now on has this number or a higher one. */
+export async function nextTransaction(): Promise<string> {
+	const [row] = await query("SELECT pg_snapshot_xmax(pg_current_snapshot())::text AS next");
+	return String(row?.next);
+}
+
+/** The tables of the application, and whether a row in it was written since the transaction `since`. */
+export async function writtenSince(since: string): Promise<Map<string, boolean>> {
+	const tables = await query(
+		`SELECT relname AS name FROM pg_class
+		WHERE relkind IN ('r', 'p') AND NOT relispartition AND relnamespace = 'public'::regnamespace`,
+	);
+	const search = tables.map(
+		({ name }) =>
+			`SELECT '${String(name)}' AS name, EXISTS (
+				SELECT 1 FROM "${String(name)}" WHERE xmin::text::bigint >= $1::bigint) AS written`,
+	);
+	const found = await query(search.join(" UNION ALL "), [since]);
+	return new Map(found.map(({ name, written }) => [String(name), written === true]));
+}
+
+/** The columns that hold bytes, as `table.column`. A search for a text does not read one that is encrypted or compressed. */
+export async function columnsOfBytes(): Promise<string[]> {
+	const columns = await query(
+		`SELECT table_name || '.' || column_name AS name FROM information_schema.columns
+		WHERE table_schema = 'public' AND data_type = 'bytea' ORDER BY 1`,
+	);
+	return columns.map(({ name }) => String(name));
+}
+
+/**
+ * Lets nobody change the reports to the maintainers until the returned function is called. The erasure of a person gets
+ * to them late, so it stops there with a part done.
+ */
+export async function holdReports(): Promise<() => Promise<void>> {
+	const client = new Client();
+	await client.connect();
+	await client.query("BEGIN");
+	// This lock gives the transaction no ID. An erasure waits before its first step for each transaction with one.
+	await client.query("LOCK TABLE product_feedback IN SHARE MODE");
+	return async () => client.end();
+}
+
+/**
+ * Lets the time pass in which a job stays reserved for a server that was killed. That can be 30 minutes, and no other
+ * server does the job meanwhile.
+ */
+export async function endReservations(): Promise<void> {
+	await query("UPDATE shedlock SET lock_until = now() AT TIME ZONE 'UTC'");
+}
+
+/** The time of the database, which is the recovery point of a backup that starts now. */
+export async function databaseTime(): Promise<string> {
+	const [row] = await query("SELECT to_json(clock_timestamp() AT TIME ZONE 'UTC') #>> '{}' AS now");
+	return `${String(row?.now)}Z`;
+}
+
+/** What the privacy journal recorded after `time`, as the recovery manifest lists it. */
+export async function journalAfter(time: string): Promise<unknown[]> {
+	const facts = await query(
+		`SELECT json_build_object('entryId', entry_id, 'kind', kind, 'refs', refs,
+			'recordedAt', to_json(recorded_at AT TIME ZONE 'UTC') #>> '{}' || 'Z') AS fact
+		FROM privacy_journal WHERE recorded_at > $1 ORDER BY id`,
+		[time],
+	);
+	return facts.map(({ fact }) => fact);
+}
+
+/**
+ * An AI client asks to act for the person in the workspace, and the person has not answered yet. The server takes such a
+ * request only from a client whose description it can read at a public HTTPS address.
+ */
+export async function askForAGrant(
+	workspace: Pick<TeamWorkspace, "id">,
+	person: Person,
+	request: Readonly<{
+		resource: string;
+		redirectUri: string;
+		clientId: string;
+		scopes: readonly string[];
+		challenge: string;
+	}>,
+): Promise<string> {
+	return insert(
+		`INSERT INTO mcp_client_grant (id, account_id, workspace_id, client_id, client_name, code_challenge, created_at,
+			expires_at, redirect_uri, resource, scopes, status)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'Client', $4, now(), now() + interval '10 minutes', $5, $6,
+			$7, 'PENDING')`,
+		[
+			await accountOf(person),
+			workspace.id,
+			request.clientId,
+			request.challenge,
+			request.redirectUri,
+			request.resource,
+			request.scopes.join(" "),
+		],
+	);
 }

@@ -159,23 +159,18 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
-    void shouldSayThatOnlyTheWorkspaceOfAnOrganizationReopens() {
-        User owner = persistUser("reopen-notice-owner");
-        Workspace organization = createWorkspace("reopen-org", "Reopen org", "reopen-org", AccountType.ORG, owner);
-        Workspace personal = createWorkspace("reopen-user", "Reopen user", "reopen-user", AccountType.USER, owner);
-        transactionTemplate.executeWithoutResult(status -> {
-            closing.close(organization.getId());
-            closing.close(personal.getId());
-        });
+    void shouldAskNobodyAboutAWorkspaceThatAnOwnerDeleted() {
+        User owner = persistUser("deleted-notice-owner");
+        Workspace workspace =
+                createWorkspace("deleted-notice", "Deleted notice", "deleted-notice", AccountType.ORG, owner);
+        verified(accountId(owner));
+        transactionTemplate.executeWithoutResult(status -> closing.close(workspace.getId()));
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", workspace.getId());
 
-        assertThat(closed.undecided())
-                .filteredOn(workspace -> workspace.workspaceId() == organization.getId())
-                .singleElement()
-                .matches(ClosedWorkspaces.Undecided::reopens);
-        assertThat(closed.undecided())
-                .filteredOn(workspace -> workspace.workspaceId() == personal.getId())
-                .singleElement()
-                .matches(workspace -> !workspace.reopens());
+        pass();
+
+        assertThat(recipients(workspace)).isEmpty();
+        assertThat(closed.undecided()).noneMatch(undecided -> undecided.workspaceId() == workspace.getId());
     }
 
     /** Moves the end of the action into the past and runs the outbox, which deletes what ended too long ago. */

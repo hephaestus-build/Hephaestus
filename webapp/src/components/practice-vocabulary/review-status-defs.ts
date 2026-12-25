@@ -158,7 +158,9 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 		"Something its practices read changed before they started, so Hephaestus measures them again.",
 	NOT_RUN: "Hephaestus did not get to every practice, so it measures the rest again.",
 	AUTHORITY_CHANGED:
-		"Access to the workspace changed while it ran, so Hephaestus measures the rest again.",
+		"Something changed while it ran, so it stopped. A later review can measure the rest.",
+	PRACTICES_DISABLED:
+		"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
 	RESULT_WITHHELD: "Its candidate observations were withheld.",
 	READINESS_REFUSED: "Something the review needs was not ready.",
 	SUSPECT_LISTING: "The file listing changed too much to trust, so files were not removed.",
@@ -239,6 +241,7 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 		"Not reviewed yet: the checks of this commit wait for a maintainer to approve their workflows.",
 	NO_CHECKS_REPORTED:
 		"Not reviewed: this practice needs the checks of this commit, and none were reported.",
+	PRACTICE_STOPPED: "Not reviewed: an admin stopped this practice before the review started.",
 	WORKSPACE_INACTIVE: "The workspace was not active when the candidate observation arrived.",
 	VERSION_UNAVAILABLE: "The submitted version that it reviewed is no longer available.",
 	COPY_AUTHORITY_UNAVAILABLE:

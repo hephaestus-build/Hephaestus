@@ -95,7 +95,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const button = canvas.getByRole("button", { name: "Ask Hephaestus" });
-		const mark = button.querySelector("svg");
+		const mark = button.querySelector("img");
 		await expect(mark).not.toBeNull();
 		await expect(mark?.getBoundingClientRect().width).toBe(24);
 		await userEvent.hover(button);

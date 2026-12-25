@@ -28,7 +28,8 @@ class HostSubmissionHttpConfiguration {
     /** The largest document as base64, with room for the title, the note and the other fields. */
     static final long MAX_BODY_BYTES = HostSubmissionController.MAX_BASE64_LENGTH + 128 * 1024;
 
-    private static final Pattern ROUTES = Pattern.compile("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)");
+    private static final Pattern ROUTES =
+            Pattern.compile("/workspaces/[^/]+/host/(?:teams/[^/]+/)?(?:previews|submissions)");
 
     /**
      * Runs after the workspace filter, so the session, its team, the rate limit and the host CORS headers apply first

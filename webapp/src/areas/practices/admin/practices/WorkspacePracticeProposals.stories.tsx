@@ -9,12 +9,13 @@ import { WorkspacePracticeProposals } from "./WorkspacePracticeProposals";
 
 const proposal: PracticeProposal = {
 	slug: "explain-the-change",
+	kind: "scm.pull_request",
 	state: "ACTIVE",
 	definition: definitionOf({ criteria: "Explain the risk." }),
 	versionId: "505",
 	versionNumber: 5,
 	expectedVersionId: "501",
-	tried: true,
+	trialState: "ANSWERED",
 	ownTrialId: "trial",
 };
 const draft: PracticeProposal = {
@@ -22,9 +23,16 @@ const draft: PracticeProposal = {
 	state: "DRAFT",
 	versionNumber: 1,
 	expectedVersionId: "505",
-	tried: false,
+	trialState: "NOT_TRIED",
 	ownTrialId: undefined,
 };
+const answeredDraft: PracticeProposal = { ...draft, trialState: "ANSWERED", ownTrialId: "trial" };
+/** One proposal, open, whose trials gave no outcome to show. */
+const only = (row: PracticeProposal) => ({
+	state: { status: "ready" as const, proposals: [row] },
+	selected: row,
+	result: undefined,
+});
 const failure = { status: "error", error: { status: 503 }, pending: false, onRetry: fn() } as const;
 const meta = preview.meta({
 	component: WorkspacePracticeProposals,
@@ -60,7 +68,7 @@ const meta = preview.meta({
 export const ProposedChange = meta.story({
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("Your latest trial · Met")).toBeVisible();
-		await expect(canvas.queryByText(/No finished trial/u)).not.toBeInTheDocument();
+		await expect(canvas.getByText("Tried, with an answer")).toBeVisible();
 		await expect(canvas.getByText("Explain the risk.")).toBeVisible();
 		await expect(canvas.getByText(definitionOf().criteria)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Put in use" }));
@@ -69,15 +77,14 @@ export const ProposedChange = meta.story({
 		await expect(args.onDismiss).toHaveBeenCalledWith(proposal);
 	},
 });
-export const NoTrial = meta.story({
+export const NewPracticeNotTried = meta.story({
 	args: {
-		state: { status: "ready", proposals: [draft] },
-		selected: draft,
+		...only(draft),
 		versions: {},
-		result: undefined,
 	},
 	play: async ({ canvas, args }) => {
-		await expect(canvas.getByText("No finished trial for this version.")).toBeVisible();
+		await expect(canvas.getByText("Not tried")).toBeVisible();
+		await expect(canvas.getByText("Nobody has tried this on real work yet.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Put in use" }));
 		await expect(args.onPublish).toHaveBeenCalledWith(draft);
 		await expect(canvas.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
@@ -97,6 +104,60 @@ export const DeleteDraft = meta.story({
 		await expect(args.onDelete).not.toHaveBeenCalled();
 		await userEvent.click(dialog.getByRole("button", { name: "Delete draft" }));
 		await expect(args.onDelete).toHaveBeenCalledWith(draft);
+	},
+});
+export const NewPracticeTrialRunning = meta.story({
+	args: { ...only({ ...draft, trialState: "RUNNING" }), versions: {} },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Trial running")).toBeVisible();
+		await expect(
+			canvas.getByText("A trial is running. No trial has given an answer yet."),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeEnabled();
+	},
+});
+export const NewPracticeNoAnswer = meta.story({
+	args: { ...only({ ...draft, trialState: "NO_ANSWER" }), versions: {} },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Tried, no answer")).toBeVisible();
+		await expect(
+			canvas.getByText("This was tried on real work, but no trial gave an answer."),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeEnabled();
+	},
+});
+export const NewPracticeAnswered = meta.story({
+	args: {
+		state: { status: "ready", proposals: [answeredDraft] },
+		selected: answeredDraft,
+		versions: {},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Tried, with an answer")).toBeVisible();
+		await expect(canvas.getByText("Your latest trial · Met")).toBeVisible();
+	},
+});
+export const ChangeNotTried = meta.story({
+	args: only({ ...proposal, trialState: "NOT_TRIED", ownTrialId: undefined }),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not tried")).toBeVisible();
+		await expect(canvas.getByText("Nobody has tried this on real work yet.")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeEnabled();
+	},
+});
+export const ChangeTrialRunning = meta.story({
+	args: only({ ...proposal, trialState: "RUNNING" }),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Trial running")).toBeVisible();
+		await expect(canvas.queryByText(/Trial complete/u)).not.toBeInTheDocument();
+	},
+});
+export const ChangeNoAnswer = meta.story({
+	args: only({ ...proposal, trialState: "NO_ANSWER" }),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Tried, no answer")).toBeVisible();
+		await expect(canvas.queryByText(/Trial complete/u)).not.toBeInTheDocument();
+		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeEnabled();
 	},
 });
 export const EarlierVersion = meta.story({
@@ -162,6 +223,16 @@ export const Dismissing = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Dismissing…" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeDisabled();
+	},
+});
+export const ConfirmingDeletion = meta.story({
+	args: DeleteDraft.input.args,
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete draft" }));
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Delete the draft “Keep the change reviewable”?",
+		});
+		within(dialog).getByText(/all its versions and trials/u);
 	},
 });
 export const DeletingDraft = meta.story({

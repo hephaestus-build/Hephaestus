@@ -39,7 +39,6 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Keeps on its job what a review attempt's sandbox put out: its output, exit code and practice-script runs. An attempt
@@ -109,17 +108,17 @@ public class ReviewAttemptOutputs {
     }
 
     private static String failure(int exitCode, AgentResult agentResult, AttemptFacts facts) {
-        String failure;
-        if (exitCode == 0) failure = "The runner did not return a valid result.";
-        else if (exitCode == SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
-            failure = "The sandbox could not prepare the attempt's workspace.";
-        else if (exitCode == SandboxLayout.EXIT_SERVER_ERROR)
-            failure = Objects.requireNonNullElse(
-                    facts.serverError(), "The server answered the review's results with its own error.");
-        else {
-            String why = RunnerEnd.describe(exitCode, agentResult.output());
-            failure = "The container exited with code " + exitCode + "." + (why == null ? "" : " " + why);
-        }
+        String failure = switch (exitCode) {
+            case 0 -> "The runner did not return a valid result.";
+            case SandboxLayout.EXIT_WORKSPACE_UNPREPARED -> "The sandbox could not prepare the attempt's workspace.";
+            case SandboxLayout.EXIT_SERVER_ERROR ->
+                Objects.requireNonNullElse(
+                        facts.serverError(), "The server answered the review's results with its own error.");
+            default -> {
+                String why = RunnerEnd.describe(exitCode, agentResult.output());
+                yield "The container exited with code " + exitCode + "." + (why == null ? "" : " " + why);
+            }
+        };
         return facts.nothingRan() ? failure + " No practice was evaluated, and no model was called." : failure;
     }
 
@@ -226,30 +225,24 @@ public class ReviewAttemptOutputs {
                 || !fence.runId().equals(locked.getRunId())) return false;
         JsonNode output = objectMapper.valueToTree(measured.agentResult().output());
         boolean storable = textRepresentableInJsonb(output);
-        ObjectNode kept = storable && output instanceof ObjectNode report
-                ? report
-                : objectMapper.createObjectNode().put("resultNotStored", UNSTORABLE_TEXT);
+        JsonNode report = storable ? output : objectMapper.createObjectNode().put("resultNotStored", UNSTORABLE_TEXT);
         ReviewJobStatus determined = determineTerminalStatus(measured.sandboxResult(), measured.agentResult(), locked);
         ReviewJobStatus status =
                 !storable && determined == ReviewJobStatus.COMPLETED ? ReviewJobStatus.FAILED : determined;
         // The composition run ends the job with what this attempt measured, so a timed-out measurement is not complete.
-        if (status != ReviewJobStatus.COMPLETED)
-            kept.set(
-                    ReviewJobTerminal.MEASURED,
-                    objectMapper
-                            .createObjectNode()
-                            .put("status", status.name())
-                            .put(
-                                    "error",
-                                    terminalError(
-                                            status,
-                                            measured.sandboxResult(),
-                                            measured.agentResult(),
-                                            status == ReviewJobStatus.FAILED
-                                                    ? factsOf(locked, measured.agentResult(), modelUsage)
-                                                    : AttemptFacts.NONE,
-                                            storable)));
-        locked.setOutput(kept);
+        if (status == ReviewJobStatus.COMPLETED) locked.keepReport(report);
+        else
+            locked.keepReport(
+                    report,
+                    status == ReviewJobStatus.TIMED_OUT ? MeasuredStatus.TIMED_OUT : MeasuredStatus.FAILED,
+                    terminalError(
+                            status,
+                            measured.sandboxResult(),
+                            measured.agentResult(),
+                            status == ReviewJobStatus.FAILED
+                                    ? factsOf(locked, measured.agentResult(), modelUsage)
+                                    : AttemptFacts.NONE,
+                            storable));
         locked.setExitCode(measured.sandboxResult().exitCode());
         jobRepository.saveAndFlush(locked);
         practiceScriptRuns.record(
@@ -352,7 +345,7 @@ public class ReviewAttemptOutputs {
             ReviewJob freshJob = jobRepository.findById(jobId).orElseThrow();
 
             // Admitted claims require their complete supporting text.
-            freshJob.setOutput(
+            freshJob.keepReport(
                     storable ? output : objectMapper.createObjectNode().put("resultNotStored", UNSTORABLE_TEXT));
             freshJob.setExitCode(sandboxResult.exitCode());
 

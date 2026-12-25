@@ -250,6 +250,8 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * The database marks a proposed row that links an erased person, and empties its message. The update takes the
      * mark, and the mark then empties the stored message. A stored-email match to an erased person sets a mark
      * only where no actor is linked. The trigger marks a stored link that itself names an erased person.
+     * So read the message from the parameters on update: a commit that takes no mark needs it, and a capture brings it
+     * only once.
      */
     @Modifying
     @Transactional
@@ -262,10 +264,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             :lastSyncAt, NOW(), NOW(),
             :repositoryId, :authorId, :committerId, :authorEmail, :committerEmail, :gitDetailsCapturedAt)
         ON CONFLICT (sha, repository_id) DO UPDATE SET
-            message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL OR EXCLUDED.authored_text_erased
-                THEN git_commit.message
-                ELSE EXCLUDED.message END,
-            message_body = COALESCE(EXCLUDED.message_body, git_commit.message_body),
+            message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.message
+                ELSE :message END,
+            message_body = COALESCE(:messageBody, git_commit.message_body),
             html_url = COALESCE(EXCLUDED.html_url, git_commit.html_url),
             authored_at = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.authored_at
                 ELSE EXCLUDED.authored_at END,
@@ -351,10 +352,13 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /**
      * Find SHAs of commits that have no contributor rows yet.
      * These commits need metadata enrichment (multi-author data + PR links).
+     * A commit of an erased author can stay without a row for good, so an answer that brought the parents ends its
+     * enrichment.
      */
     @Query(value = """
         SELECT gc.sha FROM git_commit gc
         WHERE gc.repository_id = :repositoryId
+          AND NOT (gc.author_erased AND gc.parent_count IS NOT NULL)
           AND NOT EXISTS (
               SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
           )
@@ -438,7 +442,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             parent_count = COALESCE(:parentCount, git_commit.parent_count),
             signature_state = COALESCE(:signatureState, git_commit.signature_state),
             signature_was_signed_by_github = COALESCE(:signatureWasSignedByGitHub, git_commit.signature_was_signed_by_github),
-            signature_signer_login = COALESCE(:signatureSignerLogin, git_commit.signature_signer_login),
             parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
             status_check_rollup_state = COALESCE(:statusCheckRollupState, git_commit.status_check_rollup_state),
             on_behalf_of_login = COALESCE(:onBehalfOfLogin, git_commit.on_behalf_of_login),
@@ -461,7 +464,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("parentCount") @Nullable Integer parentCount,
             @Param("signatureState") @Nullable String signatureState,
             @Param("signatureWasSignedByGitHub") @Nullable Boolean signatureWasSignedByGitHub,
-            @Param("signatureSignerLogin") @Nullable String signatureSignerLogin,
             @Param("parentShas") @Nullable String parentShas,
             @Param("statusCheckRollupState") @Nullable String statusCheckRollupState,
             @Param("onBehalfOfLogin") @Nullable String onBehalfOfLogin);

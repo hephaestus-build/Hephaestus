@@ -1,4 +1,3 @@
-import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -11,6 +10,7 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
+import { REMOVE_COMMENT_CHOICE } from "./comment-removal";
 import type { CopySummary } from "./copy-on-the-work";
 import { text, work } from "./feedback-text";
 import {
@@ -36,6 +36,8 @@ const withCopy = (copySummary: CopySummary): PracticeFeedbackCardEntry => ({
 	state: "open",
 	copySummary,
 });
+const sampleCopy = <p>Review on pull request #42</p>;
+
 /** One clean piece of work, reviewed on the day given, in the reader's own time zone. */
 const clean = (number: number, day: string) => ({
 	ref: pullRequest(number),
@@ -316,16 +318,6 @@ export const MarkdownBody = meta.story({
 	},
 });
 
-export const NewInDarkMode = meta.story({
-	globals: { theme: "dark" },
-	play: async ({ canvas }) => {
-		const heading = canvas.getByRole("heading", { name: "Next step" });
-		const band = heading.closest("[data-next-step]") ?? heading;
-		await expect(band).toHaveAttribute("data-next-step", "open");
-		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "highlight-wash"));
-	},
-});
-
 /** The next step is Markdown too: a test or a command the composer names is code. */
 export const MarkdownNextStep = meta.story({
 	args: {
@@ -351,7 +343,7 @@ export const MarkdownNextStep = meta.story({
  * came back clean.
  */
 export const TwoOfThreeClean = meta.story({
-	args: { card: { ...card, state: "open", cleanWork: twoClean } },
+	args: { card: { ...card, state: "open", cleanWork: twoClean }, onOpenObservation: fn() },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("New")).toBeNull();
 		await expect(canvas.getByText("Open")).toBeVisible();
@@ -378,6 +370,8 @@ export const TwoOfThreeClean = meta.story({
 		// The missing place is drawn, not read: the meter already says it.
 		await expect(canvas.getByText("resolves")).toBeVisible();
 		await expect(timeline.getAllByRole("listitem")).toHaveLength(5);
+		// Work without an observation, as an example's, opens nothing from its marker.
+		await expect(timeline.queryByRole("button")).toBeNull();
 		// The line spans the width it has, and its six places share it evenly. The mark for the
 		// feedback stands between the evidence and the clean work, in only the room its caption needs.
 		const list = canvas.getByRole("list", { name: "Where it happened" });
@@ -710,22 +704,59 @@ export const DisagreeOpen = meta.story({
 		const field = canvas.getByRole("textbox", { name: "What is wrong in this feedback?" });
 		await expect(field).not.toBeRequired();
 		await expect(field).not.toHaveAccessibleDescription(/admin/u);
-		await userEvent.type(field, "#17 split the refactor out already.");
+		await userEvent.click(field);
+		await userEvent.paste("#17 split the refactor out already.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendDisagreement).toHaveBeenCalledWith(
 			"#17 split the refactor out already.",
+			false,
 		);
+		// This card has no comment on the work, so there is nothing to remove.
+		await expect(canvas.queryByRole("checkbox")).toBeNull();
 	},
 });
 
-export const Disagreed = meta.story({
-	args: { card: { ...card, state: "open" }, resolution: "DISAGREE" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(
-			"aria-pressed",
-			"true",
+/** Hephaestus also posted the feedback on the work, so the disagreement can remove that comment too. */
+export const DisagreeWithACommentOnTheWork = meta.story({
+	args: {
+		card: withCopy({ copyState: "POSTED", removable: true }),
+		copy: sampleCopy,
+		openBand: "disagreement",
+	},
+	play: async ({ args, canvas }) => {
+		await userEvent.click(
+			await canvas.findByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label }),
 		);
-		await expect(canvas.getByText("Open")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		await expect(args.onSendDisagreement).toHaveBeenCalledWith("", true);
+	},
+});
+
+/** A disagreement closes the card without resolving it. Disagree stays pressed, and a second press opens the card. */
+export const Disagreed = meta.story({
+	args: {
+		card: {
+			...card,
+			state: "closed",
+			timestamp: inStoryYear("09-12T10:20"),
+			condition: [
+				text("Closed on 12 September · you disagreed. Select Disagree again to take it back."),
+			],
+		},
+		resolution: "DISAGREE",
+	},
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByText("Closed")).toBeVisible();
+		await expect(
+			canvas.getByText(
+				"Closed on 12 September · you disagreed. Select Disagree again to take it back.",
+			),
+		).toBeVisible();
+		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
+		const disagree = canvas.getByRole("button", { name: "Disagree" });
+		await expect(disagree).toHaveAttribute("aria-pressed", "true");
+		await userEvent.click(disagree);
+		await expect(args.onDisagree).toHaveBeenCalledOnce();
 	},
 });
 
@@ -736,7 +767,8 @@ export const HelpfulNoteOpen = meta.story({
 		const field = canvas.getByRole("textbox", { name: "What worked about this feedback?" });
 		await expect(field).toBeVisible();
 		await expect(field).not.toBeRequired();
-		await userEvent.type(field, "The split into two merge requests was the right call.");
+		await userEvent.click(field);
+		await userEvent.paste("The split into two merge requests was the right call.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendComment).toHaveBeenCalledWith(
 			"The split into two merge requests was the right call.",
@@ -751,7 +783,8 @@ export const NotHelpfulNoteOpen = meta.story({
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "Why was this not helpful?" });
 		await expect(field).not.toBeRequired();
-		await userEvent.type(field, "Each of these was already one concern.");
+		await userEvent.click(field);
+		await userEvent.paste("Each of these was already one concern.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendComment).toHaveBeenCalledWith("Each of these was already one concern.");
 	},
@@ -767,11 +800,28 @@ function takesItsOwnPress(element: HTMLElement): boolean {
 /**
  * The card as one target: a press anywhere on it opens the practice through "Learn more
  * about this practice", which stretches over the card. Every control inside still takes its own
- * press, and none of them opens the practice.
+ * press, and none of them opens the practice. Hovered, the card takes a light tint and the link
+ * turns to the accent, underlined, with its arrow.
  */
 export const CardLink = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	play: async ({ args, canvas }) => {
+		// The link is there at rest too, never shown on hover alone, and not underlined until the card
+		// is hovered: then it takes the app's link underline, as the work links do.
+		const learnMore = canvas.getByRole("button", { name: "Learn more about this practice" });
+		await expect(learnMore).toBeVisible();
+		await expect(learnMore).toHaveAttribute("data-card-link");
+		await expect(getComputedStyle(learnMore).textDecorationLine).toBe("none");
+		await expect(learnMore).toHaveClass("group-hover/card:underline");
+		const workLink = canvas.getAllByRole("link", { name: /^#19/u })[0];
+		if (!workLink) {
+			throw new Error("Expected #19 in the explanation.");
+		}
+		for (const property of ["textUnderlineOffset", "textDecorationThickness"] as const) {
+			await expect(getComputedStyle(learnMore)[property]).toBe(
+				getComputedStyle(workLink)[property],
+			);
+		}
 		const article = canvas.getByRole("article", { name: headlineOf(args.card) });
 		// A press on the text lands on the card's link, which opens the practice.
 		const heading = within(article).getByRole("heading", { name: headlineOf(args.card) });
@@ -802,32 +852,6 @@ export const CardLink = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Scope the change to one concern" }));
 		await expect(args.onOpenPractice).toHaveBeenCalledWith("scope-one-reviewable-change");
 		await expect(args.onLearnMore).toHaveBeenCalledOnce();
-	},
-});
-
-/**
- * The hover state: the card takes a light tint and "Learn more about this practice" turns to the
- * accent, underlined as the app's links are, with its arrow. Hover the card in the canvas to see it.
- */
-export const Hover = meta.story({
-	args: { card: { ...card, state: "open", cleanWork: twoClean } },
-	play: async ({ canvas }) => {
-		// The link is there at rest too, never shown on hover alone, and not underlined until the card
-		// is hovered: then it takes the app's link underline, as the work links do.
-		const learnMore = canvas.getByRole("button", { name: "Learn more about this practice" });
-		await expect(learnMore).toBeVisible();
-		await expect(getComputedStyle(learnMore).textDecorationLine).toBe("none");
-		await expect(learnMore).toHaveClass("group-hover/card:underline");
-		const workLink = canvas.getAllByRole("link", { name: /^#19/u })[0];
-		if (!workLink) {
-			throw new Error("Expected #19 in the explanation.");
-		}
-		for (const property of ["textUnderlineOffset", "textDecorationThickness"] as const) {
-			await expect(getComputedStyle(learnMore)[property]).toBe(
-				getComputedStyle(workLink)[property],
-			);
-		}
-		await expect(learnMore).toHaveAttribute("data-card-link");
 	},
 });
 
@@ -1237,10 +1261,14 @@ export const Mobile = meta.story({
 
 /** Dark theme: the explanation, the band and the timeline keep their contrast. */
 export const Dark = meta.story({
-	args: { card: { ...card, state: "open", cleanWork: twoClean } },
+	args: { card: { ...card, cleanWork: twoClean } },
 	globals: { theme: "dark" },
-	play: async ({ args, canvas }) => {
-		await expect(canvas.getByRole("article", { name: headlineOf(args.card) })).toBeVisible();
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("New")).toBeVisible();
+		const heading = canvas.getByRole("heading", { name: "Next step" });
+		const band = heading.closest("[data-next-step]") ?? heading;
+		await expect(band).toHaveAttribute("data-next-step", "open");
+		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "highlight-wash"));
 	},
 });
 
@@ -1252,8 +1280,6 @@ export const Loading = meta.story({
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
-
-const sampleCopy = <p>Review on pull request #42</p>;
 
 /** The card shows the summary while closed and mounts the copy only when opened. */
 export const WithCopyOnTheWork = meta.story({
@@ -1274,100 +1300,44 @@ export const WithCopyOnTheWork = meta.story({
 	},
 });
 
-/** The page has a summary but the reader cannot open the copy. */
-export const WithoutCopyContent = meta.story({
-	args: { card: withCopy({ copyState: "POSTED" }) },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
-		await expect(canvas.queryByText("The copy is on the work.")).toBeNull();
-	},
-});
-
-/** Closed, the control says the state of the copy in one line, and nothing of the copy is mounted. */
-const saysWhenClosed =
-	(line: string) =>
-	async ({ canvas }: { canvas: StoryContext["canvas"] }) => {
-		const control = canvas.getByRole("button", { name: "Copy on the work" });
-		await expect(control).toHaveAttribute("aria-expanded", "false");
-		await expect(control).toHaveAccessibleDescription(line);
-		await expect(canvas.getByText(line)).toBeVisible();
-		await expect(canvas.queryByText("Review on pull request #42")).toBeNull();
-	};
-
-/** The deadline that a closed card may not hide: after it, the copy is not posted. */
+/**
+ * Closed, the control says the state of the copy in one line, and nothing of the copy is mounted. The
+ * line of each state is in `copy-on-the-work.test.ts`. A closed card may not hide the deadline: after
+ * it, the copy is not posted.
+ */
 export const CopyStaged = meta.story({
 	args: {
 		card: withCopy({ copyState: "STAGED", deadlineAt: inStoryYear("09-10T14:00") }),
 		copy: sampleCopy,
 	},
-	play: saysWhenClosed(
-		"The copy is ready. Hephaestus posts it on the work. If posting has not started by 10 September, 2:00 pm, the copy is not posted.",
-	),
-});
-
-export const CopyStagedWithoutADeadline = meta.story({
-	args: { card: withCopy({ copyState: "STAGED" }), copy: sampleCopy },
-	play: saysWhenClosed("The copy is ready. Hephaestus posts it on the work."),
-});
-
-export const CopyPosting = meta.story({
-	args: { card: withCopy({ copyState: "POSTING" }), copy: sampleCopy },
-	play: saysWhenClosed("Hephaestus is posting the copy on the work."),
-});
-
-export const CopyReadbackFailed = meta.story({
-	args: { card: withCopy({ copyState: "READBACK_FAILED" }), copy: sampleCopy },
-	play: saysWhenClosed(
-		"Hephaestus could not confirm that the copy is on the work. An admin can check it again.",
-	),
-});
-
-export const CopyPosted = meta.story({
-	args: { card: withCopy({ copyState: "POSTED" }), copy: sampleCopy },
-	play: saysWhenClosed("The copy is on the work."),
-});
-
-export const CopyWithdrawn = meta.story({
-	args: { card: withCopy({ copyState: "WITHDRAWN" }), copy: sampleCopy },
-	play: saysWhenClosed("You took the copy off the work."),
-});
-
-export const CopyDeadlinePassed = meta.story({
-	args: { card: withCopy({ copyState: "DEADLINE_PASSED" }), copy: sampleCopy },
-	play: saysWhenClosed("The copy was not posted in time."),
-});
-
-export const CopyWithheld = meta.story({
-	args: { card: withCopy({ copyState: "WITHHELD" }), copy: sampleCopy },
-	play: saysWhenClosed("The copy was not posted on the work."),
-});
-
-/** A later review of the same work updated the copy: the newer card manages it. */
-export const CopyUpdatedLater = meta.story({
-	args: { card: withCopy({ copyState: "UPDATED_LATER" }), copy: sampleCopy },
-	play: saysWhenClosed(
-		"A later review of this work updated the copy. Use the newer card for this work to manage it.",
-	),
-});
-
-export const CopyNeverPut = meta.story({
-	args: { card: withCopy({ copyState: "NONE" }), copy: sampleCopy },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
+		const line =
+			"The copy is ready. Hephaestus posts it on the work. If posting has not started by 10 September, 2:00 pm, the copy is not posted.";
+		const control = canvas.getByRole("button", { name: "Copy on the work" });
+		await expect(control).toHaveAttribute("aria-expanded", "false");
+		await expect(control).toHaveAccessibleDescription(line);
+		await expect(canvas.getByText(line)).toBeVisible();
 		await expect(canvas.queryByText("Review on pull request #42")).toBeNull();
 	},
 });
 
-export const CopyStateUnknown = meta.story({
-	args: { card: withCopy({ copyState: "UNKNOWN" }), copy: sampleCopy },
-	play: saysWhenClosed("The copy on the work has a state that this page cannot show."),
-});
-
-/** The empty case: the page read knows no copy for this reader, so the card says nothing about one. */
+/**
+ * The empty case, three times: the page read knows no copy for this reader, the work never got one,
+ * and the reader cannot open the one it has. The card says nothing about a copy.
+ */
 export const WithoutACopy = meta.story({
-	args: { card: { ...card, state: "open" }, copy: sampleCopy },
+	render: (args) => (
+		<div className="flex flex-col gap-6">
+			<PracticeFeedbackCard {...args} card={{ ...card, state: "open" }} copy={sampleCopy} />
+			<PracticeFeedbackCard {...args} card={withCopy({ copyState: "NONE" })} copy={sampleCopy} />
+			<PracticeFeedbackCard {...args} card={withCopy({ copyState: "POSTED" })} />
+		</div>
+	),
 	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("article")).toHaveLength(3);
 		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
+		await expect(canvas.queryByText("Review on pull request #42")).toBeNull();
+		await expect(canvas.queryByText("The copy is on the work.")).toBeNull();
 	},
 });
 
@@ -1444,15 +1414,5 @@ export const OpensItsObservation = meta.story({
 			"href",
 			pullRequest(22).url,
 		);
-	},
-});
-
-/** Work without an observation, as an example's, opens nothing from its marker. */
-export const WorkWithoutAnObservation = meta.story({
-	args: { card: { ...card, state: "open", cleanWork: twoClean }, onOpenObservation: fn() },
-	play: async ({ canvas }) => {
-		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
-		await expect(timeline.queryByRole("button")).toBeNull();
-		await expect(timeline.getAllByRole("link")).toHaveLength(5);
 	},
 });

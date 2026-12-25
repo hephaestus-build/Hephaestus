@@ -36,7 +36,9 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             // Whether the one review that the caller names is cancelled, and a trial can be cancelled too.
             "ReviewJobRepository#isReviewCancelled",
             // The reviews of one review setup, and a trial has none.
-            "ReviewSetupRepository#countRetriable");
+            "ReviewSetupRepository#countRetriable",
+            // The private reviews that one member asked for on one captured version, and a trial is never one.
+            "ReviewRepository#countRetriablePrivate");
 
     private static final Pattern AGGREGATE =
             Pattern.compile("(?i)\\b(?:count|sum|avg|percentile_cont|percentile_disc)\\s*\\(");

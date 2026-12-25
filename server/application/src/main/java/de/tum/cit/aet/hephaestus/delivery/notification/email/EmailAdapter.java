@@ -221,10 +221,11 @@ public class EmailAdapter implements ActionAdapter {
         return switch (result) {
             case ActionResult.Done done -> Outcome.SENT;
             case ActionResult.Retry retry -> Outcome.UNAVAILABLE;
+            case ActionResult.NotWritten refused -> Outcome.RATE_LIMITED;
             case ActionResult.Defer defer -> Outcome.RATE_LIMITED;
             case ActionResult.Uncertain uncertain -> Outcome.UNCONFIRMED;
             case ActionResult.Reread reread -> Outcome.UNCONFIRMED;
-            case ActionResult.Unreadable unreadable -> Outcome.UNCONFIRMED;
+            case ActionResult.Absent absent -> Outcome.UNCONFIRMED;
             case ActionResult.Cancelled cancelled ->
                 switch (cancelled.reason()) {
                     case EXPIRED -> Outcome.EXPIRED;

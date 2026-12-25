@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -48,6 +49,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
@@ -272,6 +274,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private SqlReadMeasurement reads;
+
+    @Autowired
+    private QueryPlans plans;
 
     @Autowired
     private OpenWorkService openWorkService;
@@ -864,6 +869,27 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertErasedActivityHidden(ada);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"ERASED", "HIDE_PUBLIC"})
+        void shouldShowAContributorWhoseKeyIsRestrictedOnlyInATeam(String kind) {
+            var guest = persistUser("guest-without-account");
+            record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                            + " VALUES (?,?,?,?,?)",
+                    UUID.randomUUID(),
+                    guest.getProviderId(),
+                    guest.getNativeId().toString(),
+                    "a-team",
+                    kind);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(guest.getLogin());
+            jdbc.update(
+                    "UPDATE identity_restriction SET provider_team_id='' WHERE provider_id=? AND provider_user_key=?",
+                    guest.getProviderId(),
+                    guest.getNativeId().toString());
+            assertThat(page().people()).isEmpty();
+        }
+
         @Test
         void shouldListOnlyWhatAnAdminHidAndNeverAPersonWhoHidThemselves() {
             TestUserFactory.ensureAccountForUser(accountRepository, publicIdentities, ada);
@@ -947,6 +973,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     ada.getProviderId(),
                     ada.getNativeId().toString());
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
+            jdbc.update("UPDATE account SET status='DELETING' WHERE id=?", accountId(ada));
+            assertThat(page().people())
+                    .as("an account that is being deleted hides at once")
+                    .isEmpty();
         }
 
         @Test
@@ -2049,6 +2079,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace.getId());
         }
 
+        /**
+         * A sync that brings the actor back and a ledger row that stayed must not show an erased person again, also
+         * while the page lists contributors without an account.
+         */
         private void assertErasedActivityHidden(User actor) {
             assertThat(page().people()).isEmpty();
             assertThat(jdbc.queryForObject(
@@ -2058,6 +2092,28 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             actor.getProviderId(),
                             actor.getNativeId().toString()))
                     .isTrue();
+            // The person also hid their activity before the erasure. From here, only the erasure hides them.
+            jdbc.update(
+                    "DELETE FROM identity_restriction WHERE provider_id=? AND provider_user_key=? AND kind<>'ERASED'",
+                    actor.getProviderId(),
+                    actor.getNativeId().toString());
+            var returned = userRepository
+                    .findByNativeIdAndProviderId(actor.getNativeId(), actor.getProviderId())
+                    .orElseGet(() -> {
+                        var synced = persistUser(actor.getLogin());
+                        synced.setNativeId(actor.getNativeId());
+                        return userRepository.saveAndFlush(synced);
+                    });
+            UUID refused = record(returned, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
+            assertThat(activityEventRepository.findById(refused))
+                    .as("the ledger records nothing for an erased person")
+                    .isEmpty();
+            var guest = persistUser("guest-without-account");
+            UUID stayed = record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3, DAY);
+            jdbc.update("UPDATE activity_event SET actor_id=? WHERE id=?", returned.getId(), stayed);
+            assertThat(page().people()).isEmpty();
+            jdbc.update("UPDATE activity_event SET actor_id=? WHERE id=?", guest.getId(), stayed);
+            assertThat(page().people()).extracting(person -> person.login()).containsExactly(guest.getLogin());
         }
 
         private String error(String slug) {
@@ -2080,6 +2136,24 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         private PublicActivityDTO page() {
             return page(uri -> uri);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldLookUpEachPersonByTheirKeyAndNeverReadAllPeople(boolean withoutAccount) {
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+            everyMemberReads();
+            var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
+            var read =
+                    reads.measure(() -> peopleService.publicPeople(workspace.getId(), range, Set.of(), withoutAccount));
+            // Not the index of the restrictions: the test has almost none, and PostgreSQL then reads them all at once.
+            assertThat(plans.indexScans(read.sql()))
+                    .filteredOn(scan -> scan.condition().contains("provider_user_key"))
+                    .extracting(scan -> scan.index())
+                    .contains("ix_identity_person");
+            assertThat(plans.fullScans(read.sql()))
+                    .extracting(scan -> scan.table())
+                    .doesNotContain("identity", "identity_restriction", "account");
         }
 
         private long helpedInTheList(User person) {
@@ -2826,6 +2900,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .extracting(ActivityWorkDTO::id)
                 .contains("work:" + shownIssue.getId())
                 .doesNotContain("work:" + hiddenIssue.getId());
+        assertThat(workList("/work/list", uri -> uri).content())
+                .extracting(ActivityWorkDTO::id)
+                .contains("work:" + shownIssue.getId())
+                .doesNotContain("work:" + hiddenIssue.getId());
+        get("/people/" + ada.getId() + "/work/list", uri -> uri).isNotFound();
 
         workspaceMembershipService.updateMemberVisibility(workspace.getId(), account, false);
         assertThat(members(uri -> uri)).extracting(row -> row.person().id()).contains(ada.getId(), zoe.getId());
@@ -3237,6 +3316,58 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Nested
     class Work {
+
+        @Test
+        void shouldListTheWholeRangeAtOnceForEveryoneAPersonAndTheReader() {
+            int moreThanOnePage = 31;
+            for (int i = 1; i <= moreThanOnePage; i++) {
+                record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
+            }
+            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -900L, DAY);
+            record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -901L, DAY);
+            record(
+                    caller,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    -902L,
+                    DAY.plusSeconds(1));
+
+            var everyone = workList("/work/list", uri -> uri);
+            assertThat(everyone.tooLong()).isFalse();
+            assertThat(everyone.content()).hasSize(moreThanOnePage + 3);
+            assertThat(everyone.content())
+                    .extracting(ActivityWorkDTO::lastOccurredAt)
+                    .isSortedAccordingTo(Comparator.reverseOrder());
+            assertThat(everyone.coverage().totalRepositories()).isEqualTo(1);
+            assertThat(everyone.coverage().completeRepositories()).isZero();
+            assertThat(workList("/people/" + ada.getId() + "/work/list", uri -> uri)
+                            .content())
+                    .hasSize(moreThanOnePage)
+                    .allSatisfy(work -> assertThat(work.people())
+                            .extracting(person -> person.id())
+                            .containsExactly(ada.getId()));
+            assertThat(workList("/me/work/list", uri -> uri).content()).hasSize(2);
+            assertThat(workList("/me/work/list", uri -> uri.queryParam("kinds", ActivityKind.COMMENTED))
+                            .content())
+                    .singleElement()
+                    .satisfies(work -> assertThat(work.actions())
+                            .containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 1)));
+        }
+
+        @Test
+        void shouldListNothingWhenTheRangeHoldsMoreThanTheLimit() {
+            for (int i = 1; i <= ActivityWorkListDTO.LIMIT; i++) {
+                record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
+            }
+            var atTheLimit = workList("/work/list", uri -> uri);
+            assertThat(atTheLimit.tooLong()).isFalse();
+            assertThat(atTheLimit.content()).hasSize(ActivityWorkListDTO.LIMIT);
+
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -5000L, DAY);
+            var above = workList("/work/list", uri -> uri);
+            assertThat(above.tooLong()).isTrue();
+            assertThat(above.content()).isEmpty();
+        }
 
         @Test
         void shouldListCommentsAndAnApprovalOnOnePullRequestAsOneEntry() {
@@ -4089,78 +4220,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldShowTheReviewerAsRequestedWhenAReviewIsAskedAgainAfterTheyApproved() {
-            PullRequest open = pullRequest(ada, monitored, requesting(zoe));
-            review(open, zoe, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), open))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(zoe.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheLatestVerdictWhenTheReviewerCommentedAfterIt() {
-            User bob = member("bob", "Bob");
-            PullRequest open = pullRequest(ada, monitored, work -> work);
-            review(open, zoe, PullRequestReview.State.APPROVED);
-            review(open, zoe, PullRequestReview.State.COMMENTED, DAY.plusSeconds(60));
-            review(open, bob, PullRequestReview.State.CHANGES_REQUESTED);
-            review(open, bob, PullRequestReview.State.APPROVED, DAY.plusSeconds(60));
-            review(open, bob, PullRequestReview.State.COMMENTED, DAY.plusSeconds(120));
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), open))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(bob.getId(), ReviewerState.APPROVED), tuple(zoe.getId(), ReviewerState.APPROVED));
-        }
-
-        @Test
-        void shouldShowTheReviewOverTheRequestWhenGitLabStatedNoReviewerState() {
-            User bob = member("bob", "Bob");
-            PullRequest mergeRequest = pullRequest(
-                    ada, monitored, onGitLab().andThen(requesting(zoe)).andThen(requesting(bob)));
-            review(mergeRequest, zoe, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mergeRequest))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(zoe.getId(), ReviewerState.APPROVED), tuple(bob.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldKeepAnUndatedCurrentGitLabApprovalWithoutInferringItFromHistoricalDates() {
-            PullRequest mr = pullRequest(ada, monitored, onGitLab().andThen(requesting(zoe)));
-            review(mr, zoe, PullRequestReview.State.CHANGES_REQUESTED);
-            PullRequestReview approval = review(mr, zoe, PullRequestReview.State.APPROVED);
-            approval.setSubmittedAt(null);
-            reviewRepository.save(approval);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mr))
-                    .extracting(ReviewerDTO::state)
-                    .containsExactly(ReviewerState.APPROVED);
-
-            approval.setDismissed(true);
-            approval.setState(PullRequestReview.State.DISMISSED);
-            reviewRepository.save(approval);
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mr))
-                    .extracting(ReviewerDTO::state)
-                    .containsExactly(ReviewerState.CHANGES_REQUESTED);
-        }
-
-        @Test
-        void shouldKeepAMergeRequestWithTheReadersOwnReviewWhenGitLabStatedNoReviewerState() {
+        void shouldKeepAMergeRequestThatTheReaderReviewedAndShowWhereGitLabSaysTheyStand() {
             PullRequest approved = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
             review(approved, ada, PullRequestReview.State.APPROVED);
             PullRequest commented = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
             review(commented, ada, PullRequestReview.State.COMMENTED);
             PullRequest waiting = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
+            PullRequest askedAgain =
+                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
+            review(askedAgain, ada, PullRequestReview.State.APPROVED);
 
             List<WorkItemDTO> requests = openWork(ada).reviewRequests().content();
 
             assertThat(requests)
                     .as("GitLab keeps a reviewer listed after they reviewed, so the request stays in the list")
                     .extracting(WorkItemDTO::id)
-                    .contains(approved.getId(), commented.getId(), waiting.getId());
+                    .contains(approved.getId(), commented.getId(), waiting.getId(), askedAgain.getId());
             assertThat(reviewersOf(requests, approved))
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.APPROVED));
@@ -4170,54 +4245,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(reviewersOf(requests, waiting))
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheReviewerWhereGitLabSaysTheyStandWhenGitLabStatesIt() {
-            User bob = member("bob", "Bob");
-            User cleo = member("cleo", "Cleo");
-            User dan = member("dan", "Dan");
-            PullRequest mergeRequest = pullRequest(
-                    ada,
-                    monitored,
-                    onGitLab()
-                            .andThen(requesting(zoe, ReviewState.APPROVED))
-                            .andThen(requesting(bob, ReviewState.REVIEWED))
-                            .andThen(requesting(cleo, ReviewState.REQUESTED_CHANGES))
-                            .andThen(requesting(dan, ReviewState.REVIEW_STARTED)));
-            review(mergeRequest, dan, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mergeRequest))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(cleo.getId(), ReviewerState.CHANGES_REQUESTED),
-                            tuple(zoe.getId(), ReviewerState.APPROVED),
-                            tuple(bob.getId(), ReviewerState.COMMENTED),
-                            tuple(dan.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheReviewAsRequestedAgainWhenGitLabSetsTheReviewerBackToUnreviewed() {
-            PullRequest reRequested =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
-            review(reRequested, ada, PullRequestReview.State.APPROVED);
-            PullRequest withdrawn =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNAPPROVED)));
-            PullRequest approved =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.APPROVED)));
-
-            List<WorkItemDTO> requests = openWork(ada).reviewRequests().content();
-
-            assertThat(reviewersOf(requests, reRequested))
+            assertThat(reviewersOf(requests, askedAgain))
                     .as("the approval came before GitLab asked again")
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-            assertThat(reviewersOf(requests, withdrawn))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-            assertThat(reviewersOf(requests, approved))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(ada.getId(), ReviewerState.APPROVED));
         }
 
         @Test
@@ -4428,6 +4459,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private CursorPageDTO<ActivityWorkDTO> work(Function<UriBuilder, UriBuilder> query) {
         return Objects.requireNonNull(
                 get("/work", query).isOk().expectBody(WORK_PAGE).returnResult().getResponseBody());
+    }
+
+    private ActivityWorkListDTO workList(String path, Function<UriBuilder, UriBuilder> query) {
+        return Objects.requireNonNull(get(path, query)
+                .isOk()
+                .expectBody(ActivityWorkListDTO.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     /**

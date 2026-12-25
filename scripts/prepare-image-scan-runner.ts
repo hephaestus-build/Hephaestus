@@ -1,7 +1,7 @@
 /**
  * Frees runner disk before the image vulnerability scans and gives Trivy a temporary directory on
- * the volume with the most free space. Trivy copies each image layer to a temporary file, and the
- * builds before it have filled the root volume, so the default temporary directory can run out.
+ * the volume with the most free space. Trivy copies each image layer to a temporary file, and one
+ * job scans every image of a run, so the default temporary directory can run out.
  */
 import { appendFile, statfs } from "node:fs/promises";
 import { userInfo } from "node:os";

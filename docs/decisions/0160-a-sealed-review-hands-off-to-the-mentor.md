@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator and Felix decisions): the mentor's feedback follows the rule of the review for the AI choice and the model. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day) (accepted, coordinator decision): the private feedback of a review can come up to 24 hours after its seal.
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator and Felix decisions): the mentor's feedback follows the rule of the review for the AI choice and the model. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day) (accepted, coordinator decision): the private feedback of a review can come up to 24 hours after its seal. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-unused-store-of-personal-advice-is-removed) (accepted, coordinator decision): the unused store of personal advice is removed. [Amendment of 2026-12-24](#amendment-of-2026-12-24-a-text-can-state-the-numbers-of-its-observations) (accepted, coordinator decision): a text can state the numbers of the observations that it rests on.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md): its compose stage, decisions 11 to 14 and the private destinations of decision 16. [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md): the cutover steps.
 
@@ -127,7 +127,7 @@ The product says "Advice from Hephaestus". The code uses `PracticeAdvice`.
 6. **Only the owner reads advice.**
    - The developer reads their advice on their own Practice profile. The endpoint takes no person parameter.
    - No admin view, View as user or other member shows advice text.
-   - The admin's person-data page shows only a row count for each advice store.
+   - The admin's person-data page lists each advice store and shows no row count (ADR 0197, amendment of 2026-12-24).
    - The work-place composer, shared work and Slack DM prompts never receive advice.
    - Another person's data export never contains the developer's advice.
    - The developer's own data delivery contains their advice. Only the developer downloads it.
@@ -485,7 +485,7 @@ It named no law and no consent that a person had refused.
 
 1. **Who qualifies.** An account qualifies for `MENTOR` when its AI choice is not `NO_AI`. A missing choice qualifies. The other conditions stay: a linked, active account, a current, visible membership, and a write fence that admits the person.
 2. **Which model.** The mentor's work on a review follows the rule of the review. It uses the model of the review itself, and asks the same method for it with the same people.
-   - This amendment decides nothing about what **In-house** or **Cloud** permits in a review. [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) decides that, for the review and its feedback together.
+   - This amendment decides nothing about what **In-house** or **Cloud** permits in a review. [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) decides that, for the review and its feedback together. Since its [amendment of 2026-12-24](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#amendment-of-2026-12-24-in-house-limits-team-reviews), **In-house** permits only a model that is declared In-house.
    - A person who gets no review because of their choice gets no feedback from one.
    - If the workspace changed its assignment after the review, the mentor has no model for that review and writes nothing, as `REVIEW_COMPOSE` does.
 3. **No AI stops all of it.** The seal, the intake, each model call and each delivery check the choice again. For a `WORK_PLACE` review, the intake, the call and the commit check the choice of each person that the review is about.
@@ -498,7 +498,7 @@ It named no law and no consent that a person had refused.
 5. **Where a choice is still necessary.** A review in a personal workspace and the person's own conversations with Hephaestus stay within the person's choice. Without a choice, no model serves them. A question in the discussion of a team review keeps the rule of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md). So a person who never chose gets the private result of a review of team work, and nothing else from the mentor: no answer in a conversation of their own, no goal, no plan and no message that Hephaestus starts.
 
 One rule decides the model of the review job and of the mentor's work on it (`MemberAiRoutingAdapter`).
-A later decision that a choice also limits practice reviews thus changes both together.
+The amendment of ADR 0178 of 2026-12-24, that In-house also limits practice reviews, thus changed both together.
 
 This amendment replaces the update "the AI choice must be explicit" and the condition on the AI choice in the update of 2026-12-10.
 
@@ -508,9 +508,10 @@ This amendment replaces the update "the AI choice must be explicit" and the cond
 - `MentorReviewIntakeIntegrationTest`: such an author gets a review request. An author who chose No AI gets none.
 - `MentorReviewRoutesTest` and `ProxyRequestPolicyTest`: the mentor's work on a review takes the route and the call check of a review job, for the author and for the people of a `WORK_PLACE` review.
 - `MentorRequestKindsWithoutAChoiceTest` and `MemberAiRoutingAdapterTest`: without a choice, no other kind of request and no other purpose gets a model. A new kind does not compile there until somebody decides it.
-- `ReviewToDeliveryContractIntegrationTest`: marked text in the goal, the advice, the memory and the conversation of an author without a choice is not in the request for their practice page. `PracticePageCompositionsAdapterTest`: no note for a conversation is in this request.
+- `ReviewToDeliveryContractIntegrationTest`: marked text in the goal, the memory and the conversation of an author without a choice is not in the request for their practice page. `PracticePageCompositionsAdapterTest`: no note for a conversation is in this request.
 - `PracticePageCompositionsAdapterTest`: a review that is also about somebody else reads nothing private when its model is not within the person's choice.
-- `MemberAiRoutingAdapterTest`: that route is the workspace's model whatever the person chose, and none for No AI.
+- `MemberAiRoutingAdapterTest`: that route is the workspace's model for a person who chose Cloud or nothing, only an In-house model for In-house, and none for No AI.
+- `MentorReviewAiChoiceTest`: with only a Cloud model, a person who chose In-house gets no private text from the mentor, also if they chose it after the review.
 
 ## Amendment of 2026-12-23: one result can become a note for the conversation
 
@@ -529,7 +530,7 @@ Without it, a person hears nothing private about a practice that only one piece 
 
 This amendment replaces the sentences on conversation notes in decision 3, in item 6 of the amendment of 2026-12-14 and in its consequences.
 
-- Bad: a summary that breaks a text rule, for example with a number that no quote supplies, gives no note.
+- Bad: a summary that breaks a text rule, for example with a mention, gives no note.
 
 **Confirmation of this amendment:**
 
@@ -557,3 +558,46 @@ Item 5 of the amendment of 2026-12-14 ended the mentor's request two hours after
 - `MentorReviewJourneyIntegrationTest`: a review that the mentor takes up three hours after its seal writes the practice page and no comment on the work.
 - `MentorReviewIntakeIntegrationTest`: a person's request ends 24 hours after the seal, and a later reference is recorded as `EXPIRED`.
 - `MentorReviewCommitIntegrationTest` and `TeamSealCommitIntegrationTest`: a work place's and a team's reference expire after two hours.
+
+## Amendment of 2026-12-23: the unused store of personal advice is removed
+
+The [amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) deferred lasting advice on the Practice profile (item 6).
+Its tables, writer, reader, erasure and export were already built, but no review wrote advice and no page showed it.
+Each later change to erasure had to carry them.
+
+1. **The store of § Advice on the Practice profile is removed.**
+   - The migration drops `practice_advice`, `practice_advice_revision`, `practice_advice_source`, `practice_advice_receipt` and `basis_advice_edge`.
+   - If one of these tables has a row, the migration stops and changes nothing. Only a person can decide to delete that row.
+   - The code, the erasure stores and the two settings under `hephaestus.practices.advice` go with the tables.
+2. **The product decision stays.** Advice on the Practice profile is deferred, not refused.
+   A later change that builds it starts from § Advice on the Practice profile and creates its own store.
+   Its store enters the erasure inventory in the release that creates it, before any code writes to it.
+3. **Team guidance stays.** `team_advice` and its tables hold a project team's guidance ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)).
+   They never shared rows with the removed store.
+4. **The answers in a conversation keep their rules.** A withdrawal of results still redacts the answers that showed feedback based on them.
+   The retention of results still keeps those answers.
+
+## Amendment of 2026-12-24: a text can state the numbers of its observations
+
+**Status of this amendment:** Accepted (coordinator decision of 2026-12-24).
+
+The composer gets the observation as the fact that it must tell.
+So the feedback must be able to state a number that the observation states, such as "31 files".
+
+**Decision.** The numbers in the summary and the explanation of an observation, and of its problems, count like the numbers in a cited quote.
+
+1. **Only for the text that rests on that observation.** The number of another observation of the same review does not count for it. The cited quotes of the review still count for each of its texts.
+2. **Only what can speak there.** A private observation supplies nothing to a text on the work.
+3. **Nothing else changes.** A link still needs a cited quote. A number that the composer worked out has no source, so it stays refused. The server verifies only one count, the pieces of work that a card is about.
+
+**Consequence.**
+
+- Good: feedback can say what the observation says.
+- Bad: the rule proves only that the feedback has no number without a source. It does not prove that the observation is right.
+- Bad: the rule checks each number by itself, not the sentence around it. An observation that has a 3 and a 5 also permits "3 of 5".
+- Neutral: the rule does not recognize a score that an observation itself states. The instruction in `feedback-composer.md` forbids a count as a score. The mentor's prompts have no such sentence.
+
+**Confirmation of this amendment:**
+
+- `FeedbackDraftBuilderTest`: which observation supplies a number to which text, for each destination.
+- `WorkPlaceShadowComparisonTest`: the same for the mentor's comment on the work, with a private observation in the review.

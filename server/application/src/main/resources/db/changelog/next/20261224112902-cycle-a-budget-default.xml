@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797836373227-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <and>
+                    <columnExists tableName="instance_llm_settings" columnName="new_workspace_monthly_llm_budget_usd"/>
+                    <columnExists tableName="instance_llm_settings" columnName="new_workspace_llm_budget_unlimited"/>
+                </and>
+            </not>
+        </preConditions>
+        <comment>The shared-model budget that a new workspace starts with: an amount, no limit, or neither, which leaves the new workspace without a choice. The previous release reads neither column, and a constant default rewrites no row. The lock timeout fails the step fast behind a long transaction, so that it can run again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.instance_llm_settings
+    ADD COLUMN new_workspace_monthly_llm_budget_usd NUMERIC(10, 2),
+    ADD COLUMN new_workspace_llm_budget_unlimited BOOLEAN DEFAULT FALSE NOT NULL;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.instance_llm_settings
+    DROP COLUMN new_workspace_llm_budget_unlimited,
+    DROP COLUMN new_workspace_monthly_llm_budget_usd;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797836373227-2" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <sqlCheck expectedResult="1"><![CDATA[
+                    SELECT count(*) FROM pg_constraint
+                    WHERE conrelid = 'public.instance_llm_settings'::regclass
+                      AND conname = 'ck_instance_llm_settings_new_workspace_budget'
+                ]]></sqlCheck>
+            </not>
+        </preConditions>
+        <comment>The database refuses a negative default amount, as it does for the budgets of personal conversations. It does not check the amount against the no-limit flag: the server writes one of them at a time, and reads an amount first.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.instance_llm_settings
+    ADD CONSTRAINT ck_instance_llm_settings_new_workspace_budget
+        CHECK (new_workspace_monthly_llm_budget_usd IS NULL OR new_workspace_monthly_llm_budget_usd >= 0);
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.instance_llm_settings DROP CONSTRAINT ck_instance_llm_settings_new_workspace_budget;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

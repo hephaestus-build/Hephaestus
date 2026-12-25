@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
@@ -54,6 +55,7 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
     private final TeamAiReviewCheck teamAi;
     private final ReviewSnapshotQuery reviews;
     private final RunModelUsage usage;
+    private final SealedAdmissions admissions;
 
     @Override
     public CallSource source() {
@@ -76,12 +78,22 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
      * place's call is sent on the review's workspace, on a model with a declared data-handling tier; the choices of the
      * people that the review is about are asked with its route, which the dispatch fence reads. A team's call is sent on the review's workspace, on the model that its review routes to. The attempt's
      * dispatch fence decides again around the send.
+     *
+     * <p>Every call reads what the review captured, so it is refused too once somebody who wrote a part of it refuses AI.
      */
     @Override
     public @Nullable Refusal refusal(CallAttempt attempt, ModelTarget model) {
-        long workspace = attempt.workspaceId();
-        return switch (sourceOf(attempt)) {
-            case null -> Refusal.AI_CHOICE;
+        Source source = sourceOf(attempt);
+        if (source == null) return Refusal.AI_CHOICE;
+        @Nullable Refusal refused = refusal(source, attempt.workspaceId(), model);
+        if (refused != null) return refused;
+        return admissions.writerRefusesAi(attempt.workspaceId(), Objects.requireNonNull(reviewOf(source)))
+                ? Refusal.INPUTS_GONE
+                : null;
+    }
+
+    private @Nullable Refusal refusal(Source source, long workspace, ModelTarget model) {
+        return switch (source) {
             case Source.Team team -> {
                 if (workspace != team.workspaceId()) yield Refusal.AI_CHOICE;
                 if (!teamAi.permits(workspace, team.reviewId())) yield Refusal.TEAM_AI_NOT_PERMITTED;

@@ -74,6 +74,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	PRACTICE_REQUIRES_APPROVAL: "POLICY",
 	BACKFILL_QUIET: "POLICY",
 	INSTANCE_SILENCED: "POLICY",
+	PRACTICE_STOPPED: "POLICY",
 	FEEDBACK_OFF: "POLICY",
 	FEEDBACK_ON_REQUEST: "POLICY",
 	WORKSPACE_DISABLED: "POLICY",
@@ -130,18 +131,21 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	ITEM_MERGED: "The work was already merged, so a note on it would arrive too late.",
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
 	ISSUE_SNAPSHOT_CHANGED: "The issue changed before this feedback could be posted.",
-	REVIEWED_VERSION_CHANGED: "The work changed before this feedback could be posted.",
+	REVIEWED_VERSION_CHANGED:
+		"The work or the practice changed before this feedback could be posted.",
 	SOURCE_BRANCH_MISSING: "The open merge request’s source branch is missing.",
 	REVIEW_CANCELLED: "The review was cancelled before another write could start.",
 	VOLUME_CAPPED: "Over the limit on how much feedback one person gets from a single review.",
 	PRACTICE_REQUIRES_APPROVAL: "This feedback is waiting for a workspace admin to approve it.",
 	BACKFILL_QUIET: "Found while reviewing past work, which is measured but never sent.",
 	INSTANCE_SILENCED: "Silent mode was on for the whole instance.",
+	PRACTICE_STOPPED: "An admin stopped the practice, so its waiting feedback was not sent.",
 	FEEDBACK_OFF: "The practice’s feedback mode is Off.",
 	FEEDBACK_ON_REQUEST:
 		"The practice’s feedback mode is On request, so its feedback is not sent on its own.",
 	WORKSPACE_DISABLED: "Practice feedback is not enabled for this workspace.",
-	WORKSPACE_DELIVERY_PAUSED: "Sending feedback is paused for this workspace.",
+	WORKSPACE_DELIVERY_PAUSED:
+		"Sending feedback was paused for this workspace, so this feedback was not sent.",
 	STALE_ROLLOUT_REVISION:
 		"Review settings changed after this review started, so its feedback was not sent.",
 	OUTSIDE_CURRENT_SCOPE:

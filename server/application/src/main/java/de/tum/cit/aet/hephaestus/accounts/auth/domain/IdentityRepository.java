@@ -160,6 +160,11 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("providerTeamId") String providerTeamId,
             @Param("date") Instant date);
 
+    /** Gives an identity that a restore recovery made the date that the lost one had. */
+    @Modifying
+    @Query(value = "UPDATE identity SET linked_at = :date WHERE id = :id", nativeQuery = true)
+    void restoreLinkedAt(@Param("id") long id, @Param("date") Instant date);
+
     /**
      * Active identity links in linking order, keeping the representative actor stable when another
      * is linked.
@@ -188,6 +193,19 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     /** Every link of the accounts, disabled ones too, with its account. */
     @Query("SELECT i FROM Identity i JOIN FETCH i.account WHERE i.account.id IN :accountIds ORDER BY i.id")
     List<Identity> findByAccountIds(@Param("accountIds") Collection<Long> accountIds);
+
+    /** The accounts with an enabled link in this provider's namespace and none in the other namespaces. */
+    @Query(value = """
+            SELECT DISTINCT i.account_id FROM identity i
+             WHERE i.provider_id = :providerId AND i.disabled_at IS NULL
+               AND NOT EXISTS (
+                   SELECT FROM identity other
+                    WHERE other.account_id = i.account_id AND other.disabled_at IS NULL
+                      AND other.provider_id = ANY(CAST(:otherProviderIds AS bigint[])))
+             ORDER BY i.account_id
+            """, nativeQuery = true)
+    List<Long> findAccountsSigningInOnlyThrough(
+            @Param("providerId") long providerId, @Param("otherProviderIds") Long[] otherProviderIds);
 
     /** Whether an active account holds an enabled link in the provider's namespace. */
     @Query(value = """

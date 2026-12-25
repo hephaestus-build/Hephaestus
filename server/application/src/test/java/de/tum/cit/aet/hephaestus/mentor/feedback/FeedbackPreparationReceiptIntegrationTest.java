@@ -11,7 +11,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -79,17 +78,18 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -133,6 +133,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -195,6 +196,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     PreviousPracticePageFeedback previousCard;
 
     @Autowired
+    DeveloperPracticeStandings standings;
+
+    @Autowired
     PracticeVersionService practiceVersions;
 
     @Autowired
@@ -212,7 +216,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     @Autowired
     ReviewLineageService lineage;
 
-    @MockitoSpyBean
+    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
 
     @MockitoSpyBean
@@ -845,6 +849,64 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         .extracting(ItemRefDTO::id)
                         .containsExactlyInAnyOrder(
                                 String.valueOf(newest.getItemId()), String.valueOf(kept.getItemId())));
+    }
+
+    @Test
+    void shouldCloseTheCardOnlyOnTheOwnPageWhenTheDeveloperDisagreesAndOpenItAgainOnUndo() {
+        var now = Instant.now().minusSeconds(5);
+        var result = reviewData.result(
+                reviewData.onOtherWork(pageScenario()), ResultOutcome.NOT_MET, now, ReviewStatus.RUNNING);
+        var all = Set.of(result.getId(), supportingResult.getId());
+        long ws = workspace.getId();
+        configureCardReads(now, all);
+        when(resultVisibility.permitsStandingAt(eq(ws), anyCollection(), any())).thenReturn(all);
+        var card = draftFor(result, FeedbackPackageFixtures.pageCard(result.getId()));
+        store.prepareAll(ws, result.getReviewId(), List.of(card), new PageAnswerWindow(all));
+        assertThat(ownCardIds()).contains(card.id());
+        int open =
+                Objects.requireNonNull(page.countOpen(ws, Set.of(developerId)).get(developerId));
+        var before = whatTheAnswerMustNotChange(result, card.id());
+
+        var answer = responseWriter.respond(ws, card.id(), developerId, FeedbackResolution.DISAGREE, null, null);
+
+        assertThat(cardOf(card.id()).closedBy()).isEqualTo(FeedbackClosedBy.DISAGREED);
+        assertThat(cardOf(card.id()).closedAt()).isEqualTo(answer.createdAt());
+        assertThat(page.countOpen(ws, Set.of(developerId))).containsEntry(developerId, open - 1);
+        assertThat(whatTheAnswerMustNotChange(result, card.id())).isEqualTo(before);
+
+        responseWriter.deleteResponse(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), card.id());
+
+        assertThat(cardOf(card.id()).closedBy()).isNull();
+        assertThat(cardOf(card.id()).closedAt()).isNull();
+        assertThat(page.countOpen(ws, Set.of(developerId))).containsEntry(developerId, open);
+        assertThat(whatTheAnswerMustNotChange(result, card.id())).isEqualTo(before);
+    }
+
+    /** The stored result and feedback, the standings, the profile changes, and the card that the next review reads. */
+    private List<Object> whatTheAnswerMustNotChange(Result result, UUID cardId) {
+        long ws = workspace.getId();
+        var until = Instant.now().plusSeconds(120);
+        String slug = pageScenario().practice().getSlug();
+        var standing = standings.standings(ws, developerId);
+        assertThat(standing).isNotEmpty();
+        var previous = previousCard.find(ws, developerId, slug, until, until).orElseThrow();
+        assertThat(previous.id()).isEqualTo(cardId);
+        assertThat(previous.isOpen()).isTrue();
+        var changes = profileChanges.changes(ws, developerId, new OverviewWindow(AT, until));
+        assertThat(changes).extracting(change -> change.feedbackId()).contains(cardId);
+        return List.of(
+                jdbc.queryForList("SELECT to_jsonb(r)::text FROM result r WHERE r.id=?", String.class, result.getId()),
+                jdbc.queryForList("SELECT to_jsonb(f)::text FROM feedback f WHERE f.id=?", String.class, cardId),
+                standing,
+                previous,
+                changes);
+    }
+
+    private PracticePageFeedbackDTO cardOf(UUID id) {
+        return pageCards(workspace.getId()).stream()
+                .filter(card -> card.id().equals(id))
+                .findFirst()
+                .orElseThrow();
     }
 
     /**
@@ -1991,9 +2053,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     /** Prepares the fixture's card for the developer and lets the developer read the page. */
     private UUID preparedCard(JsonNode fixture) {
         var composed = mapper.treeToValue(fixture.path("prepared"), ComposedFeedback.class);
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(supportingResult.getPracticeId());
         var job = new ReviewJob();
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(workspace.getId());
@@ -2003,7 +2062,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         job,
                         new FeedbackPackage(
                                 List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
-                        List.of(new AdmittedResultSnapshot(supportingResult.getId(), candidate, List.of())),
+                        List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
                         Map.of())
@@ -2257,10 +2316,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private AdmittedResultSnapshot snapshot(Result result) {
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(result.getPracticeId());
-        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+        return ReviewIntegrationData.admitted(result, developerId);
     }
 
     private static List<FeedbackCompositionTrace.Support> support(Result... results) {

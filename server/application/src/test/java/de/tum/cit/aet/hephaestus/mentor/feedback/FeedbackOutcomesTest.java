@@ -8,9 +8,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
@@ -39,8 +36,7 @@ class FeedbackOutcomesTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
-    private final FeedbackDecisionRepository decisions = mock(FeedbackDecisionRepository.class);
-    private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry, feedback, reviews, decisions);
+    private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry, feedback, reviews);
 
     @Test
     void shouldObserveTheReviewsFirstDeliveryFromItsOccasionWhenItsFirstCopyIsPosted() {
@@ -53,8 +49,9 @@ class FeedbackOutcomesTest {
 
         assertThat(settled("delivered", "none")).isEqualTo(1);
         Timer delay = registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
-                .tags("trigger", "event", "approval", "none")
+                .tags("trigger", "event")
                 .timer();
+        assertThat(delay.getId().getTags()).extracting(tag -> tag.getKey()).containsExactly("trigger");
         assertThat(delay.count()).isEqualTo(1);
         assertThat(Arrays.stream(delay.takeSnapshot().histogramCounts())
                         .filter(bucket -> bucket.bucket(TimeUnit.MINUTES) == 30)
@@ -221,6 +218,24 @@ class FeedbackOutcomesTest {
                 .isEqualTo(1);
     }
 
+    /** A failed text for one person says that there was something private to say, so only a number remains of it. */
+    @Test
+    void shouldCountFeedbackThatCouldNotBeWrittenAndLogNothing() {
+        assertThat(registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
+                        .tags("state", "withheld", "reason", "not_written")
+                        .counters())
+                .as("each destination starts at zero, so an alert sees the first failure")
+                .hasSize(FeedbackDestination.values().length)
+                .allSatisfy(counter -> assertThat(counter.count()).isZero());
+
+        try (var logs = new LogCapture(FeedbackOutcomes.class)) {
+            outcomes.notWritten(FeedbackDestination.ON_WORK);
+            assertThat(logs.events("feedback.copy.settled")).isEmpty();
+        }
+
+        assertThat(settled("withheld", "not_written")).isEqualTo(1);
+    }
+
     @Test
     void shouldDeliverPracticePageFeedbackAtItsFirstReadWithoutAPostedCopy() {
         var row = Feedback.builder()
@@ -245,7 +260,7 @@ class FeedbackOutcomesTest {
     }
 
     @Test
-    void shouldLabelAnApprovedConversationDeliveryAndCountAPostBeforeItsOccasionAsNoWait() {
+    void shouldTimeAConversationDeliveryAndCountAPostBeforeItsOccasionAsNoWait() {
         var row = Feedback.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
@@ -255,15 +270,11 @@ class FeedbackOutcomesTest {
                 .build();
         when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
         review(row, ReviewOrigin.REQUEST);
-        when(decisions.findLatestApproval(1, row.getId()))
-                .thenReturn(Optional.of(FeedbackDecision.builder()
-                        .action(FeedbackDecisionAction.APPROVE)
-                        .build()));
 
         outcomes.update(row, FeedbackState.DELIVERED, null, ORDERED.minusSeconds(5));
 
         Timer delay = registry.get(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
-                .tags("trigger", "request", "approval", "approved")
+                .tags("trigger", "request")
                 .timer();
         assertThat(delay.count()).isEqualTo(1);
         assertThat(delay.totalTime(TimeUnit.SECONDS)).isZero();

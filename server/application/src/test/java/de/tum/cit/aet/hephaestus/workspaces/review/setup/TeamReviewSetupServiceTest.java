@@ -69,8 +69,8 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     void shouldHoldPracticesInIdOrderAndRefuseDifferentKindsOfTeamWork(
             @Mock ReviewSetupRepository.HeldPractice board, @Mock ReviewSetupRepository.HeldPractice model) {
         offerIsNew();
-        when(setups.holdActivePractice(WORKSPACE, 2L)).thenReturn(Optional.of(board));
-        when(setups.holdActivePractice(WORKSPACE, 3L)).thenReturn(Optional.of(model));
+        when(setups.holdPracticeInUse(WORKSPACE, 2L)).thenReturn(Optional.of(board));
+        when(setups.holdPracticeInUse(WORKSPACE, 3L)).thenReturn(Optional.of(model));
         when(board.getKind()).thenReturn("team.board");
         when(model.getKind()).thenReturn("team.model");
 
@@ -80,8 +80,8 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
                         refusal -> assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
 
         var locks = inOrder(setups);
-        locks.verify(setups).holdActivePractice(WORKSPACE, 2L);
-        locks.verify(setups).holdActivePractice(WORKSPACE, 3L);
+        locks.verify(setups).holdPracticeInUse(WORKSPACE, 2L);
+        locks.verify(setups).holdPracticeInUse(WORKSPACE, 3L);
         verifyNoMoreInteractions(setups, practices, audit);
     }
 
@@ -89,7 +89,7 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     void shouldRefuseToOfferAnActivePracticeForAStorageOnlyTeamKind(@Mock ReviewSetupRepository.HeldPractice practice) {
         offerIsNew();
         long practiceId = 2L;
-        when(setups.holdActivePractice(WORKSPACE, practiceId)).thenReturn(Optional.of(practice));
+        when(setups.holdPracticeInUse(WORKSPACE, practiceId)).thenReturn(Optional.of(practice));
         when(practice.getKind()).thenReturn("team.model");
         when(practices.review(WORKSPACE, "team.model", List.of(practiceId))).thenReturn(new Verdict(false, List.of()));
 
@@ -104,7 +104,7 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     void shouldNameTheUnreviewedPracticesAfterHoldingThemWhenTheGateNeverSelectsThem(
             @Mock ReviewSetupRepository.HeldPractice board) {
         offerIsNew();
-        when(setups.holdActivePractice(WORKSPACE, 2L)).thenReturn(Optional.of(board));
+        when(setups.holdPracticeInUse(WORKSPACE, 2L)).thenReturn(Optional.of(board));
         when(board.getKind()).thenReturn("team.board");
         when(practices.review(WORKSPACE, "team.board", List.of(2L))).thenReturn(new Verdict(true, List.of("naming")));
 
@@ -117,7 +117,7 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
                 });
 
         var order = inOrder(setups, practices);
-        order.verify(setups).holdActivePractice(WORKSPACE, 2L);
+        order.verify(setups).holdPracticeInUse(WORKSPACE, 2L);
         order.verify(practices).review(WORKSPACE, "team.board", List.of(2L));
         verifyNoMoreInteractions(audit);
     }

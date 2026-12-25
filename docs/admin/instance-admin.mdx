@@ -1,6 +1,6 @@
 ---
 title: Operate the instance admin console
-description: Manage accounts, workspaces, support shares, audits, AI usage, person data, silent mode, who runs the server, and provider resource cleanup across the instance.
+description: Manage accounts, workspaces, audits, AI usage, person data, silent mode, who runs the server, and provider resource cleanup across the instance.
 page_type: reference
 ---
 
@@ -111,13 +111,16 @@ Each writes an **Account blocked or unblocked** audit record with the admin and 
 ```mermaid
 stateDiagram-v2
     accTitle: Account access states
-    accDescr: An instance admin can block an active account or unblock a blocked account. Other account states cannot use these transitions.
+    accDescr: An instance admin can block an active account or unblock a blocked account. An erasure recovery can also block an unclaimed account, and unblocking it makes it unclaimed again.
     ACTIVE --> BLOCKED: Block account
     BLOCKED --> ACTIVE: Unblock account
+    UNCLAIMED --> BLOCKED: Erasure recovery
+    BLOCKED --> UNCLAIMED: Unblock account that nobody signed in to
 ```
 
-Only active or blocked accounts can change between these states.
-Unclaimed accounts and accounts whose deletion has started cannot be blocked or unblocked.
+An instance admin can block only an active account, and unblock only a blocked one.
+After a restore, an [erasure recovery](./erasure-recovery) can also block an unclaimed account of a person who was blocked.
+If you unblock it, it becomes unclaimed again, and the person can sign in or connect it to their account.
 
 A block applies to the account and its linked identities.
 A provider login that is not linked to the account creates a new account at sign-in.
@@ -195,36 +198,43 @@ A closed workspace stays closed. Its new owner can have it erased. [A closed wor
 In a suspended workspace that is not closed, resume it first: select **Open administration** in its row, then select **Resume workspace**.
 If GitHub suspended the app installation, Hephaestus refuses that. Unsuspend the installation on GitHub first.
 
-## Support shares
+### Workspace names
+
+A workspace slug is a DNS label of 3 to 51 lowercase ASCII letters, digits and single hyphens.
+It cannot start or end with a hyphen.
+Infrastructure and application names are reserved, such as `www`, `api`, `docs`, `admin`, `auth`, `login`, `mail`, `status`, `staging`, `preview` and `pr` followed by digits.
+The [RFC 2142 mailbox names](https://www.rfc-editor.org/rfc/rfc2142.html) are reserved too.
+
+A workspace display name has 1 to 120 characters.
+A team project name has 1 to 100 characters, without the spaces around it.
+Each of these names must contain at least one visible character.
+Hephaestus refuses a display name or a team project name that contains one of these characters:
+
+- A control character or a line break.
+- A direction override, such as U+202E, or a direction isolate, U+2066 to U+2069.
+- A different hidden format character, such as the zero-width space U+200B or the byte order mark U+FEFF.
+- A letter that shows as a blank space, such as U+3164 or U+2800.
+
+Hephaestus permits a zero-width joiner (U+200D) between two emoji, because it joins them into one emoji.
+It also permits a zero-width joiner or a zero-width non-joiner (U+200C) between two letters of one script.
+This applies only to a script that uses these characters to change the shape of letters.
+These scripts are Arabic (also for Persian), Syriac, N'Ko, Mongolian, Adlam and the Indic scripts, such as Devanagari.
+Latin, Greek, Cyrillic, Han and all other scripts do not use them, so Hephaestus refuses them there.
+These rules prevent two different names that look the same in a list.
+
+A renamed workspace keeps its old slug, which redirects its signed-in members to the new one.
+A used slug cannot name another workspace, also after the workspace is deleted.
+
+## Personal data in the console
 
 No console page shows a person's conversation, Practice profile or private feedback, and no console page downloads the data of one person's request.
+A person cannot share a conversation with you in Hephaestus.
+To get help, they describe the problem to you.
 Three exports can hold personal data:
 
 - The [authentication events](#audit) hold names, email addresses, IP addresses and browsers.
 - A [research dataset](./research-program.mdx) holds pseudonymous data of people who allowed research use.
 - The [report of a repository review](/user/repository-reviews#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names.
-
-A person can share one turn of their conversation with you: [Share a question with support](/user/privacy#share-a-question-with-support).
-**Support shares** lists the shares that people addressed to you and that still run.
-
-1. Open **Instance administration → Support shares**.
-2. Select a share to read it.
-   The read requires a recent sign-in.
-
-A share shows the diagnostics of the turn and the name of the person who shared it:
-
-- The turn ID and the run ID. Use the run ID to find the turn in the server logs and metrics.
-- The surface, the status and the attempt of the turn.
-- The failure reason as a closed kind, the failed model call and the status that the provider answered.
-- The times when the turn was queued, started and finished.
-
-A share shows the messages of the turn only if the person added them.
-It hides them when the person deleted or changed one after the share, or when the message was erased.
-
-Each read counts.
-The person sees the count and the time of the last read.
-A share runs for 7 days, and the person can revoke it at any time.
-After that, it is no longer in your list.
 
 ## Audit
 
@@ -255,7 +265,7 @@ The table of workspaces has one row for each workspace:
 | Column                                   | What it shows                                                                                                                                                                                                                                                                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Workspace**                            | The workspace's name and its short name.                                                                                                                                                                                                                                                                                       |
-| **Shared models**: **Spend**, **Budget** | The month's spend on the instance's shared models. **Budget** shows the shared-model budget and the share of it that the month used. It also shows a state when it applies: **Paused**, **Near the budget**, or **No price set**. A workspace without a budget shows a dash, and still shows **No price set** when it applies. |
+| **Shared models**: **Spend**, **Budget** | The month's spend on the instance's shared models. **Budget** shows the shared-model budget and the share of it that the month used. It also shows a state when it applies: **Paused**, **Near the budget**, or **No price set**. A budget without an amount shows **No limit**, **No limit (not chosen by a person)**, or **Not chosen**. **No price set** still shows when it applies. |
 | **Own provider**: **Spend**, **Cap**     | The same figures for the workspace's own provider, against its provider cap. Its near state is **Near the cap**. Only the workspace's admins set this cap. These columns appear when at least one workspace uses its own provider in the month.                                                                                |
 | **Uses**                                 | The month's review attempts and conversation answers.                                                                                                                                                                                                                                                                          |
 
@@ -264,7 +274,9 @@ Select **Workspace**, a **Spend** heading, or **Uses** to sort by that column.
 The table filters by workspace name and shows 25 workspaces on each page.
 The address keeps the filter, the sort, and the page, so you can share the view.
 
-In the current month, **Set budget** or **Change budget** on a row sets the workspace's shared-model budget.
+In the current month, **Choose budget** or **Change budget** on a row sets the workspace's shared-model budget.
+A row offers **Choose budget** while no person has chosen its budget.
+To give each new workspace a starting budget, see [Workspace budgets and alerting](./ai-providers#workspace-budgets-and-alerting).
 **Details** shows the usage of one workspace below the table, under its name and **Usage details**.
 In those tables, **No price set** counts the uses that have usage without a price.
 [Read AI usage](/user/ai-models#read-ai-usage) describes those tables.
@@ -298,7 +310,8 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
 1. Open **Instance administration → Instance settings** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
    To turn it off, you must have signed in recently. To turn it on, you need no recent sign-in.
-   If your account must verify with a passkey, Hephaestus can ask for the passkey in both cases.
+   If your account must verify with a passkey, turning silent mode off needs a verification from the last 5 minutes.
+   Turning it on accepts a verification from the last 6 hours, or from the time in [`adminMaxAge`](./passkeys).
 
 ## Public address
 
@@ -349,6 +362,7 @@ Include only information you can share with them.
 
 Hephaestus removes the webhooks and access that it created at a provider and no longer needs.
 This is a GitHub App installation, a GitLab group webhook or project webhook, a Slack bot token, or an Outline webhook subscription.
+It also revokes a GitLab group or project access token that only one workspace used, as [Connect GitLab](./connect-gitlab) describes.
 Most removals start when a connection ends.
 If Hephaestus cannot be sure that a removal finished, it blocks the old resource, so that a new connection cannot use it.
 Workspace admins see the blocks of their connections on the integration page, and only instance admins can release them.

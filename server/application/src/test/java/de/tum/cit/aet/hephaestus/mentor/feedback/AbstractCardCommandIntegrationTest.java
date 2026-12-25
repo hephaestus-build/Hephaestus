@@ -107,7 +107,7 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
                 "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
                         + " ended_at = clock_timestamp(), updated_at = clock_timestamp()"
                         + " WHERE workspace_id = ? AND starts_with(idempotency_key, ?)"
-                        + " AND state IN ('PROPOSED', 'ADMITTED')",
+                        + " AND state = 'ADMITTED'",
                 workspace.getId(),
                 "feedback:" + feedbackId + ":");
     }

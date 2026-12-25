@@ -7,7 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
@@ -42,13 +42,13 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     private GitHubUserProcessor users;
 
     @Mock
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     private GitHubCommitIdentityProvider provider;
 
     @BeforeEach
     void setUp() {
-        provider = new GitHubCommitIdentityProvider(commits, users, suppression);
+        provider = new GitHubCommitIdentityProvider(commits, users, removals);
     }
 
     private static GitHubUserDTO account(long databaseId) {
@@ -106,7 +106,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldNotCreateAUserForAnErasedAccount() {
-        when(suppression.isSuppressed(7L, "2", null)).thenReturn(true);
+        when(removals.isRemoved(7L, "2", null)).thenReturn(true);
 
         var answers = ask(List.of(new CommitActor("someone@example.com", account(2L), true)));
 

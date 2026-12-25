@@ -90,7 +90,8 @@ export const TemplateUsedThenFilled = meta.story({
 		const note = canvas.getByRole("textbox", { name: "Note" });
 		await expect(note).toHaveValue(TEMPLATE);
 		await expect(args.onRecord).not.toHaveBeenCalled();
-		await userEvent.type(note, " the documented route.");
+		await userEvent.click(note);
+		await userEvent.paste(" the documented route.");
 		await userEvent.click(canvas.getByRole("radio", { name: /^Acted on/u }));
 		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
 		await expect(args.onRecord).toHaveBeenCalledWith({
@@ -125,7 +126,8 @@ export const ReplacesTheShownDecision = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText(/^Replaces the decision from /u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: /^Acted on/u }));
-		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), "We walked the route.");
+		await userEvent.click(canvas.getByRole("textbox", { name: "Note" }));
+		await userEvent.paste("We walked the route.");
 		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
 		await expect(args.onRecord).toHaveBeenCalledWith({
 			state: "ACTED_ON",
@@ -139,10 +141,8 @@ export const ReplacesTheShownDecision = meta.story({
 export const Declined = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: /^Dismissed/u }));
-		await userEvent.type(
-			canvas.getByRole("textbox", { name: "Note" }),
-			"Out of scope for this course.",
-		);
+		await userEvent.click(canvas.getByRole("textbox", { name: "Note" }));
+		await userEvent.paste("Out of scope for this course.");
 		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
 		await expect(args.onRecord).toHaveBeenCalledWith({
 			state: "DISMISSED",
