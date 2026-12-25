@@ -127,7 +127,7 @@ The product says "Advice from Hephaestus". The code uses `PracticeAdvice`.
 6. **Only the owner reads advice.**
    - The developer reads their advice on their own Practice profile. The endpoint takes no person parameter.
    - No admin view, View as user or other member shows advice text.
-   - The admin's person-data page shows only a row count for each advice store.
+   - The admin's person-data page lists each advice store and shows no row count (ADR 0197, amendment of 2026-12-24).
    - The work-place composer, shared work and Slack DM prompts never receive advice.
    - Another person's data export never contains the developer's advice.
    - The developer's own data delivery contains their advice. Only the developer downloads it.

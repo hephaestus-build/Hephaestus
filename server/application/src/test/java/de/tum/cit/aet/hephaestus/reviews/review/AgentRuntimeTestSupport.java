@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.CreateWorkspaceLlmModelRequest
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettings;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelService;
@@ -41,12 +42,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.awaitility.core.ConditionTimeoutException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.test.context.TestComponent;
@@ -96,6 +99,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
 
     private final MockWebServer provider = new MockWebServer();
     private volatile int promptTokens = PROMPT_TOKENS;
+    private final AtomicReference<@Nullable Runnable> duringModelCall = new AtomicReference<>();
     private final InstanceLlmSettingsRepository instanceLlmSettings;
     private final WorkspaceLlmConnectionService connections;
     private final WorkspaceLlmModelService models;
@@ -114,6 +118,8 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
         provider.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
+                var during = duringModelCall.getAndSet(null);
+                if (during != null) during.run();
                 return new MockResponse.Builder()
                         .code(200)
                         .addHeader("Content-Type", "application/json")
@@ -148,6 +154,20 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
      * admin's workspace context stays set for the caller; the test clears it after each test.
      */
     public void bindReviewModel(Workspace workspace) {
+        bindReviewModel(workspace, null, DataHandlingTier.UNDECLARED);
+    }
+
+    /** A model of an outside provider: it also serves the private review of a member who allows cloud AI. */
+    public void bindCloudReviewModel(Workspace workspace) {
+        bindReviewModel(workspace, LlmDataOperator.PROVIDER, DataHandlingTier.CLOUD);
+    }
+
+    /** A model that the organization runs: it also serves the private review of a member who allows only such AI. */
+    public void bindInHouseReviewModel(Workspace workspace) {
+        bindReviewModel(workspace, LlmDataOperator.OWN_ORGANISATION, DataHandlingTier.IN_HOUSE);
+    }
+
+    private void bindReviewModel(Workspace workspace, @Nullable LlmDataOperator operator, DataHandlingTier tier) {
         InstanceLlmSettings settings = instanceLlmSettings.findById((short) 1).orElseGet(() -> {
             InstanceLlmSettings created = new InstanceLlmSettings();
             created.setId((short) 1);
@@ -179,7 +199,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                                 CONTEXT_WINDOW,
                                 MAX_OUTPUT_TOKENS,
                                 null,
-                                null,
+                                operator,
                                 null,
                                 true,
                                 PricingMode.PRICED,
@@ -191,10 +211,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                                 null))
                 .getId();
         bindings.upsertBinding(
-                context,
-                ModelPurpose.PRACTICE_REVIEW,
-                DataHandlingTier.UNDECLARED,
-                new ModelAssignmentRequestDTO(null, model, null, true));
+                context, ModelPurpose.PRACTICE_REVIEW, tier, new ModelAssignmentRequestDTO(null, model, null, true));
     }
 
     /**
@@ -233,6 +250,20 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     public void settleCiting(UUID reviewId, List<String> quotes) {
         sandbox.citeTeamLines(quotes);
         settle(reviewId);
+    }
+
+    /**
+     * Settles the review, and runs {@code during} while the model works on its first practice, before a result exists.
+     */
+    public void settleWith(UUID reviewId, Runnable during) {
+        duringModelCall.set(during);
+        settle(reviewId);
+        if (duringModelCall.getAndSet(null) != null) throw new AssertionError("The review called no model");
+    }
+
+    /** What the sandbox of the review read about how much of the work was sent; null when its folder says nothing. */
+    public @Nullable String extentOf(UUID reviewId) {
+        return sandbox.extentOf(reviewId);
     }
 
     /**

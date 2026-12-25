@@ -244,9 +244,6 @@ This table records only their retired names.
 | **Draft practice** | A practice that exists to be tried. No event, schedule, scan or request reviews work with it, and only workspace admins see it. **Activate** puts it in use. | inactive practice, sandbox practice |
 | **Trial** | One run of a practice version on one piece of work, for a workspace admin. A trial records no observation and sends no feedback. | dry run, test run, preview |
 | **Tried version** | A version of a practice in use that is saved beside its current version to be tried. It never becomes current, and the version history leaves it out. | candidate version, shadow version |
-| **Practice repository** | The one monitored repository of a workspace whose default branch holds the folders of the practices that are edited there. | practices repo, config repository |
-| **Practice repository sync** | Hephaestus reads every practice folder at the head of the practice repository's default branch, and applies each folder to the workspace's practices. **Sync now** in Practice setup, the REST operation `POST …/practice-repository/sync` and the MCP tool `sync_practice_repository` start one. Its report gives the status of each folder. | practice import, repository pull |
-| **Edited in** | Where a practice's definition and group are changed: in Hephaestus, or in the practice repository. **Move to repository** and **Edit in Hephaestus** change it. A practice edited in the repository is read-only in the consoles and the MCP write tools, except for its feedback mode and position. | source of truth, managed by |
 | **Catalog** | The practices that an instance offers to its workspaces. Hephaestus supplies a catalog. | curated catalog |
 | **Workspace practices** | The independent practices that one workspace uses for reviews. | workspace catalog |
 | **Unassigned** | A practice that belongs to no practice group. | ungrouped, unbound |
@@ -408,6 +405,10 @@ A disagreement does not change an observation or a standing by itself.
 It closes the card on the developer's practice page without resolving the feedback (`FeedbackClosedBy.DISAGREED`). Taking it back opens the card again, unless something else also closed it.
 The next review, the standings, the trends and the list of profile changes do not read this closure. Only the developer's own number of open cards leaves the card out.
 
+With a disagreement, the developer can also remove the copies on the reviewed work that rest on a problem of the card.
+A **removal** is no withdrawal: it records no feedback decision, and nobody can restore the copy.
+Staff see at most that a comment is no longer on the work.
+
 No staff surface shows a disagreement, its note or its existence (ADR 0197).
 Removing a usefulness answer does not remove the developer's disagreement.
 
@@ -426,13 +427,15 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Team placement** | Planned: a workspace admin's entry that places one person in one team project before the person joins. It names a login provider and the identifier that this provider gives the person, such as a university ID. When the person signs in with that provider, Hephaestus adds them to the team once. Assign means to choose a model, so this is not an assignment. | team assignment, roster entry |
 | **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |
+| **Captured board** | A FigJam board or a part of it that one member captured for a private review. Hephaestus stores each version as the member captured it, for 90 days or until the member deletes the board. Only this member can see it. | design.board, personal board |
+| **Private review** | A review that a member asks for on their own captured board, with practices that they choose. Only this member reads its observations. These name no person and count in no standing, trend or total. The review itself is in the number of reviews that admins see. | personal review, individual assessment |
 | **Connector end** | Where a connector of a team board ends. It is at an element of the board, **free** (attached to nothing), or **outside**. Outside is at something that the submitted board does not hold. An end that the submitted board does not name as free is outside. | dangling end, loose end |
 | **Unplaced note** | A note that lies over a table of a team board but in no one cell. No one knows its row and column, so no cell of that table counts as empty while the table has one. | loose note |
 | **Team model** | An Apollon class diagram that a team project submits. Hephaestus stores it as a submitted version. | team.model |
 | **Team decision** | Proposed (ADR 0165, ADR 0167): a team project's record about one problem from a review. It is open, acted on or dismissed, and has a note in the member's words. A current member records it by an explicit act, and the record names that member. Hephaestus can propose a decision but never records one. A later record supersedes the earlier one. | team agreement, team goal, team commitment |
 | **Choice for the team** | Two or three options that Hephaestus offers in its feedback where a review leaves the team a real choice on one problem. The options are proposals and record nothing. A current member records the team decision, with a note in their own words. The UI says **A choice for the team**. | team vote, recommendation, suggestion |
 | **Workspace** | One team's tenant, with its connected repositories, members, practices and feedback. |  |
-| **Closed workspace** | A suspended workspace whose GitHub App installation was uninstalled. It keeps its data. A new installation on the same GitHub organization reopens it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
+| **Closed workspace** | A suspended workspace whose GitHub App installation was uninstalled. It keeps its data. A new installation on the same GitHub organization or personal account reopens it. Only its deletion, or its erasure at the date that an owner sets, removes all the data. A removal of the Slack app also has its Slack data erased, 7 days later. | deleted workspace, archived workspace |
 | **Instance** | One running deployment that hosts workspaces. |  |
 | **Integration** | The support of Hephaestus for one provider: GitHub, GitLab, Slack, Outline or Figma. |  |
 | **Connection** | One workspace connected to one account at a provider. It stays when the workspace disconnects, and connecting the same account again uses it again. | integration (for one workspace), binding, installation (except for a GitHub App on an account) |
@@ -458,8 +461,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Position** | A developer's place when Workspace activity sorts a count. Equal counts share a place. | rank, placing, standing |
 | **Automation** | Provider bots and machine users that a workspace admin excludes from people counts. | bots (for machine users), service account |
 | **Public activity page** | Work counts and links from public repositories, available without sign-in. It has no practice observations or feedback. | public leaderboard, public profile, public workspace |
-| **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. | vanity URL, tenant URL |
-| **Public workspace host** | A host name that an operator can give each workspace under the instance host. It redirects to the workspace address. | subdomain |
+| **Workspace address** | The URL of a workspace on the instance host, `/w/<short name>`. A workspace has no host name of its own. | vanity URL, tenant URL, subdomain |
 | **Short name** | The part of a workspace's URL after `/w/`, such as `/w/my-team`. Use slug only in contributor documentation, code and API contracts. | slug, URL slug |
 | **Open work** | Open requests and assigned issues that need the developer or another person. | backlog, inbox, to-do |
 | **Needs you** | The Activity section of open work that waits for the developer: review requests, and the developer's pull requests that reviewers returned or approved. | inbox, to-do, action items |

@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -48,6 +50,75 @@ class RestoredPersonErasures {
     private final TransactionTemplate transactions;
     private final PersonDataScopeResolver scopes;
     private final PersonDataRegistry registry;
+    private final RestoredPeople people;
+
+    /**
+     * Whether the account is one that nobody ever signed in to, and each of its identities is one of the erased
+     * person's. A backup from before the person linked an identity still holds such an account.
+     */
+    boolean isUnclaimedAccountOf(long accountId, List<PersonIdentity> person) {
+        if (!people.neverClaimed(accountId)) return false;
+        return atEveryAddress(person)
+                .containsAll(jdbc.query(
+                        """
+                SELECT provider_id, provider_user_key, NULLIF(provider_team_id, '') FROM identity WHERE account_id = ?
+                """,
+                        (row, index) -> new PersonIdentity(
+                                row.getLong(1), Objects.requireNonNull(row.getString(2)), row.getString(3)),
+                        accountId));
+    }
+
+    private Set<PersonIdentity> atEveryAddress(List<PersonIdentity> person) {
+        Set<PersonIdentity> addresses = new HashSet<>(person);
+        for (var identity : person)
+            for (long alias : IdentityRestrictionService.equivalentProviders(jdbc, identity.providerId()))
+                addresses.add(new PersonIdentity(alias, identity.subject(), identity.teamId()));
+        return addresses;
+    }
+
+    private record Erasing(UUID request, long accountId) {}
+
+    /**
+     * The account whose unfinished erasure holds the identity and no identity that the person lacks, or null. An
+     * interrupted recovery can have erased the link already, and only this request still names the account. An erasure of
+     * another person leaves the identity to the administrator.
+     */
+    @Nullable
+    Long erasingAccount(PersonIdentity identity, List<PersonIdentity> person) {
+        return jdbc
+                .query(
+                        """
+                        SELECT q.id, ((q.scope_json::jsonb) ->> 'accountId')::bigint
+                        FROM identity_restriction r JOIN person_data_request q ON q.id = r.active_request_id
+                        WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.provider_team_id = COALESCE(?, '')
+                          AND r.kind = 'ERASED' AND (q.scope_json::jsonb) ->> 'accountId' IS NOT NULL
+                        """,
+                        (row, index) ->
+                                new Erasing(Objects.requireNonNull(row.getObject(1, UUID.class)), row.getLong(2)),
+                        identity.providerId(),
+                        identity.subject(),
+                        identity.teamId())
+                .stream()
+                .filter(erasing -> {
+                    var erased = scopeIdentities(erasing.request());
+                    return erased.contains(identity) && atEveryAddress(person).containsAll(erased);
+                })
+                .map(Erasing::accountId)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private List<PersonIdentity> scopeIdentities(UUID request) {
+        return jdbc.query(
+                """
+                SELECT (i.value ->> 'providerId')::bigint, i.value ->> 'subject', NULLIF(i.value ->> 'teamId', '')
+                FROM person_data_request q, jsonb_array_elements((q.scope_json::jsonb) -> 'identities') i
+                WHERE q.id = ?
+                """,
+                (row, index) ->
+                        new PersonIdentity(row.getLong(1), Objects.requireNonNull(row.getString(2)), row.getString(3)),
+                request);
+    }
 
     boolean accountExists(long accountId) {
         return Boolean.TRUE.equals(

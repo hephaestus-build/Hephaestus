@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -39,7 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ScmCaptureConsent {
     private final PersonIdentityResolver identities;
     private final AccountDirectory accounts;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final PersonDataCopyRecorder copies;
     private final IdentityProviderLookup providers;
 
@@ -96,10 +96,10 @@ public class ScmCaptureConsent {
      * one person says whether the capture only names them.
      */
     public void requireContributors(Collection<Contributor> subjects) {
-        for (Contributor subject : distinct(subjects)) {
-            if (decision(subject) != Decision.PERMITTED) throw withheld();
-            copies.recordIdentity(subject.copy());
-        }
+        var people = distinct(subjects);
+        // A refused capture copies nobody's words, so nobody is recorded before each person is asked.
+        if (people.stream().anyMatch(subject -> decision(subject) != Decision.PERMITTED)) throw withheld();
+        people.forEach(subject -> copies.recordWriter(subject.copy()));
     }
 
     /**
@@ -115,6 +115,14 @@ public class ScmCaptureConsent {
         }
     }
 
+    /**
+     * Records that these people made the change that the capture may read. {@link #requireContributors} has admitted each
+     * of them, and it recorded whether the capture only names them.
+     */
+    void recordChangeMakers(Collection<Contributor> makers) {
+        makers.forEach(maker -> copies.recordChangeMaker(maker.copy()));
+    }
+
     /** Whether AI may read this person's words in the work of others, such as in a label; it records no copy. */
     boolean mayRead(Contributor contributor) {
         var decision = decision(contributor);
@@ -124,7 +132,7 @@ public class ScmCaptureConsent {
     /** Whether a capture of the work of others may export this person's words; it records a copy when it may. */
     public boolean admits(Contributor contributor) {
         boolean readable = mayRead(contributor);
-        if (readable) copies.recordIdentity(contributor.copy());
+        if (readable) copies.recordWriter(contributor.copy());
         return readable;
     }
 
@@ -145,7 +153,7 @@ public class ScmCaptureConsent {
     }
 
     private Decision decide(PersonIdentity identity) {
-        if (suppression.isSuppressed(identity.providerId(), identity.subject(), null)) return Decision.ERASED;
+        if (removals.isRemoved(identity.providerId(), identity.subject(), null)) return Decision.ERASED;
         Optional<Long> accountId;
         try {
             accountId = identities.accountFor(identity);
@@ -157,7 +165,7 @@ public class ScmCaptureConsent {
         var found = accounts.find(accountId.orElseThrow());
         if (found.isEmpty()) return Decision.ERASED;
         var account = found.orElseThrow();
-        if (suppression.isAccountSuppressed(account.id())
+        if (removals.isAccountRemoved(account.id())
                 || account.status() == Account.Status.DELETING
                 || account.status() == Account.Status.DELETED) return Decision.ERASED;
         if (account.aiChoice() == AiChoice.NO_AI) return Decision.REFUSED;

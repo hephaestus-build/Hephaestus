@@ -426,7 +426,6 @@ After a logical restore, run the database role setup again before you start the 
 The setup reapplies these database grants using the restored migration history.
 
 If a key is missing from the Secret, `helm upgrade` stops and names it.
-It also stops if the Secret holds `DATABASE_USERNAME` or `DATABASE_PASSWORD`. No Hephaestus Pod uses these keys.
 
 The chart script `files/database-roles.sh` sets up the owner and the application role in one `psql` session:
 

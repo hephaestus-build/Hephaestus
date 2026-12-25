@@ -98,13 +98,14 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var job = running("runtime-refused");
         var fence = RuntimeJobTestData.fence(jdbc, job);
         var terminal = new ReviewJobTerminal(jobs, runs, mock(KeptCompositionInputs.class), event -> {});
-        var refusal = new JsonMapper().createObjectNode().put("outcome", RefusalOutcome.WORKSPACE_REFUSED.name());
 
-        assertThat(transactions.<Integer>execute(tx -> terminal.refuse(job.getId(), fence, refusal)))
+        assertThat(transactions.<Integer>execute(
+                        tx -> terminal.refuse(job.getId(), fence, RefusalOutcome.PROVIDER_UNAVAILABLE, null)))
                 .isEqualTo(1);
         var stored = jobs.findById(job.getId()).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(stored.getOutput()).isEqualTo(refusal);
+        assertThat(stored.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
+        assertThat(stored.getOutput()).isNull();
         assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_run WHERE id=?", String.class, job.getRunId()))
                 .isEqualTo("FAILED");
     }

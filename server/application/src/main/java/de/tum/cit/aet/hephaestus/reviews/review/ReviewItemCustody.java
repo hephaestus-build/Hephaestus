@@ -81,7 +81,8 @@ public class ReviewItemCustody {
                         Objects.requireNonNull(row.getProviderOrigin()),
                         Objects.requireNonNull(row.getSubject()),
                         row.getTeamId(),
-                        Boolean.TRUE.equals(row.getOnlyNamed())));
+                        Boolean.TRUE.equals(row.getOnlyNamed()),
+                        row.getMadeChange()));
         }
         var custodies = new HashMap<ReviewItem.Id, HistoryCustody>();
         stored.forEach((member, custody) ->

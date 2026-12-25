@@ -10,7 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
@@ -74,7 +74,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     private GitLabUserService users;
 
     @Mock
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     private GitLabCommitIdentityProvider provider;
     private final AtomicInteger calls = new AtomicInteger();
@@ -89,7 +89,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
                     return answer.mutate().build();
                 }));
         provider = new GitLabCommitIdentityProvider(
-                new GitLabGraphQlClientProvider(gitlab), properties, users, suppression, connections, pauses);
+                new GitLabGraphQlClientProvider(gitlab), properties, users, removals, connections, pauses);
         credentials.connect(9L, new Row(connection, new BearerToken("synthetic-token", null)));
         lenient().when(connections.findForRequests(9L)).thenReturn(Optional.of(connection));
         lenient().when(connections.hasToken(9L, IntegrationKind.GITLAB)).thenReturn(true);
@@ -152,7 +152,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldNotLinkAnErasedAccount() {
-        when(suppression.isSuppressed(7L, "42", null)).thenReturn(true);
+        when(removals.isRemoved(7L, "42", null)).thenReturn(true);
         assertThat(ask(actor())).containsEntry(QUESTION, new Answer.Erased());
         verifyNoInteractions(users);
     }

@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -45,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
+import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
@@ -845,7 +847,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class),
                     new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                     new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
-                    lifecycles);
+                    lifecycles,
+                    new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class));
             files = new JobEvidenceFiles(
                     new FabricLayout(root.toString()),
                     jobs,
@@ -871,7 +874,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     jobs,
                     mock(AgentRunAuthority.class),
                     mock(ReviewWriteGuard.class),
-                    new TransactionTemplate(transactions));
+                    new TransactionTemplate(transactions),
+                    mock(PersonAiChoices.class));
         }
 
         /** Captures the attempt as a review does: the checkout with its recorded refs, and an API record. */

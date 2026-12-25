@@ -114,8 +114,8 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         var currentEntityManager = Objects.requireNonNull(entityManager);
         var workspace = WorkspaceTestFixtures.activeWorkspace("native-json-typed");
         currentEntityManager.persist(workspace);
-        var metadata =
-                new ConnectionConfig.TokenMetadata(LocalDate.of(2027, 1, 1), Instant.parse("2026-10-01T12:00:00Z"));
+        var metadata = new ConnectionConfig.TokenMetadata(
+                LocalDate.of(2027, 1, 1), Instant.parse("2026-10-01T12:00:00Z"), null);
         var config = new GitLabConfig("https://typed.example", 42L, metadata);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
 

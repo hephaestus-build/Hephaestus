@@ -300,7 +300,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .uri("/workspaces/" + owner.workspace().getWorkspaceSlug() + "/practices/feedback/" + feedback
                         + "/response")
                 .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(owner)))
-                .bodyValue(new FeedbackResponseRequestDTO(FeedbackUsefulness.HELPFUL, resolution, null))
+                .bodyValue(new FeedbackResponseRequestDTO(FeedbackUsefulness.HELPFUL, resolution, null, null))
                 .exchange();
     }
 }

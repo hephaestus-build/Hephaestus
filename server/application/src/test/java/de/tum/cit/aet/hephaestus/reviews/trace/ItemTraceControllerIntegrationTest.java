@@ -3,9 +3,13 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -17,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -213,5 +218,23 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldFindTheReviewThatAMemberRequestedOnAnItemButNoPrivateReview(
+            @Autowired ResultRepository results,
+            @Autowired JdbcTemplate jdbc,
+            @Autowired TransactionTemplate transactions,
+            @Autowired TeamStorageData submitted) {
+        long workspace = Objects.requireNonNull(scenario.workspace().getId());
+        // The member is in no result, so only the request can lead to a review.
+        long member = Objects.requireNonNull(data.member(workspace).getId());
+        var requested = data.requestedReview(scenario, ReviewStatus.COMPLETE, member);
+        var board = new PrivateReviewRows(jdbc, transactions, submitted)
+                .review(data.onOtherWork(scenario), member, "A board", Instant.now());
+
+        assertThat(results.latestOwnTraceId(workspace, scenario.item().getId(), member))
+                .contains(requested.getId());
+        assertThat(results.latestOwnTraceId(workspace, board.itemId(), member)).isEmpty();
     }
 }

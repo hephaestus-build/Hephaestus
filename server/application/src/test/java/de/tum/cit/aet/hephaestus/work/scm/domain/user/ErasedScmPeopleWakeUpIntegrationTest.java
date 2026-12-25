@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.List;
 import java.util.Objects;
@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** A transaction that admitted a person's write wakes the restricted-identity sweep after it commits (#6185). */
 class ErasedScmPeopleWakeUpIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -33,7 +33,7 @@ class ErasedScmPeopleWakeUpIntegrationTest extends BaseIntegrationTest {
         long provider = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         var wakeUps = new AtomicInteger();
-        var erased = new ErasedScmPeople(suppression, List.of(wakeUps::incrementAndGet));
+        var erased = new ErasedScmPeople(removals, List.of(wakeUps::incrementAndGet));
         var roster = new TransactionTemplate(transactions);
         var profile = new TransactionTemplate(transactions);
         profile.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

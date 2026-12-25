@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -50,17 +50,17 @@ public class GitLabReviewReconciler {
     private final PullRequestRepository pullRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
 
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     public GitLabReviewReconciler(
             PullRequestReviewRepository reviewRepository,
             PullRequestRepository pullRequestRepository,
             ApplicationEventPublisher eventPublisher,
-            PersonProcessingSuppression suppression) {
+            Removals removals) {
         this.reviewRepository = reviewRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.eventPublisher = eventPublisher;
-        this.suppression = suppression;
+        this.removals = removals;
     }
 
     /**
@@ -68,7 +68,7 @@ public class GitLabReviewReconciler {
      * a replay would write a new row that names them again; it writes none (#6209).
      */
     private boolean erased(long providerId, long nativeId) {
-        return suppression.isSuppressed(providerId, Long.toString(nativeId), null);
+        return removals.isRemoved(providerId, Long.toString(nativeId), null);
     }
 
     /**

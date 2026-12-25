@@ -61,6 +61,7 @@ public class PracticeItemEventCoverage {
         Set<ItemEventName> connected = coverage.connectedCoverage(workspaceId);
         List<DormantBinding> dormant = new ArrayList<>();
         for (PracticeFacts practice : practices.inUse(workspaceId)) {
+            if (practice.stopped()) continue;
             Set<ItemEventName> bound = eventsOf(practice);
             if (bound.isEmpty() || bound.stream().anyMatch(event -> !raisedByAnIngestedEvent(event))) {
                 continue;

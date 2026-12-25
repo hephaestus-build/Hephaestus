@@ -4,7 +4,7 @@
 **Date:** 2026-11-15
 **Authors:** Hephaestus maintainers
 
-**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes; its [amendment of 2026-12-09](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case): the full output of a case trial, and its [amendment of 2026-12-15](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) on practice creation and proposed edits), [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (workspace aggregates, and a consented explanation of one review)
+**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes; its [amendment of 2026-12-09](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case): the full output of a case trial, and its [amendment of 2026-12-15](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) on practice creation and proposed edits), [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (workspace aggregates, and a consented explanation of one review), [ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) (no practice text comes from a repository, and its two tools are gone)
 
 **Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md) (client sessions, and its revisit trigger: a third-party client), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (one server role), [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (tenancy), [ADR 0072](0072-few-dependencies-owned-slivers-kept-foundations.md) (dependencies), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) (contract growth)
 
@@ -149,8 +149,8 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `check_practice_setup` (with the review tools) | review settings, practice definitions and the model assignments for reviews | for each practice, its [setup gaps](../contributor/practice-feedback-language.mdx#practices): no model assigned for a slot and tier, reviewed by people or nobody, an empty review scope (these stop reviews); feedback mode Off, delivery paused (these stop feedback) (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 | `list_reviews` | `ReviewSummaryController.list` | review id, kind, origin, status, created and completed times, stop reason code, item reference, and ~~for each practice: slug, status, reason code~~ the count of practices for each status. It takes the handler's filters (*[Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)*) |
 | `get_review` | `ReviewSummaryController.get` | the same for one review, with job status codes and timing. A practice withheld for its [practice readiness](../contributor/practice-review-glossary.mdx#runtime-terms) carries the readiness reason code, in the sense of ADR 0069 only |
-| `list_practice_drafts` | `PracticeDraftController.list` | each draft practice: slug, name, kind, group slug, current version number and id, in pages of 40 (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
-| `list_practice_proposals` | `PracticeDraftController.proposals` | each draft practice and each definition saved beside a practice in use: slug, state, version number and id, the current version id, whether a trial of it finished, and the caller's own latest trial id, in pages of 40 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-the-proposals-that-wait-for-an-admin)*) |
+| ~~`list_practice_drafts`~~ | ~~`PracticeDraftController.list`~~ | removed: `list_practice_proposals` lists the drafts (*[Update — 2026-12-24](#update--2026-12-24-one-list-of-the-practices-that-wait-for-an-admin)*) |
+| `list_practice_proposals` | `PracticeDraftController.proposals` | each draft practice and each definition saved beside a practice in use: slug, name, kind, group slug, state, version number and id, the current version id, whether a trial of it finished, and the caller's own latest trial id, in pages of 30 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-the-proposals-that-wait-for-an-admin)*) |
 | `list_team_projects` | `TeamProjectController.list` | each team project: team id, name, the review setup (setup id and practice slugs) or null, the id and kind of each of its 20 most recently created open submission items, and whether it has more, in pages of 5 (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
 | `get_review_queue` | `ReviewOverviewController.getPracticeReviewQueue` | the queue as it stands now, as [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) lists it |
 | `get_review_timing` | `ReviewOverviewController.getPracticeReviewTiming` | the stage timing, as ADR 0172 lists it |
@@ -159,18 +159,19 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 
 | Tool | Maps to | Role | Reverse |
 |---|---|---|---|
-| `adopt_catalog_practice` | `CatalogAdoptionController.adopt` | admin | `remove_practice`; with review history, `update_practice` to reviewed by nobody |
+| `adopt_catalog_practice` | `CatalogAdoptionController.adopt` | admin | `remove_practice`; with review history, `set_practice_state` with STOPPED |
 | `adopt_catalog_group` | `CatalogAdoptionController.adoptGroup` | admin | `remove_practice` for each added practice, and `move_practice_to_group` for each moved practice to the group that `list_practices` showed before. A group that the adoption created stays, without practices |
 | `create_practice` | `PracticeCatalogController.create` | admin | `remove_practice_draft` ([ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)) |
 | `update_practice` | `PracticeCatalogController.update` | admin | `update_practice` with the earlier definition, or `reset_practice` |
 | `reset_practice` | `PracticeCatalogController.reset` | admin | `update_practice` with the local definition, and `move_practice_to_group` with the group, which `get_practice` returned before |
 | `remove_practice` | `PracticeCatalogController.delete` | admin | `adopt_catalog_practice` or `create_practice` |
+| `set_practice_state` | `PracticeCatalogController.setState` | admin | the same tool with the other state (*[Update — 2026-12-22](#update--2026-12-22-a-client-stops-and-resumes-a-practice)*) |
 | `set_practice_feedback_mode` | `PracticeFeedbackModeController.mode` | admin | the same tool with the earlier value; `null` inherits |
 | `move_practice_to_group` | `PracticeGroupPlacementController.bind` | admin | the same tool with the earlier group |
 | `set_review_scope` | `PracticeReviewSettingsController.update` | admin | the same tool with the scope that `get_review_settings` returned |
 | `set_default_feedback_mode` | the same | admin | the same tool with the earlier `defaultFeedbackModeOverride`, which is null when the workspace inherits |
 | `set_feedback_delivery` | the same, `deliveryStatus` | admin | `PAUSED` and `ACTIVE` reverse each other |
-| `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_feedback_mode` with OFF, then `update_practice` to reviewed by nobody. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
+| `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_state` with STOPPED. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
 | `set_team_review_setup` | `TeamReviewSetupController.offer` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects`, or `remove_team_review_setup` when the team had no setup (*[Update — 2026-12-17](#update--2026-12-17-a-client-lists-team-projects-and-sets-a-teams-review-setup)*) |
 | `remove_team_review_setup` | `TeamReviewSetupController.withdraw` | admin | `set_team_review_setup` with the earlier `practiceSlugs` from `list_team_projects` |
 | `request_review` | `ReviewRequestController.requestReview` | member | `cancel_review` (not built yet, see *[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
@@ -182,7 +183,7 @@ A reverse restores what a person sees in the web app, with two limits that the w
 `update_practice` takes the changed fields of the definition and the `expectedVersionId`.
 It applies them to the current definition and calls the same update, so the service still validates the whole definition, writes a new version and audits it.
 A practice with review history cannot be deleted (409).
-`remove_practice` then fails with an error that names this reason and the tool to use instead: `update_practice` with reviewed by nobody.
+`remove_practice` then fails with an error that names this reason and the tool to use instead: `set_practice_state` with STOPPED.
 
 Not in the first tool set, and added by addition when needed: group writes, catalog update accept and decline, scans, batches and schedules, and member role changes.
 Never offered without a new ADR: catalog include and exclude (instance admin), observations, problems, marks, feedback, scan reports, traces, conversations, practice profiles, model connections and their keys, integration connections and their tokens, and the config audit log.
@@ -442,6 +443,8 @@ Three facts keep the grant away from instance administration:
 
 **What happened.** An independent audit found that a client could save a draft practice and try it, but could not list drafts or put one in use. Every session hides drafts, so a draft that a client lost from its context was invisible. The only way to put a draft in use was a Git commit and a sync.
 
+**Replaced in part.** `list_practice_drafts` is removed. Where this update names it, `list_practice_proposals` takes its place (*[Update — 2026-12-24](#update--2026-12-24-one-list-of-the-practices-that-wait-for-an-admin)*).
+
 **The tools.** Each stands for one handler of `PracticeDraftController` and calls the service of that handler (decision 15). Each is admin-only.
 
 | Tool | Maps to | Scope | Reverse |
@@ -602,7 +605,8 @@ It uses `practices:read` and is admin-only.
 | `ownTrialId` | Operational facts | The caller's own latest finished trial of the version, or `null` |
 
 - **Only the requester reads a trial.** The handler gives the trial id only to the admin who ran the trial. Another admin sees only `tried`.
-- **No definition and no name.** A row leaves out the definition and the practice's name. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
+- **No definition ~~and no name~~.** A row leaves out the definition ~~and the practice's name~~. With names, a full page of 40 did not fit `McpResultSize.BUDGET_BYTES`.
+  Since the [update of 2026-12-24](#update--2026-12-24-one-list-of-the-practices-that-wait-for-an-admin), a row has the name and a page holds 30 rows.
 - **One name for the current version.** The field of the current version is `expectedVersionId`, as in `get_practice` and `update_practice`.
 - **Reverse.** It is a read. `remove_practice_proposal` takes a proposal out of the list ([2026-12-19](#update--2026-12-19-an-admin-and-their-client-dismiss-a-proposal)).
 
@@ -641,6 +645,23 @@ A budget is now an annotation on the operation, `@RateLimited`. The rest of deci
 
 **Confirmation.** `AuthRateLimitFilterTest` fails when one of these operations spends another budget.
 `AuthRateLimitStoreIntegrationTest` fails when two servers do not share one budget.
+
+## Update — 2026-12-22: a client stops and resumes a practice
+
+**What happened.** The reverse of `put_practice_in_use` was two calls: feedback mode Off, then reviewed by nobody.
+The second one changed the definition.
+
+**The change.** `set_practice_state` stands for `PracticeCatalogController.setState` and calls its service (decision 15).
+It uses `practices:write` and is admin-only. **Stop practice** and **Resume practice** in **Practice setup** do the same.
+[ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-22-an-admin-stops-a-practice-and-resumes-it) owns what a stop does.
+
+- **Input.** The slug and the state, `STOPPED` or `ACTIVE`. A draft practice is not found, because only `put_practice_in_use` puts one in use.
+- **Reverse.** The same tool with the other state. A review queued before the stop leaves the practice out, and feedback that waited stays unsent.
+- **Reads.** `get_practice` and `list_practice_proposals` return the state. `list_practices` says whether a practice is `stopped`, which keeps its page in the size budget.
+- **Audit.** A change writes one row for the practice. A repeated call changes nothing.
+
+**Confirmation.** `McpWriteToolsIntegrationTest` fails when the tool does not stop and resume a practice.
+`McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
 
 ## Update — 2026-12-22: a refusal carries the problem that HTTP answers
 
@@ -722,3 +743,28 @@ The consent page let the admin allow all requested scopes or none.
 `McpToolScopesTest` fails when a scope for practices reaches a tool for plans, or the other way round.
 `McpAuthorizationConformanceIntegrationTest` fails when a grant holds a scope that the admin did not choose, or when an approval adds one that the client did not request.
 `McpWriteToolsIntegrationTest` fails when a stored grant reads differently than before.
+
+## Update — 2026-12-24: no practice text comes from a repository
+
+[ADR 0199](0199-practices-are-edited-in-hephaestus-and-no-repository-edits-them.md) ends the practice repository.
+
+- The part "Practice text can come from a repository" of the [update of 2026-11-16](#update--2026-11-16-trial-output-and-practice-text-from-a-repository) no longer applies. The admins of the workspace and the catalog are again the only sources of practice text.
+  A sync from before this update can have written the current text of a practice. The tool descriptions still mark the text as data.
+- The tools `get_practice_repository` and `sync_practice_repository` are gone. A call gets the error for an unknown tool.
+- `get_practice` no longer says where a practice is edited, because each practice is edited in Hephaestus.
+
+## Update — 2026-12-24: one list of the practices that wait for an admin
+
+**What happened.** `list_practice_drafts` and `list_practice_proposals` both listed the draft practices.
+The web app reads only the list of proposals, so an admin and their client could work from different lists.
+
+**The change.** `list_practice_drafts` and its handler `PracticeDraftController.list` are removed.
+`list_practice_proposals` lists every draft practice, with the state `DRAFT`.
+
+- **Three new fields.** Each row gains `name`, `kind` and `groupSlug` (Workspace configuration), so a client reads about a draft what `list_practice_drafts` gave.
+  `name` is the name in the listed version. A client uses `kind` to choose the work for `try_practice`, because `get_practice` does not return a draft.
+- **A page holds 30 rows.** With the new fields, a full page of 40 is at the limit of `McpResultSize.BUDGET_BYTES`, and a longer name exceeds it.
+- **No alias.** A client reads the tool list when it connects, and the server instructions name the tool that stays.
+
+**Confirmation.** `McpWriteToolsIntegrationTest` fails when `list_practice_proposals` does not list a draft with its name, kind and group, or when it lists a draft of another workspace.
+`McpListToolSizeTest` fails when a full page is larger than `McpResultSize.BUDGET_BYTES`.

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
@@ -66,6 +67,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
     private final ConversationContextFence contextFence;
     private final ConversationSandboxCopies sandboxCopies;
     private final WorkspaceMemberships memberships;
+    private final PersonChannelWorkspaces channelWorkspaces;
     private final Optional<OutlinePersonCopyScope> outline;
     private final ConversationBasis basis;
     private final AgentActions actions;
@@ -81,6 +83,7 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
                         contextFence,
                         sandboxCopies,
                         memberships,
+                        channelWorkspaces,
                         outline,
                         basis),
                 new ConversationFeedbackCopyPersonDataStore(jdbc, mapper, redaction, copySources, actions),

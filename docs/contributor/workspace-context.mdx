@@ -105,6 +105,15 @@ While an account is bound, the function refuses the record of another account.
 Retention uses `workspaces_with_expired_review_feedback` in the same way as for the locations.
 `person_row_sweep` joins the records of an unclaimed account with those of the account that claims it.
 
+For `mentoring_plan`, `mentoring_plan_version` and `mentoring_plan_person`, each route binds the workspace of its path.
+`person_mentoring_plans` and `erase_person_mentoring_plans` take no parameter.
+They reach only the rows that name the bound account, in every workspace.
+When a membership ends, the trigger function `end_mentoring_plan_names` deletes the person from the audience and the contact of each plan of that workspace.
+The code that ends a membership binds no workspace, so the function runs with the rights of its owner.
+
+`person_row_sweep` deletes the plans of a purged workspace.
+It also moves the names of an unclaimed account to the account that claims it.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.
@@ -146,7 +155,7 @@ The open-work endpoint is the exception. It reads the monitored repositories tha
 The dedicated public activity controller does not use this context. It resolves publication eligibility and public scope separately.
 No publication setting opens member endpoints to non-members.
 
-`WorkspaceContextFilter` answers a signed-in non-member with the 404 of an unknown workspace, so a request cannot tell which workspaces exist ([ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)).
+`WorkspaceContextFilter` answers a signed-in non-member with the 404 of an unknown workspace, so a request cannot tell which workspaces exist ([ADR 0200](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md)).
 A member without the required role gets 403.
 
 The privilege and audit policy lives in [Instance administration](./instance-admin.mdx#who-is-an-instance-admin).
@@ -214,6 +223,28 @@ public void delete(WorkspaceContext ctx, @PathVariable Long id) { ... }
 public void updateSettings(WorkspaceContext ctx, @RequestBody SettingsDTO dto) { ... }
 ```
 
+## May work go on
+
+`Members` answers if work for a person may go on in a workspace.
+The caller names the work: the workspace, the people, the use and the time of the request.
+It does not compare a membership, an account status, an AI choice or a workspace status itself.
+`ServingRequest` owns the rule, and `serving-cases.tsv` lists its cases.
+
+| Question | Use it for |
+| --- | --- |
+| `mayServe` | A read or a check that repeats. It takes no lock. |
+| `mayServeHeld` | A commit that the answer must still fit. It locks the rows until the transaction ends, and it never waits for a lock. |
+
+The answer is one of these:
+
+- `Go`: the work may go on, on the named kinds of model.
+- `Wait`: the work may not go on now. The workspace is paused or closing, or another transaction changes a row.
+- `End`: the work may never go on. A new request can get another answer.
+
+`PrivateEnd` is an end because of an AI choice. Show its reason only to the people that it names, and do not log it.
+
+The send of feedback, the claim of a server run and the recheck of a run use this rule.
+
 ## Where membership rows come from
 
 Workspace administration or a complete provider access grant creates account membership.
@@ -229,6 +260,8 @@ A source mirror upsert does not itself grant a workspace role.
 
 Membership joins workspace and account, with role, hidden preference and review selection.
 Logical removal sets leftAt rather than deleting the row.
+A trigger then also sets `last_left_at`, which stays when the person joins again.
+Work that the person asked for before that time does not go on.
 A former member loses authorization while historical identity remains recorded.
 
 An admin can hide a contributor who never was a member.

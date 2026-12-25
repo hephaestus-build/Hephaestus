@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.NotMetCandid
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReadReceipt;
@@ -150,7 +151,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         when(assignments.admissible(job)).thenReturn(List.of(assigned));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assigned));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 "docs.document",
                 Instant.EPOCH,
@@ -284,7 +285,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         var whole = new SourceCaptureFacts(Instant.EPOCH, null, null, null);
         var tree = new SourceCaptureFacts(Instant.EPOCH, null, null, PR50_HEAD + ":" + "b".repeat(40));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 "scm.pull_request",
                 Instant.EPOCH,
@@ -516,7 +517,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         "No inline review comments were captured."),
                 d.about(),
                 new PracticeReads(
-                        "3.1.0",
+                        "3.2.0",
                         List.of(new PracticeReadSource(
                                 level == PracticeLevel.MEMBER ? new SourceKind("scm.pull-request.comments") : DIFF,
                                 ReadNeed.REQUIRED))),
@@ -529,7 +530,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         List.of(),
                         List.of(),
                         new PracticeReads(
-                                "3.1.0",
+                                "3.2.0",
                                 List.of(new PracticeReadSource(
                                         level == PracticeLevel.MEMBER
                                                 ? DIFF
@@ -1427,7 +1428,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     private static JobFolderIndex manifestOf(
             SourceKind source, SourceCompleteness completeness, List<String> limitations) {
         return new JobFolderIndex(
-                new SourceContractVersion("3.1.0"),
+                new SourceContractVersion("3.2.0"),
                 "a".repeat(64),
                 "docs.document",
                 Instant.EPOCH,
@@ -2422,6 +2423,75 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .record(job);
 
         assertWithheldAs(CandidateRefusal.ABSENCE_NOT_SEARCHED, "No design record exists in the repository.");
+    }
+
+    /** Joined here, so that no scanner reads it as a committed key. */
+    private static final String KEY = "glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0";
+
+    /** The search and the quote are compared with the work, so they stay exact. The words are what people read. */
+    @Test
+    void shouldKeepAResultThatNamesASearchedKeyAndStoreItsWordsWithoutTheKey() {
+        pr50Capture(SourceCompleteness.COMPLETE);
+        var quote = "String token = \"" + KEY + "\";";
+
+        prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD, KEY)), candidate -> {
+                    var reworded = worded("No other file uses " + KEY + ".").apply(candidate);
+                    ((ObjectNode) reworded.path("problems")
+                                    .get(0)
+                                    .path("citations")
+                                    .get(0))
+                            .put("quote", quote);
+                    return reworded;
+                }))
+                .record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged).singleElement().satisfies(result -> {
+            assertThat(result.explanation()).isEqualTo("No other file uses glpat-***.");
+            assertThat(result.problems())
+                    .singleElement()
+                    .satisfies(problem -> assertThat(problem.citations())
+                            .singleElement()
+                            .extracting(EvidenceCitation::quote)
+                            .isEqualTo(quote));
+            assertThat(result.coverage())
+                    .isInstanceOfSatisfying(
+                            HostCoverage.class,
+                            host -> assertThat(host.receipts())
+                                    .extracting(ReadReceipt::pattern)
+                                    .containsExactly(KEY));
+        });
+    }
+
+    /** The refusal quotes 100 characters of the search, and that cut goes through the key. */
+    @Test
+    void shouldWithholdWithoutTheKeyOfASearchThatTheMessageCuts() {
+        pr50Capture(SourceCompleteness.COMPLETE);
+        String folder = "a".repeat(80);
+        String absence = "No design record exists in the repository.";
+
+        prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD, folder + "/" + KEY)), worded(absence)))
+                .record(job);
+
+        assertThat(staged).isEmpty();
+        assertWithheld(
+                CandidateRefusal.ABSENCE_NOT_SEARCHED,
+                WORDED + ", but no search of the whole checkout names what it says is absent: \"" + absence
+                        + "\". The search \"" + folder + "/glpat-***\" does not count, because it holds a slash");
+    }
+
+    @Test
+    void shouldWithholdWithoutTheKeyThatACheckRepeats() {
+        pr50Capture(SourceCompleteness.COMPLETE);
+        doThrow(new CandidateEvidenceVerifier.Unverified(
+                        CandidateRefusal.QUOTE_UNVERIFIED, "The lines do not hold " + KEY, null))
+                .when(verifier)
+                .verifyCandidate(eq(attemptEvidence), any(), any(), any(), any());
+
+        prepare(job, pr50ErrorHandling(List.of(searched(PR50_HEAD)), UnaryOperator.identity()))
+                .record(job);
+
+        assertWithheld(CandidateRefusal.QUOTE_UNVERIFIED, "The lines do not hold glpat-***");
     }
 
     /** The store refuses a longer detail, and that would stop the whole attempt. */

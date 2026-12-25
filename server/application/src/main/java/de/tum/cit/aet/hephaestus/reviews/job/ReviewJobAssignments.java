@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery.KindAndOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import java.util.Collection;
 import java.util.HashSet;
@@ -37,6 +38,7 @@ public class ReviewJobAssignments {
     private final ReviewFreshness freshness;
     private final EndedVersionAssignments endedVersions;
     private final PracticeDrafts practices;
+    private final StoppedPractices stoppedPractices;
 
     public ReviewSnapshot review(ReviewJob job) {
         return reviews.find(job.getWorkspaceId(), job.getReviewId())
@@ -162,6 +164,11 @@ public class ReviewJobAssignments {
                 .filter(assignment -> ready.contains(assignment.practiceSlug()))
                 .filter(assignment -> !reused.contains(assignment.practice().practiceId()))
                 .toList();
+    }
+
+    /** The practices that an admin stopped after the review was asked for: {@link StoppedPractices#ofReview}. */
+    public Set<Long> stopped(ReviewJob job) {
+        return stoppedPractices.ofReview(job.getWorkspaceId(), job.getReviewId());
     }
 
     private Set<Long> reusedPractices(ReviewJob job) {

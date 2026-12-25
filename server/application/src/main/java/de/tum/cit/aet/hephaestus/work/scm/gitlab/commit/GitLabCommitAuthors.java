@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -41,16 +41,22 @@ class GitLabCommitAuthors {
     private final CommitContributorRepository commitContributorRepository;
     private final UserRepository userRepository;
     private final GitLabUserService userService;
-    private final ErasedScmPeople erased;
+    private final CommitErasure erasure;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+
+    /** GitLab named an account beside each email. The email of an erased person leaves every commit of the provider. */
+    void removeErased(Map<Long, Set<String>> authorEmails, long providerId) {
+        authorEmails.forEach(
+                (author, emails) -> emails.forEach(email -> erasure.removeIfErased(providerId, author, email)));
+    }
 
     /** Asks GitLab for the authors that no row holds. An erased person is not asked for again (#6189). */
     Map<Long, GitLabUserLookup> readMissing(Long scopeId, Set<Long> authors, long providerId) {
         return userService.fetchCanonicalUsers(
                 scopeId,
                 authors.stream()
-                        .filter(author -> !erased.erased(providerId, author)
+                        .filter(author -> !erasure.erased(providerId, author)
                                 && userRepository
                                         .findByNativeIdAndProviderId(author, providerId)
                                         .isEmpty())
@@ -83,7 +89,7 @@ class GitLabCommitAuthors {
             Set<String> emails = entry.getValue();
             if (emails == null || emails.isEmpty()) continue;
             // An erased person is linked to no commit again, and their row keeps no email (#6185, #6189).
-            if (erased.erased(providerId, author)) continue;
+            if (erasure.erased(providerId, author)) continue;
 
             Optional<User> user = userRepository
                     .findByNativeIdAndProviderId(author, providerId)

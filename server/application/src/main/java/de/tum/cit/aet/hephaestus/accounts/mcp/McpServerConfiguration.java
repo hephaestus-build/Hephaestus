@@ -63,11 +63,12 @@ class McpServerConfiguration {
             explains one review practice by practice, with reason codes.
             - Practices: list_practices, then get_practice for one definition. Change a practice with update_practice \
             and the expectedVersionId from get_practice. If it returns a proposedVersionId, try that version. It \
-            applies only when an admin approves it in Practice setup in the web app: this client cannot approve it.
+            applies only when an admin approves it in Practice setup in the web app: this client cannot approve it. set_practice_state stops \
+            and resumes a practice.
             - A new practice: check_practice_files, save_practice_draft, try_practice (get_practice_trial reads a \
             trial that still runs), then put_practice_in_use, which warns when no trial finished and starts it in feedback mode Off. \
-            list_practice_drafts finds a draft again. list_practice_proposals lists the drafts and the saved \
-            definitions that wait for an admin in Practice setup.
+            list_practice_proposals finds a draft again. It lists the drafts and the saved definitions that wait \
+            for an admin in Practice setup.
             - Team boards: each practice reviews one item kind, and create_practice lists each kind with its name, \
             such as the kind of a team board. list_team_projects gives each team's review setup and, for \
             try_practice, the itemId of its 20 most recently created open items. A team's boards are reviewed only \
@@ -94,8 +95,8 @@ class McpServerConfiguration {
     }
 
     /**
-     * Every request passes its grant check, then the check of the called tool's scope, before the MCP server sees it. The filter
-     * added last runs first, so the grant guard is added last.
+     * Every request passes its grant check, then the limit of its size, then the check of the called tool's scope, before
+     * the MCP server sees it. The filter added last runs first, so the grant guard is added last.
      */
     @Bean
     RouterFunction<ServerResponse> mcpRoutes(
@@ -106,6 +107,7 @@ class McpServerConfiguration {
         return mcpTransport
                 .getRouterFunction()
                 .filter(new McpScopeFilter(scopes, jsonMapper, grantGuard))
+                .filter(new McpRequestSizeFilter())
                 .filter(grantGuard);
     }
 

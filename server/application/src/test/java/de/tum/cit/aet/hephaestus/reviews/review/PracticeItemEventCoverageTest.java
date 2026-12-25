@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -25,8 +26,9 @@ class PracticeItemEventCoverageTest {
     private final ItemDescriptor descriptor = mock(ItemDescriptor.class);
     private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
     private final ItemEventCoverage coverage = mock(ItemEventCoverage.class);
-    private final PracticeItemEventCoverage policy = new PracticeItemEventCoverage(
-            coverage, new PracticeItemOptions(catalog), mock(ReviewPracticeQueries.class), new JsonMapper());
+    private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
+    private final PracticeItemEventCoverage policy =
+            new PracticeItemEventCoverage(coverage, new PracticeItemOptions(catalog), practices, new JsonMapper());
 
     @BeforeEach
     void vocabulary() {
@@ -56,5 +58,22 @@ class PracticeItemEventCoverageTest {
         when(descriptor.events()).thenReturn(List.of(definition));
         when(coverage.compiledCoverage()).thenReturn(Set.of());
         assertThatCode(policy::validateAuthoringVocabulary).doesNotThrowAnyException();
+    }
+
+    @Test
+    void reportsADormantBindingOfAnActivePracticeAndNoneOfAStoppedOne() {
+        var definition = mock(ItemEventDefinition.class);
+        when(definition.name()).thenReturn(new ItemEventName("scm.pull_request.opened"));
+        when(definition.producedBy()).thenReturn(Set.of(mock(EventTypeKey.class)));
+        when(descriptor.events()).thenReturn(List.of(definition));
+        when(coverage.connectedCoverage(1)).thenReturn(Set.of());
+        when(practices.inUse(1))
+                .thenReturn(List.of(
+                        ReviewTestData.practice(1, 1, "active"),
+                        ReviewTestData.stopped(ReviewTestData.practice(1, 2, "stopped"))));
+
+        assertThat(policy.dormantBindings(1))
+                .extracting(DormantBinding::practiceId)
+                .containsExactly(1L);
     }
 }

@@ -287,7 +287,7 @@ public class CompositionSessions {
     private Session privateSession(
             ReviewJob job, CompositionPlans.Plan plan, CompositionPlans.Basis basis, Scoped scoped) {
         var state = plan.state();
-        PrivateFeedback.stageHistory(state.privateHistory(), basis.files());
+        PrivateFeedback.stageHistory(state, basis.files());
         var review = priorReview(job, state);
         String turn = ComposerTurns.privateTurn(
                 basis.files(), basis.captured(), scoped.request(), state, review, scoped.routes(), basis.notReached());
@@ -592,7 +592,7 @@ public class CompositionSessions {
                     "This destination has nothing left to compose. Stop this session; nothing was checked.");
         var basis = plans.basis(job, plan);
         var scoped = scoped(plan.request(), routes, destination.name());
-        PrivateFeedback.stageHistory(state.privateHistory(), basis.files());
+        PrivateFeedback.stageHistory(state, basis.files());
         var targets = PrivateFeedback.preparedTargets(basis.files(), mapper);
         var witnesses = PrivateFeedback.deliveredWitnesses(
                 basis.files(), mapper, CapturedWork.captureTime(basis.folderIndex()));

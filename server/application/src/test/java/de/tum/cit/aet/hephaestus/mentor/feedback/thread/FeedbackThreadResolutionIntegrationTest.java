@@ -561,7 +561,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         sealed("h2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         provider.deferred.add(thread);
-        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Defer.class);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.NotWritten.class);
 
         // The problem is back while the resolve waits: on GitLab, Hephaestus cannot reopen, so the resolve must go.
         sealed("h3", 10, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);

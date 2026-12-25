@@ -49,6 +49,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
+    /** With more than one page, the read gives up on a Slack limit early enough for the write to start in its lease. */
+    private static final int LOOK_PAGES = 2;
+
     private final ObjectProvider<SlackMessageService> slack;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
@@ -244,7 +247,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
         if (found != null) return found;
         // Only complete history proves absence. A new attempt can send only after fresh admission.
         return messages.hasQuestion(workspace, questionId)
-                ? new ActionResult.Retry(ConversationSlackReplies.REREAD)
+                ? new ActionResult.Absent(ConversationSlackReplies.REREAD, true)
                 : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
     }
 
@@ -303,6 +306,10 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
             var found = readback(client, workspace, destination, matches, readbackPages);
             if (found != null) return found;
         }
+        if (attempt.lookFirst()) {
+            var found = findEarlier(client, workspace, destination, matches);
+            if (found != null) return found;
+        }
         try {
             var posted = client.postAdmitted(
                     workspace,
@@ -318,11 +325,30 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
             // A rate limit means Slack accepted no post. A transport failure or invalid receipt leaves the outcome
             // unknown.
             if (failed.isRateLimited())
-                return new ActionResult.Defer(Duration.ofMillis(
+                return new ActionResult.NotWritten(Duration.ofMillis(
                         Math.max(ConversationSlackReplies.REREAD.toMillis(), failed.retryAfterMillis())));
             return failed.isOutcomeUnknown()
                     ? new ActionResult.Reread(ConversationSlackReplies.REREAD)
                     : new ActionResult.Failed(ActionStopReason.REJECTED);
+        }
+    }
+
+    /** The post of an earlier revision; null when Slack does not show one, or gives no answer. */
+    private ActionResult.@Nullable Done findEarlier(
+            SlackMessageService client, long workspace, Destination destination, Predicate<Message> matches) {
+        try {
+            var found = client.readWorkspaceMessages(
+                    workspace,
+                    destination.channelId(),
+                    destination.threadTs(),
+                    destination.oldestTs(),
+                    matches,
+                    LOOK_PAGES);
+            return found.ts().isEmpty()
+                    ? null
+                    : done(new Receipt(destination.channelId(), found.ts().getFirst(), destination.recipient()));
+        } catch (SlackSendException unreadable) {
+            return null;
         }
     }
 

@@ -6,7 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -21,8 +22,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -53,14 +55,15 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmItemSourceAccess implements ItemSourceAccess {
+public class ScmItemSourceAccess implements PartlyWrittenItems {
     private final ScmItemAccess items;
     private final ItemIndexService index;
     private final RepositoryRepository repositories;
     private final PullRequestReviewRepository reviews;
     private final ScmRepositoryAccess access;
     private final ScmPersonSourceIdentityContributor contributors;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
+    private final SourceSuppressions sourceSuppressions;
     private final PersonIdentityResolver identities;
     private final AccountDirectory accounts;
     /**
@@ -143,6 +146,42 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                         .anyMatch(identity -> refusesOrConflicts(identity, audience, facts))) withheld.add(ref);
         });
         return withheld;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<ItemRef> partlyErased(Collection<ItemRef> refs) {
+        Set<ItemRef> erased = new HashSet<>();
+        refs.stream()
+                .filter(ref -> ref.sourceId() != null)
+                .collect(Collectors.groupingBy(ItemRef::kind))
+                .forEach((kind, ofKind) -> {
+                    var sources = contributors.sourcesOfErasedChangeAuthors(
+                            kind.value(),
+                            ofKind.stream()
+                                    .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                                    .collect(Collectors.toSet()));
+                    ofKind.stream()
+                            .filter(ref -> sources.contains(Objects.requireNonNull(ref.sourceId())))
+                            .forEach(erased::add);
+                });
+        return erased;
+    }
+
+    /** The authors and co-authors of a commit, not a person who only committed it. */
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Set<Long>> itemsPartlyWrittenBy(PersonScope person) {
+        Map<Long, Set<Long>> items = new HashMap<>();
+        contributors.sourcesWithChangeBy(person).forEach((kind, ids) -> {
+            var sources = ids.stream()
+                    .map(id -> new ItemIndexService.Source(kind, id))
+                    .toList();
+            for (long workspaceId : index.workspacesWithSources(Set.of(kind), ids))
+                items.computeIfAbsent(workspaceId, ignored -> new HashSet<>())
+                        .addAll(index.idsOfSources(workspaceId, sources).values());
+        });
+        return items;
     }
 
     @Override
@@ -268,7 +307,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         @Override
         public boolean sourceSuppressed(long workspaceId, ItemKind kind, long source) {
-            return suppression.isSourceSuppressed(workspaceId, kind.value(), source);
+            return sourceSuppressions.isSuppressed(workspaceId, kind.value(), source);
         }
 
         @Override
@@ -288,7 +327,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         @Override
         public boolean personSuppressed(PersonIdentity identity) {
-            return suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId());
+            return removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId());
         }
 
         @Override
@@ -303,7 +342,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         @Override
         public boolean accountSuppressed(long id) {
-            return suppression.isAccountSuppressed(id);
+            return removals.isAccountRemoved(id);
         }
     }
 
@@ -328,7 +367,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         Read(long workspaceId, List<ItemRef> refs) {
             this.workspaceId = workspaceId;
             suppressedSources = new BySource<>((kind, ids) -> {
-                var suppressed = suppression.suppressedSources(workspaceId, kind.value(), ids);
+                var suppressed = sourceSuppressions.suppressed(workspaceId, kind.value(), ids);
                 Map<Long, Boolean> answers = new HashMap<>();
                 ids.forEach(id -> answers.put(id, suppressed.contains(id)));
                 return answers;
@@ -401,7 +440,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         @Override
         public boolean personSuppressed(PersonIdentity identity) {
             return suppressedPeople.computeIfAbsent(
-                    identity, key -> suppression.isSuppressed(key.providerId(), key.subject(), key.teamId()));
+                    identity, key -> removals.isRemoved(key.providerId(), key.subject(), key.teamId()));
         }
 
         @Override
@@ -417,7 +456,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         @Override
         public boolean accountSuppressed(long id) {
-            return suppressedAccounts.computeIfAbsent(id, suppression::isAccountSuppressed);
+            return suppressedAccounts.computeIfAbsent(id, removals::isAccountRemoved);
         }
 
         private void checkWorkspace(long other) {

@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.security;
 
 import de.tum.cit.aet.hephaestus.platform.web.WebAppRequests;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -29,8 +27,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The one header policy of every response, the web app's included (ADR 0100). Every user-facing filter chain
- * applies it, and the workspace host rules write it on their own answers, so a change here reaches all of them. The
- * Gateway adds no header.
+ * applies it, so a change here reaches all of them. The Gateway adds no header.
  *
  * <ul>
  *   <li>{@code Strict-Transport-Security}: 30 days, includeSubDomains. See {@link #HSTS_MAX_AGE_SECONDS}.</li>
@@ -140,14 +137,6 @@ public final class SecurityHeaders {
                     .httpStrictTransportSecurity(hsts -> hsts.disable());
             writers.forEach(headers::addHeaderWriter);
         });
-    }
-
-    /**
-     * Writes the full header set on a response that no filter chain answers, such as a refusal by the workspace host
-     * rules, which decide before Spring Security does.
-     */
-    public void write(HttpServletRequest request, HttpServletResponse response) {
-        writers.forEach(writer -> writer.writeHeaders(request, response));
     }
 
     private static List<HeaderWriter> writers(String contentSecurityPolicy) {

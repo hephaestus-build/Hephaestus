@@ -4,7 +4,7 @@
  */
 import { inputsOf, OPERATIONS, type Input, type Operation } from "./api-description.ts";
 
-/** The kind of thing that an input of this name holds, unless `AT` says another. The kinds are those of `everyRecord`. */
+/** The kind of thing that an input of this name holds, unless `AT` says another. The kinds are those of `everyRecordWithClient`. */
 const KIND: Readonly<Record<string, string>> = {
 	accountId: "account",
 	accountIds: "account",
@@ -15,15 +15,18 @@ const KIND: Readonly<Record<string, string>> = {
 	entryId: "entry",
 	expectedVersionId: "practiceVersion",
 	feedbackId: "feedback",
+	grantId: "grant",
 	generatedPaths: "repositoryItem",
 	groupSlug: "group",
 	itemId: "item",
+	itemUrl: "address",
 	jobId: "job",
 	labelId: "label",
 	login: "login",
 	messageId: "message",
 	nameWithOwner: "project",
 	parentEntryId: "entry",
+	planId: "plan",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
 	practiceVersionId: "practiceVersion",
@@ -45,6 +48,7 @@ const KIND: Readonly<Record<string, string>> = {
 	teamProjectId: "team",
 	trialId: "trial",
 	turnId: "turn",
+	url: "address",
 	userId: "user",
 	versionId: "version",
 	workspaceModelId: "model",
@@ -63,6 +67,17 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 	[/^\/practice-drafts\//u, { practiceSlug: "draft", expectedVersionId: "draftVersion" }],
 	[/^\/members$/u, { team: "teamAtProvider" }],
 	[/^\/conversation\/turns$/u, { id: "board", revision: "version" }],
+	// Without a team in the path, the work is the member's own.
+	[
+		/^\/host\/(?!teams\/)/u,
+		{
+			practiceIds: "ownBoardPractice",
+			reviewId: "ownBoardReview",
+			source: "ownBoardSource",
+			sourceKey: "ownBoardSource",
+			versionId: "ownBoardVersion",
+		},
+	],
 	[/^\/host\//u, { itemId: "board", reviewId: "teamReview" }],
 	[/^\/team-projects\//u, { problemId: "teamProblem", reviewId: "teamReview" }],
 	[/^\/reviews\//u, { reviewId: "teamReview" }],
@@ -91,6 +106,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"description",
 		"displayName",
 		"document",
+		"draft",
 		"files",
 		"icon",
 		"liveLink",
@@ -130,6 +146,12 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"If-Match",
 		"If-None-Match",
 		"bindingRevision",
+		"DELETE /admin/mentoring-plans/{planId} revision",
+		"DELETE /admin/mentoring-plans/{planId}/contact revision",
+		"PATCH /admin/mentoring-plans/{planId}/status revision",
+		"PUT /admin/mentoring-plans/{planId}/audience revision",
+		"PUT /admin/mentoring-plans/{planId}/contact revision",
+		"PUT /admin/mentoring-plans/{planId}/draft revision",
 		"PUT /onboarding/settings revision",
 		"POST /practices/feedback/{feedbackId}/card/commands revision",
 	],
@@ -163,11 +185,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
-	"The server of this suite runs without Slack, Outline and the grants for AI clients.": [
-		"collectionId",
-		"grantId",
-		"slackChannelId",
-	],
+	"The server of this suite runs without Slack and Outline.": ["collectionId", "slackChannelId"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],
@@ -180,7 +198,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"POST /members/owner accountId",
 	],
 	"It needs a provider that refused to give something back.": ["cleanupId", "stopReceipt"],
-	"It takes an HTTPS address only, and the stand-in has none.": ["itemUrl", "url"],
 	"Only a result about no person and no team takes one, and no review here ends in such a result.":
 		["markId"],
 	"Only a command on a comment that is on the work leaves one behind, and no comment is there.": [

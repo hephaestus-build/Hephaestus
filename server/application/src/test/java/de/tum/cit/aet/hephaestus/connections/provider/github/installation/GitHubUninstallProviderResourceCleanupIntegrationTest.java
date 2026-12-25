@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoun
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
@@ -113,6 +112,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private GitHubInstallationBinding binding;
+
+    @Autowired
+    private GitHubInstallations gitHubInstallations;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -580,6 +582,36 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         assertThat(eraseAfter(workspace)).isNotNull();
     }
 
+    /** The new installation can wait for a person, or its event can be lost, so only GitHub knows of it. */
+    @Test
+    void shouldEraseTheClosedWorkspaceOfAPersonalAccountOnlyWhenTheAccountHasNoInstallation() throws Exception {
+        long installationId = newInstallationId();
+        when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
+        var created = installationPayload("installation.created", installationId, installationId);
+        ((ObjectNode) created.get("installation")).put("target_type", "User");
+        ((ObjectNode) created.get("installation").get("account")).put("type", "User");
+        handle(installations, objectMapper.treeToValue(created, GitHubInstallationEventDTO.class));
+        Workspace workspace = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaceRepository::findById)
+                .orElseThrow();
+        assertThat(workspace.getOrganizationId()).isNull();
+        binding.end(installationId);
+        Instant due = scheduleErasure(workspace).plusSeconds(1);
+        when(appTokens.isAppConfigured()).thenReturn(true);
+        when(appTokens.installation(installationId)).thenThrow(new InstallationNotFoundException(installationId));
+
+        when(appTokens.installedOnAccount(installationId)).thenReturn(true);
+        erasure().eraseDue(due);
+        assertThat(workspaceStatus(workspace))
+                .as("the person has the app again")
+                .isEqualTo("SUSPENDED");
+
+        when(appTokens.installedOnAccount(installationId)).thenReturn(false);
+        erasure().eraseDue(due);
+        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
+    }
+
     @Test
     void shouldKeepTheClosedWorkspaceWhenTheOwnerCancelsTheErasure() throws Exception {
         long installationId = newInstallationId();
@@ -664,7 +696,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     private GitHubClosedWorkspaceErasure erasure() {
         var asked = new GitHubAppInstallations(
-                appTokens, GitHubAppCallsFixture.over((request, next) -> next.exchange(request)));
+                appTokens, GitHubAppCallsFixture.over((request, next) -> next.exchange(request)), gitHubInstallations);
         return new GitHubClosedWorkspaceErasure(
                 closedWorkspaces, connectionQueries, appTokens, asked, organizationService);
     }

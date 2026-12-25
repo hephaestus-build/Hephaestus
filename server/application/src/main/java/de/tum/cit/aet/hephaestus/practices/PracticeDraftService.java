@@ -48,7 +48,6 @@ public class PracticeDraftService {
     private final PracticeVersionService versions;
     private final SourceContractPins pins;
     private final PracticeDrafts drafts;
-    private final PracticeRepository rows;
     private final PracticeGroupRepository groups;
     private final ConfigAuditPort audit;
     private final PracticeTrials trials;
@@ -99,13 +98,6 @@ public class PracticeDraftService {
     }
 
     @Transactional(readOnly = true)
-    public List<PracticeDraftDTO> list(WorkspaceContext ctx) {
-        return rows.findByWorkspaceIdAndStateOrderBySlugAsc(ctx.id(), PracticeState.DRAFT).stream()
-                .map(draft -> view(draft, draft.getCurrentVersion(), List.of()))
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
         var proposals = versionRows.proposals(ctx.id());
         // Only the requester can open a trial. Other admins can see that the version ran.
@@ -132,13 +124,15 @@ public class PracticeDraftService {
             PracticeVersionRepository.Proposal row, PracticeTrials.@Nullable FinishedTrial trial) {
         var state = PracticeState.valueOf(row.getState());
         var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
-        if (state == PracticeState.ACTIVE) {
+        if (state != PracticeState.DRAFT) {
             var current = mapper.readTree(row.getCurrentDefinition());
             definition = pins.forEdit(mapper.treeToValue(current, PracticeDefinition.class), definition);
             if (current.equals(mapper.valueToTree(definition))) return Optional.empty();
         }
         return Optional.of(new PracticeProposalDTO(
                 row.getSlug(),
+                row.getKind(),
+                row.getGroupSlug(),
                 state,
                 definition,
                 Long.toString(row.getVersionId()),

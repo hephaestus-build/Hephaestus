@@ -65,10 +65,10 @@ class GetPracticeTool implements McpTool {
             practice = practices.getPractice(context, McpTools.requiredString(arguments, "slug"));
         } catch (EntityNotFoundException missing) {
             // The handler's answer sends a web reader to reload the page, and a draft is hidden from every read but
-            // the draft list.
+            // the list of proposals.
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "This workspace has no practice with that slug, or the practice is a draft. list_practice_drafts"
+                    "This workspace has no practice with that slug, or the practice is a draft. list_practice_proposals"
                             + " lists the drafts.",
                     missing);
         }

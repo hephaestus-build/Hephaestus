@@ -5,10 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListCatalogPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticeDraftsTool;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticeProposalsTool;
 import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
@@ -231,33 +229,13 @@ class McpListToolSizeTest {
     }
 
     @Test
-    void shouldFitAPageOfDraftsInTheBudgetAndPageThem() {
-        var rows = IntStream.range(0, ListPracticeDraftsTool.PAGE_SIZE + 3)
-                .mapToObj(index -> new ListPracticeDraftsTool.Draft(
-                        SLUG + index,
-                        "A practice name that is as long as the longest catalog name gets",
-                        "ITEM",
-                        "a-group-slug-of-some-length",
-                        12,
-                        "1234567"))
-                .toList();
-
-        var first = ListPracticeDraftsTool.page(rows, 0);
-        var last = ListPracticeDraftsTool.page(rows, 1);
-
-        assertThat(first.drafts()).hasSize(ListPracticeDraftsTool.PAGE_SIZE);
-        assertThat(first.hasMore()).isTrue();
-        assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
-        assertThat(last.drafts()).hasSize(3);
-        assertThat(last.hasMore()).isFalse();
-        assertThat(ListPracticeDraftsTool.page(rows, 7).drafts()).isEmpty();
-    }
-
-    @Test
     void shouldFitAPageOfProposalsInTheBudgetAndPageThem() {
         var rows = IntStream.range(0, ListPracticeProposalsTool.PAGE_SIZE + 3)
                 .mapToObj(index -> new ListPracticeProposalsTool.Proposal(
                         SLUG + index,
+                        "A practice name that is as long as the longest catalog name gets",
+                        "scm.pull_request_review",
+                        "a-group-slug-of-some-length",
                         "ACTIVE",
                         Integer.MAX_VALUE,
                         Long.toString(Long.MAX_VALUE),
@@ -283,6 +261,7 @@ class McpListToolSizeTest {
                         SLUG + index,
                         "A practice name that is as long as the longest catalog name gets",
                         "ITEM",
+                        false,
                         "a-group-slug-of-some-length",
                         index,
                         12,
@@ -303,7 +282,6 @@ class McpListToolSizeTest {
         return new ReviewPracticeDTO(
                 SLUG,
                 SLUG,
-                PracticeEditedIn.HEPHAESTUS,
                 "1",
                 1,
                 status,

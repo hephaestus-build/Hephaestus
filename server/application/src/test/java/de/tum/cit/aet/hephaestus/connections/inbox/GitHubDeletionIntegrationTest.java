@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -40,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -244,15 +247,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     /** GitHub sends the event of an installation once. It also counts for a workspace that is connected with a token. */
     @Test
     void shouldEraseADeletedRepositoryInAWorkspaceThatIsConnectedWithAToken() throws IOException {
-        var second = workspaces.save(WorkspaceTestFixtures.installationWorkspace(INSTALLATION_ID, LOGIN)
-                .withSlug("github-deletion-token")
-                .build());
-        var connection = new Connection(
-                Objects.requireNonNull(second.getId()), IntegrationKind.GITHUB, new GitHubPatConfig(null));
-        connection.setDisplayName(LOGIN);
-        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
-        connections.save(connection);
-        monitors.save(WorkspaceTestFixtures.repositoryMonitor(second, REPOSITORY, REPOSITORY_NATIVE_ID));
+        addWorkspaceWithAToken();
         receive("issues", change(Item.ISSUE, "opened", WORDS), 2);
         handleAll();
         assertThat(storedWords()).isOne();
@@ -263,6 +258,77 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM repository_to_monitor")).isZero();
         assertThat(storedWords()).isZero();
         assertThat(liveItems()).isZero();
+    }
+
+    /** GitHub can take a repository from the installation before it says that the repository was deleted. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEraseTheEvidenceOfADeletedRepositoryThatTheWorkspaceStoppedBefore(boolean mirrorStays)
+            throws IOException {
+        int reached = stopWithEvidence(mirrorStays);
+
+        receive("repository", deletion(Item.REPOSITORY), reached);
+        handleAll();
+
+        assertThat(evidenceWithWords()).isZero();
+        assertThat(count("SELECT count(*) FROM item WHERE removed_at IS NULL AND workspace_id = " + workspaceId))
+                .isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheEvidenceOfAStoppedRepositoryUntilGitHubDeletesExactlyThisOne(boolean mirrorStays)
+            throws IOException {
+        int reached = stopWithEvidence(mirrorStays);
+        assertThat(evidenceWithWords()).isOne();
+        // The stopped repository keeps its ID for good, so no other repository can take its place.
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE item SET source_native_id = 4711 WHERE workspace_id = ? AND kind = 'scm.repository'",
+                        workspaceId))
+                .hasMessageContaining("item identity is immutable");
+
+        var renamed = fixture("repository", "renamed");
+        ((ObjectNode) renamed.path("repository")).put("id", REPOSITORY_NATIVE_ID);
+        // A new repository can take the old name.
+        var anotherWithTheName = deletion(Item.REPOSITORY);
+        ((ObjectNode) anotherWithTheName.path("repository")).put("id", 4711L);
+        for (var event : List.of(fixture("repository", "transferred"), renamed, anotherWithTheName)) {
+            String delivery = receive("repository", event, reached);
+            handleAll();
+            assertThat(count("SELECT count(*) FROM provider_event WHERE state = 'DONE' AND delivery_key = '" + delivery
+                            + "'"))
+                    .isEqualTo(reached);
+            assertThat(evidenceWithWords()).isOne();
+        }
+    }
+
+    /**
+     * Stores words in the evidence of an issue, and then takes the repository from the installation.
+     *
+     * @param mirrorStays whether another workspace still monitors the repository, so that its mirror stays
+     * @return the number of workspaces that an event of the repository reaches
+     */
+    private int stopWithEvidence(boolean mirrorStays) throws IOException {
+        if (mirrorStays) addWorkspaceWithAToken();
+        int reached = mirrorStays ? 2 : 1;
+        receive("issues", change(Item.ISSUE, "opened", "an issue"), reached);
+        handleAll();
+        assertThat(jdbc.update("""
+                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at, found_by, decided_at,
+                    evidence, evidence_expires_at)
+                SELECT gen_random_uuid(), workspace_id, id, 'scm.issue.updated', 'v1', now(), 'WEBHOOK', now(),
+                    jsonb_build_object('body', CAST(? AS text)), now() + interval '30 days'
+                FROM item WHERE workspace_id = ? AND kind = 'scm.issue'
+                """, WORDS, workspaceId)).isOne();
+        receive("installation_repositories", fixture("installation_repositories", "removed"));
+        handleAll();
+        assertThat(count("SELECT count(*) FROM repository_to_monitor WHERE workspace_id = " + workspaceId))
+                .isZero();
+        assertThat(repositories
+                        .findByNativeIdAndProviderId(REPOSITORY_NATIVE_ID, providerId)
+                        .isPresent())
+                .isEqualTo(mirrorStays);
+        return reached;
     }
 
     /** GitHub restores a deleted repository with its ID. The sync can then store it again before the second deletion. */
@@ -307,8 +373,8 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE issue SET issue_type_id = (SELECT id FROM issue_type WHERE native_id = 'IT_1')");
 
         var found = deletedIssues.findIssues(repositoryId, Set.of(), tool(true), () -> false);
-        transactions.executeWithoutResult(
-                status -> deletedIssues.erase(workspaceId, repository(), IdentityProviderType.GITHUB, found));
+        transactions.executeWithoutResult(status -> deletedIssues.erase(
+                workspaceId, repository(), IdentityProviderType.GITHUB, DeletedItemKind.ISSUE, found));
 
         assertThat(found.numbers()).containsExactly(number);
         var sent = change(Item.ISSUE_COMMENT, "created", WORDS).path("issue");
@@ -321,6 +387,21 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         assertThat(storedWords()).isZero();
         assertThat(count("SELECT count(*) FROM issue")).isZero();
         assertThat(count("SELECT count(*) FROM issue_comment")).isZero();
+        assertThat(liveItems()).isZero();
+
+        // An event of the time before the deletion can arrive after it.
+        var late = change(Item.ISSUE, "edited", WORDS);
+        ((ObjectNode) late.path("issue")).put("id", sent.path("id").asLong()).put("number", number);
+        receive("issues", late);
+        var lateComment = change(Item.ISSUE_COMMENT, "created", WORDS);
+        ((ObjectNode) lateComment.path("comment")).put("id", 4712L);
+        receive("issue_comment", lateComment);
+        handleAll();
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM issue WHERE repository_id = ?", Long.class, repositoryId))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM issue_comment WHERE native_id = 4712"))
+                .isZero();
         assertThat(liveItems()).isZero();
     }
 
@@ -408,10 +489,29 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
     }
 
     private ObjectNode fixture(String event) throws IOException {
-        var payload = (ObjectNode)
-                mapper.readTree(new ClassPathResource("github/" + event + ".deleted.json").getContentAsByteArray());
-        payload.putObject("installation").put("id", INSTALLATION_ID);
+        return fixture(event, "deleted");
+    }
+
+    private ObjectNode fixture(String event, String action) throws IOException {
+        var payload = (ObjectNode) mapper.readTree(
+                new ClassPathResource("github/" + event + "." + action + ".json").getContentAsByteArray());
+        // The event of an installation names more than its ID.
+        var installation =
+                payload.path("installation") instanceof ObjectNode named ? named : payload.putObject("installation");
+        installation.put("id", INSTALLATION_ID);
         return payload;
+    }
+
+    private void addWorkspaceWithAToken() {
+        var second = workspaces.save(WorkspaceTestFixtures.installationWorkspace(INSTALLATION_ID, LOGIN)
+                .withSlug("github-deletion-token")
+                .build());
+        var connection = new Connection(
+                Objects.requireNonNull(second.getId()), IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        connection.setDisplayName(LOGIN);
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
+        connections.save(connection);
+        monitors.save(WorkspaceTestFixtures.repositoryMonitor(second, REPOSITORY, REPOSITORY_NATIVE_ID));
     }
 
     /** @return the delivery key of the stored event */
@@ -448,6 +548,10 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                     UNION ALL SELECT body FROM pull_request_review_comment) stored
                 WHERE words LIKE '%private words%'
                 """);
+    }
+
+    private long evidenceWithWords() {
+        return count("SELECT count(*) FROM item_event WHERE evidence::text LIKE '%private words%'");
     }
 
     private long liveItems() {

@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -50,7 +51,8 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
     /**
      * A workspace admin who is a member of a team reads the team's results on the admin routes, which read sources for
      * operator evidence review, and reads as a member (ADR 0165, ADR 0167 amendment of 2026-12-06). That holds while
-     * every source permits both purposes alike; a source that differs needs its own decision for those routes.
+     * every source permits both purposes alike; a source that differs needs its own decision for those routes. The
+     * captured work of one member differs: no admin route shows its results, also not to the member (ADR 0165).
      */
     @Test
     void shouldPermitOperatorEvidenceReviewWherePracticeFeedbackDeliveryIsPermitted() {
@@ -65,6 +67,7 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 instants.add(decidedAt.isAfter(decision.recordedAt()) ? decidedAt : decision.recordedAt());
             }
         var delivered = new HashSet<SourceKind>();
+        var ownWork = new SourceKind("design.work.elements");
         for (var instant : instants) {
             var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.fixed(instant, ZoneOffset.UTC));
             for (var source : sources) {
@@ -73,7 +76,7 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 if (delivery) delivered.add(source.kind());
                 assertThat(registry.isSourceUsePermitted(source.kind(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                         .as("%s at %s", source.kind(), instant)
-                        .isEqualTo(delivery);
+                        .isEqualTo(delivery && !source.kind().equals(ownWork));
             }
         }
         assertThat(delivered)
@@ -141,6 +144,40 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
         assertThatThrownBy(() -> registry(catalog, incomplete)).hasMessageContaining("match the catalog exactly");
     }
 
+    /** A decision names who reviewed it, so a contract never ships with a place that still waits for the name. */
+    @Test
+    void shouldNameTheReviewerOfEachDecision() throws IOException {
+        for (var decision :
+                read(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE).path("decisions"))
+            assertThat(decision.path("reviewer").asString())
+                    .as(decision.path("id").asString())
+                    .doesNotContain("PENDING", "<number>");
+    }
+
+    @Test
+    void shouldRefuseEachUseThatTheSourceStatesItDoesNotHave() {
+        var registry = new ClasspathSourceCatalogRegistry(
+                mapper, Clock.fixed(Instant.parse("2100-01-01T00:00:00Z"), ZoneOffset.UTC));
+        var permitted = Arrays.stream(SourceUsePurpose.values())
+                .filter(purpose -> registry.isSourceUsePermitted(new SourceKind("design.work.elements"), purpose));
+        assertThat(permitted)
+                .containsExactlyInAnyOrder(
+                        SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+    }
+
+    @Test
+    void shouldNotStartWhenAPurposeIsNeitherDecidedNorStatedAsUnused() throws IOException {
+        var document = read(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE);
+        var purposes = (ArrayNode) document.path("unusedPurposes").get(0).path("purposes");
+        purposes.remove(0);
+        assertThatThrownBy(() -> registry(read(ClasspathSourceCatalogRegistry.CATALOG_RESOURCE), document))
+                .hasMessageContaining("Each product purpose needs")
+                .hasMessageContaining("design.work.elements");
+        purposes.add("CONVERSATIONAL_MENTORING").add("AUTOMATED_PRACTICE_REVIEW");
+        assertThatThrownBy(() -> registry(read(ClasspathSourceCatalogRegistry.CATALOG_RESOURCE), document))
+                .hasMessageContaining("both decided and unused");
+    }
+
     @Test
     void shouldKeepPermittingFromItsDecisionAndRejectAnotherPurposeWhenDecisionDoesNotAuthorizeUse() {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
@@ -206,36 +243,43 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
 
     /** A future change to an old source fails here: it then needs a new cut and an explicit upgrade. */
     @Test
-    void shouldKeepEveryPredecessorSourceIdenticalSoItsPinsStillRun() throws IOException {
+    void shouldKeepEverySourceOfEachEarlierContractIdenticalSoItsPinsStillRun() throws IOException {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
-        var predecessor = read("contracts/source-use/3.0.0/catalog.json");
 
-        var kinds = new ArrayList<SourceKind>();
-        predecessor
-                .path("sources")
-                .forEach(source -> kinds.add(new SourceKind(source.path("kind").asString())));
+        assertThat(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS).containsExactly("3.0.0", "3.1.0");
+        for (String version : ClasspathSourceCatalogRegistry.EARLIER_VERSIONS) {
+            var kinds = new ArrayList<SourceKind>();
+            read("contracts/source-use/" + version + "/catalog.json")
+                    .path("sources")
+                    .forEach(source ->
+                            kinds.add(new SourceKind(source.path("kind").asString())));
 
-        assertThat(kinds).isNotEmpty();
-        assertThat(registry.predecessorSources()).containsExactlyInAnyOrderElementsOf(kinds);
-        assertThat(registry.acceptsPin(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE, kinds))
-                .isTrue();
+            assertThat(kinds).as(version).isNotEmpty();
+            assertThat(registry.acceptedSources(version)).as(version).containsExactlyInAnyOrderElementsOf(kinds);
+            assertThat(registry.acceptsPin(version, kinds)).as(version).isTrue();
+        }
     }
 
     @Test
-    void shouldAcceptTheCurrentPinAndThePredecessorPinOnlyForItsOwnSources() {
+    void shouldAcceptTheCurrentPinAndEachEarlierPinOnlyForItsOwnSources() {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var design = new SourceKind("design.work.elements");
         var team = new SourceKind("team.work.elements");
         var core = new SourceKind("scm.pull-request.core");
 
-        assertThat(registry.acceptsPin(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, List.of(team, core)))
+        assertThat(registry.acceptsPin(
+                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, List.of(design, team, core)))
                 .isTrue();
+        assertThat(registry.acceptsPin("3.1.0", List.of(core, team))).isTrue();
+        assertThat(registry.acceptsPin("3.1.0", List.of(team, design))).isFalse();
         assertThat(registry.acceptsPin("3.0.0", List.of(core))).isTrue();
         assertThat(registry.acceptsPin("3.0.0", List.of(core, team))).isFalse();
         assertThat(registry.acceptsPin("2.0.0", List.of(core))).isFalse();
+        assertThat(registry.acceptsPin("2.0.0", List.of())).isFalse();
     }
 
     @Test
-    void shouldEndThePredecessorPinForASourceWhoseEntryOrDecisionChanged() throws IOException {
+    void shouldEndTheEarlierPinForASourceWhoseEntryOrDecisionChanged() throws IOException {
         var catalog = read(ClasspathSourceCatalogRegistry.CATALOG_RESOURCE);
         var decisions = read(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE);
         for (var source : catalog.path("sources")) {
@@ -251,11 +295,9 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 mapper,
                 clock,
                 new ByteArrayResource(mapper.writeValueAsBytes(catalog)),
-                new ByteArrayResource(mapper.writeValueAsBytes(decisions)),
-                new ClassPathResource(ClasspathSourceCatalogRegistry.PREDECESSOR_CATALOG_RESOURCE),
-                new ClassPathResource(ClasspathSourceCatalogRegistry.PREDECESSOR_USE_DECISIONS_RESOURCE));
+                new ByteArrayResource(mapper.writeValueAsBytes(decisions)));
 
-        assertThat(registry.predecessorSources())
+        assertThat(registry.acceptedSources("3.0.0"))
                 .doesNotContain(new SourceKind("scm.issue.core"), new SourceKind("slack.conversation.thread"))
                 .contains(new SourceKind("scm.pull-request.core"));
         assertThat(registry.acceptsPin("3.0.0", List.of(new SourceKind("scm.issue.core"))))

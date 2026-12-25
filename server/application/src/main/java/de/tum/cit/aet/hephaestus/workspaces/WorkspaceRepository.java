@@ -277,6 +277,21 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             nativeQuery = true)
     List<Long> lockForMembershipChangeOf(@Param("accounts") Collection<Long> accounts);
 
+    /** What {@code ServingRequest} reads of a workspace, as committed now. */
+    record ServingFacts(
+            WorkspaceKind kind,
+            Workspace.WorkspaceStatus status,
+            @Nullable Instant closingAt,
+            Boolean practicesOn,
+            Boolean teamMentorOn) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$ServingFacts(
+            w.kind, w.status, w.closingAt, w.features.practicesEnabled, w.features.teamMentorEnabled)
+        FROM Workspace w WHERE w.id = :id
+        """)
+    Optional<ServingFacts> findServingFacts(@Param("id") long id);
+
     /** Share-locks the workspaces in id order ({@code holdForErasure}). */
     @Query(value = "SELECT id FROM workspace WHERE id IN (:ids) ORDER BY id FOR SHARE", nativeQuery = true)
     List<Long> lockIdsForShare(@Param("ids") Collection<Long> ids);
@@ -383,8 +398,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     /** The closed workspaces without an erasure date that no owner deleted. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
-            w.id, w.closingAt,
-            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN TRUE ELSE FALSE END)
+            w.id, w.closingAt)
         FROM Workspace w
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
           AND w.closingAt IS NOT NULL

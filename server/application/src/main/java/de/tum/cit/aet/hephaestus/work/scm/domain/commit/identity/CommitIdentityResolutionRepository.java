@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -15,17 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 /** The queue of emails that wait for a provider's answer. It spans workspaces, because commits are shared rows. */
 @Repository
 public interface CommitIdentityResolutionRepository extends JpaRepository<CommitIdentityResolution, Long> {
-    interface PendingRepository {
+    interface CommitRepositoryRow {
         Long getRepositoryId();
 
         Long getProviderId();
 
         Long getNativeId();
+    }
 
-        String getProviderType();
-
-        String getServerUrl();
-
+    interface PendingRepository extends CommitRepositoryRow {
         String getNameWithOwner();
 
         /** Whether an email of this repository waits for no deadline. */
@@ -37,6 +36,8 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
 
     interface PendingEmail {
         Long getId();
+
+        Long getCommitId();
 
         String getSha();
 
@@ -68,18 +69,67 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
             ORDER BY q.repository_id, q.attempts, q.id
         )
         SELECT q.repository_id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId,
-               p.type AS providerType, p.server_url AS serverUrl,
                r.name_with_owner AS nameWithOwner, q.due AS due, q.emails AS emails
         FROM pending_repositories q
         JOIN repository r ON r.id = q.repository_id
-        JOIN identity_provider p ON p.id = r.provider_id
         ORDER BY q.attempts, q.id
         """, nativeQuery = true)
     List<PendingRepository> findPendingRepositories();
 
+    @WorkspaceAgnostic("Finds the shared repositories of a provider whose new authors the queue asks about")
+    @Query(value = """
+        SELECT r.id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId
+        FROM repository r
+        WHERE r.provider_id IN (:providerIds)
+          AND EXISTS (SELECT 1 FROM git_commit c
+                      WHERE c.repository_id = r.id AND c.author_id IS NULL AND c.author_email IS NOT NULL)
+        """, nativeQuery = true)
+    List<CommitRepositoryRow> findRepositoriesWithUnlinkedAuthors(@Param("providerIds") Collection<Long> providerIds);
+
+    /**
+     * Adds a question for each email of an unlinked author that no question asked about, behind the questions that wait.
+     * An earlier question that ended with an account is asked again: the account's other commits are linked, and only the
+     * provider can say so for a new one. No account, or no answer, is final.
+     */
+    @WorkspaceAgnostic("Bound to repositories that an active connection monitors; the queue spans shared commit rows")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        WITH unlinked AS (
+            SELECT c.repository_id, c.author_email AS email, max(c.id) AS commit_id
+            FROM git_commit c
+            WHERE c.repository_id IN (:repositoryIds)
+              AND c.author_id IS NULL AND c.author_email IS NOT NULL AND c.author_email <> ''
+            GROUP BY c.repository_id, c.author_email
+        ), asked AS (
+            SELECT q.id, q.repository_id, q.state,
+                   CASE q.source WHEN 'AUTHOR' THEN gc.author_email
+                                 WHEN 'COMMITTER' THEN gc.committer_email
+                                 ELSE cc.email END AS email
+            FROM commit_identity_resolution q
+            JOIN git_commit gc ON gc.id = q.commit_id
+            LEFT JOIN commit_contributor cc ON cc.id = q.contributor_id
+            WHERE q.repository_id IN (:repositoryIds)
+        ), added AS MATERIALIZED (
+            SELECT u.* FROM unlinked u
+            WHERE NOT EXISTS (SELECT 1 FROM asked a
+                              WHERE a.repository_id = u.repository_id AND a.email = u.email AND a.state <> 'RESOLVED')
+        ), ended AS MATERIALIZED (
+            SELECT q.id FROM commit_identity_resolution q
+            WHERE q.id IN (SELECT a.id FROM asked a JOIN added n ON n.repository_id = a.repository_id AND n.email = a.email)
+            ORDER BY q.id
+            FOR UPDATE
+        ), replaced AS (
+            DELETE FROM commit_identity_resolution q USING ended WHERE q.id = ended.id
+        )
+        INSERT INTO commit_identity_resolution (repository_id, commit_id, source, state, attempts)
+        SELECT repository_id, commit_id, 'AUTHOR', 'PENDING', 0 FROM added ORDER BY repository_id, commit_id
+        """, nativeQuery = true)
+    int queueUnlinkedAuthors(@Param("repositoryIds") Collection<Long> repositoryIds);
+
     @WorkspaceAgnostic("Instance-wide repair queue over shared commit rows")
     @Query(value = """
-        SELECT q.id AS id, gc.sha AS sha, q.attempts AS attempts,
+        SELECT q.id AS id, q.commit_id AS commitId, gc.sha AS sha, q.attempts AS attempts,
         """ + DUE + """
                AS due,
                CASE q.source WHEN 'AUTHOR' THEN gc.author_email

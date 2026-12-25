@@ -62,9 +62,9 @@ class StoredRefusalDatabaseTest {
 
     private static final String UNCERTAIN_ACTION = """
             INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
-                max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at)
+                max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at, wanted, seen)
             VALUES('00000000-0000-0000-0000-000000978150',978001,'DELIVER_FEEDBACK','work-target:978001:github:123#31',
-                'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now());
+                'proof-action','work:v1:proof-action','UNCERTAIN',1,3,now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(), 'PRESENT', 'UNKNOWN');
             """;
 
     private static final String FROZEN_ROUTE = """
@@ -91,6 +91,13 @@ class StoredRefusalDatabaseTest {
             INSERT INTO review_setup(id,workspace_id,name,item_kind,audience,evidence_slots,enabled,created_at)
             VALUES('00000000-0000-0000-0000-000000978031',978001,'Weekly review','scm.pull_request','OPERATIONAL','[]',
                 true,now());
+            """;
+
+    private static final String MENTORING_PLAN_VERSION = """
+            INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
+            VALUES('00000000-0000-0000-0000-000000978190',978001,'{}',1,'WORKSPACE',now(),now());
+            INSERT INTO mentoring_plan_version(plan_id,number,workspace_id,document,published_at)
+            VALUES('00000000-0000-0000-0000-000000978190',1,978001,'{}',now());
             """;
 
     private static final List<Refusal> REFUSALS = List.of(
@@ -239,9 +246,9 @@ class StoredRefusalDatabaseTest {
                     UNCERTAIN_ACTION,
                     """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
-                        max_attempts,created_at,updated_at,next_attempt_at)
+                        max_attempts,created_at,updated_at,next_attempt_at, wanted, seen)
                     VALUES(gen_random_uuid(),978001,'DELIVER_FEEDBACK','new','new','work:v1:proof-action','ADMITTED','{}',
-                           3,now(),now(),now())""",
+                           3,now(),now(),now(), 'PRESENT', 'NOTHING')""",
                     "uk_agent_action_delivery_key"),
             new Refusal(
                     "a second instance action, which has no workspace, with the delivery key of the first",
@@ -281,7 +288,23 @@ class StoredRefusalDatabaseTest {
                     "requires a resolved author"),
             new Refusal("a new GitLab review without an author", GITLAB_REVIEW, """
                     INSERT INTO pull_request_review(id,native_id,provider_id,state,is_dismissed)
-                    VALUES(978173,978173,978170,'COMMENTED',false)""", "requires a resolved author"));
+                    VALUES(978173,978173,978170,'COMMENTED',false)""", "requires a resolved author"),
+            new Refusal(
+                    "a changed version of a Mentoring Plan",
+                    MENTORING_PLAN_VERSION,
+                    "UPDATE mentoring_plan_version SET document='{\"name\":\"Other\"}' WHERE workspace_id=978001",
+                    "a published plan version never changes"),
+            new Refusal(
+                    "a second contact of a Mentoring Plan",
+                    MENTORING_PLAN_VERSION + """
+                    INSERT INTO account(id,display_name,status) VALUES(978192,'Ada','ACTIVE'),(978193,'Bo','ACTIVE');
+                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978192,978001,now());
+                    """,
+                    """
+                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978193,978001,now())""",
+                    "uk_mentoring_plan_person_one"));
 
     @Test
     void shouldRefuseEveryRegisteredWrite() {
@@ -450,8 +473,8 @@ class StoredRefusalDatabaseTest {
     private static String instanceEmail(String key) {
         return """
             INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,payload,max_attempts,
-                created_at,updated_at,next_attempt_at)
-            VALUES(gen_random_uuid(),'EMAIL','%1$s','%1$s','v0:email','ADMITTED','{}',3,now(),now(),now())""".formatted(key);
+                created_at,updated_at,next_attempt_at, wanted, seen)
+            VALUES(gen_random_uuid(),'EMAIL','%1$s','%1$s','v0:email','ADMITTED','{}',3,now(),now(),now(), 'PRESENT', 'NOTHING')""".formatted(key);
     }
 
     private static String practiceVersion(String identity) {

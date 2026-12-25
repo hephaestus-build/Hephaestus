@@ -880,7 +880,11 @@ describe("a feedback card", () => {
 		const command = { command: "WITHDRAW", confirmedAt: "2026-12-01T12:00:00Z" };
 		server.use(
 			http.get(FEEDBACK_CARDS, () => {
-				const summary = { state: copy.copyState, deadline: null };
+				const summary = {
+					state: copy.copyState,
+					deadline: null,
+					removable: copy.copyState === "POSTED",
+				};
 				return HttpResponse.json([
 					{ ...feedback, copy: summary },
 					{ ...feedback, id: SECOND, headline: secondHeadline, copy: summary },

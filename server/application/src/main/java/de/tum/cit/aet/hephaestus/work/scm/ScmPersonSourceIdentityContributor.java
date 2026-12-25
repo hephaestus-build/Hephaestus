@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -26,13 +27,13 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 
 /**
- * Who has a role on a piece of SCM work. {@link PersonSourceIdentityContributor} answers with every role, for person
- * scope selection and source suppression. {@link #subjectsForSource} and {@link #changeSubjects} answer for read
- * admission: whose refusal keeps the work, or its change, from AI (ADR 0178 § Update — 2026-12-22).
+ * Who has a role on a piece of SCM work. {@link PersonSourceIdentityContributor} and {@link SourcePeople} answer with
+ * every role, for person scope selection and source suppression. {@link #subjectsForSource} and {@link #changeSubjects}
+ * answer for read admission: whose refusal keeps the work, or its change, from AI (ADR 0178 § Update — 2026-12-22).
  */
 @Component
 @RequiredArgsConstructor
-public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityContributor {
+public class ScmPersonSourceIdentityContributor implements SourcePeople {
     private final JdbcTemplate jdbc;
     private final ItemIndexService index;
     private final SourceConnections connections;
@@ -148,6 +149,60 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
      */
     public Map<Long, List<PersonIdentity>> changeSubjects(
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        var pulls = pullsOf(itemKind, sourceIds);
+        var people = rolesForSources(
+                CHANGE_ROLES, workspaceId, ScmItemEvents.PULL_REQUEST.value(), Set.copyOf(pulls.values()));
+        Map<Long, List<PersonIdentity>> subjects = new HashMap<>();
+        pulls.forEach((id, pull) -> subjects.put(id, Objects.requireNonNull(people.get(pull))));
+        return subjects;
+    }
+
+    /**
+     * Those of {@code sourceIds} whose change has a commit that an erasure took the author's text off. The mark of an erased
+     * committer does not count: Git names somebody else as the author.
+     */
+    public Set<Long> sourcesOfErasedChangeAuthors(String itemKind, Collection<Long> sourceIds) {
+        var pulls = pullsOf(itemKind, sourceIds);
+        if (pulls.isEmpty()) return Set.of();
+        var erased = Set.copyOf(jdbc.query(
+                """
+                SELECT DISTINCT cp.pull_request_id FROM commit_pull_request cp JOIN git_commit c ON c.id=cp.commit_id
+                WHERE cp.pull_request_id=ANY(?) AND c.authored_text_erased
+                """,
+                (rs, row) -> rs.getLong(1),
+                new SqlArrayValue("bigint", Set.copyOf(pulls.values()).toArray())));
+        return pulls.entrySet().stream()
+                .filter(entry -> erased.contains(entry.getValue()))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * The sources whose change has a commit that the person wrote, by item kind: as its author or a co-author, or as its
+     * committer when nobody is linked as the author and both roles have the same email. The erasure takes that author off
+     * the commit too, so this condition follows the trigger function {@code git_commit_keeps_erased}.
+     */
+    public Map<String, Set<Long>> sourcesWithChangeBy(PersonScope person) {
+        if (person.userIds().isEmpty()) return Map.of();
+        var users = new SqlArrayValue("bigint", person.userIds().toArray());
+        var pulls = Set.copyOf(jdbc.query("""
+                SELECT DISTINCT cp.pull_request_id FROM commit_pull_request cp WHERE cp.commit_id IN (
+                    SELECT id FROM git_commit WHERE author_id=ANY(?)
+                    UNION ALL SELECT id FROM git_commit WHERE committer_id=ANY(?) AND author_id IS NULL
+                        AND author_email<>'' AND lower(author_email)=lower(committer_email)
+                    UNION ALL SELECT commit_id FROM commit_contributor
+                    WHERE user_id=ANY(?) AND role IN ('AUTHOR','CO_AUTHOR'))
+                """, (rs, row) -> rs.getLong(1), users, users, users));
+        if (pulls.isEmpty()) return Map.of();
+        var reviews = Set.copyOf(jdbc.query(
+                "SELECT id FROM pull_request_review WHERE pull_request_id=ANY(?)",
+                (rs, row) -> rs.getLong(1),
+                new SqlArrayValue("bigint", pulls.toArray())));
+        return Map.of(ScmItemEvents.PULL_REQUEST.value(), pulls, ScmItemEvents.PULL_REQUEST_REVIEW.value(), reviews);
+    }
+
+    /** The pull request whose change each source holds: itself, or that of a submitted review. No other kind has one. */
+    private Map<Long, Long> pullsOf(String itemKind, Collection<Long> sourceIds) {
         Map<Long, Long> pulls = new HashMap<>();
         if (itemKind.equals(ScmItemEvents.PULL_REQUEST.value())) sourceIds.forEach(id -> pulls.put(id, id));
         else if (itemKind.equals(ScmItemEvents.PULL_REQUEST_REVIEW.value()) && !sourceIds.isEmpty())
@@ -157,11 +212,7 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
                         pulls.put(rs.getLong(1), rs.getLong(2));
                     },
                     new SqlArrayValue("bigint", sourceIds.toArray()));
-        var people = rolesForSources(
-                CHANGE_ROLES, workspaceId, ScmItemEvents.PULL_REQUEST.value(), Set.copyOf(pulls.values()));
-        Map<Long, List<PersonIdentity>> subjects = new HashMap<>();
-        pulls.forEach((id, pull) -> subjects.put(id, Objects.requireNonNull(people.get(pull))));
-        return subjects;
+        return pulls;
     }
 
     /**
@@ -175,7 +226,7 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
             long workspaceId, String itemKind, Collection<Long> sourceIds) {
         if (!itemKinds().contains(itemKind)) throw new IllegalArgumentException("Unsupported SCM item kind");
         if (!itemKind.equals(ScmItemEvents.ISSUE.value()) && !itemKind.equals(ScmItemEvents.PULL_REQUEST.value()))
-            return PersonSourceIdentityContributor.super.identitiesForSources(workspaceId, itemKind, sourceIds);
+            return SourcePeople.super.identitiesForSources(workspaceId, itemKind, sourceIds);
         return rolesForSources(ROLES, workspaceId, itemKind, sourceIds);
     }
 
@@ -209,6 +260,12 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
                 issueType(itemKind));
         identities.replaceAll((id, people) -> List.copyOf(people));
         return identities;
+    }
+
+    /** SCM work names people only by their provider identity. */
+    @Override
+    public Map<Long, Set<Long>> accountsForSources(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Map.of();
     }
 
     /**

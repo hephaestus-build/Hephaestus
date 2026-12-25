@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import com.google.errorprone.annotations.CheckReturnValue;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -35,6 +36,9 @@ public interface PersonDataWriteFence {
      * several people, and locks a row with each, takes all their locks first.
      */
     void holdBeforeAdmission(List<PersonIdentity> identities);
+
+    /** Does the same for the linked identities of the accounts. */
+    void holdAccountsBeforeAdmission(Collection<Long> accountIds);
 
     /** Finish admitted writers before checking the preview and installing permanent controls. */
     void holdForErasure(List<PersonIdentity> identities);

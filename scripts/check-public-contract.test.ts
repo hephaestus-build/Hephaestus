@@ -730,15 +730,15 @@ void test("documented calls accept absolute and relative paths with placeholders
 		[
 			...documentedApiRequests(
 				"GET https://<instance host>/.well-known/oauth-authorization-server\n" +
-					"PUT or DELETE /api/workspaces/<workspace slug>/practice-repository\n" +
+					"PUT or DELETE /api/workspaces/<workspace slug>/admin/team-work/retention\n" +
 					"GET https://hephaestus.example/.well-known/oauth-protected-resource/{resourcePath}\n" +
-					"The /api/workspaces/<slug>/practice-repository path supports changes.",
+					"The /api/workspaces/<slug>/admin/team-work/retention path supports changes.",
 			),
 		],
 		[
 			{ method: "GET", resource: "/.well-known/oauth-authorization-server" },
-			{ method: "PUT", resource: "/api/workspaces/<workspace slug>/practice-repository" },
-			{ method: "DELETE", resource: "/api/workspaces/<workspace slug>/practice-repository" },
+			{ method: "PUT", resource: "/api/workspaces/<workspace slug>/admin/team-work/retention" },
+			{ method: "DELETE", resource: "/api/workspaces/<workspace slug>/admin/team-work/retention" },
 			{ method: "GET", resource: "/.well-known/oauth-protected-resource/{resourcePath}" },
 		],
 	);

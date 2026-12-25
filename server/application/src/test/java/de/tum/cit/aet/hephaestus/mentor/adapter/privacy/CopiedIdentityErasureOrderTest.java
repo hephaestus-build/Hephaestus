@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -43,7 +44,8 @@ class CopiedIdentityErasureOrderTest {
                                 mock(PersonIdentityResolver.class),
                                 mock(AccountMembershipWorkspaces.class),
                                 mock(ItemIndexService.class),
-                                List.of()),
+                                List.of(),
+                                mock(PrivateReviewRequesters.class)),
                         mock(ScanReferenceErasure.class),
                         mock(FeedbackResultErasure.class),
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),

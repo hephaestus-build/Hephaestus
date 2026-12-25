@@ -79,7 +79,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     record Judged(String practiceSlug, String path) {}
 
     private static final String TREE = "scm.repository.tree";
-    private static final String TEAM_ELEMENTS = "team.work.elements";
+    /** The sources whose text is the whole work: a team's submitted version, and a member's captured board. */
+    private static final Set<String> SNAPSHOT_ELEMENTS = Set.of("team.work.elements", "design.work.elements");
 
     private final ObjectMapper mapper;
     private final HttpClient http =
@@ -91,6 +92,9 @@ final class ReviewSandboxStub implements SandboxClaims {
     /** The review that each sandbox measured, by its claim's name. */
     private final Map<String, String> served = new ConcurrentHashMap<>();
 
+    /** How much of the work the captured version's folder index says that it holds, by review. */
+    private final Map<String, String> extents = new ConcurrentHashMap<>();
+
     private volatile Runnable beforeStart = () -> {};
     /** Where the next measurement loses its server. */
     private enum Loss {
@@ -100,6 +104,15 @@ final class ReviewSandboxStub implements SandboxClaims {
         AFTER_FIRST_STAGE,
         /** The runner reaches its work limit with practices still open and uploads its partial measurement. */
         AFTER_FIRST_STAGE_AT_DEADLINE
+    }
+
+    /** The server refused a call with a 409, because it ended the run. */
+    private static final class RunEnded extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        RunEnded(String message) {
+            super(message);
+        }
     }
 
     private final AtomicReference<@Nullable Loss> loss = new AtomicReference<>();
@@ -113,6 +126,12 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     ReviewSandboxStub(ObjectMapper mapper) {
         this.mapper = mapper;
+    }
+
+    /** What the folder index of the review's capture says about its extent; null when it says nothing. */
+    @Nullable
+    String extentOf(UUID reviewId) {
+        return extents.get(reviewId.toString());
     }
 
     void prepare(Runnable betweenCaptureAndStart) {
@@ -253,7 +272,13 @@ final class ReviewSandboxStub implements SandboxClaims {
                 calls.add(new Call("context", 409, new String(context.body(), StandardCharsets.UTF_8)));
                 continue;
             }
-            Loss lost = measure(claim.name(), gateway + "/internal/llm", base + "/runtime", headers);
+            Loss lost;
+            try {
+                lost = measure(claim.name(), gateway + "/internal/llm", base + "/runtime", headers);
+            } catch (RunEnded ended) {
+                // The server ended the run. The runner stops on a 409, and nothing is left to upload or to end.
+                continue;
+            }
             if (lost != Loss.AFTER_FIRST_STAGE) {
                 var ended = send(
                         base + "/end",
@@ -280,6 +305,10 @@ final class ReviewSandboxStub implements SandboxClaims {
         JsonNode task = mapper.readTree(workspace.get(SandboxLayout.TASK_ENVELOPE_FILENAME));
         served.put(name, task.path("reviewId").asString());
         JsonNode manifest = mapper.readTree(workspace.get(SandboxLayout.MANIFEST_PATH));
+        for (var source : manifest.path("sources")) {
+            var extent = source.path("state").path("extent");
+            if (extent.isString()) extents.put(task.path("reviewId").asString(), extent.asString());
+        }
         var scan = files;
         List<JsonNode> assigned = new ArrayList<>();
         workspace.forEach((path, bytes) -> {
@@ -390,7 +419,8 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     private ObjectNode met(JsonNode manifest, Map<String, byte[]> workspace) {
         for (var text : manifest.path("citableTexts")) {
-            if (!TEAM_ELEMENTS.equals(text.path("source").asString())) continue;
+            String source = text.path("source").asString();
+            if (!SNAPSHOT_ELEMENTS.contains(source)) continue;
             String staged = text.path("stagedPath").asString();
             var bytes = Objects.requireNonNull(workspace.get(staged));
             var lines = List.of(new String(bytes, StandardCharsets.UTF_8).split("\n"));
@@ -399,7 +429,7 @@ final class ReviewSandboxStub implements SandboxClaims {
             for (String quote : teamLines.isEmpty() ? List.of(lines.getFirst()) : teamLines) {
                 int line = lines.indexOf(quote);
                 if (line < 0) throw new IllegalStateException("The captured version has no line: " + quote);
-                cite(candidate, TEAM_ELEMENTS, staged, text.path("path").asString(), line + 1, quote);
+                cite(candidate, source, staged, text.path("path").asString(), line + 1, quote);
             }
             return candidate;
         }
@@ -546,6 +576,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         var response = send(url, token, mapper.writeValueAsBytes(body));
         String text = new String(response.body(), StandardCharsets.UTF_8);
         calls.add(new Call(url.substring(url.lastIndexOf('/') + 1), response.statusCode(), text));
+        if (response.statusCode() == 409) throw new RunEnded(url + " answered " + text);
         if (response.statusCode() != 200) throw new IllegalStateException(url + " answered " + response + ": " + text);
         return text;
     }

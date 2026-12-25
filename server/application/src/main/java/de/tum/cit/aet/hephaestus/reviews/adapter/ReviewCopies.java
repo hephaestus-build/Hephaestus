@@ -10,8 +10,8 @@ import org.springframework.stereotype.Component;
 /**
  * Clears what a review stores beside its results that can quote the reviewed work: the staged content, the output of
  * its jobs with their copy of the work, and the report of a trial. The caller holds the review locks, so no attempt
- * stages again before the caller commits. A job that has not settled still reads its output: the settlement of a
- * cancelled review clears that one ({@code ReviewJobCompletionService}).
+ * stages again before the caller commits. A job that has not settled keeps its output, and with it why it ended, for
+ * its settlement: that of a cancelled review clears both ({@code ReviewJobCompletionService}).
  */
 @Component
 @ConditionalOnServerRole

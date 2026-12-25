@@ -18,13 +18,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Gran
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.io.IOException;
@@ -35,16 +35,18 @@ import java.nio.file.Paths;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -119,15 +121,16 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
                 .as("fixture %s must carry a payload id", fixture.getFileName())
                 .isNotBlank();
 
-        verifySignatureOverRealBytes(body);
+        byte[] kept = keptOfTheVerifiedDelivery(body);
+        assertNoContentIsKept(payload, kept);
         String subject = verifySubjectRoundTrip(payload, subscriptionId, event);
-        verifyHandlerRouting(subject, body, subscriptionId, event, payloadId);
+        verifyHandlerRouting(subject, kept, subscriptionId, event, payload.path("payload"));
 
         // The subject the deriver actually emitted for this fixture round-trips through the parser too.
         assertThat(PARSER.parse(subject).kind()).isEqualTo(IntegrationKind.OUTLINE);
     }
 
-    private void verifySignatureOverRealBytes(byte[] body) {
+    private byte[] keptOfTheVerifiedDelivery(byte[] body) {
         OutlineWebhookSignatureVerifier verifier = new OutlineWebhookSignatureVerifier(CLOCK, CREDENTIAL, DERIVER);
         var route = CREDENTIAL.issue();
         long ts = NOW.toEpochMilli();
@@ -137,6 +140,32 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
                 new WebhookRequest("/" + route.route(), null, body, Map.of("Outline-Signature", header)));
 
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
+        return Objects.requireNonNull(((VerificationResult.Verified) result).content())
+                .get();
+    }
+
+    /** Each captured document delivery has the text, the title and the author. The inbox may hold none of them. */
+    private void assertNoContentIsKept(JsonNode delivery, byte[] kept) {
+        String stored = new String(kept, StandardCharsets.UTF_8);
+        JsonNode model = delivery.path("payload").path("model");
+        var content = new ArrayList<JsonNode>(List.of(delivery.path("actorId"), model.path("urlId")));
+        if (delivery.path("event").asString().startsWith("documents.")) {
+            content.addAll(List.of(
+                    model.path("text"),
+                    model.path("title"),
+                    model.path("createdBy").path("name")));
+        } else {
+            content.add(model.path("name"));
+        }
+        assertThat(content)
+                .extracting(value -> value.asString(""))
+                .allSatisfy(value -> assertThat(value)
+                        .isNotBlank()
+                        .satisfies(text -> assertThat(stored).doesNotContain(text)));
+        JsonNode about = MAPPER.readTree(kept).path("payload");
+        assertThat(about.propertyNames()).containsExactlyInAnyOrder("id", "model");
+        assertThat(about.path("model").propertyNames())
+                .isSubsetOf("collectionId", "updatedAt", "archivedAt", "deletedAt");
     }
 
     private String verifySubjectRoundTrip(JsonNode payload, String subscriptionId, String event) {
@@ -149,7 +178,8 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     }
 
     private void verifyHandlerRouting(
-            String subject, byte[] rawBody, String subscriptionId, String event, String payloadId) {
+            String subject, byte[] kept, String subscriptionId, String event, JsonNode payload) {
+        String payloadId = payload.path("id").asString("");
         var grant = new Grant(
                 WORKSPACE_ID,
                 "team-1",
@@ -160,33 +190,31 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         else when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
 
         OutlineWebhookEventHandler handler =
-                new OutlineWebhookEventHandler(access, deliveries, syncScheduler, retention, MAPPER);
+                new OutlineWebhookEventHandler(access, deliveries, syncScheduler, retention);
 
-        // Route the fixture bytes exactly as they arrive off the wire — the handler only trusts
-        // event/payload.id for routing (never the document body), but feeding the
-        // full real envelope (rather than a hand-built minimal one) exercises the actual JSON shape.
-        var message = ProviderEvents.event(subject, rawBody, Map.of("Hephaestus-Route", ROUTE));
+        var message = ProviderEvents.event(subject, kept, Map.of("Hephaestus-Route", ROUTE));
 
         handle(handler, message);
 
         if (deletes) {
             // The recorded deletion of a real server carries its time, so nobody asks Outline about it.
-            var at = Instant.parse(
-                    MAPPER.readTree(rawBody).at("/payload/model/updatedAt").asString());
+            var at = Instant.parse(payload.path("model").path("updatedAt").asString());
             verify(retention)
                     .applyDeletion(
                             eq(grant.ref()), eq(new OutlineDeletion(OutlineEventType.DOCUMENT, payloadId, at)), any());
             verifyNoInteractions(syncScheduler);
         } else if (event.startsWith("documents.")) {
-            ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
-            verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture(), any());
-            // Every committed fixture carries a full payload.model — the HMAC-authenticated metadata the
-            // handler trusts, sparing the sync path its own documents.info round-trip.
-            assertThat(model.getValue())
-                    .as("event %s (payload id %s) must carry a usable payload.model", event, payloadId)
-                    .isNotNull();
-            assertThat(model.getValue().getId()).isEqualTo(payloadId);
-            assertThat(model.getValue().getCollectionId()).isNotBlank();
+            var model = payload.path("model");
+            verify(syncScheduler)
+                    .refreshDocumentNow(
+                            eq(grant),
+                            eq(event),
+                            eq(payloadId),
+                            eq(new OutlineDocumentNotice(
+                                    model.path("collectionId").asString(),
+                                    Instant.parse(model.path("updatedAt").asString()),
+                                    null)),
+                            any());
         } else if (event.startsWith("collections.")) {
             verify(syncScheduler).refreshCollectionCatalogNow(eq(grant), any());
         } else {

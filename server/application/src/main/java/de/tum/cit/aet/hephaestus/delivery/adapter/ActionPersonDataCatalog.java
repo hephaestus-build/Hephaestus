@@ -68,7 +68,7 @@ public class ActionPersonDataCatalog implements PersonDataCatalog, AccountErasur
                         "agent_action",
                         "agent_action",
                         "(" + OWNED + ") OR (" + ROLE_REFERENCE + ")",
-                        "id,subject_account_id,workspace_id,kind,state,payload,native_recipient,readback_ref,stop_reason,created_at,ended_at",
+                        "id,subject_account_id,workspace_id,kind,state,wanted,seen,payload,native_recipient,readback_ref,stop_reason,created_at,ended_at",
                         "id",
                         "",
                         // Before the stores whose rows an action's end locks, such as a product-feedback filing.

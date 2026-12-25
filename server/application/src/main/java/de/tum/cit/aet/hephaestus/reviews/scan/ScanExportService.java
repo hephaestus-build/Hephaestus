@@ -197,7 +197,7 @@ public class ScanExportService {
                                 : row.dto().baselineState().name(),
                         row.dto().baselineState() == ProblemBaselineState.ABSENT,
                         p.citations().stream()
-                                .map(c -> new ScanExportLocation(c.path(), c.startLine(), c.endLine(), c.quote()))
+                                .map(c -> new ScanExportLocation(c.path(), c.startLine(), c.endLine(), c.shownQuote()))
                                 .toList()));
             }
             if (last) break;

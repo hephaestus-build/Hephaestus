@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExactPersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.scm.domain.item.ScmFileVersionComposer;
@@ -56,7 +56,7 @@ class ScmCaptureRoleContextTest extends BaseUnitTest {
                 .withBean(ItemEventService.class, () -> mock(ItemEventService.class))
                 .withBean(PersonDataWriteFence.class, () -> mock(PersonDataWriteFence.class))
                 .withBean(PersonDataCopyRecorder.class, () -> mock(PersonDataCopyRecorder.class))
-                .withBean(PersonProcessingSuppression.class, () -> mock(PersonProcessingSuppression.class))
+                .withBean(Removals.class, () -> mock(Removals.class))
                 .withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=" + server)
                 .run(context -> {
                     assertThat(context).hasNotFailed();

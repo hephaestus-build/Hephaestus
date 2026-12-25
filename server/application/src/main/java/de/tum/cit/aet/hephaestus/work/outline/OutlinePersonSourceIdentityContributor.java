@@ -5,30 +5,30 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class OutlinePersonSourceIdentityContributor implements PersonSourceIdentityContributor, OutlinePersonCopyScope {
+public class OutlinePersonSourceIdentityContributor implements SourcePeople, OutlinePersonCopyScope {
     private final OutlineDocumentRepository repository;
     private final IdentityProviderLookup providers;
     private final OutlinePersonSubjects subjects;
-    // Suppression collects source contributors; initialize permission only for exact attribution reads.
-    private final ObjectProvider<OutlineDocumentPermission> permission;
+    private final OutlineDocumentPermission permission;
 
     @Override
     public PersonSourceScope scope() {
@@ -101,6 +101,18 @@ public class OutlinePersonSourceIdentityContributor implements PersonSourceIdent
 
     @Override
     public List<PersonIdentity> identitiesForSource(long workspaceId, String itemKind, long sourceId) {
-        return permission.getObject().identities(workspaceId, sourceId);
+        return permission.identities(workspaceId, sourceId);
+    }
+
+    /** A document names people only by their Outline identity. */
+    @Override
+    public Map<Long, Set<Long>> accountsForSources(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Map.of();
+    }
+
+    /** An erasure takes the person off the document, and the document stays with the team. */
+    @Override
+    public Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Set.of();
     }
 }

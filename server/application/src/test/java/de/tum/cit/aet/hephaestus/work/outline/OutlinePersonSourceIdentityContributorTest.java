@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.work.outline;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -16,11 +14,10 @@ import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.beans.factory.ObjectProvider;
 
 class OutlinePersonSourceIdentityContributorTest extends BaseUnitTest {
     @Mock
-    private ObjectProvider<OutlineDocumentPermission> permission;
+    private OutlineDocumentPermission permission;
 
     @Mock
     private IdentityProviderLookup providers;
@@ -29,7 +26,7 @@ class OutlinePersonSourceIdentityContributorTest extends BaseUnitTest {
     private OutlinePersonSubjects subjects;
 
     @Test
-    void sourceInventoryDoesNotInitializeItsOwnSuppressionDependency() {
+    void shouldSelectThePersonsDocumentsOfEveryWorkspaceInIdOrder() {
         var documents = mock(OutlineDocumentRepository.class);
         var identity = new PersonIdentity(31L, "creator", "team-a");
         var contributor = new OutlinePersonSourceIdentityContributor(documents, providers, subjects, permission);
@@ -43,20 +40,15 @@ class OutlinePersonSourceIdentityContributorTest extends BaseUnitTest {
 
         assertThat(contributor.itemKinds()).containsExactly("docs.document");
         assertThat(contributor.sourceIds(scope)).containsExactly(12L, 19L);
-        verifyNoInteractions(permission);
     }
 
     @Test
-    void exactAttributionRequiresTheRealPermissionReaderAfterInitialization() {
+    void shouldNameThePeopleThatThePermissionReaderFindsOnTheDocument() {
         var documents = mock(OutlineDocumentRepository.class);
-        var reader = mock(OutlineDocumentPermission.class);
         var identity = new PersonIdentity(31L, "creator", "team-a");
-        when(permission.getObject()).thenReturn(reader);
-        when(reader.identities(7L, 19L)).thenReturn(List.of(identity));
+        when(permission.identities(7L, 19L)).thenReturn(List.of(identity));
         var contributor = new OutlinePersonSourceIdentityContributor(documents, providers, subjects, permission);
 
         assertThat(contributor.identitiesForSource(7L, "docs.document", 19L)).containsExactly(identity);
-        verify(permission).getObject();
-        verifyNoInteractions(documents);
     }
 }

@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -259,6 +260,19 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
 
+    /** Also after an earlier write: the wait keeps its mark. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSpendNoAttemptWhileALockOfTheProofIsBusy(boolean afterEarlierWrite) {
+        var adapter = retracting();
+        when(runtime.check(REF, NO_READERS))
+                .thenThrow(new CannotAcquireLockException("Workspace lifecycle holds the guard"));
+
+        assertThat(adapter.execute(attempt(afterEarlierWrite)))
+                .isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+        verify(messages, never()).getIfAvailable();
+    }
+
     @Test
     void shouldDeferAfterTheWriteProofRollsBackOnAuthorityContention() {
         var adapter = ready();
@@ -442,6 +456,19 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).readPost(anyString(), anyInt());
     }
 
+    /** The reply is not among the pages that a readback gives, or it is so old that Slack may only hide it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDeleteForAnErasureAgainAtItsReceiptAfterAStartedDelete(boolean hidden) {
+        var adapter = connected();
+        String ts = hidden ? HIDDEN : RECENT;
+        retraction(RetractReason.ERASURE, ts);
+        lenient().when(bound.readPost(ORIGINAL_KEY, 3)).thenReturn(new SlackMessageService.Matches(List.of(), !hidden));
+        deletes(ts);
+
+        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Done(ts));
+    }
+
     @Test
     void shouldDeleteTheReplyThatReadbackFindsByItsDeliveryKey() {
         var adapter = connected();
@@ -491,13 +518,15 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         verify(bound, never()).delete(anyString(), any());
     }
 
-    @Test
-    void shouldSettleAbsentWhenSlackHoldsNoSuchMessage() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSettleAbsentWhenSlackHoldsNoSuchMessage(boolean afterStartedDelete) {
         var adapter = connected();
         retraction(RetractReason.ERASURE, RECENT);
         failsAfterAdmission(new SlackSendException(7L, "D1", "message_not_found"));
 
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
+        assertThat(adapter.execute(attempt(afterStartedDelete)))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.ABSENT));
     }
 
     @ParameterizedTest
@@ -521,7 +550,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         else doThrow(limited).when(bound).delete(eq(RECENT), any());
 
         Duration after = Duration.ofSeconds(13);
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(after));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.NotWritten(after));
     }
 
     @ParameterizedTest
@@ -560,7 +589,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 .when(bound)
                 .delete(eq(RECENT), any());
 
-        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
+        assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(5)));
     }
 
     /**
@@ -619,13 +648,13 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
         Duration wait = Duration.ofMinutes(5);
         assertThat(adapter.execute(attempt(writeStarted)))
-                .isEqualTo(keepsMarker ? new ActionResult.Reread(wait) : new ActionResult.Defer(wait));
+                .isEqualTo(keepsMarker ? new ActionResult.Reread(wait) : new ActionResult.NotWritten(wait));
     }
 
     @Test
     void shouldClaimNoCodeWhenSlackRefusesTheReadAfterAStartedDelete() {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, RECENT);
+        retraction(RetractReason.QUESTION_DELETED, RECENT);
         when(bound.readPost(ORIGINAL_KEY, 3)).thenThrow(new SlackSendException(7L, "D1", "token_revoked"));
 
         assertThat(adapter.execute(attempt(true)))
@@ -662,20 +691,25 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDeferAfterAStartedDeleteWhenTheReplyIsStillThere() {
+    void shouldDeleteAgainWhenTheReplyIsStillThereAfterAStartedDelete() {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, RECENT);
+        retraction(RetractReason.QUESTION_DELETED, RECENT);
         found(false, RECENT);
 
-        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
+        assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Absent(Duration.ofSeconds(2), false));
         verify(bound, never()).delete(anyString(), any());
+
+        deletes(RECENT);
+        assertThat(adapter.execute(attempt(false)))
+                .as("the attempt after the proof")
+                .isEqualTo(new ActionResult.Done(RECENT));
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldNotCallAReplyAbsentThatSlackMayOnlyHide(boolean afterStartedDelete) {
         var adapter = connected();
-        retraction(RetractReason.ERASURE, HIDDEN);
+        retraction(afterStartedDelete ? RetractReason.QUESTION_DELETED : RetractReason.ERASURE, HIDDEN);
         if (afterStartedDelete) {
             found(false);
         } else {
@@ -764,7 +798,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         when(runtime.check(REF, OBSERVED)).thenReturn(new Proof.Refused(reason));
 
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(2)));
-        // A deferral clears the write marker, so a possible write keeps it and is read back again.
+        // The readback of a possible write spends its attempt.
         assertThat(adapter.execute(attempt(true))).isEqualTo(new ActionResult.Reread(Duration.ofSeconds(2)));
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
     }
@@ -782,7 +816,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(longs = {120, 1})
-    void shouldDeferAfterAStartedWriteWhenTheCompleteHistoryHoldsNoPost(long secondsLeft) {
+    void shouldPostAgainWhenTheCompleteHistoryHoldsNoPostOfAStartedWrite(long secondsLeft) {
         var adapter = ready();
         allow(effect(EffectKind.RECEIPT, new RenderProjection.FixedText(EffectKind.RECEIPT), secondsLeft));
         noPostYet();
@@ -790,9 +824,15 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(true)))
                 .isEqualTo(
                         secondsLeft > 2
-                                ? new ActionResult.Defer(Duration.ofSeconds(2))
+                                ? new ActionResult.Absent(Duration.ofSeconds(2), false)
                                 : new ActionResult.Cancelled(ActionStopReason.ABSENT));
         verify(bound, never()).post(anyList(), anyString(), any(DeliveryKeys.SlackPayload.class), any());
+        if (secondsLeft <= 2) return;
+
+        delivers();
+        assertThat(adapter.execute(attempt(false)))
+                .as("the attempt after the proof")
+                .isEqualTo(new ActionResult.Done("101.000001"));
     }
 
     @ParameterizedTest
@@ -1387,6 +1427,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 1,
                 3L,
                 started,
+                false,
                 null,
                 BooleanSupplier::getAsBoolean,
                 null);
@@ -1443,7 +1484,7 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false)))
                 .isEqualTo(
                         waits
-                                ? new ActionResult.Defer(Duration.ofMinutes(5))
+                                ? new ActionResult.NotWritten(Duration.ofMinutes(5))
                                 : new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE));
     }
 

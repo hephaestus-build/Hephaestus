@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.CompositionEndFixture;
+import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobClaimService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -52,7 +53,6 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -243,10 +243,7 @@ class CompositionClosedDestinationTest {
 
         assertThat(server.accepted).containsExactlyElementsOf(prepared);
         if (cause != null) {
-            assertThat(Objects.requireNonNull(server.job.getOutput())
-                            .path("outcome")
-                            .asString())
-                    .isEqualTo("PROVIDER_UNAVAILABLE");
+            assertThat(server.job.getOutcome()).isEqualTo(RefusalOutcome.PROVIDER_UNAVAILABLE);
             verify(server.repairs).stop(server.job.getWorkspaceId(), server.job.getReviewId(), "PROVIDER");
         }
     }

@@ -352,7 +352,7 @@ public class SlackThreadProjector implements ThreadProjection {
 
     private void recordNative(@Nullable String subject, String teamId) {
         if (subject != null && !subject.isBlank())
-            personCopies.recordIdentity(new PersonCopyIdentity("SLACK", "https://slack.com", subject, teamId));
+            personCopies.recordWriter(new PersonCopyIdentity("SLACK", "https://slack.com", subject, teamId));
     }
 
     private boolean appendThreadMessages(long workspaceId, ThreadKey key, ArrayNode messages) {

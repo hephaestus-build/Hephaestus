@@ -39,6 +39,7 @@ export const TypeToConfirm = meta.story({
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		dialog.getByText(/all messages collected/iu);
+		dialog.getByText(/everyone in this workspace also loses the answers from Hephaestus/iu);
 
 		const confirm = dialog.getByRole("button", { name: /remove and erase/iu });
 		await userEvent.click(confirm);

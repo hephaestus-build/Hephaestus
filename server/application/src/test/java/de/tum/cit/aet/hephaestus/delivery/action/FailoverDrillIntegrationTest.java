@@ -21,7 +21,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
@@ -48,9 +47,6 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationContext context;
-
-    @Autowired
-    private ObjectMapper mapper;
 
     /** What the provider holds: one entry per write, by the action that wrote it. */
     private final Map<UUID, AtomicInteger> provider = new ConcurrentHashMap<>();
@@ -169,18 +165,17 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
     void shouldRecordNothingFromAnOldHolderAfterAnotherReplicaTookTheActionAgain() {
         String lane = "failover:" + UUID.randomUUID();
         UUID id = enqueue(lane);
-        var old = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
+        var old = ActionTestSupport.claim(jdbc, lane).orElseThrow();
         ActionTestSupport.expireLease(jdbc, lane);
-        var replacement =
-                ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
+        var replacement = ActionTestSupport.claim(jdbc, lane).orElseThrow();
         assertThat(replacement.epoch()).isGreaterThan(old.epoch());
 
         // The old holder reports while the replacement still holds the action.
-        assertThat(store.settle(id, old.epoch(), new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {}))
+        assertThat(store.settle(old, new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {}))
                 .isEmpty();
         assertThat(state(id)).isEqualTo("EXECUTING");
 
-        assertThat(store.settle(id, replacement.epoch(), new ActionResult.Done("found"), ended -> {}))
+        assertThat(store.settle(replacement, new ActionResult.Done("found"), ended -> {}))
                 .isPresent();
         assertThat(state(id)).isEqualTo("DONE");
     }

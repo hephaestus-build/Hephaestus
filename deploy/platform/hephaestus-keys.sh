@@ -323,10 +323,6 @@ if [ -n "$RENAME" ]; then
 	exit 0
 fi
 
-# Before 1.0, one superuser login served every purpose. A value moved under its new name must not be generated anew.
-if has DATABASE_USERNAME || has DATABASE_PASSWORD; then
-	die "the Secret $SECRET holds DATABASE_USERNAME or DATABASE_PASSWORD, the single database login before 1.0. Follow the 1.0 upgrade guide (Database roles in MIGRATION.md), and run this again"
-fi
 if [ "$EXTERNAL_DATABASE" = false ]; then
 	database=$(kubectl -n "$NAMESPACE" get pvc -l app.kubernetes.io/component=postgresql -o name)
 	if [ -n "$database" ] && ! { has DATABASE_ADMIN_USERNAME && has DATABASE_ADMIN_PASSWORD &&

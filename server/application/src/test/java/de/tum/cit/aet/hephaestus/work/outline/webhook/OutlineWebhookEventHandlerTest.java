@@ -23,9 +23,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Gran
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.nio.charset.StandardCharsets;
@@ -36,9 +36,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The consumer-side handler asks Connections which connection takes the delivery and routes on the
@@ -51,6 +49,8 @@ import tools.jackson.databind.json.JsonMapper;
 class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
     private static final String ROUTE = "key/route";
+
+    private static final OutlineDocumentNotice UNDATED = new OutlineDocumentNotice(null, null, null);
 
     @Mock
     private OutlineAccess access;
@@ -65,12 +65,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     private OutlineMirrorRetentionService retention;
 
     private OutlineWebhookEventHandler handler() {
-        return new OutlineWebhookEventHandler(
-                access,
-                deliveries,
-                syncScheduler,
-                retention,
-                JsonMapper.builder().build());
+        return new OutlineWebhookEventHandler(access, deliveries, syncScheduler, retention);
     }
 
     private static ProviderEvent message(String subscriptionId, String event, @Nullable String payloadId) {
@@ -124,7 +119,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
         handle(handler, message("sub-1", "documents.update", "doc-9"));
 
-        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(null), any());
+        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(UNDATED), any());
         verify(syncScheduler, never()).syncWorkspaceNow(any(), any());
     }
 
@@ -134,7 +129,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
         handle(handler(), message("sub-1", "documents.delete", "doc-9"));
 
-        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.delete"), eq("doc-9"), eq(null), any());
+        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.delete"), eq("doc-9"), eq(UNDATED), any());
         verifyNoInteractions(retention);
     }
 
@@ -143,7 +138,8 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void shouldApplyADatedDeletionWithoutAGrant(String event) {
         when(deliveries.forDeletion("sub-1", ROUTE)).thenReturn(Optional.of(GRANT.ref()));
         String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"" + event + "\","
-                + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"updatedAt\":\"2026-12-23T12:00:00.123Z\"}}}";
+                + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"updatedAt\":\"2026-12-23T12:00:00.123Z\","
+                + "\"deletedAt\":\"2026-12-23T12:00:00.100Z\"}}}";
 
         handle(handler(), routed(body));
 
@@ -233,44 +229,43 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void documentEventWithNonObjectModel_fallsBackToNullWithoutCrashing() {
-        // payload.model is a JSON string, not the expected object — parseModel's field lookups on a
-        // scalar node must degrade to "no usable model", not throw.
+    void shouldPassOnWhereTheDocumentIsAndWhenItChanged() {
         admits("sub-1");
-        String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
-                + "\"payload\":{\"id\":\"doc-9\",\"model\":\"not-an-object\"}}";
 
-        handle(handler(), routed(body));
+        handle(handler(), routed("""
+                {"webhookSubscriptionId":"sub-1","event":"documents.archive","payload":{"id":"doc-9",
+                 "model":{"collectionId":"col-1","updatedAt":"2026-01-02T00:00:00.123Z",
+                 "archivedAt":"2026-01-02T00:00:00Z"}}}"""));
 
-        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(null), any());
-    }
-
-    @Test
-    void documentEventWithUsableModel_passesItThrough() {
-        admits("sub-1");
-        String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
-                + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"id\":\"doc-9\",\"collectionId\":\"col-1\","
-                + "\"title\":\"Doc\",\"url\":\"/doc/doc-9\"}}}";
-
-        handle(handler(), routed(body));
-
-        ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
         verify(syncScheduler)
-                .refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), model.capture(), any());
-        assertThat(model.getValue()).isNotNull();
-        assertThat(model.getValue().getId()).isEqualTo("doc-9");
-        assertThat(model.getValue().getCollectionId()).isEqualTo("col-1");
-        assertThat(model.getValue().getTitle()).isEqualTo("Doc");
+                .refreshDocumentNow(
+                        eq(GRANT),
+                        eq("documents.archive"),
+                        eq("doc-9"),
+                        eq(new OutlineDocumentNotice(
+                                "col-1",
+                                Instant.parse("2026-01-02T00:00:00.123Z"),
+                                Instant.parse("2026-01-02T00:00:00Z"))),
+                        any());
     }
 
-    @Test
-    void documentEventWithModelMissingCollectionId_fallsBackToNull() {
+    /** The sync then asks Outline for the current state. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "\"updatedAt\":\"2026-01-02T00:00:00Z\"",
+                "\"model\":{\"updatedAt\":\"yesterday\"}",
+                "\"model\":{\"updatedAt\":7}"
+            })
+    void shouldRefreshTheDocumentWithoutADateWhenTheDeliveryHasNoneThatCanBeRead(String field) {
         admits("sub-1");
-        String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
-                + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"id\":\"doc-9\",\"title\":\"Doc\"}}}";
 
-        handle(handler(), routed(body));
+        handle(
+                handler(),
+                routed(
+                        "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\",\"payload\":{\"id\":\"doc-9\","
+                                + field + "}}"));
 
-        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(null), any());
+        verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(UNDATED), any());
     }
 }

@@ -201,6 +201,7 @@ erDiagram
         TIMESTAMPTZ write_sent_at
         TEXT edited_ref
         TEXT edited_url
+        TIMESTAMPTZ removal_asked_at
     }
 
     FeedbackCopyLocation {
@@ -499,6 +500,40 @@ erDiagram
         UUID team_id PK,FK
     }
 
+    MentoringPlan {
+        UUID id PK,FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        JSONB draft "NOT NULL"
+        BIGINT revision "NOT NULL"
+        VARCHAR(16) audience "NOT NULL"
+        INTEGER published_version FK
+        TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
+    MentoringPlanPerson {
+        UUID plan_id PK,FK
+        VARCHAR(16) role PK
+        BIGINT account_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
+    MentoringPlanVersion {
+        UUID plan_id PK,FK
+        INTEGER number PK
+        BIGINT workspace_id FK "NOT NULL"
+        JSONB document "NOT NULL"
+        TIMESTAMPTZ published_at "NOT NULL"
+    }
+
+    PersonalGoal {
+        BIGINT account_id PK,FK
+        UUID goal_id UK
+        VARCHAR(500) words
+        BIGINT revision "NOT NULL"
+    }
+
     ProvenanceSigningKey {
         VARCHAR(64) kid PK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -738,6 +773,8 @@ erDiagram
     Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
+    MentoringPlanVersion ||--|| MentoringPlan : has
+    Account ||--|| PersonalGoal : has
     Review ||--|| TeamThread : has
 
     %% One-to-Many relationships
@@ -801,6 +838,10 @@ erDiagram
     ProjectTeam ||--o{ MentorRequest : has
     Review ||--o{ MentorSource : has
     ProjectTeam ||--o{ MentorSource : has
+    Workspace ||--o{ MentoringPlan : has
+    Account ||--o{ MentoringPlanPerson : has
+    MentoringPlan ||--o{ MentoringPlanPerson : has
+    MentoringPlan ||--o{ MentoringPlanVersion : has
     Account ||--o{ ReviewFeedback : reviewed
     Review ||--o{ ReviewFeedback : reviewed
     Account ||--o{ SlackChannelConsentEvent : has

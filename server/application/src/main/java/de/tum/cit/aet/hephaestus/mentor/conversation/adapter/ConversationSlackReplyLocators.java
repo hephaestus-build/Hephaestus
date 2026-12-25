@@ -100,7 +100,7 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                         || switch (send.state()) {
                             case UNCERTAIN, DONE -> true;
                             case EXECUTING -> send.createdAt().isBefore(overdue);
-                            case PROPOSED, ADMITTED, FAILED, CANCELLED -> false;
+                            case ADMITTED, FAILED, CANCELLED -> false;
                         };
                 if (possible)
                     dms.computeIfAbsent(

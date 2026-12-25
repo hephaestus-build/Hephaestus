@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamEvidenceModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedElements;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
@@ -62,7 +62,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
     SubmittedElements elements;
 
     @Mock
-    PersonProcessingSuppression suppression;
+    SourceSuppressions suppressions;
 
     @Mock
     AssessmentPort assessments;
@@ -157,8 +157,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
             when(versions.states(WORKSPACE, List.of(ref))).thenReturn(Map.of(ref, SubmittedVersions.State.AVAILABLE));
         }
         when(teamItems.kindsOf(WORKSPACE, Set.of(7L, 8L))).thenReturn(Map.of(7L, "team.board", 8L, "team.board"));
-        when(suppression.suppressedSources(WORKSPACE, "team.board", Set.of(7L, 8L)))
-                .thenReturn(Set.of(7L));
+        when(suppressions.suppressed(WORKSPACE, "team.board", Set.of(7L, 8L))).thenReturn(Set.of(7L));
         when(versions.titles(WORKSPACE, List.of(readable))).thenReturn(Map.of(readable, "Readable board"));
         when(teamItems.kindsOf(WORKSPACE, Set.of(8L))).thenReturn(Map.of(8L, "team.board"));
 
@@ -181,8 +180,8 @@ class ConversationAnchorsTest extends BaseUnitTest {
             assertThat(attachment.available()).isTrue();
             assertThat(attachment.label()).isEqualTo("Readable board");
         });
-        verify(suppression).suppressedSources(WORKSPACE, "team.board", Set.of(7L, 8L));
-        verify(suppression).suppressedSources(WORKSPACE, "team.board", Set.of(8L));
+        verify(suppressions).suppressed(WORKSPACE, "team.board", Set.of(7L, 8L));
+        verify(suppressions).suppressed(WORKSPACE, "team.board", Set.of(8L));
     }
 
     @Test
@@ -241,7 +240,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
                     return loaded;
                 });
         var sourceIds = Set.of(version.teamItemId());
-        when(suppression.suppressedSources(WORKSPACE, "team.board", sourceIds))
+        when(suppressions.suppressed(WORKSPACE, "team.board", sourceIds))
                 .thenAnswer(call -> restricted.get() ? sourceIds : Set.of());
 
         var anchors = service();
@@ -286,7 +285,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
                 teamItems,
                 versions,
                 elements,
-                new TeamItemAttribution(teamItems, suppression),
+                new TeamItemAttribution(teamItems, suppressions),
                 assessments,
                 results);
         return new ConversationAnchors(
@@ -315,6 +314,6 @@ class ConversationAnchorsTest extends BaseUnitTest {
             assertThat(checked.label()).isNull();
             assertThat(checked.observation()).isNull();
         });
-        verifyNoInteractions(teams, audience, teamItems, versions, elements, suppression, assessments, turns);
+        verifyNoInteractions(teams, audience, teamItems, versions, elements, suppressions, assessments, turns);
     }
 }

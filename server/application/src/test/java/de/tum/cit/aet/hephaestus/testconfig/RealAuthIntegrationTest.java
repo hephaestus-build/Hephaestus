@@ -18,14 +18,18 @@ import org.springframework.test.context.TestPropertySource;
 @ActiveProfiles("test")
 @TestPropertySource(
         properties = {
-            "hephaestus.workspace.public-hosts.enabled=true",
-                    "hephaestus.workspace.public-hosts.base-domain=hephaestus.build",
-            "hephaestus.webapp.url=https://hephaestus.build", "hephaestus.auth.issuer=https://hephaestus.build"
+            "hephaestus.webapp.url=https://hephaestus.build",
+            "hephaestus.auth.issuer=https://hephaestus.build"
         })
 // A hang guard, not a latency budget: the 5s default failed whole suites whenever one request
 // crossed it under CI load, reported as "Timeout on blocking read" with no failing assertion.
 @AutoConfigureWebTestClient(timeout = "30s")
-@Import({ApiWebTestClient.class, AuditedRequestCheck.class, StubClientMetadataSource.class, ReviewIntegrationData.class
+@Import({
+    ApiWebTestClient.class,
+    AuditedRequestCheck.class,
+    StubClientMetadataSource.class,
+    ReviewIntegrationData.class,
+    MeetingTransactions.class
 })
 @Tag("integration")
 public abstract class RealAuthIntegrationTest {

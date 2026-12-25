@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallback
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser.PracticeScriptRunReport;
@@ -108,7 +109,7 @@ class PracticeScriptRunRecorder {
                             run.stopReason(),
                             calls(run),
                             finishedAt,
-                            run.error(),
+                            shownError(run),
                             startedAt(job, run, receivedAt),
                             run.durationMs());
                 })
@@ -123,6 +124,12 @@ class PracticeScriptRunRecorder {
         if (agoMs == null || attemptStart == null) return null;
         Instant startedAt = receivedAt.minusMillis(agoMs);
         return startedAt.isBefore(attemptStart) ? null : startedAt;
+    }
+
+    /** Staff read the error, and a program can put a key that it found into it. The masked text never grows. */
+    private static @Nullable String shownError(PracticeScriptRunReport run) {
+        String error = run.error();
+        return error == null ? null : CredentialForm.withoutValues(error);
     }
 
     // The column has no schema of its own; the runner's review-session counts sit beside the host's calls.

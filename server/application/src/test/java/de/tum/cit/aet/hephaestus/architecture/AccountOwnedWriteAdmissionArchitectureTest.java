@@ -112,6 +112,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
+                        "captured_work",
+                        "captured_version",
                         "mentor_check_in",
                         "mentor_message",
                         "mentor_place",
@@ -132,19 +134,48 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .doesNotContain(PERSONAL_GOAL_TABLE);
     }
 
+    /** A capture binds its owner from the principal and locks the account's record before it stores or deletes. */
+    @Test
+    void shouldAdmitCaptureWritesUnderTheAccountLifecycleFence() {
+        String repository = "de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository";
+        var captures = classes.get("de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkService");
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().getName().equals(repository))
+                        .filter(call -> call.getName().startsWith("insert")
+                                || call.getName().startsWith("delete"))
+                        .map(call -> call.getOriginOwner().getName())
+                        .distinct())
+                .as("Store and delete a capture through CapturedWorkService")
+                .containsExactly(captures.getName());
+        for (String admission : List.of("holdMember", "delete"))
+            assertThat(captures.getMethods().stream()
+                            .filter(method -> method.getName().equals(admission))
+                            .flatMap(method -> method.getMethodCallsFromSelf().stream()))
+                    .as(admission)
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                            && call.getName().equals("fromPrincipal"))
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
+                            && call.getName().equals("holdForAccountRecordUpdate"));
+        assertThat(captures.getMethods().stream()
+                        .filter(method -> method.getName().equals("submit"))
+                        .flatMap(method -> method.getMethodCallsFromSelf().stream()))
+                .anyMatch(call -> call.getName().equals("holdMember"));
+    }
+
     @Test
     void shouldAdmitPersonalGoalWritesUnderTheAccountLifecycleFence() {
-        var repository = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository");
+        var repository = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository");
         assertThat(classes.stream()
                         .filter(type -> type.isAssignableTo(Repository.class))
                         .filter(type -> type.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency -> dependency
                                         .getTargetClass()
                                         .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.accounts.PersonalGoal"))))
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoal"))))
                 .containsExactly(repository);
 
-        var goals = classes.get("de.tum.cit.aet.hephaestus.accounts.PersonalGoals");
+        var goals = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals");
         var admitWrite = goals.getMethod("admitWrite", PersonAct.class);
         assertThat(admitWrite.getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
@@ -160,14 +191,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     /**
      * A check-in is written only by {@code CheckIns}, after it binds the owner from the principal and holds the
-     * account's record write fence, as a personal goal is. The goal Forget, which runs in the owner's Forget, only
-     * deletes the check-ins about the goal.
+     * account's record write fence, as a personal goal is. A goal Forget, by the
+     * owner or by a restore that forgets the goal again, only deletes the check-ins about the goal.
      */
     @Test
     void shouldAdmitCheckInWritesUnderTheAccountLifecycleFence() {
         String repository = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository";
         var checkIns = classes.get("de.tum.cit.aet.hephaestus.mentor.checkin.CheckIns");
-        String goalForget = "de.tum.cit.aet.hephaestus.mentor.adapter.MentorCheckInGoalForget";
+        String goalForget = "de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoals";
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().getName().equals(repository))

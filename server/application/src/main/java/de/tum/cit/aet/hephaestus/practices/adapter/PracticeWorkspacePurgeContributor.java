@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.repository.PracticeRepositorySettingRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -21,7 +20,6 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
     private final PracticeVersionRepository versions;
     private final PracticePurgeRepository practices;
     private final PracticeGroupRepository groups;
-    private final PracticeRepositorySettingRepository repositorySettings;
 
     // A practice names its current version and each version names its practice. The database checks the practice's
     // side (sfk_practice_current_version) at commit, so the versions can go first.
@@ -31,7 +29,7 @@ class PracticeWorkspacePurgeContributor implements WorkspacePurgeContributor {
         versions.deleteAllByWorkspaceId(workspaceId);
         practices.deleteAllByWorkspaceId(workspaceId);
         groups.deleteAllByWorkspaceId(workspaceId);
-        repositorySettings.deleteAllByWorkspaceId(workspaceId);
+        practices.deleteRepositorySettingByWorkspaceId(workspaceId);
     }
 
     /** Right after the Reviews step at -100. */

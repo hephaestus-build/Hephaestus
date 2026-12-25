@@ -29,6 +29,7 @@ export const BOARD_CLARITY: TeamReviewPractice = {
 	name: "Board clarity",
 	teamWork: true,
 	reviewedBy: "HEPHAESTUS",
+	stopped: false,
 };
 export const BOARD_LABELS: TeamReviewPractice = {
 	id: 12,
@@ -37,6 +38,7 @@ export const BOARD_LABELS: TeamReviewPractice = {
 	name: "Meaningful labels",
 	teamWork: true,
 	reviewedBy: "HEPHAESTUS",
+	stopped: false,
 };
 export const FACILITATION: TeamReviewPractice = {
 	id: 13,
@@ -45,6 +47,7 @@ export const FACILITATION: TeamReviewPractice = {
 	name: "Facilitation notes",
 	teamWork: true,
 	reviewedBy: "PEOPLE",
+	stopped: false,
 };
 export const PR_DESCRIPTION: TeamReviewPractice = {
 	id: 21,
@@ -53,6 +56,7 @@ export const PR_DESCRIPTION: TeamReviewPractice = {
 	name: "Pull request description",
 	teamWork: false,
 	reviewedBy: "HEPHAESTUS",
+	stopped: false,
 };
 /** Team work of another kind: one offer cannot mix it with a board. */
 export const MODEL_FIT: TeamReviewPractice = {
@@ -62,6 +66,7 @@ export const MODEL_FIT: TeamReviewPractice = {
 	name: "Model fit",
 	teamWork: true,
 	reviewedBy: "HEPHAESTUS",
+	stopped: false,
 };
 export const PRACTICES = [
 	BOARD_CLARITY,
@@ -80,13 +85,13 @@ export const OFFERED: TeamProjectRow = {
 };
 
 /** A team whose setup keeps a practice that people review, so Hephaestus gives no review for it. */
-export const WITH_STOPPED_PRACTICE: TeamProjectRow = {
+export const WITH_PRACTICE_OF_PEOPLE: TeamProjectRow = {
 	...WAYFINDING,
 	reviewSetup: { setupId: SETUP_ID, practiceSlugs: ["board-clarity", "facilitation-notes"] },
 };
 
 /** A team whose setup has only practices that Hephaestus no longer reviews. */
-export const ALL_STOPPED: TeamProjectRow = {
+export const NONE_REVIEWED: TeamProjectRow = {
 	...EMPTY_TEAM,
 	reviewSetup: { setupId: SETUP_ID, practiceSlugs: ["facilitation-notes"] },
 };

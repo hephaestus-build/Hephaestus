@@ -29,7 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       bootstrap of a default workspace takes the keys of its owner and its admin after the row that it has just
  *       created. A GitHub commit write ({@code ErasedCommitActors.holdNoneErased}) is the second exception: it knows
  *       the commit's people only once the commit is stored, so it holds their native keys shared after the workspace
- *       and connection rows, and no ownership key. The erasure admission locks no connection row either.
+ *       and connection rows, and no ownership key. The erasure admission locks no connection row either. The naming of
+ *       people in a Mentoring Plan is the third: it holds the native keys of all people whom it adds shared after the
+ *       workspace row and before the first account row, and no ownership key.
  *   <li>Workspace rows come before account rows, each in id order. A provider sync, a team join, a submission, a
  *       withdrawal, a team mentor run, a personal mentor attempt's prepare, dispatch, renewal and commit,
  *       the claim of an unclaimed account and each erasure step

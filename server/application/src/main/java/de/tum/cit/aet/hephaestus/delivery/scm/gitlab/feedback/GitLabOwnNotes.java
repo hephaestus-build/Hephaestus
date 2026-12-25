@@ -1,0 +1,169 @@
+package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
+
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Changes or deletes recorded notes. It reads each note first, so a write reaches only a note of this account that
+ * carries the key of a delivery.
+ */
+@RequiredArgsConstructor
+final class GitLabOwnNotes {
+    private static final Logger log = LoggerFactory.getLogger(GitLabOwnNotes.class);
+
+    private final GitLabCalls gitlab;
+    private final GitLabNotesApi http;
+    private final OutboundEgressGuard egressGuard;
+
+    /** Whether a text carries the key of a delivery, so Hephaestus wrote it as a copy. */
+    private final Predicate<String> delivered;
+
+    /** The new text of one of the author's own notes, or null when this note does not belong to the copy. */
+    @FunctionalInterface
+    interface Rewrite {
+        @Nullable
+        String body(CopyReceipt copy, GitLabCalls.Access access, String type, String original);
+    }
+
+    List<CopyUpdateReceipt> rewrite(long workspaceId, String subject, List<CopyReceipt> copies, Rewrite rewrite) {
+        return correct(workspaceId, subject, copies, (copy, note, original) -> {
+            String rewritten = rewrite.body(copy, note.access(), note.type(), original);
+            if (rewritten == null)
+                return GitLabDiscussionNotes.unsupported(copy, "Existing copy authority could not be verified");
+            if (original.equals(rewritten)) return GitLabDiscussionNotes.edited(copy);
+            egressGuard.requireDeliveryAllowed("gitlab.correct-feedback-copy");
+            GitLabNotesApi.Answer written = http.exchange(HttpMethod.PUT, note.address(), Map.of("body", rewritten));
+            if (written.status() == HttpStatus.TOO_MANY_REQUESTS.value())
+                return CopyUpdateReceipt.limited(copy.copyId());
+            JsonNode stored = written.status() == 200 ? written.json() : null;
+            boolean confirmed = stored != null
+                    && GitLabDiscussionNotes.ownNote(stored, note.id(), note.type(), note.author())
+                    && rewritten.equals(GitLabDiscussionNotes.text(stored, "body"));
+            return confirmed
+                    ? GitLabDiscussionNotes.edited(copy)
+                    : CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the correction");
+        });
+    }
+
+    List<CopyUpdateReceipt> delete(long workspaceId, String subject, List<CopyReceipt> copies) {
+        return correct(workspaceId, subject, copies, (copy, note, original) -> {
+            egressGuard.requireDeliveryAllowed("gitlab.delete-feedback-copy");
+            GitLabNotesApi.Answer deleted = http.exchange(HttpMethod.DELETE, note.address(), null);
+            // Without a confirmation, the next attempt reads the note first and finds it gone.
+            return switch (deleted.status()) {
+                case 200, 202, 204 -> CopyUpdateReceipt.gone(copy.copyId(), "The provider copy was deleted");
+                case 429 -> CopyUpdateReceipt.limited(copy.copyId());
+                default -> CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the deletion");
+            };
+        });
+    }
+
+    /** One note that this account wrote, with its address and the account. */
+    private record OwnNote(
+            GitLabNotesApi.Request address, GitLabCalls.Access access, long id, String type, long author) {}
+
+    /** The write on one own note, after its text was read. A failure leaves its outcome unknown. */
+    @FunctionalInterface
+    private interface Correction {
+        CopyUpdateReceipt apply(CopyReceipt copy, OwnNote note, String original);
+    }
+
+    private List<CopyUpdateReceipt> correct(
+            long workspaceId, String subject, List<CopyReceipt> copies, Correction correction) {
+        List<CopyUpdateReceipt> outcomes = new ArrayList<>();
+        GitLabCalls.Access access = null;
+        Long author = null;
+        for (CopyReceipt copy : copies) {
+            String externalRef = copy.externalRef();
+            if (externalRef == null || externalRef.isBlank()) {
+                outcomes.add(
+                        CopyUpdateReceipt.transientFailure(copy.copyId(), "Copy has no recorded provider reference"));
+                continue;
+            }
+            var ref = GitLabDiscussionNotes.NOTE_REF.matcher(externalRef);
+            if (!ref.matches()) {
+                outcomes.add(GitLabDiscussionNotes.unsupported(copy, "Existing copy has no GitLab note identity"));
+                continue;
+            }
+            String type = ref.group(1);
+            long noteId = Long.parseLong(ref.group(2));
+            GitLabNotesApi.Request note;
+            GitLabNotesApi.Request user;
+            GitLabNotesApi.Request parent;
+            try {
+                MrCoordinates mr = GitLabMrResolver.parseSubjectExternalId(subject);
+                if (access == null) access = gitlab.ofWorkspace(workspaceId);
+                note = GitLabNotesApi.mergeRequest(access, mr, GitLabNotesApi.NOTE, noteId);
+                user = GitLabNotesApi.account(access);
+                parent = GitLabNotesApi.mergeRequest(access, mr, "");
+            } catch (RuntimeException unavailable) {
+                outcomes.add(CopyUpdateReceipt.transientFailure(
+                        copy.copyId(), "The correction request could not be prepared"));
+                continue;
+            }
+            try {
+                if (author == null) author = http.currentUser(user);
+                GitLabNotesApi.Answer read = http.exchange(HttpMethod.GET, note, null);
+                if (GitLabNotesApi.notFound(read)) {
+                    int iid = GitLabMrResolver.parseSubjectExternalId(subject).iid();
+                    outcomes.add(
+                            http.readable(parent, iid)
+                                    ? CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists")
+                                    : CopyUpdateReceipt.transientFailure(
+                                            copy.copyId(), "The merge request could not be read"));
+                    continue;
+                }
+                JsonNode found = read.status() == 200 ? read.json() : null;
+                if (found == null) {
+                    outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
+                    continue;
+                }
+                if (GitLabDiscussionNotes.writtenByAnother(found, noteId, type, author)) {
+                    outcomes.add(CopyUpdateReceipt.writtenByAnotherAccount(copy.copyId()));
+                    continue;
+                }
+                String original = GitLabDiscussionNotes.text(found, "body");
+                if (!GitLabDiscussionNotes.ownNote(found, noteId, type, author)
+                        || original == null
+                        || !delivered.test(original)) {
+                    outcomes.add(
+                            GitLabDiscussionNotes.unsupported(copy, "Existing copy authority could not be verified"));
+                    continue;
+                }
+                try {
+                    outcomes.add(correction.apply(copy, new OwnNote(note, access, noteId, type, author), original));
+                } catch (OutboundEgressSuppressedException silenced) {
+                    throw silenced;
+                } catch (RuntimeException unknown) {
+                    log.warn(
+                            "GitLab copy correction outcome unknown: workspaceId={}, note={}",
+                            workspaceId,
+                            noteId,
+                            unknown);
+                    outcomes.add(CopyUpdateReceipt.transientFailure(
+                            copy.copyId(), "Provider correction outcome is unknown"));
+                }
+            } catch (OutboundEgressSuppressedException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                outcomes.add(CopyUpdateReceipt.failed(copy.copyId(), e, "Existing copy could not be read"));
+            }
+        }
+        return List.copyOf(outcomes);
+    }
+}

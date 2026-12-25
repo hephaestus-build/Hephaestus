@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,6 +74,20 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseWorkWhileItsSourceNamesARemovedPerson() {
+        var fixture = fixture();
+        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        when(fixture.items().parent(ref, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
+        var pull = stored(ROOT.sourceId(), false);
+        when(fixture.items().work(ScmItemEvents.PULL_REQUEST, 6L)).thenReturn(Optional.of(pull));
+        assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
+
+        when(fixture.sources().isSuppressed(1, "scm.pull_request", 6L)).thenReturn(true);
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().permits(ref, PURPOSE, audience)).isFalse();
+    }
+
+    @Test
     void shouldRecheckEveryCurrentSubjectWithoutCreatingAccountsOrCopyReceipts() {
         var fixture = fixture();
         var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
@@ -81,8 +96,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.items().work(ScmItemEvents.PULL_REQUEST, 6L)).thenReturn(Optional.of(pull));
         when(fixture.contributors().subjectsForSource(1, "scm.pull_request", 6))
                 .thenReturn(List.of(new PersonIdentity(7, "author", null), new PersonIdentity(7, "coauthor", null)));
-        when(fixture.suppression().isSuppressed(7, "author", null)).thenReturn(false);
-        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(false);
+        when(fixture.removals().isRemoved(7, "author", null)).thenReturn(false);
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
         when(fixture.identities().accountFor(new PersonIdentity(7L, "author", null)))
                 .thenReturn(Optional.of(8L));
         when(fixture.identities().accountFor(new PersonIdentity(7L, "coauthor", null)))
@@ -106,9 +121,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         9, Account.Status.ACTIVE, "Co-author", AiChoice.IN_HOUSE_ONLY, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
-        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(true);
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
-        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(false);
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
         when(fixture.identities().accountFor(new PersonIdentity(7, "coauthor", null)))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
@@ -132,14 +147,14 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var fixture = fixture();
         var ref = pullRequestWithNoAiCoAuthor(fixture);
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        when(fixture.suppression().isSuppressed(7, "author", null)).thenReturn(false);
-        when(fixture.suppression().isAccountSuppressed(8L)).thenReturn(false);
-        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(true);
+        when(fixture.removals().isRemoved(7, "author", null)).thenReturn(false);
+        when(fixture.removals().isAccountRemoved(8L)).thenReturn(false);
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
-        when(fixture.suppression().isSuppressed(7, "coauthor", null)).thenReturn(false);
-        when(fixture.suppression().isAccountSuppressed(9L)).thenReturn(true);
+        when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(false);
+        when(fixture.removals().isAccountRemoved(9L)).thenReturn(true);
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
-        when(fixture.suppression().isAccountSuppressed(9L)).thenReturn(false);
+        when(fixture.removals().isAccountRemoved(9L)).thenReturn(false);
         when(fixture.accounts().find(9L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         9, Account.Status.DELETING, "Co-author", AiChoice.NO_AI, null, true)));
@@ -294,7 +309,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var reviews = mock(PullRequestReviewRepository.class);
         var access = mock(ScmRepositoryAccess.class);
         var contributors = mock(ScmPersonSourceIdentityContributor.class);
-        var suppression = mock(PersonProcessingSuppression.class);
+        var removals = mock(Removals.class);
+        var sources = mock(SourceSuppressions.class);
         var identities = mock(PersonIdentityResolver.class);
         var accounts = mock(AccountDirectory.class);
         var repository = new Repository();
@@ -309,11 +325,12 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 reviews,
                 access,
                 contributors,
-                suppression,
+                removals,
+                sources,
                 identities,
                 accounts);
         return new Fixture(
-                service, items, reviews, access, contributors, suppression, identities, accounts, repository);
+                service, items, reviews, access, contributors, removals, sources, identities, accounts, repository);
     }
 
     private record Fixture(
@@ -322,7 +339,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             PullRequestReviewRepository reviews,
             ScmRepositoryAccess access,
             ScmPersonSourceIdentityContributor contributors,
-            PersonProcessingSuppression suppression,
+            Removals removals,
+            SourceSuppressions sources,
             PersonIdentityResolver identities,
             AccountDirectory accounts,
             Repository repository) {}

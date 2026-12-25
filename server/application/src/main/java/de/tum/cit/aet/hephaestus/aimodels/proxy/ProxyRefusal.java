@@ -24,6 +24,13 @@ public enum ProxyRefusal {
      * The attempt may send and admit nothing more, so the proxy reports an ended attempt.
      */
     TEAM_AI_NOT_PERMITTED,
+    /**
+     * The inputs that the call reads may no longer be used, and another attempt can capture them again. The attempt ended,
+     * so its caller hears what an ended attempt hears.
+     */
+    INPUTS_OUTDATED,
+    /** The inputs that the call reads may no longer be used, and its work captures nothing again. */
+    INPUTS_GONE,
     /** The endpoint could not grant capacity before the attempt ended. */
     CAPACITY,
     /** The attempt already had its most model calls in flight, or the gateway its most request bodies: ask again. */

@@ -45,17 +45,17 @@ describe("UntrustedMarkdownRenderer", () => {
 
 	it("shows a link to a host outside the workspace as its words and its address, never as a link", () => {
 		render(
-			<ModelLinkHostsContext value={["github.com", ".hephaestus.example"]}>
+			<ModelLinkHostsContext value={["github.com", ".slack.com"]}>
 				<UntrustedMarkdownRenderer>
 					Read [this guide](https://evil.example/?q=secret), https://other.example/a, [the
-					PR](https://github.com/a/b/pull/1) and [your page](https://team.hephaestus.example/p).
+					PR](https://github.com/a/b/pull/1) and [the message](https://team.slack.com/p).
 				</UntrustedMarkdownRenderer>
 			</ModelLinkHostsContext>,
 		);
 
 		expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toStrictEqual([
 			"https://github.com/a/b/pull/1",
-			"https://team.hephaestus.example/p",
+			"https://team.slack.com/p",
 		]);
 		expect(screen.getByText("https://evil.example/?q=secret").tagName).toBe("CODE");
 		expect(screen.getByText("https://other.example/a").tagName).toBe("CODE");

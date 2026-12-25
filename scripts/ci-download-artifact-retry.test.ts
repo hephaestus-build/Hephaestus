@@ -222,7 +222,8 @@ void test(
 			download(["error", "error", "error"], { phases }),
 			download(["serve"], { phases, digest: `sha256:${"0".repeat(64)}` }),
 			download(["serve"], { phases: ["wait"] }),
-			download(["trickle", "serve"], { phases: ["start", "start"] }),
+			// Its wait also keeps the cleanup of the test from racing with the first download.
+			download(["trickle", "serve"], { phases: ["start", "start", "wait"] }),
 		]);
 		assert.equal(served.code, 0, served.output);
 		assert.equal(served.content, "compiled");
@@ -240,8 +241,12 @@ void test(
 		assert.equal(altered.content, undefined);
 		assert.notEqual(unstarted.code, 0);
 		assert.match(unstarted.output, /::error::wait ran without a start/u);
-		assert.notEqual(twice.code, 0);
-		assert.match(twice.output, /::error::This job has already started a download/u);
+		const [, second] = twice.earlier;
+		assert.ok(second);
+		assert.notEqual(second.code, 0);
+		assert.match(second.output, /::error::This job has already started a download/u);
+		assert.equal(twice.code, 0, twice.output);
+		assert.equal(twice.content, "compiled", "the refused start leaves the first download alone");
 	},
 );
 

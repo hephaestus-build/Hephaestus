@@ -146,7 +146,7 @@ class TransferIssueAdapter implements ActionAdapter {
         } catch (ProductFeedbackIssues.Refused refused) {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
-            return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
+            return new ActionResult.NotWritten(FileIssueAdapter.HELD_WAIT);
         } catch (ProductFeedbackIssues.Limited limited) {
             // The executor waits until the limit ends. Before a write that spends no attempt.
             throw limited;

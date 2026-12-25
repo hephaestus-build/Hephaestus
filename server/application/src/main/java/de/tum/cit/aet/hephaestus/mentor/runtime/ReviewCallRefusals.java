@@ -16,8 +16,8 @@ import org.slf4j.event.Level;
 
 /**
  * Ends the attempt of a review call that the model gateway refused, in the same way for a person, a work place and a
- * team. Each refusal is counted by what it became, and its log line names the gateway's reason. It also records the last
- * answer of a session that the check refused.
+ * team. Each refusal is counted by what it became, and its log line names the gateway's reason, except for
+ * {@link #ONLY_COUNTED}. It also records the last answer of a session that the check refused.
  */
 public final class ReviewCallRefusals {
     private static final Logger log = LoggerFactory.getLogger(ReviewCallRefusals.class);
@@ -31,6 +31,9 @@ public final class ReviewCallRefusals {
      * stays apart and its line is a warning: a defect in the guard looks the same as work that was removed.
      */
     static final String GUARD_REFUSAL = "REVIEW_UNAVAILABLE";
+
+    /** Counted only, without a log line. */
+    private static final String ONLY_COUNTED = "INPUTS_GONE";
 
     /** Passing reasons of a call that the provider can bill. */
     private static final Set<String> PAID = Set.of("NO_ANSWER", "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE");
@@ -237,6 +240,7 @@ public final class ReviewCallRefusals {
             MentorAttempt.@Nullable EndReason end,
             boolean expected,
             String message) {
+        if (ONLY_COUNTED.equals(reason)) return;
         log.atLevel(expected ? Level.INFO : Level.WARN)
                 .addKeyValue("event.name", "mentor.review.call_refused")
                 .addKeyValue("workspace.id", call.review().workspaceId())

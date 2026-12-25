@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -23,5 +24,13 @@ public record EvidenceCitation(
     public EvidenceCitation withAnchor(ElementAnchor anchor) {
         return new EvidenceCitation(
                 sourceKind, sourcePath, path, side, commit, startLine, endLine, quote, verification, anchor);
+    }
+
+    /**
+     * The quote for a reader outside the server: a key in it is masked. {@link #quote} stays exact, because it is
+     * compared with the work.
+     */
+    public String shownQuote() {
+        return CredentialForm.withoutValues(quote);
     }
 }

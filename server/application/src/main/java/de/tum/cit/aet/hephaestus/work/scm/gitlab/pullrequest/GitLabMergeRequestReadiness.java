@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -59,7 +59,7 @@ public class GitLabMergeRequestReadiness {
     private final PullRequestReviewRepository reviewRepository;
     private final GitLabUserService gitLabUserService;
     private final ApplicationEventPublisher eventPublisher;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     public GitLabMergeRequestReadiness(
             PullRequestRepository pullRequestRepository,
@@ -67,13 +67,13 @@ public class GitLabMergeRequestReadiness {
             GitLabUserService gitLabUserService,
             ApplicationEventPublisher eventPublisher,
             PullRequestDiffBase diffBases,
-            PersonProcessingSuppression suppression) {
+            Removals removals) {
         this.pullRequestRepository = pullRequestRepository;
         this.diffBases = diffBases;
         this.reviewRepository = reviewRepository;
         this.gitLabUserService = gitLabUserService;
         this.eventPublisher = eventPublisher;
-        this.suppression = suppression;
+        this.removals = removals;
     }
 
     /**
@@ -272,7 +272,7 @@ public class GitLabMergeRequestReadiness {
 
     /** Whether the GitLab user {@code nativeId} is erased, or being erased: Hephaestus reads none of their reviews. */
     private boolean erased(long providerId, long nativeId) {
-        return suppression.isSuppressed(providerId, Long.toString(nativeId), null);
+        return removals.isRemoved(providerId, Long.toString(nativeId), null);
     }
 
     /** Why GitLab's answer does not describe the stored merge request, or {@code null} when it does. */

@@ -259,6 +259,42 @@ class LlmProxyServiceTest extends BaseUnitTest {
     }
 
     /**
+     * A review that has to capture its inputs again answers as an ended attempt does, counts under its own name, and
+     * its owner hears it. A review that is sealed captures nothing again, so its call ends with the inputs' own refusal.
+     */
+    @ParameterizedTest
+    @CsvSource({"INPUTS_OUTDATED, 409, inputs_outdated", "INPUTS_GONE, 410, inputs_gone"})
+    void shouldRefuseACallWhoseInputsMayNoLongerBeUsedBeforeCredentialsOrNetworkAccess(
+            ProxyRefusal refusal, int status, String tag) {
+        var routing = routing("openai-completions");
+        authenticate(routing);
+        when(requestPolicy.refusal(routing)).thenReturn(refusal);
+
+        var result = Objects.requireNonNull(controller.proxy(
+                request("POST", "/internal/llm/chat/completions"),
+                new MockHttpServletResponse(),
+                new HttpHeaders(),
+                jsonBody()));
+
+        assertThat(result.getStatusCode().value()).isEqualTo(status);
+        assertThat(result.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER)).isEqualTo(refusal.name());
+        assertThat(result.getBody())
+                .isEqualTo(
+                        refusal == ProxyRefusal.INPUTS_OUTDATED
+                                ? ProxyAttempt.ATTEMPT_ENDED
+                                : "The inputs of this review can no longer be used.");
+        verify(requestPolicy, times(refusal == ProxyRefusal.INPUTS_OUTDATED ? 1 : 0))
+                .inputsOutdated(routing);
+        assertThat(meterRegistry
+                        .get(AgentMetrics.LLM_PROXY_REFUSED)
+                        .tag("refusal", tag)
+                        .counter()
+                        .count())
+                .isEqualTo(1);
+        verifyNoInteractions(resolver, budgetGate, callLedger);
+    }
+
+    /**
      * A mentor attempt's call of team work that no team AI rule permits is refused before any credential, budget or
      * ledger read, on its first try and on every retry (#5411 A7 stage 2: zero model calls).
      */
@@ -1292,6 +1328,19 @@ class LlmProxyServiceTest extends BaseUnitTest {
             var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
             assertThat(answer.status()).isEqualTo(409);
             assertThat(answer.body()).isEqualTo(ProxyAttempt.ATTEMPT_ENDED);
+            assertThat(upstream.getRequestCount()).isZero();
+            verify(callLedger, never()).open(any(), any(), any(), any());
+        }
+
+        /** The choice is asked where the call leaves: one that came during the capacity wait sends nothing. */
+        @Test
+        void shouldRefuseACallWhoseInputsWentDuringTheCapacityWaitBeforeEgress() throws Exception {
+            var permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            when(requestPolicy.refusal(any())).thenReturn(null, ProxyRefusal.INPUTS_GONE);
+            var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+            assertThat(answer.status()).isEqualTo(410);
+            assertThat(answer.refusal()).isEqualTo("INPUTS_GONE");
             assertThat(upstream.getRequestCount()).isZero();
             verify(callLedger, never()).open(any(), any(), any(), any());
         }

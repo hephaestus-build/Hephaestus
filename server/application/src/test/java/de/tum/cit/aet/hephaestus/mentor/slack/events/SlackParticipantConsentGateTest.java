@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
@@ -26,13 +26,13 @@ class SlackParticipantConsentGateTest extends BaseUnitTest {
     private GitProviderRegistry providers;
 
     @Mock
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     private SlackParticipantConsentGate gate;
 
     @BeforeEach
     void setUp() {
-        gate = new SlackParticipantConsentGate(participantConsentRepository, providers, suppression);
+        gate = new SlackParticipantConsentGate(participantConsentRepository, providers, removals);
     }
 
     @Test
@@ -54,7 +54,7 @@ class SlackParticipantConsentGateTest extends BaseUnitTest {
     @Test
     void erasedPerson_isDeniedEvenWithoutWorkspaceOptOut() {
         when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
-        when(suppression.isSuppressed(3L, "U1", "T1")).thenReturn(true);
+        when(removals.isRemoved(3L, "U1", "T1")).thenReturn(true);
 
         assertThat(gate.ingestionAllowed(7L, "T1", "U1")).isFalse();
         assertThat(gate.ingestionAllowed(7L, "T2", "U1")).isTrue();

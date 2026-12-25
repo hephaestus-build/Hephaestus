@@ -72,6 +72,10 @@ public class ErasedNamespaceAdminController {
             description = "The workspace is not a purged personal workspace with this namespace left, or a connection"
                     + " is not one of its source-control connections",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The provider login is erased and its recovery record is pending (journal-pending)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ErasedNamespaceResultDTO> erase(@Valid @RequestBody ErasedNamespaceDTO request) {
         return ResponseEntity.ok(new ErasedNamespaceResultDTO(
                 namespaces.eraseConfirmed(CurrentAccount.requireId(), request.workspaceId(), request.connectionIds())));

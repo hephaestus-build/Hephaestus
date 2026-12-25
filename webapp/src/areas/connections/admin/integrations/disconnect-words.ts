@@ -19,6 +19,8 @@ interface ToolWords {
 	name: string;
 	/** What ends, besides the stored data. */
 	stops: string;
+	/** As `stops`, when the disconnect also revokes the access token at the provider. */
+	stopsWithToken?: string;
 	/** What a new connection starts again, what the admin does for it, and what stays lost. */
 	again: string;
 	/** What to do instead when only the credential is out of date. */
@@ -56,6 +58,8 @@ export const TOOL_WORDS: Readonly<Record<DisconnectTool, ToolWords>> = {
 	GITLAB: {
 		name: "GitLab",
 		stops: "Hephaestus stops syncing GitLab.",
+		stopsWithToken:
+			"Hephaestus stops syncing GitLab. It also revokes its access token in GitLab, but not while silent mode is on. Everything else that uses a revoked token loses access.",
 		again:
 			"Hephaestus syncs the work again. If you used selected projects, select them again. Erased results and feedback do not come back.",
 		answerSource: "this feedback",
@@ -104,7 +108,11 @@ const ERASED: Words<ErasedCategory> = {
 	COLLECTIONS: () => "The list of mirrored collections",
 	PRACTICE_RESULTS: ({ results }) => `Practice results about ${results}`,
 	FEEDBACK: () => "Feedback from those results",
-	ANSWERS: ({ answerSource }) => `Answers from Hephaestus that used ${answerSource}`,
+	// No record says which channel an answer used, so a Slack disconnect erases every answer that could have.
+	ANSWERS: ({ answerSource }, tool) =>
+		tool === "SLACK"
+			? `Everyone’s answers from Hephaestus that could have used ${answerSource}. With the default retention, those go back up to 400 days.`
+			: `Answers from Hephaestus that used ${answerSource}`,
 };
 
 /** Written to stand in one sentence. */
@@ -122,7 +130,7 @@ const KEPT: Words<KeptCategory> = {
 };
 
 const AT_PROVIDER: Words<ProviderStep> = {
-	REVOKE_ACCESS_TOKEN: () => "Revoke the access token yourself.",
+	REVOKE_ACCESS_TOKEN: () => "Revoke the access token yourself if nothing else uses it.",
 	REVOKE_API_KEY: () => "Revoke the API key yourself.",
 	REMOVE_APP: () => "Remove the Hephaestus app if no other workspace uses it.",
 };
@@ -138,6 +146,14 @@ function wordsFor(
 		(value) => definitionFor(registry, value, undefined)?.(TOOL_WORDS[tool], tool) ?? unknown,
 	);
 	return [...new Set(words)];
+}
+
+/** Without a list, or with the step for a person in it, nothing says that the token ends. */
+export function stopsWords(tool: DisconnectTool, effects: DisconnectEffects | undefined): string {
+	const { stops, stopsWithToken = stops } = TOOL_WORDS[tool];
+	return effects === undefined || effects.atProvider.includes("REVOKE_ACCESS_TOKEN")
+		? stops
+		: stopsWithToken;
 }
 
 export function disconnectWords(tool: DisconnectTool, effects: DisconnectEffects) {

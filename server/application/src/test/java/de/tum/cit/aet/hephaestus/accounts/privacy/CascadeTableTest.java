@@ -209,13 +209,19 @@ class CascadeTableTest extends BaseUnitTest {
                             "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
                                     + "shouldStoreAndReplayTheNoteOfAContextToolResultWhenTheAgentSentItsOutput",
                             "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
-                                    + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote"),
+                                    + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote",
+                            "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
+                                    + "shouldStartTheNextTurnFromTheQuestionWhenTheTurnSummarizedWhatItHadRead",
+                            "mentor.conversation.StoredToolOutputMigrationTest#"
+                                    + "shouldReplaceEachStoredOutputByTheNoteThatTheServerWrites",
+                            "mentor.conversation.StoredToolOutputMigrationTest#"
+                                    + "shouldReplaceEachSummaryAndChangeNoOtherRow"),
                     "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
                             + " context tool's result as its note, never its output, and this release's path renders an"
-                            + " older row's output as its note (ADR 0154). A running turn stores no summary after the"
-                            + " erasure commits, because its sandbox is revoked. Rows that an earlier release stored"
-                            + " keep their output until the migration of ADR 0154 decision 5 converts them, or the copy"
-                            + " retention erases them."),
+                            + " older row's output as its note (ADR 0154). A turn stores no summary that it wrote after"
+                            + " its question, because that summary can quote an output. A running turn stores no summary after the"
+                            + " erasure commits, because its sandbox is revoked. The upgrade replaced the outputs"
+                            + " and the summaries that an earlier release stored (ADR 0154, decision 5)."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.CONVERSATION_COPY,
@@ -226,9 +232,7 @@ class CascadeTableTest extends BaseUnitTest {
                             PERSON_ERASURE + "shouldDeleteTheSummaryAndSearchResultOfTheErasedDevelopersConversation",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable"),
                     "The erasure redacts every copying tool result of the person's workspaces, with the summaries that"
-                            + " cover one, and deletes the person's own conversations. Gap, owned by #4979: a result"
-                            + " that the Slack copy retention erased earlier leaves its answer, and a later summary over"
-                            + " that answer stays."),
+                            + " cover one, and deletes the person's own conversations."),
             new Cell(CascadeCause.NARROWING, CascadeDependent.CONVERSATION_COPY, Action.KEEP, List.of(), NARROWING_GAP),
             // ANSWERING_TURN
             new Cell(
@@ -316,6 +320,7 @@ class CascadeTableTest extends BaseUnitTest {
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenSlackIsDisconnected",
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenASlackChannelIsErased",
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed",
+                            BASIS + "shouldKeepAnAnswerFromBeforeTheChannelWasReadWhenASlackChannelIsErased",
                             CLAIMED + "shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn",
                             OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItIsTombstoned",
                             OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItsCollectionIsRemoved",
@@ -340,6 +345,8 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             PERSON_ERASURE + "shouldEraseTheToolResultsOfTurnsThatRanWhileTheErasureFailedAndResumed",
                             PERSON_ERASURE + "shouldEraseAnAnswerThatUsesEarlierContextWithoutAnotherToolCall",
+                            PERSON_ERASURE + "shouldEraseTheAnswerAfterAToolResultThatTheRetentionErased",
+                            PERSON_ERASURE + "shouldEraseTheAnswersWhereAChannelOfThePersonsSlackWasRead",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable",
                             CLAIMED + "shouldRedactALaterAnswerThatReadTheMessageWhichShowedTheFeedback",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnErasedOutlineCopy"),
@@ -632,6 +639,7 @@ class CascadeTableTest extends BaseUnitTest {
     static final Set<String> STORE_ROWS = Set.of(
             "PostgreSQL GitHub App installations",
             "PostgreSQL MCP client grants",
+            "PostgreSQL Mentoring Plans",
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
             "PostgreSQL Slack mirror",
@@ -640,6 +648,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL `llm_usage_event`",
             "PostgreSQL account passkeys",
             "PostgreSQL account, identity and authentication rows",
+            "PostgreSQL captured work for a private review",
             "PostgreSQL commit link corrections",
             "PostgreSQL contributor profiles",
             "PostgreSQL conversations",
@@ -724,6 +733,8 @@ class CascadeTableTest extends BaseUnitTest {
             "config_audit_event",
             "config_audit_event_acting_account",
             "config_audit_event_membership_subject",
+            "captured_version",
+            "captured_work",
             "connection_audit",
             "consent_decision",
             "conversation",
@@ -773,6 +784,7 @@ class CascadeTableTest extends BaseUnitTest {
             "mentor_place",
             "mentor_request",
             "mentor_source",
+            "mentoring_plan_person",
             "milestone",
             "notification_subscription",
             "oauth_state_nonce",

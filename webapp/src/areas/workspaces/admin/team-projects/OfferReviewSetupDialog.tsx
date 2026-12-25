@@ -33,7 +33,7 @@ import {
 export interface OfferReviewSetupDialogProps {
 	/** The team that is offered a setup; `null` keeps the dialog closed. */
 	team: TeamProjectRow | null;
-	/** Every active practice. The dialog lists those that review team work. */
+	/** Every practice in use. The dialog lists those that review team work. */
 	practices: readonly TeamReviewPractice[];
 	pending: boolean;
 	/** The server's reason for refusing the offer, shown beside the choice that earned it. */
@@ -101,12 +101,12 @@ function OfferContent({
 			key: practice.slug,
 			text: `${practice.name} leaves the setup: Hephaestus gives no review for it.`,
 		}));
-	// A practice that is no longer active cannot be offered either.
+	// A practice that is no longer in use cannot be offered either.
 	for (const slug of team.reviewSetup?.practiceSlugs ?? []) {
 		if (!practices.some((practice) => practice.slug === slug)) {
 			leaving.push({
 				key: slug,
-				text: `${slug} leaves the setup: it is no longer an active practice.`,
+				text: `${slug} leaves the setup: it is no longer in use.`,
 			});
 		}
 	}
@@ -175,7 +175,9 @@ function OfferContent({
 										<FieldContent>
 											<FieldLabel>{practice.name}</FieldLabel>
 											<FieldDescription>
-												Reviewed by {REVIEWED_BY_LABELS[practice.reviewedBy]}.
+												{practice.stopped
+													? "Stopped."
+													: `Reviewed by ${REVIEWED_BY_LABELS[practice.reviewedBy]}.`}
 												{why !== null && ` ${why}`}
 											</FieldDescription>
 										</FieldContent>

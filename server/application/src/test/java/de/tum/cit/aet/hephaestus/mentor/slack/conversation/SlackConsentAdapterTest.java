@@ -81,6 +81,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 started ? 2 : 1,
                 1L,
                 started,
+                false,
                 null,
                 proof -> proof.getAsBoolean(),
                 null);
@@ -170,7 +171,8 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 .thenAnswer(admittedPost(invocation -> {
                     throw new SlackSendException(WS, CHANNEL, "ratelimited", 120_000);
                 }));
-        assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(2)));
+        assertThat(adapter.execute(attempt(false, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(2)));
     }
 
     @Test
@@ -251,6 +253,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
             throw new SlackSendException(WS, CHANNEL, "no_active_slack_connection");
         });
 
-        assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
+        assertThat(adapter.execute(attempt(false, false)))
+                .isEqualTo(new ActionResult.NotWritten(Duration.ofMinutes(5)));
     }
 }

@@ -27,6 +27,32 @@ erDiagram
         TIMESTAMPTZ ingested_at "NOT NULL"
     }
 
+    CapturedVersion {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        BIGINT work_id FK,UK "NOT NULL"
+        INTEGER sequence_number UK "NOT NULL"
+        UUID request_key UK "NOT NULL"
+        VARCHAR(200) title
+        BYTEA content "NOT NULL"
+        VARCHAR(64) content_sha256 "NOT NULL"
+        VARCHAR(64) normalizer_id "NOT NULL"
+        INTEGER normalizer_version "NOT NULL"
+        VARCHAR(16) extent "NOT NULL"
+        TIMESTAMPTZ captured_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
+    }
+
+    CapturedWork {
+        BIGINT id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        BIGINT account_id FK,UK "NOT NULL"
+        VARCHAR(64) kind UK "NOT NULL"
+        UUID source_key UK "NOT NULL"
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     CommitContributor {
         BIGINT id PK
         BIGINT commit_id FK,UK "NOT NULL"
@@ -82,6 +108,12 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         TIMESTAMPTZ last_event_at
         VARCHAR(128) last_event_type
+    }
+
+    DeletedItem {
+        BIGINT repository_id PK,FK
+        VARCHAR(16) kind PK
+        BIGINT native_id PK
     }
 
     GitCommit {
@@ -224,6 +256,8 @@ erDiagram
         TEXT path
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ removed_at
+        BIGINT source_provider_id
+        BIGINT source_native_id
     }
 
     ItemEvent {
@@ -655,12 +689,16 @@ erDiagram
     User ||--o{ ActivityEvent : references
     Repository ||--o{ ActivityEvent : has
     Workspace ||--o{ ActivityEvent : has
+    CapturedWork ||--o{ CapturedVersion : has
+    Account ||--o{ CapturedWork : has
+    Workspace ||--o{ CapturedWork : has
     GitCommit ||--o{ CommitContributor : has
     User ||--o{ CommitContributor : has
     GitCommit ||--o{ CommitFileChange : has
     Repository ||--o{ CommitIdentityResolution : has
     GitCommit ||--o{ CommitIdentityResolution : has
     CommitContributor ||--o{ CommitIdentityResolution : has
+    Repository ||--o{ DeletedItem : has
     User ||--o{ GitCommit : authored_by
     User ||--o{ GitCommit : references
     Repository ||--o{ GitCommit : has

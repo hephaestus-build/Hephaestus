@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeGroups;
@@ -65,7 +64,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(queries.inUseById(workspace, ids)).containsOnlyKeys(id);
         assertThat(labels.assignedPractices(workspace, ids))
                 .containsOnlyKeys(id)
-                .containsEntry(id, new AssignedPractice(own.getSlug(), own.getEditedIn()));
+                .containsEntry(id, new AssignedPractice(own.getSlug()));
         assertThat(queries.versions(workspace, pins)).containsOnlyKeys(pin);
         assertThat(labels.scanScopes(workspace, pins)).containsOnlyKeys(pin);
         assertThat(labels.versionsWithCurrentDigest(workspace, pins)).containsExactly(pin);
@@ -136,10 +135,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 5,
                 null,
                 PracticeState.DRAFT,
-                null,
                 null));
-        draft.setEditedIn(PracticeEditedIn.REPOSITORY);
-        practices.saveAndFlush(draft);
         long id = draft.getId();
         String slug = draft.getSlug();
         long pin = Objects.requireNonNull(draft.getCurrentVersion().getId());
@@ -164,8 +160,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEmpty();
         assertThat(practices.findMaxPosition(workspace, groupId)).isEqualTo(-1);
         assertThat(practices.findMaxPositionWithDrafts(workspace, groupId)).isEqualTo(5);
-        assertThat(practices.findEditedIn(workspace, PracticeEditedIn.REPOSITORY))
-                .isEmpty();
         assertThat(queries.inUse(workspace)).extracting(PracticeFacts::id).doesNotContain(id);
         assertThat(queries.inUseForKind(workspace, draft.getKind()))
                 .extracting(PracticeFacts::id)
@@ -178,8 +172,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
         assertThat(labels.matchingPracticeIds(workspace, slug, null)).containsExactly(id);
         assertThat(labels.versionsWithCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
-        assertThat(labels.assignedPractices(workspace, Set.of(id)))
-                .containsEntry(id, new AssignedPractice(slug, PracticeEditedIn.REPOSITORY));
+        assertThat(labels.assignedPractices(workspace, Set.of(id))).containsEntry(id, new AssignedPractice(slug));
         assertThat(practices.existsWithDraftsByWorkspaceIdAndSlug(workspace, slug))
                 .isTrue();
         assertThat(practices.findWithDraftsByWorkspaceId(workspace))
@@ -220,7 +213,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 null,
                 PracticeState.DRAFT,
-                null,
                 null));
         long draftId = draft.getId();
         long firstId = Objects.requireNonNull(first.getId());

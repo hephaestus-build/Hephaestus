@@ -160,7 +160,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 .doesNotContain(own.toString());
         if (state == Active.FAILED) fail(request);
 
-        var received = feedbackExport.received(teammate);
+        var received = received();
 
         assertThat(received)
                 .extracting(AccountFeedbackExport.Received::feedbackId)
@@ -191,7 +191,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
     void shouldExportTheTextWhileTheRequestIsAPreview() {
         personData.preview(administrator, null, List.of(erased));
 
-        assertThat(feedbackExport.received(teammate))
+        assertThat(received())
                 .filteredOn(row -> row.feedbackId().equals(derived))
                 .singleElement()
                 .satisfies(row -> {
@@ -209,7 +209,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         fail(admit());
         jdbc.update("DELETE FROM feedback_basis WHERE feedback_id=?", derived);
 
-        assertThat(feedbackExport.received(teammate))
+        assertThat(received())
                 .filteredOn(row -> row.feedbackId().equals(derived))
                 .singleElement()
                 .satisfies(row -> {
@@ -231,7 +231,7 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 Timestamp.from(AT.plusSeconds(60)));
         fail(admit());
 
-        assertThat(feedbackExport.received(teammate))
+        assertThat(received())
                 .filteredOn(row -> row.feedbackId().equals(derived))
                 .singleElement()
                 .satisfies(row -> {
@@ -578,7 +578,13 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
                 accountRepository,
                 assembler,
                 new ErasableExportSources(
-                        conversations, accountId -> List.of(), feedback, ignored -> null, ignored -> List.of()),
+                        conversations,
+                        accountId -> List.of(),
+                        feedback,
+                        ignored -> null,
+                        ignored -> List.of(),
+                        ignored -> List.of(),
+                        ignored -> List.of()),
                 mapper,
                 writer,
                 new PrivacyJobMetrics(new SimpleMeterRegistry()),
@@ -591,6 +597,12 @@ class ErasurePendingAccountExportIntegrationTest extends AbstractWorkspaceIntegr
         worker.generate(exportId, accountId);
         assertThat(read(exportId, accountId).getStatus()).isEqualTo(AccountExport.Status.READY);
         return exportId;
+    }
+
+    /** What the export holds, read in a transaction, as the worker reads it under the owner's fence. */
+    private List<AccountFeedbackExport.Received> received() {
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactionManager).execute(status -> feedbackExport.received(teammate)));
     }
 
     private long seedExport(long accountId) {

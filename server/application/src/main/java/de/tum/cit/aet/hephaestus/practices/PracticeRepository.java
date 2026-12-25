@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.practices;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -14,7 +12,6 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 
 /**
  * Each query here names the state, so a draft never reaches selection, a member or a review (ADR 0118 decision 7). Where
@@ -72,10 +69,10 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     Optional<Practice> findWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
-    record AssignmentLabel(long id, String slug, PracticeEditedIn editedIn) {}
+    record AssignmentLabel(long id, String slug) {}
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeRepository$AssignmentLabel(p.id, p.slug, p.editedIn)
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeRepository$AssignmentLabel(p.id, p.slug)
         FROM Practice p WHERE p.workspace.id = :workspaceId AND p.id IN :ids
         """)
     List<AssignmentLabel> assignmentLabelsWithDrafts(long workspaceId, Collection<Long> ids);
@@ -84,9 +81,10 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeRepository$SlugId(p.slug, p.id)
-        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.state = :state AND p.slug IN :slugs
+        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.slug IN :slugs
+          AND p.state <> de.tum.cit.aet.hephaestus.practices.model.PracticeState.DRAFT
         """)
-    List<SlugId> idsBySlug(long workspaceId, Collection<String> slugs, PracticeState state);
+    List<SlugId> idsBySlug(long workspaceId, Collection<String> slugs);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     @Query("""
@@ -130,14 +128,4 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     boolean existsByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
     boolean existsWithDraftsByWorkspaceIdAndSlug(Long workspaceId, String slug);
-
-    @EntityGraph(attributePaths = {"group", "currentVersion"})
-    List<Practice> findByWorkspaceIdAndStateOrderBySlugAsc(Long workspaceId, PracticeState state);
-
-    /** The practices of a workspace that one source edits. Spring Data would read {@code EditedIn} as an IN clause. */
-    @Query("""
-        SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.editedIn = :editedIn
-        AND p.state <> de.tum.cit.aet.hephaestus.practices.model.PracticeState.DRAFT
-        """)
-    List<Practice> findEditedIn(@Param("workspaceId") Long workspaceId, @Param("editedIn") PracticeEditedIn editedIn);
 }

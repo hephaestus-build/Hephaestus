@@ -241,6 +241,33 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldBindTheEarlierWorkspaceOfAPersonalAccountWhenApprovalIsNeededForANewOne() {
+        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
+        when(gitHubInstallations.lockWorkspaceOfPerson(ACCOUNT)).thenReturn(Optional.of(WORKSPACE));
+        when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
+
+        assertThat(report(AccountType.USER).workspaceId()).isEqualTo(WORKSPACE);
+
+        verify(gitHubInstallations).reopen(WORKSPACE);
+        verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, AccountType.USER, WORKSPACE);
+    }
+
+    @Test
+    void shouldReopenNoWorkspaceWhenTheInstallationIsDeclinedOrItsPersonIsErased() {
+        lenient().when(gitHubInstallations.lockWorkspaceOfPerson(ACCOUNT)).thenReturn(Optional.of(WORKSPACE));
+        when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
+        assertThat(report(AccountType.USER).workspaceId()).isNull();
+
+        when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(false);
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        assertThat(report(AccountType.USER).workspaceId()).isNull();
+
+        verify(gitHubInstallations, never()).lockWorkspaceOfPerson(anyLong());
+        assertNothingBound();
+    }
+
+    @Test
     void shouldLeaveNoRequestWhenTheInstallationIsDecided() {
         when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
         lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);

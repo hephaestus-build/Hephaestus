@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TrialSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Objects;
@@ -57,7 +58,8 @@ public class PracticeTrialService {
     private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
     private final TrialTargets targets;
-    private final TrialSuppression suppression;
+    private final Removals removals;
+    private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
 
     /**
@@ -237,12 +239,12 @@ public class PracticeTrialService {
                 .orElse(null);
         if (review == null || !Objects.equals(review.requestedById(), accountId)) return false;
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
-        if (suppression.isTrialSuppressed(trialId)) return false;
+        if (removals.isHeld(Removals.Held.TRIAL, trialId)) return false;
         // The report outlives the removal of the work that it read, on the web too.
         var item = items.findAlsoRemoved(workspaceId, review.itemId()).orElse(null);
         if (item == null
                 || (item.sourceId() != null
-                        && suppression.isSourceSuppressed(
+                        && sourceSuppressions.isSuppressed(
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
         if (review.audience() == ReviewAudience.TEAM || item.kind().isTeamWork())
             return targets.mayReadTeamDetail(workspaceId, review, accountId);
@@ -251,7 +253,7 @@ public class PracticeTrialService {
                 .filter(Objects::nonNull)
                 .map(detail -> detail.path("developerId"))
                 .filter(JsonNode::isIntegralNumber)
-                .noneMatch(developer -> suppression.isAccountSuppressed(developer.longValue()));
+                .noneMatch(developer -> removals.isAccountRemoved(developer.longValue()));
     }
 
     private static TrialOutcomeDTO outcome(ResultCandidate candidate) {
@@ -302,7 +304,7 @@ public class PracticeTrialService {
                         citation.path(),
                         citation.startLine(),
                         citation.endLine(),
-                        citation.quote()))
+                        citation.shownQuote()))
                 .toList();
     }
 }

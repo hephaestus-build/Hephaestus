@@ -20,7 +20,6 @@ const meta = preview.meta({
 		workspaceSlug: "demo",
 		practiceSlug: "thin-controllers",
 		practiceName: "Thin controllers",
-		editedIn: "HEPHAESTUS",
 		reviewId: REVIEW,
 		run: practiceScriptRuns.returned,
 	},
@@ -66,19 +65,6 @@ export const FailedScript = meta.story({
 	play: async ({ canvas }) => {
 		const link = canvas.getByRole("link", { name: /^Edit the script/u });
 		await expect(link.getAttribute("href")).toContain("practice-edit");
-	},
-});
-
-/**
- * A practice edited in the practice repository keeps its script in its folder there, so the link opens
- * its read-only level, which names the repository and offers Edit in Hephaestus.
- */
-export const FailedScriptEditedInRepository = meta.story({
-	args: { run: practiceScriptRuns.failed, details: false, editedIn: "REPOSITORY" },
-	play: async ({ canvas }) => {
-		const link = canvas.getByRole("link", { name: /^Open in Practice setup/u });
-		await expect(link.getAttribute("href")).not.toContain("practice-edit");
-		await expect(canvas.queryByRole("link", { name: /^Edit the script/u })).not.toBeInTheDocument();
 	},
 });
 

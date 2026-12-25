@@ -496,6 +496,7 @@ class MentorReviewRunnerTest {
         "AI_CHOICE, CONSENT_CHANGED",
         "TEAM_AI_NOT_PERMITTED, AUTHORIZATION_CHANGED",
         "AUTHORITY_CHANGED, AUTHORIZATION_CHANGED",
+        "INPUTS_GONE, AUTHORIZATION_CHANGED",
         "REVIEW_UNAVAILABLE, AUTHORIZATION_CHANGED",
         "ROUTE_CHANGED, NOT_ADMITTED",
         "ATTEMPT_ENDED, STALE_ATTEMPT"
@@ -873,6 +874,33 @@ class MentorReviewRunnerTest {
         assertThat(kept().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED);
         assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED))
                 .isOne();
+    }
+
+    /** The words of a refusal can hold a number of the person's feedback: only the model reads them. */
+    @Test
+    void shouldGiveTheWordsOfARefusalOnlyToTheModel() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED, List.of("The summary: 7919791979197.")));
+        var logger = (Logger) LoggerFactory.getLogger("de.tum.cit.aet.hephaestus.mentor");
+        var lines = new ListAppender<ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            runner.run(ACCOUNT);
+        } finally {
+            logger.detachAppender(lines);
+        }
+
+        assertThat(asked(3).getLast().prompt().input()).contains("7919791979197");
+        assertThat(kept().decision().toString()).contains("TEXT_REFUSED").doesNotContain("7919791979197");
+        assertThat(lines.list)
+                .isNotEmpty()
+                .extracting(line -> line.getFormattedMessage() + line.getKeyValuePairs())
+                .noneMatch(line -> line.contains("7919791979197"));
+        assertThat(meters.getMeters())
+                .noneMatch(meter -> meter.getId().toString().contains("7919791979197"));
     }
 
     /** The answer to the second correction is submitted like a first one. */
@@ -1490,6 +1518,7 @@ class MentorReviewRunnerTest {
         "AI_CHOICE, true, CONSENT_CHANGED, consent_changed",
         "TEAM_AI_NOT_PERMITTED, true, AUTHORIZATION_CHANGED, authorization_changed",
         "AUTHORITY_CHANGED, true, AUTHORIZATION_CHANGED, authorization_changed",
+        "INPUTS_GONE, true, AUTHORIZATION_CHANGED, authorization_changed",
         "ROUTE_CHANGED, true, NOT_ADMITTED, not_admitted",
         "BUDGET, true, LIMITS_CHANGED, limits_changed",
         "REVIEW_UNAVAILABLE, true, AUTHORIZATION_CHANGED, review_unavailable",
@@ -1514,6 +1543,29 @@ class MentorReviewRunnerTest {
                         .counter()
                         .count())
                 .isOne();
+    }
+
+    /** A refusal that is private to the people of the review is counted, and no line names the review with it. */
+    @ParameterizedTest
+    @CsvSource({"AUTHORITY_CHANGED, 1", "INPUTS_GONE, 0"})
+    void shouldOnlyCountARefusalForInputsThatCanNoLongerBeUsed(String reason, int lines) {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));
+        var logger = (Logger) LoggerFactory.getLogger(ReviewCallRefusals.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            runner.run(ACCOUNT);
+
+            assertThat(logged(appender)).hasSize(lines);
+            assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED)
+                            .tag("refusal", "authorization_changed")
+                            .counter()
+                            .count())
+                    .isOne();
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */

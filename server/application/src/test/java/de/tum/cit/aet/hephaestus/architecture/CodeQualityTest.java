@@ -480,8 +480,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
                     // ConnectionProviderResourceCleanup is server-only.
                     "ExactPersonIdentityResolver",
-                    "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
-                    // this source.
                     "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabUserService", // Always present for the GitLab processors; its GraphQL client beans exist
                     // only

@@ -5,8 +5,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What a review's jobs store that can quote the reviewed work: their output, which holds the measured candidates, and
- * the copy of the work that they keep for a composition.
+ * What a review's jobs store that can quote the reviewed work: their output, which holds the measured candidates, with
+ * the outcome and the measurement's end beside it, and the copy of the work that they keep for a composition.
  */
 public interface ReviewJobOutputs {
     /** The reviews among {@code reviewIds} with a job that still stores its output or a copy of the work. */

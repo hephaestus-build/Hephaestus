@@ -6,7 +6,7 @@ import { minimatch } from "minimatch";
 import { parse } from "yaml";
 
 import { pathFilters } from "./check-affected.ts";
-import { evaluateTierOutput, type TierRun } from "./ci-contract-support.ts";
+import { evaluateTierOutput, expandExpressions, type TierRun } from "./ci-contract-support.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { isRecord } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
@@ -51,16 +51,16 @@ void test("a merge group that changes the server image starts that image and its
 	}
 
 	const job = record(jobs["Server-image"], "Server-image");
-	assert.deepEqual(job.needs, ["detect-changes", "Docker"]);
+	assert.deepEqual(job.needs, ["detect-changes", "Image-build"]);
 	for (const condition of [
 		/needs\.detect-changes\.outputs\.queue-server-image == 'true'/u,
-		/needs\.Docker\.outputs\.server-digest != ''/u,
-		/needs\.Docker\.outputs\.postgres-digest != ''/u,
+		/fromJSON\(needs\.Image-build\.outputs\.amd64-digests \|\| '\{\}'\)\.server != ''/u,
+		/fromJSON\(needs\.Image-build\.outputs\.amd64-digests \|\| '\{\}'\)\.postgres != ''/u,
 	]) {
 		assert.match(String(job.if), condition);
 	}
 
-	// Every selected platform of the merge group's image index starts on a runner of its own architecture.
+	// Every selected platform of the merge group's images starts on a runner of its own architecture.
 	assert.match(String(outputs.platforms), /'\["linux\/amd64","linux\/arm64"\]'/u);
 	const strategy = record(job.strategy, "Server-image.strategy");
 	// fail-fast-Server-image waits for the whole job, so a failed leg must cancel the other one.
@@ -82,6 +82,29 @@ void test("a merge group that changes the server image starts that image and its
 	const env = record(startup?.env, "startup env");
 	assert.match(String(env.BASE_SERVER_IMAGE), /\/server:main$/u);
 	assert.match(String(env.PLATFORM), /^\$\{\{ matrix\.platform \}\}$/u);
+	// Each leg starts what the build of its own platform pushed: no index exists yet, and no tag is read.
+	const outputsOfBuild = {
+		"amd64-digests": '{"server":"sha256:server-amd64","postgres":"sha256:postgres-amd64"}',
+		"arm64-digests": '{"server":"sha256:server-arm64","postgres":"sha256:postgres-arm64"}',
+	};
+	for (const [platform, own] of [
+		["linux/amd64", "amd64"],
+		["linux/arm64", "arm64"],
+	] as const) {
+		for (const [variable, image] of [
+			["SERVER_IMAGE", "server"],
+			["POSTGRES_IMAGE", "postgres"],
+		] as const) {
+			assert.equal(
+				expandExpressions(env[variable], {
+					github: { repository_owner: "owner" },
+					matrix: { platform },
+					needs: { "Image-build": { outputs: outputsOfBuild } },
+				}),
+				`ghcr.io/owner/${image}@sha256:${image}-${own}`,
+			);
+		}
+	}
 	// A leg on the wrong architecture would start another platform's image, so it fails first.
 	assert.match(
 		String(startup?.run),
@@ -93,8 +116,8 @@ void test("a merge group that changes the server image starts that image and its
 	);
 
 	// A merge group aliases nothing, so the job needs this group's own PostgreSQL image.
-	const docker = record(record(jobs.Docker, "Docker").with, "Docker.with");
-	for (const expression of [docker.postgres_image_changed, docker.postgres]) {
+	const images = record(record(jobs["Image-build"], "Image-build").with, "Image-build.with");
+	for (const expression of [images.postgres_image_changed, images.postgres]) {
 		assert.match(
 			String(expression),
 			/needs\.detect-changes\.outputs\.queue-server-image == 'true'/u,
@@ -126,6 +149,7 @@ void test("the arm64 image starts for a change that can break one platform alone
 		".github/actions/setup-helm/action.yml",
 		".github/ci-tools/helm.json",
 		".github/ci-tools/pack.json",
+		".github/workflows/ci-images.yml",
 		".github/workflows/cicd.yml",
 		".github/workflows/reusable-docker-build.yml",
 		".java-version",

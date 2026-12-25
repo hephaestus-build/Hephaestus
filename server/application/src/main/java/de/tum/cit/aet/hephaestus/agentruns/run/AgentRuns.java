@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -74,6 +76,7 @@ public class AgentRuns {
     private final AgentCapacityProperties capacity;
     private final MeterRegistry meters;
     private final AuthorityGenerations generations;
+    private final Members members;
     private final AgentRunTiming timing;
     private final List<AgentRunHandler> handlers;
 
@@ -104,12 +107,14 @@ public class AgentRuns {
             AgentCapacityProperties capacity,
             MeterRegistry meters,
             AuthorityGenerations generations,
+            Members members,
             AgentRunTiming timing,
             @Lazy List<AgentRunHandler> handlers) {
         this.runs = runs;
         this.capacity = capacity;
         this.meters = meters;
         this.generations = generations;
+        this.members = members;
         this.timing = timing;
         this.handlers = handlers;
         // Registered at start, so a percentile over a band that has had no claim yet reads a series.
@@ -225,10 +230,11 @@ public class AgentRuns {
      * run while another of the subject leases in a concurrent transaction fails on the unique index of the leased
      * subject, and rolls the caller back.
      *
-     * <p>No run is leased while its stamp names authority that ended: a workspace that left active or narrowed, or an
-     * account that left active or lost a link. The run stays queued for its owner. The check reads the stamp and the
-     * generations without a lock, before the claim locks the run, so it takes no lock out of the owner-then-run order.
-     * A narrowing that commits after the check meets the run at its next boundary ({@link AgentRunAuthority}).
+     * <p>No run in a workspace is leased unless {@link Members} lets its work go on now for the person whom it serves,
+     * and no account run while its stamp names an account that left active or lost a link. The run stays queued for its
+     * owner. The check takes no lock, and it comes before the claim locks the run, so it stays out of the
+     * owner-then-run order. A change that commits after the check meets the run at its next boundary ({@link
+     * AgentRunAuthority}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<AgentRunLease> claimServer(AgentRunRef run) {
@@ -243,21 +249,20 @@ public class AgentRuns {
                 .map(this::leased);
     }
 
-    /** Whether the generation that the stamp names is still the current one, as {@link AgentRunAuthority} rechecks it. */
+    /** As {@link AgentRunAuthority} rechecks it, but a run whose workspace is paused or closing waits in the queue. */
     private boolean authorityHolds(AgentRunRef run, AgentRunRepository.ServerStamp stamped) {
-        AuthorizationStamp stamp = stamped.getStamp();
-        Long requested = stamp.account();
-        OptionalLong current;
-        if (requested == null) {
-            requested = stamp.workspace();
-            current = generations.workspace(run.workspaceId());
-        } else {
-            OptionalLong account = handler(stamped.getKind()).account(run);
-            current = account.isPresent() && accounts != null
-                    ? accounts.active(account.getAsLong())
-                    : OptionalLong.empty();
-        }
-        return current.isPresent() && requested != null && current.getAsLong() == requested;
+        AgentRunHandler handler = handler(stamped.getKind());
+        Long requested = stamped.getStamp().account();
+        if (requested == null)
+            return handler instanceof WorkspaceRunHandler owner
+                    && owner.work(run)
+                            .map(members::mayServe)
+                            .filter(ServingAnswer.Go.class::isInstance)
+                            .isPresent();
+        OptionalLong account = handler.account(run);
+        OptionalLong current =
+                account.isPresent() && accounts != null ? accounts.active(account.getAsLong()) : OptionalLong.empty();
+        return current.isPresent() && current.getAsLong() == requested;
     }
 
     /**
@@ -285,7 +290,7 @@ public class AgentRuns {
                 previous.getConcurrencyKey(),
                 previous.getAuthorizationStamp(),
                 Math.max(lastEpoch, previous.getLeaseEpoch()),
-                previous.getAttempt() + (charge == Charge.SPEND ? 1 : 0),
+                previous.getAttempt() + AgentRunLife.spent(charge),
                 startWithin(previous, startWithin),
                 delay,
                 executionWindow,
@@ -623,12 +628,11 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean requeue(AgentRunFence fence, Charge charge, Duration delay, @Nullable AgentRunHold hold) {
-        int spent = charge == Charge.SPEND ? 1 : 0;
         boolean requeued = runs.requeue(
                         fence.runId(),
                         fence.workspaceId(),
                         fence.epoch(),
-                        spent,
+                        AgentRunLife.spent(charge),
                         seconds(delay),
                         hold == null ? null : hold.name())
                 == 1;
@@ -710,7 +714,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public EndOutcome end(AgentRunFence fence, AgentRunStopReason reason) {
-        if (reason == AgentRunStopReason.ATTEMPTS_EXHAUSTED || reason == AgentRunStopReason.NOT_STARTED)
+        if (!AgentRunLife.holderEndsWith(reason))
             throw new IllegalArgumentException("Only the run reaper ends work with this reason");
         requireOwnerLock(fence.run());
         if (runs.end(fence.runId(), fence.workspaceId(), fence.epoch(), reason.name()) == 1) {
@@ -884,8 +888,7 @@ public class AgentRuns {
         var run = held.orElseThrow();
         Instant now = runs.databaseClock();
         Instant workNow = Objects.requireNonNullElse(timing.replayNow(), now);
-        Instant deadline = run.getDeadline();
-        return run.getLeasedUntil().isAfter(now) && (deadline == null || deadline.isAfter(workNow));
+        return AgentRunLife.holds(run.getLeasedUntil(), run.getDeadline(), now, workNow);
     }
 
     /**

@@ -43,8 +43,10 @@ client.setConfig({ baseUrl: environment.serverUrl });
 // builds the timeout error again outside it, so only the discarded attempts skip the print.
 const { getElementError } = getConfig();
 configure({
-	// Match rendered text separately from the copy UI SDK writes into its shared live regions.
-	defaultIgnore: "script, style, [hidden], [hidden] *, [data-ui-sdk-announcer]",
+	// Match rendered text separately from the copy UI SDK writes into its shared live regions, which
+	// it appends to the body. A text query asks this for each element, and jsdom answers a selector
+	// with a `data-` attribute several times slower.
+	defaultIgnore: "script, style, [hidden], [hidden] *, body > [aria-live]",
 	getElementError(message, container) {
 		if (Reflect.get(getConfig(), "_disableExpensiveErrorDiagnostics") !== true) {
 			return getElementError(message, container);

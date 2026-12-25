@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
@@ -50,10 +51,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -90,6 +94,37 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.initialize(job, workspace);
         job.setConfigSnapshot(new JsonMapper().createObjectNode());
         job.prePersist();
+        return job;
+    }
+
+    @Test
+    void shouldFindTheOutcomeOfTheLastRefusedJobThatEnded() {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scan-last-refusal"));
+        var review = UUID.randomUUID();
+        var now = Instant.now();
+        var earlier = refused(workspace.getId(), review, "AUTHORITY_CHANGED");
+        ReviewJobFixtures.withStatus(earlier, ReviewJobStatus.FAILED);
+        earlier.setCompletedAt(now.minusSeconds(60));
+        RuntimeJobTestData.persistParent(jdbc, earlier, ReviewKind.SCAN);
+        jobs.saveAndFlush(earlier);
+        var later = refused(workspace.getId(), review, "PRACTICES_DISABLED");
+        later.setInput(earlier.getInput());
+        ReviewJobFixtures.withStatus(later, ReviewJobStatus.FAILED);
+        later.setCompletedAt(now);
+        RuntimeJobTestData.persistRun(jdbc, later);
+        jobs.saveAndFlush(later);
+        // Queued again, with the outcome of its earlier attempt.
+        var queued = refused(workspace.getId(), review, "TEAM_AI_NOT_PERMITTED");
+        queued.setInput(earlier.getInput());
+        RuntimeJobTestData.persistRun(jdbc, queued);
+        jobs.saveAndFlush(queued);
+
+        assertThat(jobs.findAuthorityRefusal(review, workspace.getId())).contains("PRACTICES_DISABLED");
+    }
+
+    private ReviewJob refused(long workspace, UUID review, String outcome) {
+        var job = job(workspace, review);
+        job.dropReport(RefusalOutcome.valueOf(outcome));
         return job;
     }
 
@@ -229,14 +264,16 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("stop_reason", "NO_SANDBOX_ROOM");
     }
 
-    @Test
-    void shouldEndAScanForItsAccessInsteadOfQueueingItsNextFileOnceAFileWasRefused() {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scan-authority-changed"));
+    @ParameterizedTest
+    @ValueSource(strings = {"AUTHORITY_CHANGED", "PRACTICES_DISABLED", "TEAM_AI_NOT_PERMITTED"})
+    void shouldEndAScanWithTheReasonOfItsRefusedFileInsteadOfQueueingItsNextOne(String reason) {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
+                "scan-refused-" + reason.toLowerCase(Locale.ROOT).replace('_', '-')));
         var refused = job(workspace.getId(), UUID.randomUUID());
         ReviewJobFixtures.withStatus(refused, ReviewJobStatus.FAILED);
         refused.setCompletedAt(Instant.now());
         refused.setProcessingStatus(ProcessingStatus.DONE);
-        refused.setOutput(new JsonMapper().createObjectNode().put("outcome", "AUTHORITY_CHANGED"));
+        refused.dropReport(RefusalOutcome.valueOf(reason));
         RuntimeJobTestData.persistParent(jdbc, refused, ReviewKind.SCAN);
         jobs.saveAndFlush(refused);
         jdbc.update(
@@ -294,7 +331,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                         refused.getReviewId(),
                         workspace.getId()))
                 .containsEntry("status", "PARTIAL")
-                .containsEntry("stop_reason", "AUTHORITY_CHANGED");
+                .containsEntry("stop_reason", reason);
     }
 
     @Test

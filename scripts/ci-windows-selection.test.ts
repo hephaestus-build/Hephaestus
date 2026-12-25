@@ -395,7 +395,6 @@ void test("a file that decides the isolation of a sandbox runs the lowest minor 
 		`${java}/platform/web/ApplicationProperties.java`,
 		`${java}/platform/web/CorsProperties.java`,
 		`${java}/work/scm/domain/workdir/GitRepositoryProperties.java`,
-		`${java}/workspaces/addresses/PublicWorkspaceHostProperties.java`,
 		// The node images and the version of Calico.
 		".github/workflows/ci-kubernetes.yml",
 		".github/actions/docker-hub-mirror/k3s-registries.yaml",

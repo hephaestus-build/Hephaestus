@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { devNull, tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { runInNewContext } from "node:vm";
@@ -161,6 +161,18 @@ void test("PR and enqueue checks reject stale migration names before the downstr
 		rejectedStaleQueue.stderr,
 	);
 });
+
+/** The jobs that resolve images by name, each with the digests that its step gets. */
+const resolversOf = (document: ReturnType<typeof parseDocument>) =>
+	Object.entries(asRecord(asRecord(document.toJSON(), "workflow").jobs, "jobs")).flatMap(
+		([key, definition]) =>
+			asArray(asRecord(definition, key).steps ?? [], "steps")
+				.map((item) => asRecord(item, "step"))
+				.filter((item) =>
+					/node scripts\/resolve-release-(?:upgrade-)?images\.ts/u.test(String(item.run)),
+				)
+				.map((item) => [key, asRecord(item.env, "env").BUILT_IMAGES] as const),
+	);
 
 void describe("ci-contract: merge-queue", () => {
 	void test("every local gate runs in a workflow, and every CI gate is a local gate", async () => {
@@ -389,6 +401,7 @@ void describe("ci-contract: merge-queue", () => {
 		assert.deepEqual(guarded.toSorted(), [
 			"extension-e2e",
 			"postgres-drill",
+			"restarts-e2e",
 			"server-database",
 			...Array.from({ length: committedShards() }, (_, index) => `server-integration-${index + 1}`),
 			"webapp-e2e",
@@ -496,7 +509,7 @@ void describe("ci-contract: merge-queue", () => {
 			}),
 			"false",
 		);
-		for (const name of ["vulnerability-database", "upstream-images", "Docker"]) {
+		for (const name of ["vulnerability-database", "upstream-images", "Image-build"]) {
 			assert.match(
 				String(orchestrator.getIn(["jobs", name, "if"])),
 				/needs\.detect-changes\.outputs\.draft != 'true'/u,
@@ -541,7 +554,12 @@ void describe("ci-contract: merge-queue", () => {
 				["server-database", "postgres-drill"],
 				["server-api"],
 			],
-			[".github/workflows/ci-browser-tests.yml", "queue_tier", ["webapp-e2e", "extension-e2e"], []],
+			[
+				".github/workflows/ci-browser-tests.yml",
+				"queue_tier",
+				["webapp-e2e", "extension-e2e", "restarts-e2e"],
+				[],
+			],
 			[
 				".github/workflows/ci-tests.yml",
 				"full_integration",
@@ -746,14 +764,56 @@ void describe("ci-contract: merge-queue", () => {
 		const build = workflow.getIn(["jobs", "Build", "needs"]);
 		assert.ok(isSeq(build));
 		assert.deepEqual(build.toJSON(), ["detect-changes", "server-package"]);
-		const docker = workflow.getIn(["jobs", "Docker", "needs"]);
-		assert.ok(isSeq(docker));
-		assert.deepEqual(docker.toJSON(), [
+		assert.deepEqual(needsOf(workflow, "Image-build"), [
+			"detect-changes",
+			"server-package",
+			"Security",
+		]);
+		assert.deepEqual(needsOf(workflow, "Docker"), [
 			"detect-changes",
 			"vulnerability-database",
 			"server-package",
 			"Security",
+			"Image-build",
 		]);
+		// A job that starts an image takes the build's digest, so it runs beside the scan and the signature.
+		for (const name of [
+			"Kubernetes",
+			"Chart-upgrade",
+			"Database-upgrade",
+			"Server-image",
+			"Sandbox-qualification",
+		]) {
+			assert.deepEqual(
+				needsOf(workflow, name),
+				name === "Database-upgrade"
+					? ["detect-changes", "Security", "Image-build"]
+					: ["detect-changes", "Image-build"],
+				name,
+			);
+			assert.ok(!needsClosure(workflow, name).has("Docker"), name);
+		}
+		// Each of them gets the digests, down to the step that resolves the images. Without them the step waits for
+		// a tag that follows the scan.
+		const digests = `\${{ needs.Image-build.outputs.amd64-digests }}`;
+		for (const [name, file] of [
+			["Kubernetes", "ci-kubernetes.yml"],
+			["Chart-upgrade", "chart-upgrade.yml"],
+			["Database-upgrade", "release-upgrade.yml"],
+		] as const) {
+			assert.equal(workflow.getIn(["jobs", name, "with", "built-images"]), digests, name);
+			const resolvers = resolversOf(
+				parseDocument(await readFile(`.github/workflows/${file}`, "utf8")),
+			);
+			assert.ok(resolvers.length > 0, file);
+			for (const [key, value] of resolvers) {
+				assert.equal(value, `\${{ inputs.built-images }}`, `${file}: ${key}`);
+			}
+		}
+		assert.deepEqual(
+			resolversOf(workflow).filter(([key]) => key !== "Release-preflight"),
+			[["Sandbox-qualification", digests]],
+		);
 		for (const name of ["Release-preflight"]) {
 			const dependencies = workflow.getIn(["jobs", name, "needs"]);
 			assert.ok(isSeq(dependencies));
@@ -769,6 +829,7 @@ void describe("ci-contract: merge-queue", () => {
 			"server-package",
 			"Build",
 			"Test",
+			"Image-build",
 			"Docker",
 			"Kubernetes",
 			"Release-preflight",
@@ -1290,7 +1351,7 @@ void describe("ci-contract: merge-queue", () => {
 
 		// Asserted on the condition, not the whole job: a `with:` input the condition never reads
 		// must not satisfy it.
-		for (const name of ["workflow-lint", "Quality", "server-package", "Security", "Docker"]) {
+		for (const name of ["workflow-lint", "Quality", "server-package", "Security", "Image-build"]) {
 			assert.match(
 				String(workflow.getIn(["jobs", name, "if"])),
 				/needs\.detect-changes\.outputs\.unfiltered == 'true'/u,
@@ -1363,12 +1424,10 @@ void describe("ci-contract: merge-queue", () => {
 			published,
 		);
 
-		const docker = parseDocument(
-			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-		);
+		const docker = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 		const tagging = ["jobs", "tag-unchanged-images"];
 		assert.match(
-			String(orchestrator.getIn(["jobs", "Docker", "with", "alias_base"])),
+			String(orchestrator.getIn(["jobs", "Image-build", "with", "alias_base"])),
 			/^\$\{\{ needs\.detect-changes\.outputs\.alias-base \}\}$/u,
 		);
 		const shell = runScript(docker, tagging, "Verify and tag unchanged images");
@@ -1398,7 +1457,7 @@ void describe("ci-contract: merge-queue", () => {
 			"postgres_image_changed",
 		]) {
 			assert.match(
-				String(orchestrator.getIn(["jobs", "Docker", "with", image])),
+				String(orchestrator.getIn(["jobs", "Image-build", "with", image])),
 				/all-images == 'true'/u,
 				`${image} must be built when the run has nothing to alias`,
 			);
@@ -1656,8 +1715,10 @@ void describe("ci-contract: merge-queue", () => {
 						draft: "false",
 						publishable: "true",
 						should_skip: "false",
+						"queue-run": "",
 						...releaseChecks,
 					},
+					{ event: releaseChecks.MERGE_GROUP === "true" ? "merge_group" : "pull_request" },
 				),
 				{
 					NEEDS: needs,
@@ -1691,10 +1752,16 @@ void describe("ci-contract: merge-queue", () => {
 		// A new advisory snapshot needs a verdict on every image, on its pull request and in its merge
 		// group. A run that builds no image on purpose still passes.
 		const snapshot = async (result: string, outputs: Record<string, string> = {}) =>
-			verdict({ Docker: result }, false, undefined, undefined, false, false, false, {
-				"advisory-snapshot": "true",
-				...outputs,
-			});
+			verdict(
+				{ Docker: result, "Image-build": result },
+				false,
+				undefined,
+				undefined,
+				false,
+				false,
+				false,
+				{ "advisory-snapshot": "true", ...outputs },
+			);
 		for (const group of ["false", "true"]) {
 			assert.deepEqual(await snapshot("skipped", { MERGE_GROUP: group }), fails, group);
 			assert.deepEqual(await snapshot("success", { MERGE_GROUP: group }), passes, group);
@@ -1862,14 +1929,18 @@ void describe("ci-contract: merge-queue", () => {
 		// re-tests the event on its own. The package and server image selectors read it directly.
 		for (const at of [
 			["jobs", "server-package", "if"],
-			["jobs", "Docker", "with", "server"],
+			["jobs", "Image-build", "with", "server"],
 		]) {
 			const condition = String(workflow.getIn(at));
 			assert.match(condition, /needs\.detect-changes\.outputs\.all-images == 'true'/u);
 			assert.doesNotMatch(condition, /github\.event_name/u);
 		}
 		const imageInputs = {
-			Docker: ["application_server_changed", "agent_images_changed", "postgres_image_changed"],
+			"Image-build": [
+				"application_server_changed",
+				"agent_images_changed",
+				"postgres_image_changed",
+			],
 		};
 		for (const [caller, inputs] of Object.entries(imageInputs)) {
 			for (const name of inputs) {
@@ -1888,16 +1959,22 @@ void describe("ci-contract: merge-queue", () => {
 		}
 		// And the alias cannot run behind their backs: it is reachable only while some image is
 		// unchanged, so a run that builds the whole set evidences nothing another run published.
-		const images = parseDocument(
+		const images = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+		const publication = parseDocument(
 			await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 		);
 		const alias = String(images.getIn(["jobs", "tag-unchanged-images", "if"]));
-		for (const name of imageInputs.Docker) {
+		for (const name of imageInputs["Image-build"]) {
 			assert.match(alias, new RegExp(`inputs\\.${name} != 'true'`, "u"));
 		}
-		for (const builder of ["build", "merge"]) {
+		for (const [called, builder] of [
+			[images, "build"],
+			[images, "build-arm64"],
+			[publication, "scan"],
+			[publication, "merge"],
+		] as const) {
 			assert.doesNotMatch(
-				String(images.getIn(["jobs", builder, "if"])),
+				String(called.getIn(["jobs", builder, "if"])),
 				/github\.event_name/u,
 				`${builder} must not re-test the event its caller already decided on`,
 			);
@@ -2546,12 +2623,15 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		String(lintStep.get("run")),
 		new RegExp(`for version in ${versions.join(" ").replaceAll(".", String.raw`\.`)}; do`, "u"),
 	);
+	const schemas = await readdir("scripts/kubernetes-schemas");
+	assert.deepEqual(
+		schemas.filter((name) => name.startsWith("v")).toSorted(),
+		versions.map((version) => `v${version}`),
+	);
 });
 
 void test("the queue runs roll, while nightly and dispatch add eviction", async () => {
 	const kubernetes = parseDocument(await readFile(".github/workflows/ci-kubernetes.yml", "utf8"));
-	const rootEnv = kubernetes.get("env");
-	assert.ok(isMap(rootEnv));
 	const jobs = kubernetes.get("jobs");
 	assert.ok(isMap(jobs));
 	for (const event of [
@@ -2567,10 +2647,9 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 			for (const key of ["k3d", "k3d-drills", "k3d-1-35-amd64", "k3d-1-35-arm64"]) {
 				const localEnv = jobs.getIn([key, "env"]);
 				assert.ok(isMap(localEnv));
-				const rootValues = asRecord(rootEnv.toJSON(), "global cluster environment");
 				const jobValues = asRecord(localEnv.toJSON(), `${key} environment`);
 				const environment = Object.fromEntries(
-					Object.entries({ ...rootValues, ...jobValues }).map(
+					Object.entries(jobValues).map(
 						([name, value]) =>
 							[name, expandExpressions(value, { github: { event_name: event } })] as const,
 					),
@@ -2985,6 +3064,7 @@ void test("a stage workflow holds no cancel job: the caller cancels when the sta
 		"ci-build.yml",
 		"ci-browser-tests.yml",
 		"ci-tests.yml",
+		"ci-images.yml",
 		"reusable-docker-build.yml",
 		"ci-kubernetes.yml",
 	]) {
@@ -3043,48 +3123,62 @@ void test("each called job asks for no more than its caller's permission ceiling
 	assert.ok(calls > 0);
 });
 
-void test("manifest publication waits for both platform verdicts and still signs wholly reused images", async () => {
+void test("a refused or missing scan publishes nothing, and a push still signs wholly reused images", async () => {
+	const building = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 	const workflow = parseDocument(
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 	);
-	assert.deepEqual(needsOf(workflow, "merge"), ["build", "build-arm64"]);
+	// Every other job of the file scans: nothing else can write an index, a signature or a tag.
+	assert.deepEqual(Object.keys(asRecord(asRecord(workflow.toJSON(), "publication").jobs, "jobs")), [
+		"scan",
+		"merge",
+	]);
+	assert.deepEqual(needsOf(workflow, "merge"), ["scan"]);
 	const inputs = {
 		publish: true,
 		server: true,
+		"scan-images": true,
 		platforms: '["linux/amd64","linux/arm64"]',
 		"reuse-images": "[]",
 	};
 	for (const result of ["success", "skipped", "failure", "cancelled"]) {
 		for (const cancelled of [false, true]) {
 			assert.equal(
-				jobRuns(
-					workflow,
-					"merge",
-					"merge_group",
-					{ build: { result }, "build-arm64": { result: "success" } },
-					cancelled,
-					inputs,
-				),
+				jobRuns(workflow, "merge", "merge_group", { scan: { result } }, cancelled, inputs),
 				!cancelled && ["success", "skipped"].includes(result),
+				`scan ${result}`,
 			);
 		}
 	}
 	for (const reused of [false, true]) {
 		const selected = { ...inputs, "reuse-images": reused ? '["server"]' : "[]" };
 		for (const key of ["build", "build-arm64"]) {
-			assert.equal(jobRuns(workflow, key, "push", {}, false, selected), !reused);
+			assert.equal(jobRuns(building, key, "push", {}, false, selected), !reused);
 		}
+		assert.equal(jobRuns(workflow, "scan", "push", {}, false, selected), !reused);
 		assert.equal(
-			jobRuns(
-				workflow,
-				"merge",
-				"push",
-				{ build: { result: "skipped" }, "build-arm64": { result: "skipped" } },
-				false,
-				selected,
-			),
+			jobRuns(workflow, "merge", "push", { scan: { result: "skipped" } }, false, selected),
 			true,
 		);
+	}
+	// A skipped scan counts only when nothing was built, or when the release evidence scans the images.
+	const select = runScript(workflow, ["jobs", "merge"], "Select the images");
+	for (const [scan, delegated, reuse, refused] of [
+		["success", "true", "[]", false],
+		["skipped", "true", "[]", true],
+		["skipped", "true", '["agent"]', true],
+		["skipped", "true", '["server"]', false],
+		["skipped", "false", "[]", false],
+	] as const) {
+		const run = await runStep(select, {
+			IMAGE_NAMES: String(workflow.getIn(["env", "IMAGE_NAMES"])),
+			INPUTS: JSON.stringify(inputs),
+			REUSE_IMAGES: reuse,
+			SCAN: scan,
+			SCAN_IMAGES: delegated,
+			GITHUB_ENV: devNull,
+		});
+		assert.equal(run.failed, refused, `scan ${scan}, scan-images ${delegated}, reused ${reuse}`);
 	}
 });
 
@@ -3111,6 +3205,10 @@ void test("a superseded PR cancels its native gate while live failures still get
 		// run, so both would have been skipped.
 		"Chart-upgrade": { result: "skipped" },
 		"Sandbox-qualification": { result: "skipped" },
+		// The recorded `Docker` job built the images as well.
+		"Image-build": {
+			result: asString(asRecord(observed.Docker, "Docker").result, "Docker result"),
+		},
 	};
 	assert.equal(
 		"feedback-eval" in observed,
@@ -3194,7 +3292,11 @@ void test(
 			Build: { result: "cancelled" },
 			"detect-changes": { result: "success", outputs: {} },
 		};
-		const shell = expandExpressions(runScript(workflow, gate, "Evaluate CI results"), { needs });
+		const shell = expandExpressions(runScript(workflow, gate, "Evaluate CI results"), {
+			needs,
+			github: { event_name: "merge_group" },
+			inputs: {},
+		});
 		for (const [counts, status, verdict] of [
 			["0\n1", "0", "failure"],
 			["0\n0", "0", "cancelled"],

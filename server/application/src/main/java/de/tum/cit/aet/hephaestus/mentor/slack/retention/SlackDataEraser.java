@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
@@ -41,6 +42,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     private final SlackMessageRepository slackMessageRepository;
     private final SlackThreadRepository slackThreadRepository;
     private final SlackMonitoredChannelRepository slackMonitoredChannelRepository;
+    private final SlackChannelConsentEventRepository consentEvents;
     private final ConversationEntryService conversationEntries;
     private final ConversationContextFence contextFence;
     private final ConversationService conversations;
@@ -117,7 +119,10 @@ public class SlackDataEraser implements ConnectionDataErasure {
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
         conversationEntries.redactSlackEntries(workspaceId);
         // The tool results that could have copied a channel message go with the messages they copied.
-        conversationEntries.redactCopyingToolResults(workspaceId, null, true);
+        conversationEntries.redactCopyingToolResults(
+                workspaceId,
+                null,
+                consentEvents.findFirstActiveTime(workspaceId).orElse(null));
         conversations.clearSlackIdentities(workspaceId);
         // A person's choice about their channel messages stays until the workspace is purged: after a reconnect, a
         // channel's history is read again.

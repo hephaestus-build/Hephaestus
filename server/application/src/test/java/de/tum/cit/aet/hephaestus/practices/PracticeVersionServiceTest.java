@@ -1,16 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.curated.PracticeIdentities;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
-import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,27 +54,6 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         assertThat(service.view(fromRepository, null, null).sourceCommit())
                 .isEqualTo("4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39");
         assertThat(service.view(madeHere, null, null).sourceCommit()).isNull();
-    }
-
-    @Test
-    void shouldNameEveryVersionThatRunsTheReviewOfTheCurrentOneUnderAnyAcceptedPin() {
-        var current = DefinitionTestFixtures.definition();
-        var predecessor = DefinitionTestFixtures.onPredecessorContract(current);
-        var practice = new Practice();
-        practice.setId(5L);
-        practice.setWorkspace(TestEntities.workspace(7L));
-        practice.setCurrentVersion(TestEntities.version(practice, 1, definition(), null));
-        doReturn(List.of(predecessor, current)).when(pins).acceptedForms(any());
-        when(digests.of(current)).thenReturn("v6:current");
-        when(digests.of(predecessor)).thenReturn("v6:predecessor");
-        when(versions.findReviewDigests(7L, List.of(5L)))
-                .thenReturn(List.of(
-                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v6:current"),
-                        new PracticeVersionRepository.ReviewDigestRow(2, 5, "v6:other"),
-                        new PracticeVersionRepository.ReviewDigestRow(3, 5, "v6:predecessor"),
-                        new PracticeVersionRepository.ReviewDigestRow(4, 5, null)));
-
-        assertThat(service.withTheReviewOf(7L, practice)).containsExactlyInAnyOrder(1L, 3L);
     }
 
     private static Stream<ObjectNode> incompleteDefinitions() {

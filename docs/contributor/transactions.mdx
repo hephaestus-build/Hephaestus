@@ -182,6 +182,11 @@ Add it when a transaction takes it together with a lock that is.
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
+| 17 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE` | A change by an admin (`MentoringPlans`), a contact who takes their own name off, the purge of a workspace, which holds the workspace row first |
+
+The lock of the ID of a deleted item (`DeletedItems`) comes after the connection row and before the row of that item.
+A write that stores the item shares it, and a deletion takes it exclusively.
+A GitLab note webhook, and a read of the threads of a merge request, also hold the row of the parent when they ask for a note.
 
 To prove a pair of transactions, use `MeetingTransactions` in a test that extends `BaseIntegrationTest`.
 It stops the first one after a statement that you name, lets the second one meet it, and fails when PostgreSQL finds a deadlock.
@@ -234,6 +239,13 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The workspace row, by the review intake pass.** The pass, for a person or a project team, tries each event's workspace row shared, and a team's attempts hold theirs.
   The purge holds that row first, so neither opens a request between the purge's lock passes.
   A writer that holds a mentor event or effect never waits on a source or a request.
+- **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).
+  It waits for none of these rows. If another transaction changes one of them, the fence rolls back.
+  The send tries again a few times, each time in a new transaction, and then ends as a normal retry.
+- **The workspace and membership rows, by a new question.** The question holds its person's write fence, the account row and the conversation.
+  It then takes the key of the workspace row and the membership row in share mode (`Members.tryHold`).
+  It waits for neither. A leave holds the workspace row while it waits for the membership or the account, so a wait here could close a cycle.
+  If another transaction changes the membership, nothing is stored. The app answers `409`, and a Slack event comes again.
 - **The account and workspace rows, by a live conversation frame.** The frame takes the owner's history scope in share mode, then rechecks its authority stamp (`ConversationLiveHub`, `MentorAuthorization.recheck`).
   The recheck reads a held row again only after a few short pauses.
   If a writer still holds the row, the recheck answers busy, the frame rolls back, and it tries again after a longer pause.

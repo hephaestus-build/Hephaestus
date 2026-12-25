@@ -38,6 +38,7 @@ AdmittedProblemDTO.position
 AdmittedResultDTO.evidence  # opaque: the evidence of one observation
 AdmittedResultDTO.example  # opaque: an example from one observation
 AgentRunController.context()  # opaque: a sandbox run reads its own context
+AroundMilestone.days
 Assignment.epoch
 AuthAuditAccountDTO.id  # identifier
 AuthEventViewDTO.accountId  # identifier
@@ -139,6 +140,7 @@ HostCoverage.reads
 HostCoverage.truncatedReads
 HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
+HostPracticeChoiceDTO.practiceId  # identifier
 HostReviewDTO.itemId  # identifier
 HostReviewDTO.sequence  # version number
 HostReviewSummaryDTO.sequence  # version number
@@ -147,7 +149,6 @@ HostSubmittedVersionDTO.itemId  # identifier
 HostSubmittedVersionDTO.sequence  # version number
 HostTeamItemDTO.itemId  # identifier
 HostTeamItemDTO.newestSequence  # version number
-IdentityDTO.providerId  # identifier
 IdentityViewDTO.id  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
@@ -208,6 +209,12 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
+MentoringPlanDTO.publishedVersion
+MentoringPlanDTO.revision
+MentoringPlanPreviewDTO.revision
+MentoringPlanVersionDTO.number
+MentoringPlanVersionSummaryDTO.number
+Milestone.daysAfterJoining
 Model.maxOutputTokens
 Model.temperature
 ModelAssignmentDTO.instanceModelId  # identifier
@@ -229,8 +236,6 @@ OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
 OwnerDTO.connectionId  # identifier
 PersonDataProviderDTO.id  # identifier
-PersonDataRequestDTO.completed
-PersonDataRequestDTO.counts  # rows of one named person, for their data request
 PersonDataScopeDTO.accountId  # identifier
 PersonalAiSettingsDTO.cloudModelId  # identifier
 PersonalAiSettingsDTO.inHouseModelId  # identifier
@@ -310,6 +315,7 @@ ReleaseStartDTO.revision # the Deployment revision of a server rollout
 RemovalGuardDTO.previousFiles
 RemovalGuardDTO.wouldRemove
 RepositoryInfoDTO.id  # identifier
+ResolvedIdentityDTO.providerId  # identifier
 ResourceCountsDTO.errored
 ResourceCountsDTO.pending
 ResourceCountsDTO.stale

@@ -58,7 +58,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @Query(
             value = """
             WITH locked AS MATERIALIZED (
-              SELECT id FROM agent_action WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
+              SELECT id FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
                    restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
                      , false) THEN 'NOT_DECODED' WHEN kind IN (:repeat) THEN 'REPEATS' ELSE 'PENDING' END,
@@ -214,11 +214,12 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("Ends one action by its id")
     @Query(value = """
             WITH ended AS (
-              UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', restore_outcome = :outcome,
+              UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'RESTORE_UNPROVEN', seen = 'UNKNOWN',
+                     restore_outcome = :outcome,
                      restore_reason = CAST(:reason AS text),
                      check_after = NULL, check_leased_until = NULL, check_token = NULL, payload = NULL,
                      leased_until = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
-               WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('PROPOSED', 'ADMITTED', 'EXECUTING')
+               WHERE id = :id AND restore_outcome = 'PENDING' AND state IN ('ADMITTED', 'EXECUTING')
                  AND (CAST(:token AS uuid) IS NULL OR check_token = :token)
                  AND (state <> 'EXECUTING' OR leased_until <= clock_timestamp())
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
@@ -304,7 +305,7 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
     @WorkspaceAgnostic("Settles one check by its action and token")
     @Query(value = """
             WITH ended AS (
-              UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', restore_outcome = 'FOUND',
+              UPDATE agent_action SET state = 'DONE', stop_reason = 'COMPLETED', seen = wanted, restore_outcome = 'FOUND',
                      readback_ref = COALESCE(CAST(:ref AS varchar), readback_ref), check_after = NULL,
                      check_leased_until = NULL, check_token = NULL, payload = NULL, leased_until = NULL,
                      ended_at = clock_timestamp(), updated_at = clock_timestamp()

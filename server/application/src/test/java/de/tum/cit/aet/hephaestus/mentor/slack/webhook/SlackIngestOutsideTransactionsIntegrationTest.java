@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
@@ -108,7 +108,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     private MembershipRoster memberships;
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -162,10 +162,10 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 workspaceLocks,
                 channels,
                 new SlackChannelConsentGate(channels),
-                new SlackParticipantConsentGate(participantConsent, providers, suppression),
+                new SlackParticipantConsentGate(participantConsent, providers, removals),
                 messages,
                 threads,
-                new SlackRosterIdentityResolver(providers, memberships, gateway, suppression),
+                new SlackRosterIdentityResolver(providers, memberships, gateway, removals),
                 new SlackChannelErasure(
                         new SlackChannelLocks(workspaceLocks, channels),
                         providerEvents,

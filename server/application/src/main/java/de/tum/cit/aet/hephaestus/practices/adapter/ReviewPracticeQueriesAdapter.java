@@ -51,8 +51,7 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
         if (practiceIds.isEmpty()) return Map.of();
         return practices.assignmentLabelsWithDrafts(workspaceId, practiceIds).stream()
                 .collect(toUnmodifiableMap(
-                        PracticeRepository.AssignmentLabel::id,
-                        row -> new AssignedPractice(row.slug(), row.editedIn())));
+                        PracticeRepository.AssignmentLabel::id, row -> new AssignedPractice(row.slug())));
     }
 
     @Override
@@ -65,25 +64,25 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
 
     @Override
     public List<PracticeFacts> inUse(long workspaceId) {
-        return active(practices.findByWorkspaceId(workspaceId)).toList();
+        return inUse(practices.findByWorkspaceId(workspaceId)).toList();
     }
 
     @Override
     public List<PracticeFacts> inUseForKind(long workspaceId, ItemKind kind) {
-        return active(practices.findByWorkspaceIdAndKind(workspaceId, kind)).toList();
+        return inUse(practices.findByWorkspaceIdAndKind(workspaceId, kind)).toList();
     }
 
     @Override
     public Map<Long, PracticeFacts> inUseById(long workspaceId, Set<Long> practiceIds) {
         if (practiceIds.isEmpty()) return Map.of();
-        return active(practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds))
+        return inUse(practices.findByWorkspaceIdAndIdIn(workspaceId, practiceIds))
                 .collect(toUnmodifiableMap(PracticeFacts::id, Function.identity()));
     }
 
     @Override
     public Map<String, Long> idsInUse(long workspaceId, Set<String> slugs) {
         if (slugs.isEmpty()) return Map.of();
-        return practices.idsBySlug(workspaceId, slugs, PracticeState.ACTIVE).stream()
+        return practices.idsBySlug(workspaceId, slugs).stream()
                 .collect(toUnmodifiableMap(PracticeRepository.SlugId::slug, PracticeRepository.SlugId::id));
     }
 
@@ -123,9 +122,9 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
         return groups.existsByWorkspaceIdAndSlug(workspaceId, slug);
     }
 
-    private static Stream<PracticeFacts> active(List<Practice> rows) {
+    private static Stream<PracticeFacts> inUse(List<Practice> rows) {
         return rows.stream()
-                .filter(p -> p.getState() == PracticeState.ACTIVE)
+                .filter(p -> p.getState() != PracticeState.DRAFT)
                 .map(ReviewPracticeQueriesAdapter::practice);
     }
 
@@ -139,7 +138,9 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
                 row.getKind(),
                 row.getPosition(),
                 group == null ? null : group(group),
-                current);
+                current,
+                row.isStopped(),
+                row.getStoppedAt());
     }
 
     private static PracticeGroupFacts group(PracticeGroup row) {

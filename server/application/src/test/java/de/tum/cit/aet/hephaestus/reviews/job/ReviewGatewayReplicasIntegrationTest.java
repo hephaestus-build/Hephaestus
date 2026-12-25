@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
@@ -57,6 +58,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
+import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -443,7 +445,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 beans.getBeanProvider(ReviewAttemptCustody.class),
                 beans.getBeanProvider(AgentSandboxes.class),
                 beans.getBeanProvider(SandboxGatewaySessions.class),
-                beans.getBeanProvider(ReviewJobLifecycleService.class));
+                beans.getBeanProvider(ReviewJobLifecycleService.class),
+                beans.getBeanProvider(UnattributedResults.class));
         var files = new JobEvidenceFiles(
                 layout,
                 jobs,
@@ -581,7 +584,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         jobs,
                         beans.getBean(AgentRunAuthority.class),
                         beans.getBean(ReviewWriteGuard.class),
-                        transactions),
+                        transactions,
+                        beans.getBean(PersonAiChoices.class)),
                 new ReviewAttemptMeasurements(
                         preparation,
                         custody,

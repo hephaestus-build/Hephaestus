@@ -136,6 +136,21 @@ It keeps its budget pause until workspace funding permits another review.
 Its API rejects a fixed scan budget.
 The `review_batch` status CHECK includes `BUDGET_EXHAUSTED`.
 
+## Practice state
+
+`PracticeState` records whether a practice is in use. It continues, so it has no terminal state.
+
+| From | To | When |
+| --- | --- | --- |
+| `DRAFT` | `ACTIVE` | An admin puts the draft in use. |
+| `ACTIVE` | `STOPPED` | An admin stops the practice. |
+| `STOPPED` | `ACTIVE` | An admin resumes the practice. |
+
+A new practice starts as `ACTIVE` or `DRAFT`.
+Each stop writes `practice.stopped_at`, and a CHECK requires it for a stopped practice.
+A resume keeps that time, because queued reviews and unsent feedback from before it stay out.
+The writer holds the workspace lock. A repeated stop or resume changes nothing.
+
 ## Account status
 
 `Account.Status` owns the transition table of an account.
@@ -145,18 +160,24 @@ These methods refuse an illegal move.
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of an account
-    accDescr: A roster creates an account in UNCLAIMED, and a sign-in creates one in ACTIVE. The first verified sign-in claims an unclaimed account. An instance admin blocks and unblocks an active account. A deletion moves an unclaimed, active or blocked account to DELETING, and the purge moves it to DELETED, which has no exit.
+    accDescr: A roster creates an account in UNCLAIMED, and a sign-in creates one in ACTIVE. The first verified sign-in claims an unclaimed account. An instance admin blocks and unblocks an active account. An erasure recovery can also block an unclaimed account, and unblocking it makes it unclaimed again. A deletion moves an unclaimed, active or blocked account to DELETING, and the purge moves it to DELETED, which has no exit.
     [*] --> UNCLAIMED: roster
     [*] --> ACTIVE: sign-in
     UNCLAIMED --> ACTIVE: claim
     ACTIVE --> BLOCKED: block
+    UNCLAIMED --> BLOCKED: erasure recovery
     BLOCKED --> ACTIVE: unblock
+    BLOCKED --> UNCLAIMED: unblock, never claimed
     UNCLAIMED --> DELETING: startDeletion
     ACTIVE --> DELETING: startDeletion
     BLOCKED --> DELETING: startDeletion
     DELETING --> DELETED: markDeleted
     DELETED --> [*]
 ```
+
+An instance admin cannot block an unclaimed account.
+Only an erasure recovery does, with SQL, when a restored backup holds a blocked person's identity under an unclaimed account.
+`AccountRepository.neverClaimed` tells `unblock` which state to go back to: a sign-in and a link mark the identity that they proved, and a roster marks none.
 
 A repeated purge finds the account deleted and leaves it so.
 The erasure in `PersonDataService` starts a deletion with SQL, because it locks the account row itself.
@@ -175,7 +196,7 @@ Three pauses hold a workspace `SUSPENDED`, and each pause has its own time colum
 | --- | --- | --- |
 | Admin (`suspended_by_admin_at`) | `suspend` | `resume` |
 | Provider (`suspended_by_provider_at`) | `suspendByProvider` | `resumeByProvider` |
-| Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | `reopen`, after a new installation on the same organization |
+| Closing (`closing_at`) | `close`, after an uninstall of the GitHub installation in use | `reopen`, after a new installation on the same organization or personal account |
 
 A workspace becomes `ACTIVE` again only when all three times are empty.
 

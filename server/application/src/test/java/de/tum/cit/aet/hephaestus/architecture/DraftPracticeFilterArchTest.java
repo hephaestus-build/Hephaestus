@@ -77,7 +77,7 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
                     var reads = READS_PRACTICE.matcher(statement);
                     while (reads.find()) {
                         String alias = reads.group(1) == null ? "" : Pattern.quote(reads.group(1)) + "\\.";
-                        if (Pattern.compile("\\b" + alias + "state\\s*(?:=\\s*'ACTIVE'|<>\\s*'DRAFT')")
+                        if (Pattern.compile("\\b" + alias + "state\\s*<>\\s*'DRAFT'")
                                 .matcher(statement)
                                 .find()) continue;
                         if (EXEMPT.containsKey(name)) exemptSeen.put(name, true);
@@ -88,7 +88,7 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
         }
         assertThat(unnamed)
                 .as(
-                        "native SQL that reads practices must say state = 'ACTIVE' or state <> 'DRAFT', or why the drafts it cannot see never matter")
+                        "native SQL that reads practices must say state <> 'DRAFT', or why the drafts it cannot see never matter")
                 .isEmpty();
         assertThat(exemptSeen.keySet())
                 .as("an exemption whose class no longer reads practices natively must go")
@@ -102,15 +102,12 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
                 .filteredOn(method -> !method.getName().contains("WithDrafts"))
                 .allSatisfy(method -> {
                     var query = method.getAnnotation(Query.class);
-                    // Only without a @Query does Spring Data make the condition from the name.
-                    if (query == null)
-                        assertThat(method.getName())
-                                .as("a derived query that returns drafts too, and its name does not say so")
-                                .contains("AndState");
-                    else
-                        assertThat(query.value())
-                                .as("%s must leave out DRAFT, or take the state from its caller", method.getName())
-                                .containsPattern("\\bp\\.state (?:<> \\S+\\.PracticeState\\.DRAFT|= :state)\\b");
+                    assertThat(query)
+                            .as("%s returns drafts too, and its name does not say so", method.getName())
+                            .isNotNull();
+                    assertThat(query.value())
+                            .as("%s must leave out DRAFT", method.getName())
+                            .containsPattern("\\bp\\.state <> \\S+\\.PracticeState\\.DRAFT\\b");
                 });
     }
 

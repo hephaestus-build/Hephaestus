@@ -118,12 +118,13 @@ Each row covers the page and its API. The API can return a field that the page d
 | **Practice reviews** and **Practice setup** | The account that acted | Who requested a repository review, requested or confirmed a review of past work, or set up a schedule. Also who marked an observation, decided about feedback, or wrote a practice version |
 | **Review settings** | The members that the review scope can include | Name, provider login, and whether the scope includes them |
 | **Members**, **Team setup**, **Team projects** | The members | Name, provider login, public email address, account status, role and dates of the membership. Also whether the member is hidden, and whether the review scope includes them. If the workspace publishes its activity, also whether they answered that question, but not the answer |
+| **Mentoring Plans** | The people whom a plan is for. The API also names the person to ask about a plan and the admin who published it last | Name and account ID. To choose the people, also the provider login of each member |
 | **Workspace settings** | The admin that approved an MCP client, and the hidden people | The client. For a hidden person, the name, the provider login and the public email address |
 | **Instance settings**, and the API of **Integrations** and **Failed events** | The admin that acted, by account ID | Who changed silent mode, started a sync, changed a Slack channel, or sent an event again |
 | **Audit log** of a workspace | The account that acted. Also, by account ID, the members whose role or visibility changed, and the members that the review scope selects | The change, and its time. For the account that acted, also the name and email address |
 | **Overview** and **Audit log** of the instance | The account that an event is about, and the account that acted | Name and email address, the sign-in or the change, and its time. The audit log also has the IP address and the browser |
 | **Users**, **Workspaces**, **GitHub installations** | The account, or the owner | Name, primary email address, instance role and account status. For a workspace or an installation, the login of its owner. To appoint an owner, also the name, login and role of the members of the workspace |
-| **Person data** | The person of the request | Their identities, and the number of rows in each store ([Answer a person data request](./person-data-requests.mdx)) |
+| **Person data** | The person of the request | Their name, identities and provider logins. Whether Hephaestus holds data about them, and how far an erasure is with each store. When their records were delivered to them. The copies outside Hephaestus that an erasure must remove ([Answer a person data request](./person-data-requests.mdx)) |
 | **Reports** | The person who sent the report, and the admin who resolved it | Name and email address, and the report |
 
 A title of the work, or a quote from it, can still contain a name.

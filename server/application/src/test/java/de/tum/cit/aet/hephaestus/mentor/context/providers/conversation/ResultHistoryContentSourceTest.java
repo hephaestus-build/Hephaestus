@@ -149,6 +149,33 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         assertThat(detail.path("receipts")).isEqualTo(stored.path("receipts"));
     }
 
+    /** The history that the composer reads keeps the exact quotes. A conversation gets them without a key. */
+    @Test
+    void shouldShowNoKeyOfAQuoteAnExampleOrASearchInAConversation() {
+        var results = mock(ResultHistoryQuery.class);
+        UUID id = UUID.randomUUID();
+        var stored = entry(id, new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null, null));
+        var key = "glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0";
+        var json = new JsonMapper();
+        when(stored.evidence())
+                .thenReturn(json.readTree("{\"citations\":[{\"quote\":\"TOKEN=@\"}]}".replace("@", key)));
+        when(stored.example()).thenReturn(json.readTree("{\"citation\":{\"quote\":\"TOKEN=@\"}}".replace("@", key)));
+        when(stored.coverage()).thenReturn(json.readTree("""
+            {"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,
+             "receipts":[{"sourceKind":"scm.repository.tree","sourcePath":"repos/HEAD","path":".","version":"v1",
+                          "status":"SEARCHED","pattern":"\\\\b@","matches":0}]}
+            """.replace("@", key)));
+        when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(stored));
+
+        var detail = source(results, mock(RegisteredItemLabels.class))
+                .inspect(1, 2, id)
+                .path("result");
+
+        assertThat(detail.at("/evidence/citations/0/quote").asString()).isEqualTo("TOKEN=glpat-***");
+        assertThat(detail.at("/example/citation/quote").asString()).isEqualTo("TOKEN=glpat-***");
+        assertThat(detail.at("/coverage/receipts/0/pattern").asString()).isEqualTo("\\bglpat-***");
+    }
+
     @Test
     void detailRechecksTheViewerAndDeveloperWithoutDisclosingOtherResults() {
         var results = mock(ResultHistoryQuery.class);

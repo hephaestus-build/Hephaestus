@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
@@ -39,8 +39,8 @@ class ConversationAdmissionTest extends BaseUnitTest {
     private final RunModelStarts models = mock(RunModelStarts.class);
     private final RunModelBudgets budgets = mock(RunModelBudgets.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final ConversationAdmission admission = new ConversationAdmission(
-            routes, preferences, mock(PersonProcessingSuppression.class), models, budgets, meters);
+    private final ConversationAdmission admission =
+            new ConversationAdmission(routes, preferences, mock(Removals.class), models, budgets, meters);
 
     private static final ModelTarget TARGET = new ModelTarget(UsageFundingSource.WORKSPACE, 8L, 9L, 1L);
     private static final ModelRoute ROUTE =

@@ -59,7 +59,7 @@ class SlackNoticeAdapter implements ActionAdapter {
         return posts.checkHistory(
                 check,
                 team,
-                new SlackPostAdapter.Destination(notice.channelId(), notice.threadTs(), notice.messageTs(), null),
+                new SlackPostAdapter.Destination(notice.channelId(), notice.threadTs(), notice.postedAfter(), null),
                 message -> SlackConversationPosts.isNoticeOf(message, check.deliveryKey()));
     }
 
@@ -83,11 +83,12 @@ class SlackNoticeAdapter implements ActionAdapter {
         if (notice.linkAccount() && links == null)
             return SlackPostAdapter.unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         List<LayoutBlock> blocks = notice.linkAccount() && links != null ? links.linkCtaBlocks() : List.of();
+        // Only an earlier notice can be older than the edit that asks for this one.
+        String oldestTs = attempt.lookFirst() ? notice.postedAfter() : notice.messageTs();
         return posts.postNotice(
                 attempt,
                 new SlackPostAdapter.Post(
-                        new SlackPostAdapter.Destination(
-                                notice.channelId(), notice.threadTs(), notice.messageTs(), null),
+                        new SlackPostAdapter.Destination(notice.channelId(), notice.threadTs(), oldestTs, null),
                         blocks,
                         notice.text()),
                 Set.of(),

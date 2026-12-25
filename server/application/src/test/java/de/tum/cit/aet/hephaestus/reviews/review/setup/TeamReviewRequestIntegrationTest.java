@@ -64,6 +64,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -253,9 +254,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                         "detail",
                         "Hephaestus reviews none of the practices in this review setup now. People or nobody review "
                                 + slugs.get(0) + ", " + slugs.get(1) + ". To start one again, a workspace owner or"
-                                + " admin opens it in Practice setup and sets Reviewed by to Hephaestus. For a"
-                                + " practice edited in the practice repository, change or restore its folder there"
-                                + " and sync the repository, or choose Edit in Hephaestus on the practice first.");
+                                + " admin opens it in Practice setup and sets Reviewed by to Hephaestus.");
         assertThat(problem)
                 .extractingByKey("label")
                 .extracting("code")
@@ -280,6 +279,36 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(practicesOf(withIt)).containsExactly(practiceId, stopped);
         assertThat(jdbc.queryForObject("SELECT setup_id FROM review WHERE id = ?", UUID.class, withIt))
                 .isEqualTo(setup);
+    }
+
+    /** A stop keeps the version, so the setup skips the practice by its state and a resume restores it. */
+    @Test
+    void shouldSkipAStoppedPracticeAndReviewItAgainAfterTheResume() {
+        long stopped = practice();
+        setup = offered(team, List.of(practiceId, stopped));
+        setState(stopped, "STOPPED");
+        var version = submit(alice);
+
+        UUID withoutIt = requested(alice, version);
+        assertThat(practicesOf(withoutIt)).containsExactly(practiceId);
+
+        setState(practiceId, "STOPPED");
+        var other = submit(alice);
+        var problem = json(request(alice, other).expectStatus().isEqualTo(422));
+        var slugs = Stream.of(slug(practiceId), slug(stopped)).sorted().toList();
+        assertThat(problem)
+                .containsEntry(
+                        "detail",
+                        "Hephaestus reviews none of the practices in this review setup now. Stopped: " + slugs.get(0)
+                                + ", " + slugs.get(1)
+                                + ". A workspace owner or admin can resume one in Practice setup.");
+        assertThat(reviewsOf(other)).isEmpty();
+
+        setState(practiceId, "ACTIVE");
+        setState(stopped, "ACTIVE");
+        assertThat(practicesOf(withoutIt)).containsExactly(practiceId);
+        assertThat(reviewsOf(version)).containsExactly(withoutIt);
+        assertThat(practicesOf(requested(bob, version))).containsExactly(practiceId, stopped);
     }
 
     @Test
@@ -725,6 +754,21 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 course.account().getId()));
     }
 
+    private void setState(long practice, String state) {
+        client.patch()
+                .uri(
+                        "/workspaces/{slug}/practices/{practice}/state",
+                        course.workspace().getWorkspaceSlug(),
+                        slug(practice))
+                .headers(headers -> headers.setBearerAuth(admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("state", state))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
     private String slug(long practice) {
         return practices.findById(practice).orElseThrow().getSlug();
     }
@@ -755,7 +799,6 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                         0,
                         course.account().getId(),
                         PracticeState.ACTIVE,
-                        null,
                         null))
                 .getId()));
     }

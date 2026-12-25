@@ -93,6 +93,59 @@ void test("a call the team AI rule refuses stops the run as a lost lease, with n
 	assert.deepEqual(paths, ["/composition/next", "/llm/chat/completions"]);
 });
 
+void test("a call after the inputs went stops the review with that cause, and a session composes no more", async () => {
+	let sessions = 0;
+	let modelCalls = 0;
+	const { paths, fetch } = gateway((path) => {
+		if (path.endsWith("/next")) {
+			sessions += 1;
+			return sessions === 1
+				? next()
+				: json({
+						session: null,
+						unavailable: "INPUTS_GONE",
+						deadline: new Date(Date.now() + 60_000).toISOString(),
+						lastAttempt: false,
+					});
+		}
+		if (path.endsWith("/chat/completions")) {
+			modelCalls += 1;
+			return modelCalls === 1
+				? json({
+						choices: [{ message: { role: "assistant", content: null, tool_calls: [toolCall()] } }],
+					})
+				: new Response("The inputs of this review can no longer be used.", {
+						status: 410,
+						headers: { "Hephaestus-Proxy-Refusal": "INPUTS_GONE" },
+					});
+		}
+		if (path.endsWith("/tools/check_package")) {
+			return json({ text: "checked", published: false, ending: null, stop: null });
+		}
+		return path.endsWith("/close") ? json({ handedOn: null }) : new Response(null, { status: 204 });
+	});
+	const stops: unknown[] = [];
+
+	await compose(async (input, init) => {
+		const request = new Request(input, init);
+		if (request.url.endsWith("/stop")) {
+			stops.push(await request.json());
+		}
+		return fetch(input, init);
+	});
+
+	assert.deepEqual(stops, [{ reason: "INPUTS_GONE" }]);
+	assert.deepEqual(paths, [
+		"/composition/next",
+		"/llm/chat/completions",
+		"/composition/tools/check_package",
+		"/llm/chat/completions",
+		"/composition/stop",
+		"/composition/next",
+		"/composition/close",
+	]);
+});
+
 void test("a run the driver aborts stops at its next await and closes nothing", async () => {
 	const driver = new AbortController();
 	const { paths, fetch } = gateway((path) => {

@@ -17,18 +17,16 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
-import de.tum.cit.aet.hephaestus.work.submission.SubmittedDraftReader.Reading;
 import de.tum.cit.aet.hephaestus.work.submission.TeamSubmissionRepository.StoredVersion;
+import de.tum.cit.aet.hephaestus.work.submission.document.NumberedElement;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDocuments;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
+import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader.Reading;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.net.URI;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.sql.SQLException;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,8 +36,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.NestedExceptionUtils;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,15 +60,12 @@ class TeamSubmissionService implements TeamSubmissions {
      * The latest date a version keeps its content, counted from its submission. The workspace's default project end and the
      * team project's own end end it earlier ({@link TeamWorkRetentionService}); without either, this ceiling holds.
      */
-    static final int RETENTION_DAYS = 365;
+    static final int RETENTION_DAYS = SubmittedDocuments.RETENTION_DAYS;
 
     /** The one snapshot of a version: the work that the tool captured. */
     private static final String SNAPSHOT_KEY = "main";
 
     private static final String MEDIA_TYPE = "application/json";
-
-    /** Lock timeout and deadlock: the statement lost to another writer, and the same request can pass later. */
-    private static final Set<String> LOST_TO_A_WRITER = Set.of("55P03", "40P01");
 
     private final SubmittedDraftReader reader;
     private final TeamSubmissionRepository store;
@@ -151,7 +144,7 @@ class TeamSubmissionService implements TeamSubmissions {
     @Transactional(readOnly = true)
     public Preview preview(Sender sender, Draft draft) {
         requireCurrentMember(sender);
-        var reading = reader.read(draft);
+        var reading = read(draft);
         @Nullable Long itemId = draft.itemId();
         if (itemId != null) {
             requireKind(store.findStandingKind(sender.workspaceId(), sender.teamId(), itemId), draft.kind());
@@ -166,10 +159,11 @@ class TeamSubmissionService implements TeamSubmissions {
         try {
             holdCurrentMember(sender);
             @Nullable Instant keepUntil = retention.holdKeepUntilForSubmit(sender.workspaceId(), sender.teamId());
-            var reading = reader.read(draft);
+            var reading = read(draft);
             return store(sender, route, draft, reading, requestKey, keepUntil);
         } catch (RuntimeException failure) {
-            if (lostToAnotherWriter(failure)) throw new TeamSubmissionRefusedException(BUSY, failure);
+            if (SubmittedDocuments.lostToAnotherWriter(failure))
+                throw new TeamSubmissionRefusedException(BUSY, failure);
             throw failure;
         }
     }
@@ -183,7 +177,7 @@ class TeamSubmissionService implements TeamSubmissions {
             @Nullable Instant keepUntil) {
         long workspaceId = sender.workspaceId();
         var document = draft.document();
-        var digest = sha256(document);
+        var digest = SubmittedDocuments.sha256(document);
         store.lockTeamSubmissions(workspaceId, sender.teamId());
 
         var made = store.lockByRequestKey(workspaceId, sender.teamId(), requestKey);
@@ -257,6 +251,11 @@ class TeamSubmissionService implements TeamSubmissions {
                 itemId, versionId, sequence, true, times.submittedAt(), times.expiresAt(), draft.sourceKey());
     }
 
+    private Reading read(Draft draft) {
+        if (!draft.kind().isTeamWork()) throw new TeamSubmissionRefusedException(UNSUPPORTED_KIND);
+        return reader.read(draft);
+    }
+
     /** The receiving-team authority and the settings, for a read. */
     private void requireCurrentMember(Sender sender) {
         if (!currentMember(sender)) throw new TeamSubmissionRefusedException(UNAVAILABLE);
@@ -324,23 +323,17 @@ class TeamSubmissionService implements TeamSubmissions {
                 version.sourceKey());
     }
 
-    /** The elements with the lines that each takes in the snapshot's text, in the order of the index. */
     private static List<NewElement> rows(Reading reading) {
-        var rows = new ArrayList<NewElement>(reading.elements().size());
-        int line = 1;
-        for (var element : reading.elements()) {
-            int last = line + element.text().size() - 1;
-            rows.add(new NewElement(
-                    element.id(),
-                    element.kind(),
-                    element.label(),
-                    element.parentId(),
-                    String.join("\n", element.text()),
-                    line,
-                    last));
-            line = last + 1;
-        }
-        return rows;
+        return NumberedElement.of(reading.elements()).stream()
+                .map(numbered -> new NewElement(
+                        numbered.element().id(),
+                        numbered.element().kind(),
+                        numbered.element().label(),
+                        numbered.element().parentId(),
+                        numbered.text(),
+                        numbered.firstLine(),
+                        numbered.lastLine()))
+                .toList();
     }
 
     private static TeamEntryRoute entryRoute(CaptureRoute route) {
@@ -348,19 +341,5 @@ class TeamSubmissionService implements TeamSubmissions {
             case PLUGIN_CAPTURE -> TeamEntryRoute.PLUGIN_CAPTURE;
             case EDITOR_CAPTURE -> TeamEntryRoute.EDITOR_CAPTURE;
         };
-    }
-
-    private static String sha256(byte[] content) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is a required JDK algorithm", e);
-        }
-    }
-
-    private static boolean lostToAnotherWriter(RuntimeException failure) {
-        return failure instanceof PessimisticLockingFailureException
-                || (NestedExceptionUtils.getMostSpecificCause(failure) instanceof SQLException cause
-                        && LOST_TO_A_WRITER.contains(cause.getSQLState()));
     }
 }

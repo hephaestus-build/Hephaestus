@@ -53,6 +53,7 @@ import type {
 	CreateConnectionResponse,
 	CreateFeedbackDecisionResponse,
 	CreateHostPairingResponse,
+	CreateMentoringPlanResponse,
 	CreatePracticeGroupResponse,
 	CreatePracticeResponse,
 	CreateResultMarkResponse,
@@ -83,7 +84,9 @@ import type {
 	GetEmailStatusResponse,
 	GetFeedbackCardResponse,
 	GetFirstAgreementResponse,
+	GetHostLatestPrivateReviewResponse,
 	GetHostPairingResponse,
+	GetHostPrivateReviewResponse,
 	GetHostReviewResponse,
 	GetHostSourceReviewResponse,
 	GetHostTeamResponse,
@@ -91,6 +94,8 @@ import type {
 	GetItemFactsResponse,
 	GetItemTraceResponse,
 	GetLlmUsageReportResponse,
+	GetMentoringPlanResponse,
+	GetMentoringPlanVersionResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
@@ -108,7 +113,6 @@ import type {
 	GetOwnReviewResponse,
 	GetPasskeyStatusResponse,
 	GetPracticeGroupResponse,
-	GetPracticeRepositoryResponse,
 	GetPracticeResponse,
 	GetPracticeTrialResponse,
 	GetProductFeedbackDestinationsResponse,
@@ -155,6 +159,8 @@ import type {
 	ListLinkedIdentitiesResponse,
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
+	ListMentoringPlansResponse,
+	ListMentoringPlanVersionsResponse,
 	ListMyProductFeedbackResponse,
 	ListOutlineCollectionsResponse,
 	ListOwnGroupReviewsResponse,
@@ -197,6 +203,7 @@ import type {
 	PostedCard,
 	PracticePageCopyOnly,
 	PracticePageFeedback,
+	PreviewMentoringPlanResponse,
 	ReadResponse,
 	RecheckFeedbackDeliveryResponse,
 	RecordTeamDecisionResponse,
@@ -205,7 +212,9 @@ import type {
 	RefusedCardCommand,
 	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
+	RemovalCard,
 	RemoveLabelFromTeamResponse,
+	RemoveMentoringPlanContactResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
 	ReplaceOwnFeedbackResponseResponse,
@@ -218,23 +227,27 @@ import type {
 	ResolveWorkAcrossWorkspacesResponse,
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
+	SaveMentoringPlanDraftResponse,
 	ScheduleErasureResponse,
 	SendCardCommandResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
 	SetMemberHiddenResponse,
+	SetMentoringPlanAudienceResponse,
+	SetMentoringPlanContactResponse,
+	SetMentoringPlanStatusResponse,
 	SetPracticeFeedbackModeResponse,
-	SetPracticeRepositoryResponse,
+	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
 	SetTeamProjectWorkEndResponse,
 	SetTeamWorkRetentionResponse,
 	StagedCard,
 	StartPracticeTrialResponse,
 	SubmitConversationTurnResponse,
+	SubmitHostCaptureResponse,
 	SubmitHostVersionResponse,
 	SubmitInstanceProductFeedbackResponse,
 	SubmitWorkspaceProductFeedbackResponse,
-	SyncPracticeRepositoryResponse,
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
 	UpdateCheckInResponse,
@@ -1679,6 +1692,122 @@ export const getActivityWorkListResponseTransformer = async (
 	return data;
 };
 
+const mentoringPlanSummarySchemaResponseTransformer = (data: any) => {
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+export const listMentoringPlansResponseTransformer = async (
+	data: any,
+): Promise<ListMentoringPlansResponse> => {
+	data = data.map((item: any) => mentoringPlanSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+const mentoringPlanSchemaResponseTransformer = (data: any) => {
+	if (data.publishedAt) {
+		data.publishedAt = new Date(data.publishedAt);
+	}
+	return data;
+};
+
+export const createMentoringPlanResponseTransformer = async (
+	data: any,
+): Promise<CreateMentoringPlanResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getMentoringPlanResponseTransformer = async (
+	data: any,
+): Promise<GetMentoringPlanResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setMentoringPlanAudienceResponseTransformer = async (
+	data: any,
+): Promise<SetMentoringPlanAudienceResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const removeMentoringPlanContactResponseTransformer = async (
+	data: any,
+): Promise<RemoveMentoringPlanContactResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setMentoringPlanContactResponseTransformer = async (
+	data: any,
+): Promise<SetMentoringPlanContactResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const saveMentoringPlanDraftResponseTransformer = async (
+	data: any,
+): Promise<SaveMentoringPlanDraftResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+const planPreviewStepSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	return data;
+};
+
+const planPreviewTimelineSchemaResponseTransformer = (data: any) => {
+	data.steps = data.steps.map((item: any) => planPreviewStepSchemaResponseTransformer(item));
+	return data;
+};
+
+const mentoringPlanPreviewSchemaResponseTransformer = (data: any) => {
+	data.timelines = data.timelines.map((item: any) =>
+		planPreviewTimelineSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const previewMentoringPlanResponseTransformer = async (
+	data: any,
+): Promise<PreviewMentoringPlanResponse> => {
+	data = mentoringPlanPreviewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setMentoringPlanStatusResponseTransformer = async (
+	data: any,
+): Promise<SetMentoringPlanStatusResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+const mentoringPlanVersionSummarySchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+export const listMentoringPlanVersionsResponseTransformer = async (
+	data: any,
+): Promise<ListMentoringPlanVersionsResponse> => {
+	data = data.map((item: any) => mentoringPlanVersionSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+const mentoringPlanVersionSchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+export const getMentoringPlanVersionResponseTransformer = async (
+	data: any,
+): Promise<GetMentoringPlanVersionResponse> => {
+	data = mentoringPlanVersionSchemaResponseTransformer(data);
+	return data;
+};
+
 const teamProjectJoinLinkSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	data.expiresAt = new Date(data.expiresAt);
@@ -2147,6 +2276,60 @@ export const updateFeaturesResponseTransformer = async (
 	data: any,
 ): Promise<UpdateFeaturesResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostPrivateReviewSummarySchemaResponseTransformer = (data: any) => {
+	data.requestedAt = new Date(data.requestedAt);
+	return data;
+};
+
+const hostLatestPrivateReviewSchemaResponseTransformer = (data: any) => {
+	if (data.latest) {
+		data.latest = hostPrivateReviewSummarySchemaResponseTransformer(data.latest);
+	}
+	return data;
+};
+
+export const getHostLatestPrivateReviewResponseTransformer = async (
+	data: any,
+): Promise<GetHostLatestPrivateReviewResponse> => {
+	data = hostLatestPrivateReviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostPrivateObservationSchemaResponseTransformer = (data: any) => {
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const hostPrivateReviewSchemaResponseTransformer = (data: any) => {
+	if (data.capturedAt) {
+		data.capturedAt = new Date(data.capturedAt);
+	}
+	data.observations = data.observations.map((item: any) =>
+		hostPrivateObservationSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const getHostPrivateReviewResponseTransformer = async (
+	data: any,
+): Promise<GetHostPrivateReviewResponse> => {
+	data = hostPrivateReviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostCapturedVersionSchemaResponseTransformer = (data: any) => {
+	data.capturedAt = new Date(data.capturedAt);
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
+export const submitHostCaptureResponseTransformer = async (
+	data: any,
+): Promise<SubmitHostCaptureResponse> => {
+	data = hostCapturedVersionSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2630,41 +2813,6 @@ export const getOwnReviewResponseTransformer = async (data: any): Promise<GetOwn
 	return data;
 };
 
-const practiceRepositorySyncSchemaResponseTransformer = (data: any) => {
-	data.syncedAt = new Date(data.syncedAt);
-	return data;
-};
-
-const practiceRepositorySchemaResponseTransformer = (data: any) => {
-	if (data.lastSync) {
-		data.lastSync = practiceRepositorySyncSchemaResponseTransformer(data.lastSync);
-	}
-	return data;
-};
-
-export const getPracticeRepositoryResponseTransformer = async (
-	data: any,
-): Promise<GetPracticeRepositoryResponse> => {
-	if (data) {
-		data = practiceRepositorySchemaResponseTransformer(data);
-	}
-	return data;
-};
-
-export const setPracticeRepositoryResponseTransformer = async (
-	data: any,
-): Promise<SetPracticeRepositoryResponse> => {
-	data = practiceRepositorySchemaResponseTransformer(data);
-	return data;
-};
-
-export const syncPracticeRepositoryResponseTransformer = async (
-	data: any,
-): Promise<SyncPracticeRepositoryResponse> => {
-	data = practiceRepositorySyncSchemaResponseTransformer(data);
-	return data;
-};
-
 const trialSchemaResponseTransformer = (data: any) => {
 	if (data.completedAt) {
 		data.completedAt = new Date(data.completedAt);
@@ -2961,7 +3109,10 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			  } & WithheldCard)
 			| ({
 					copyState: "UPDATED_LATER";
-			  } & UpdatedLaterCard),
+			  } & UpdatedLaterCard)
+			| ({
+					copyState: "REMOVAL_ASKED" | "REMOVED";
+			  } & RemovalCard),
 	) => {
 		if (value.copyState === "NONE") {
 			if (value) {
@@ -3512,6 +3663,134 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 			}
 		}
 		if (value.copyState === "UPDATED_LATER") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.copyState === "REMOVAL_ASKED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "PENDING") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "DONE") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.confirmedAt) {
+								value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.state === "REFUSED") {
+						if (value.pendingCommand) {
+							if (value.pendingCommand.settledAt) {
+								value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+							}
+						}
+					}
+				}
+			}
+		}
+		if (value.copyState === "REMOVED") {
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
@@ -4650,6 +4929,13 @@ export const movePracticeResponseTransformer = async (data: any): Promise<MovePr
 export const bindPracticeGroupResponseTransformer = async (
 	data: any,
 ): Promise<BindPracticeGroupResponse> => {
+	data = practiceSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setPracticeStateResponseTransformer = async (
+	data: any,
+): Promise<SetPracticeStateResponse> => {
 	data = practiceSchemaResponseTransformer(data);
 	return data;
 };

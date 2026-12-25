@@ -139,7 +139,7 @@ public class SlackReplyDeleteAdapter implements ActionAdapter {
         if (wait.compareTo(left) > 0) wait = left;
         if (wait.isNegative() || wait.isZero()) wait = Duration.ofSeconds(1);
         // A pace never spends an attempt; the cap still ends it.
-        return rateLimited ? new ActionResult.Defer(wait) : new ActionResult.Retry(wait);
+        return rateLimited ? new ActionResult.NotWritten(wait) : new ActionResult.Retry(wait);
     }
 
     /** 30 s, doubling, at most an hour. */

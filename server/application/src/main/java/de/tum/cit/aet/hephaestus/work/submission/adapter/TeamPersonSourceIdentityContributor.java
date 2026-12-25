@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.submission.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -21,8 +21,8 @@ import org.springframework.stereotype.Component;
  * Attributes a team item to every account that submitted a version of that item. The source ID is {@code team_item.id}.
  * An ended version still names its submitter. A version whose erasure cleared {@code submitted_by} names no one.
  *
- * <p>The owner supplies each account and all its identity links, including disabled links and OIDC links. This lets
- * the restriction service withhold a source even if the account has no identity link.
+ * <p>The owner supplies each account and all its identity links, including disabled links and OIDC links. A source is
+ * then withheld even if the account has no identity link.
  *
  * <p>A person's scope selects no team item. The work stays with the team after an erasure.
  * {@link TeamSubmissionPersonDataCatalog} exports and erases the person's data from the versions.
@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @RequiredArgsConstructor
-public class TeamPersonSourceIdentityContributor implements PersonSourceIdentityContributor {
+public class TeamPersonSourceIdentityContributor implements SourcePeople {
 
     private static final Set<String> KINDS = Set.of("team.board", "team.model");
 
@@ -92,6 +92,12 @@ public class TeamPersonSourceIdentityContributor implements PersonSourceIdentity
                 .collect(Collectors.groupingBy(
                         TeamItemVersionRepository.Submitter::getItemId,
                         Collectors.mapping(TeamItemVersionRepository.Submitter::getAccountId, Collectors.toSet())));
+    }
+
+    /** An erasure takes the submitter off the version, and the work stays with the team. */
+    @Override
+    public Set<Long> sourcesOfErasedAuthors(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Set.of();
     }
 
     private static void requireKind(String itemKind) {

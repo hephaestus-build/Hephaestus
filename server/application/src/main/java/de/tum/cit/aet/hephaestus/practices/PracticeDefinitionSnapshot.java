@@ -3,20 +3,18 @@ package de.tum.cit.aet.hephaestus.practices;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * What the configuration audit keeps of a practice. {@code sourceCommit} is the commit of the practice repository that
- * the current version was read at, so a change that a sync makes names its commit.
+ * What the configuration audit keeps of a practice. {@code sourceCommit} is the commit that the
+ * current version was read at, for a version from the time when a repository could hold practices.
  */
 record PracticeDefinitionSnapshot(
         String slug,
         PracticeState state,
-        PracticeEditedIn editedIn,
         String kind,
         Long versionId,
         String reviewDigest,
@@ -31,7 +29,6 @@ record PracticeDefinitionSnapshot(
         return new PracticeDefinitionSnapshot(
                 practice.getSlug(),
                 practice.getState(),
-                practice.getEditedIn(),
                 practice.getKind().value(),
                 Objects.requireNonNull(practice.getCurrentVersion().getId()),
                 practice.getCurrentVersion().getReviewDigest(),

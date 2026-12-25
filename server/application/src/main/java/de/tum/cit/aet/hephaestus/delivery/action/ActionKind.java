@@ -33,7 +33,10 @@ public enum ActionKind {
     /** Corrects the posted copies of one feedback in place, to a newer revision. */
     EDIT_FEEDBACK(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED),
 
-    /** Removes or restores the posted copies of one feedback. */
+    /**
+     * Removes or restores the posted copies of one feedback. It wants {@link Wanted#PRESENT}, the change made, because
+     * the adapter decides at the attempt which of the two it is.
+     */
     RETRACT_FEEDBACK(false, false, RestoreTreatment.REPEAT, RestoreScopeRule.NOT_NEEDED),
 
     /**
@@ -125,6 +128,21 @@ public enum ActionKind {
      */
     public boolean atMostOnce() {
         return atMostOnce;
+    }
+
+    /**
+     * Whether a complete read proves that an earlier write did not arrive: of a Slack history, or of a channel
+     * membership. People can delete a comment, an issue or an answer to a command, so not finding one proves nothing.
+     */
+    boolean absenceProvable() {
+        return this == SLACK_POST || this == MENTOR_EFFECT || this == SLACK_JOIN;
+    }
+
+    /** What an action of this kind wants, unless its request says otherwise ({@link ActionRequest#removing()}). */
+    Wanted wanted() {
+        return this == SLACK_REPLY_DELETE || this == SLACK_ANSWER_DELETE || this == CLEANUP_ISSUE
+                ? Wanted.GONE
+                : Wanted.PRESENT;
     }
 
     /** What the restore barrier does with a live action of this kind ({@link RestoreTreatment}). */

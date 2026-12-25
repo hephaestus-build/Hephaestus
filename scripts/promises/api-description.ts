@@ -80,17 +80,19 @@ export const OPERATIONS: readonly Operation[] = Object.entries(
 		}),
 );
 
-/** What a team hands in from its editor. */
-export const BOARD = Buffer.from(
-	JSON.stringify({
-		normalizer: "figma-selection/1",
-		elements: [
-			{ id: "1:1", kind: "section", parent: null, name: "Plan" },
-			{ id: "1:2", kind: "sticky", parent: "1:1", text: "A step" },
-		],
-		limitations: [],
-	}),
-).toString("base64");
+/** What an editor captures: a board with one note, and `text` on it. */
+export const boardWith = (text: string) =>
+	Buffer.from(
+		JSON.stringify({
+			normalizer: "figma-selection/1",
+			elements: [
+				{ id: "1:1", kind: "section", parent: null, name: "Plan" },
+				{ id: "1:2", kind: "sticky", parent: "1:1", text },
+			],
+			limitations: [],
+		}),
+	).toString("base64");
+export const BOARD = boardWith("A step");
 
 /**
  * What a request needs besides its schema, because the server checks more than the schema says. A field that is
@@ -98,9 +100,13 @@ export const BOARD = Buffer.from(
  */
 const now = new Date().toISOString();
 const submission = { document: BOARD, kind: "team.board", normalizer: "figma-selection/1" };
+const capture = { ...submission, kind: "design.board" };
 const files = { "none.md": "None" };
 const schedule = { itemKind: "scm.pull_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
+	"PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status": {
+		status: "PUBLISHED",
+	},
 	"PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status": { status: "STOPPED" },
 	"POST /admin/restore-barrier/hold": { heldSince: now },
 	"POST /admin/restore-barrier/stop-checks": { heldSince: now },
@@ -115,9 +121,12 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
 		entityType: "TEAM_PROJECT",
 	},
+	"POST /workspaces/{workspaceSlug}/host/previews": capture,
+	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
 	"POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews": submission,
 	"POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions": submission,
 	"POST /workspaces/{workspaceSlug}/practice-trials": { itemId: "9999999999" },
+	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl": { itemId: undefined },
 	"POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands body problemId": {
 		command: "EXCLUDE_PROBLEM",
 	},
@@ -128,6 +137,9 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	"POST /workspaces/{workspaceSlug}/practices/reviews": { budgetUsd: "1" },
 	"POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/file-check": { files },
+	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds": {
+		audience: "NAMED_PEOPLE",
+	},
 	"PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}": { files },
 	"PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response": {
 		usefulness: "HELPFUL",
@@ -219,7 +231,7 @@ function fit(given: unknown, schema: Schema): unknown {
 	return [schema.type].flat().includes("integer") ? Number(given) : given;
 }
 
-/** The smallest value that the schema accepts. */
+/** The smallest value that the schema accepts, or the number of no thing. */
 function sample(schema: Schema, at: string, choices: Choices): unknown {
 	const { schema: plain, nullable } = resolved(schema, at);
 	if (nullable && !choices.include(at)) {
@@ -231,9 +243,11 @@ function sample(schema: Schema, at: string, choices: Choices): unknown {
 		return value;
 	}
 	const least = Number(plain.minimum ?? Number(plain.exclusiveMinimum ?? 0) + 1);
+	// A thing has a long number. The least one is a thing that exists.
+	const whole = plain.format === "int64" && plain.maximum === undefined ? 9_999_999_999 : least;
 	const byType: Readonly<Record<string, () => unknown>> = {
 		string: () => textFor(plain, at),
-		integer: () => least,
+		integer: () => whole,
 		number: () => least,
 		boolean: () => true,
 		array: () => {

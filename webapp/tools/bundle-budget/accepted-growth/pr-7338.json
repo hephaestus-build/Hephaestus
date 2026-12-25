@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
+			"growthBytes": 2470,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7338",
+			"reason": "Workspace admins stop a practice and resume it, and a dialog says what a stop changes (#7338). Only an admin who opens the page loads it."
+		}
+	]
+}

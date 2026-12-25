@@ -1,10 +1,10 @@
 ---
 title: Stop every role before the authorization recheck
-description: Old and new servers cannot run together once a run can stop because its access narrowed.
+description: Old and new servers cannot run together once a run can stop because its work may no longer go on.
 page_type: how-to
 ---
 
-From this release on, a run stops when the access of its workspace narrows while it runs.
+From this release on, a run stops when its work may no longer go on, for example because the person left the workspace.
 A server of an earlier release does not check access again, and it cannot read a review that stopped for this reason.
 So old and new servers cannot run together.
 
@@ -18,16 +18,22 @@ So old and new servers cannot run together.
 - A narrowing raises the generation of the workspace.
   The narrowings are a membership that ends, is left, moves to another workspace or loses a role.
   Claiming an account also counts, because it removes the memberships of the account that it absorbs.
-- A run checks the generation again before it reads a source.
-  If the generation rose after the run was requested, the run stops with the stop reason `AUTHORITY_CHANGED`.
-- A review stops with the stop reason **Authority changed**.
-  Its results stay, and Hephaestus measures its other practices again.
+  Work that the server does itself, without a sandbox, does not start while it may not go on.
+- The upgrade also adds the time of the last leave to each membership.
+- A run checks before each source read and each model call if its work may go on.
+  It stops with the stop reason `AUTHORITY_CHANGED` in these cases:
+  - The person left the workspace, also if they joined again.
+  - The account of the person is blocked or removed.
+  - The person chose No AI.
+  - The workspace is paused or closing.
+- A running review also stops when an admin turns practices off in the workspace.
+  Its stop reason is `PRACTICES_DISABLED`. The work does not count as reviewed.
+- The results of a stopped review stay, and a later review can measure its other practices.
   A review that had admitted no results shows as cancelled.
-- A narrowing stops every run of its workspace, also the runs that the change did not concern.
-  The person asks again for the answer. A later review runs under the new access.
+- A change for one person stops only the runs for that person. The runs of other people go on.
 
 ## Check that it worked
 
 The migration Job completes and the server becomes ready.
 `authority_refused_total` counts the refusals, by `boundary` and `reason`.
-The counter is at 0 after the upgrade, and rises only when access narrows while work runs.
+The counter is at 0 after the upgrade, and rises only when work may no longer go on while it runs.

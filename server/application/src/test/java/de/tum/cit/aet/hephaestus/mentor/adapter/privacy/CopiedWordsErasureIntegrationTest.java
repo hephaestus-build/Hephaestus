@@ -144,6 +144,37 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
     }
 
+    /** No record names the person, so the request names the result itself. */
+    @Test
+    void shouldDeleteAResultThatTheRequestNamesWithItsFeedbackAndKeepTheOthers() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        copied("another-person");
+        UUID feedback = feedback();
+        var other = anotherDevelopersResult();
+        var named = person();
+        var person = new PersonScope(
+                named.accountId(),
+                named.identities(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(result.getId()));
+        var frozen = select(person);
+
+        eraseInOrder(frozen, person);
+        eraseInOrder(frozen, person);
+
+        assertThat(resultIsKept()).isFalse();
+        assertThat(count("SELECT count(*) FROM review_item WHERE result_id=?", result.getId()))
+                .isZero();
+        assertThat(feedbackIsKept(feedback)).isFalse();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
+                .isOne();
+    }
+
     @Test
     void shouldKeepAnotherResultOfTheJobWhoseResultCopiedThePerson() {
         recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
@@ -302,9 +333,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 """
                 INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
                   stop_reason, subject_account_id, attempts, max_attempts, write_started_at, next_attempt_at, ended_at,
-                  created_at, updated_at)
+                  created_at, updated_at, wanted, seen)
                 VALUES (?, ?, 'DELIVER_FEEDBACK', 'work-target:' || ? || ':gitlab:1#1', 'feedback:' || ? || ':1:POST',
-                  'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now(), now())
+                  'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now(), now(), 'PRESENT', 'UNKNOWN')
                 """,
                 id,
                 result.getWorkspaceId(),

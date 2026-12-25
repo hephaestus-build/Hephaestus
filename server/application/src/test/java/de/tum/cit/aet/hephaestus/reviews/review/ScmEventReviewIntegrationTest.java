@@ -192,6 +192,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -1519,7 +1520,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         UUID.randomUUID(),
                         1,
                         Set.of(core),
-                        "3.1.0",
+                        "3.2.0",
                         3,
                         null,
                         Set.of(core),
@@ -1544,7 +1545,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThatThrownBy(() -> source.capture(
                         pinned,
                         new CaptureRequest(
-                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.1.0", 3, null, Set.of(core))))
+                                admitted.getId(), UUID.randomUUID(), 1, Set.of(core), "3.2.0", 3, null, Set.of(core))))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
@@ -1620,7 +1621,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 UUID.randomUUID(),
                 1,
                 Set.of(threads),
-                "3.1.0",
+                "3.2.0",
                 3,
                 null,
                 Set.of(threads),
@@ -1642,7 +1643,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(staged.toString()).doesNotContain("An edited later decision.");
         // The same request without its occasion reads the edited review, which no longer has the pinned version.
         var current = new CaptureRequest(
-                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.1.0", 3, null, Set.of(threads));
+                admitted.getId(), UUID.randomUUID(), 1, Set.of(threads), "3.2.0", 3, null, Set.of(threads));
         assertThatThrownBy(() -> source.capture(pinned, current))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -1861,7 +1862,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                                 UUID.randomUUID(),
                                 1,
                                 Set.of(kind),
-                                "3.1.0",
+                                "3.2.0",
                                 3,
                                 null,
                                 Set.of(kind),
@@ -2552,7 +2553,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var routing = mock(RunModelRoutes.class);
         when(routing.routeForPeople(eq(workspaceId), eq(RunModelUse.PRACTICE_REVIEW), anyList()))
                 .thenReturn(Optional.of(route));
-        var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods);
+        var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods, mock(MemberAiPreferences.class));
         when(models.models(eq(workspaceId), anyList()))
                 .thenAnswer(call -> bindings.models(workspaceId, call.getArgument(1)));
 
@@ -4498,7 +4499,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var pinned = source.pinOccasion(prepared.item(), withAssignee.version(), occasion);
         var core = PullRequestContentSource.CORE;
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.1.0", 3, null, Set.of(core), occasion);
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(core), "3.2.0", 3, null, Set.of(core), occasion);
         UUID restriction = databaseTestUtils.erase(providerId(assignee), Long.toString(assignee.getNativeId()), "");
         try {
             assertThatThrownBy(() -> source.capture(pinned, request))
@@ -5452,6 +5453,77 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         return prepare(type, reviewed, state, draft, alsoOn, null);
     }
 
+    /** The work moves while the practice is stopped. The resume starts nothing, and the next push starts a review. */
+    @Test
+    void shouldStartNoReviewFromAnEventWhileThePracticeIsStoppedAndReplayNoneAfterTheResume() {
+        var prepared = prepare(
+                IdentityProviderType.GITHUB, false, Map.of(), false, List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED));
+        long practice = eventPractice(prepared);
+        stop(practice);
+
+        publish(prepared);
+        closeWindows(prepared);
+        assertThat(itemReviews(prepared)).isEmpty();
+
+        resume(practice);
+        closeWindows(prepared);
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM item_event WHERE workspace_id=? AND state='WAITING'",
+                        Long.class,
+                        prepared.item().workspaceId()))
+                .isZero();
+
+        deliver(
+                prepared,
+                "synchronize",
+                pullRequestPayload(prepared, "c".repeat(40), Instant.now().plusSeconds(60)));
+        closeWindows(prepared);
+        assertThat(membersOf(
+                        prepared.item().workspaceId(), newestReview(prepared).getId()))
+                .containsOnlyKeys(practice);
+    }
+
+    /** Before the stop, the version owed the practice for its checks. The stop ends that debt for good. */
+    @Test
+    void shouldNotFinishWhatAVersionOwedAPracticeThatAnAdminStoppedAndResumed() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, List.of(), ReadNeed.REQUIRED);
+        long workspace = prepared.item().workspaceId();
+        long practice = eventPractice(prepared);
+        setFeedbackMode(practice, FeedbackMode.OFF);
+        transactions.executeWithoutResult(ignored -> {
+            var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
+                    .orElseThrow();
+            pull.observeHeadChecks(Objects.requireNonNull(pull.getHeadRefOid()), CheckState.PENDING, true);
+            pulls.saveAndFlush(pull);
+        });
+        publish(prepared);
+        var opened = newestReview(prepared);
+        assertThat(reasonOf(membersOf(workspace, opened.getId()), practice)).isEqualTo("CHECKS_PENDING");
+
+        stop(practice);
+        resume(practice);
+        settleChecks(prepared);
+        closeWindows(prepared);
+
+        assertThat(itemReviews(prepared)).extracting(Review::getId).containsExactly(opened.getId());
+    }
+
+    private long eventPractice(Prepared prepared) {
+        return practices
+                .findByWorkspaceIdAndSlug(prepared.item().workspaceId(), "event-test")
+                .orElseThrow()
+                .getId();
+    }
+
+    private void stop(long practiceId) {
+        jdbc.update("UPDATE practice SET state='STOPPED', stopped_at=clock_timestamp() WHERE id=?", practiceId);
+    }
+
+    private void resume(long practiceId) {
+        jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", practiceId);
+    }
+
     /** @param checks how the practice reads the pull request's checks, or null when it does not read them */
     private Prepared prepare(
             IdentityProviderType type,
@@ -6101,7 +6173,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             when(routing.routeForPeople(eq(workspace), eq(RunModelUse.PRACTICE_REVIEW), anyList()))
                     .thenAnswer(call -> Optional.of(
                             RunModelPortFixtures.route(workspace, reviewBinding(workspace), modelResolver)));
-            var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods);
+            var bindings = new ReviewModelBindingsAdapter(routing, reviewMethods, mock(MemberAiPreferences.class));
             when(models.models(eq(workspace), anyList()))
                     .thenAnswer(call -> bindings.models(workspace, call.getArgument(1)));
         }

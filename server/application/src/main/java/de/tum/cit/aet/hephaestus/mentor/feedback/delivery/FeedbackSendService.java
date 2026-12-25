@@ -102,7 +102,7 @@ public class FeedbackSendService {
         // spending an attempt, so lifting Silent Mode settles it.
         if (attempt.action() != FeedbackSendAction.RETRACT
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
-                && silentMode.isSilentModeEngaged()) return waitForReadback(owner, SILENCED);
+                && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         if (syncSources && reconciling) syncSources(workspaceId, feedbackId, true);
         boolean issueCopyUnconfirmed = false;
         try {
@@ -115,6 +115,11 @@ public class FeedbackSendService {
                 case READBACK -> {}
                 case EDIT -> {
                     var limit = editor.edit(attempt, target, owner, writes);
+                    if (writes.busy()) {
+                        if (!writes.started()) return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
+                        if (owner.attempt() < FeedbackSendQueue.MAX_ATTEMPTS) return new ActionResult.Reread(LIMITED);
+                        // As below, the finish of the last attempt fails the rest.
+                    }
                     if (limit != null) {
                         log.info(
                                 "Feedback edit waits for a limit of the provider: workspaceId={}, feedbackId={}",
@@ -143,9 +148,11 @@ public class FeedbackSendService {
             // If the connection ends while the rest of an edit waits, nobody decided against the rest: it fails, and an
             // admin can retry it. Withheld, it would read as delivered with old words on the work. The copies tell it,
             // because the action of a retry has started no write yet.
-            if (attempt.action() == FeedbackSendAction.EDIT
-                    && attempt.wroteBefore()
-                    && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE)
+            // A correction that cannot reach the work records that on its copies. Otherwise its end queues it again.
+            if (attempt.action() == FeedbackSendAction.RETRACT
+                    || (attempt.action() == FeedbackSendAction.EDIT
+                            && attempt.wroteBefore()
+                            && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE))
                 transactions.error(workspaceId, feedbackId, owner);
             else transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
         } catch (OutboundEgressSuppressedException held) {
@@ -173,14 +180,6 @@ public class FeedbackSendService {
         return issueCopyUnconfirmed && result instanceof ActionResult.Reread
                 ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
                 : result;
-    }
-
-    /**
-     * The wait of a send that must read a copy back later. A send that started the write keeps its mark, so a workspace
-     * that is suspended meanwhile does not end the send before its readback.
-     */
-    private static ActionResult waitForReadback(ActionAttempt owner, Duration wait) {
-        return owner.writeStarted() ? new ActionResult.Unreadable(wait) : new ActionResult.Defer(wait);
     }
 
     /**
@@ -243,7 +242,7 @@ public class FeedbackSendService {
         var planned = copies(attempt, FeedbackCopyState.PLANNED);
         // Silent Mode can engage while the send refreshes its sources or resolves its target. Readback can delete a
         // leftover draft, a write that Silent Mode refuses.
-        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return waitForReadback(owner, SILENCED);
+        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         // While a write may have reached the provider, only readback may settle it: a planned sibling is not sent.
         if (!unresolved.isEmpty() && !planned.isEmpty()) {
             transactions.withholdCopies(
@@ -295,7 +294,7 @@ public class FeedbackSendService {
                 if (found.stream().noneMatch(receipt -> receipt.copyId().equals(copy.getId())))
                     settling |= !transactions.absent(
                             copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId(), readAt);
-            return settling ? waitForReadback(owner, SETTLING) : null;
+            return settling ? new ActionResult.Defer(SETTLING) : null;
         }
         // The locked checks read this server's copy of the work, which can miss a push. The provider's head decides,
         // read once for this send. Nothing is written for a reviewed version that is no longer the head.
@@ -345,6 +344,8 @@ public class FeedbackSendService {
         var publication = publication(attempt, planned);
         var result = writer.postPackage(
                 target, publication, new PackageFence(transactions, workspaceId, feedbackId, owner, writes));
+        // The hold comes with the first write, so no copy started: each stays planned.
+        if (writes.busy()) return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
         transactions.receipt(workspaceId, feedbackId, owner, result.receipts());
         // The copies that the refused write did not send stay planned: the outbox ends the action, and its end decides.
         if (writes.refusedByAction()) return new ActionResult.Abandoned();

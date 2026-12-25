@@ -7,6 +7,7 @@ import { ResponseCommentBand } from "@/components/common/ResponseCommentBand";
 import { SectionLabel } from "@/components/common/SectionLabel";
 import { definitionFor, statusValues } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
@@ -135,11 +136,12 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 		setPendingResolution(resolution);
 	};
 	// The draft stays open until it is saved, so a failed save loses nothing that the reader typed.
-	const record = async (comment: string | undefined) => {
+	const record = async (comment: string | undefined, removeComment = false) => {
 		if (pendingResolution === undefined) {
 			return;
 		}
-		if (await write({ resolution: pendingResolution, comment })) {
+		const removal = removeComment ? { removeComment } : {};
+		if (await write({ resolution: pendingResolution, comment, ...removal })) {
 			setPendingResolution(undefined);
 		}
 	};
@@ -212,10 +214,17 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 					key={pendingResolution}
 					{...NOTE_BAND[pendingResolution]}
 					placeholder="Optional: a note to yourself"
+					choice={
+						pendingResolution === "DISAGREE" &&
+						feedback.copies.length > 0 &&
+						feedback.destination === "ON_WORK"
+							? REMOVE_COMMENT_CHOICE
+							: undefined
+					}
 					pending={isPending}
 					sending={isPending}
-					onSend={(comment) => {
-						void record(comment.trim() || undefined);
+					onSend={(comment, removeComment) => {
+						void record(comment.trim() || undefined, removeComment);
 					}}
 					// A disagreement holds later feedback back, so Skip only closes its draft, as on the card.
 					// Skip records the other answers without a note.

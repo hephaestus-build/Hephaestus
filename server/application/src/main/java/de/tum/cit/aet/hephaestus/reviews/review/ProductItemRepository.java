@@ -91,9 +91,9 @@ public interface ProductItemRepository extends Repository<Review, UUID> {
 
     @Query(
             value = "SELECT id FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR kind=:kind)"
-                    + " AND kind NOT LIKE 'team.%' ORDER BY id DESC",
+                    + " AND kind NOT LIKE 'team.%' AND kind <> 'design.board' ORDER BY id DESC",
             countQuery = "SELECT count(*) FROM item WHERE workspace_id=:ws AND (CAST(:kind AS text) IS NULL OR"
-                    + " kind=:kind) AND kind NOT LIKE 'team.%'",
+                    + " kind=:kind) AND kind NOT LIKE 'team.%' AND kind <> 'design.board'",
             nativeQuery = true)
     Page<Long> directory(long ws, @Nullable String kind, Pageable page);
 

@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
@@ -65,7 +65,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
                 .withBean(AccountDirectory.class, () -> mock(AccountDirectory.class))
                 .withBean(PersonIdentityResolver.class, () -> mock(PersonIdentityResolver.class))
-                .withBean(PersonProcessingSuppression.class, () -> mock(PersonProcessingSuppression.class))
+                .withBean(Removals.class, () -> mock(Removals.class))
                 .withBean(OutlineOriginPolicy.class, () -> new OutlineOriginPolicy(Set.of()))
                 .run(context -> {
                     assertThat(context).hasNotFailed();
@@ -108,7 +108,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
                 .withBean(AccountDirectory.class, () -> mock(AccountDirectory.class))
                 .withBean(PersonIdentityResolver.class, () -> mock(PersonIdentityResolver.class))
-                .withBean(PersonProcessingSuppression.class, () -> mock(PersonProcessingSuppression.class))
+                .withBean(Removals.class, () -> mock(Removals.class))
                 .withBean(OutlineOriginPolicy.class, () -> new OutlineOriginPolicy(Set.of()))
                 .withBean(ObjectMapper.class, JsonMapper::new)
                 .withBean(

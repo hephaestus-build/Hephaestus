@@ -82,6 +82,7 @@ class FeedbackSendQueueTest {
                 1,
                 1,
                 writeStarted,
+                false,
                 null,
                 proof -> proof.getAsBoolean(),
                 null);

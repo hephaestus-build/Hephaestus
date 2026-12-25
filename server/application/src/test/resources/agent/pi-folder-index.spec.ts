@@ -69,6 +69,23 @@ await test("a source whose capture left out only unread content is partial and u
 	assert.deepEqual([...result.unreadOnlySourceKinds], ["team.work.elements"]);
 });
 
+await test("a source keeps the extent that its sender gave, and stays captured whole", () => {
+	const kind = "design.work.elements";
+	const result = folderCitationIndex({
+		sources: [
+			{
+				...available(kind, "COMPLETE"),
+				state: { availability: "AVAILABLE", completeness: "COMPLETE", extent: "PART_OF_PAGE" },
+			},
+			available("team.work.elements", "COMPLETE"),
+		],
+		files: [],
+	});
+	assert.deepEqual([...result.sourceExtents], [[kind, "PART_OF_PAGE"]]);
+	assert.equal(result.completeSourceKinds.has(kind), true);
+	assert.equal(result.partialSourceKinds.has(kind), false);
+});
+
 await test("a file derived for scripts is no source file: no session must read it and no citation names it", () => {
 	const result = folderCitationIndex({
 		sources: [available("team.work.elements", "COMPLETE")],

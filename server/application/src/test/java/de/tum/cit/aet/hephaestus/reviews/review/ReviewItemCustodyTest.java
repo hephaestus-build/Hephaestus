@@ -33,6 +33,19 @@ class ReviewItemCustodyTest {
                 .containsExactly(copy("row"));
     }
 
+    /** Rows that a reused result copied verbatim, and one row that says the same, are one custody. */
+    @Test
+    void shouldReadOnePersonOfSeveralRowsAsOnePerson() {
+        var stored = json.createObjectNode().put("complete", true).put("refused", false);
+        stored.set("repositoryIds", json.createArrayNode());
+        stored.set("sourceJobIds", json.createArrayNode());
+
+        assertThat(custodies.read(
+                        stored,
+                        List.of(copy("row").withMadeChange(false), copy("row").withMadeChange(true))))
+                .isEqualTo(custodies.read(stored, List.of(copy("row").withMadeChange(true))));
+    }
+
     @Test
     void shouldReadOnlyTheRowsOfADetailWrittenAfterTheMove() {
         var stored = json.createObjectNode().put("complete", true).put("refused", false);

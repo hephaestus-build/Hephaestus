@@ -133,6 +133,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /** What the team's review addressed to the removed member, or what they wrote: theirs to export (ADR 0167). */
     private static final String OWN = "OWNCANARY8R3V";
 
+    /** Every text of a board that a member captured for a private review, and of that review. */
+    private static final String PRIVATE = "PRIVATECANARY5M1D";
+
     private static final String OWN_EXPORT = "/user/exports/{id}/download";
     /** The person's own copies of their data: their export and an access request's delivery (ADR 0164). */
     private static final Set<String> OWN_COPIES = Set.of(OWN_EXPORT, "/user/person-data-deliveries/{id}/download");
@@ -252,6 +255,21 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practices/tiles",
                     "The reader's own counts beside a workspace's middle half; no review text (ADR 0125)."),
             Map.entry(
+                    W + "/admin/mentoring-plans/{planId}",
+                    "A Mentoring Plan's draft, for workspace admins; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/preview",
+                    "What a plan's draft would do for invented people; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/versions",
+                    "The versions of a Mentoring Plan; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/versions/{number}",
+                    "One version of a Mentoring Plan; no review content."),
+            Map.entry(
+                    W + "/mentoring-plans/{planId}",
+                    "A published Mentoring Plan and the reader's own dates; no review content."),
+            Map.entry(
                     W + "/slack/channels/{slackChannelId}/consent-events",
                     "A Slack channel's consent events; no review content."));
 
@@ -269,6 +287,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     "/host/teams",
                     "HostTeamDTO: the person's team and workspace names; the host chain refuses account readers."),
+            Map.entry("/host/workspaces", "HostWorkspaceDTO: the person's workspaces by name, and one flag."),
+            Map.entry(W + "/host/practices", "HostPracticeChoiceDTO: practice ids and names."),
+            Map.entry(
+                    W + "/host/latest-review",
+                    "HostLatestPrivateReviewDTO: a review id and a time, never review text; the review is read on"
+                            + " /host/reviews/{reviewId}."),
             Map.entry("/identity-providers", "IdentityProviderViewDTO: sign-in providers by name, type and base URL."),
             Map.entry("/mcp/oauth/authorize", "A redirect with no body."),
             Map.entry("/operator", "OperatorStatementDTO: the operator's statement and support links."),
@@ -334,6 +358,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
+            Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
             Map.entry(W + "/passkey-policy", "WorkspacePasskeyPolicyDTO: three flags."),
             Map.entry(W + "/personal-test/echo", "A test controller (testconfig) that echoes the caller's roles."),
@@ -366,6 +391,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/practices/feedback/{feedbackId}/response",
                     "FeedbackResponseDTO: the person's own response to a piece of feedback, never its body."));
+
+    /**
+     * Probed routes whose content no reader of the team sweep may read. Their control is the member who asked for the
+     * private review (shouldServeAPrivateReviewsContentOnlyToTheMemberWhoAskedForIt).
+     */
+    private static final Set<String> PRIVATE_REVIEW = Set.of(W + "/host/reviews/{reviewId}");
 
     /** Routes that must serve the team's content to an admitted reader: the sweep's proof that it reaches it. */
     private static final Map<Reader, Set<String>> SHOWN = Map.of(
@@ -698,6 +729,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         var uncontrolled = new TreeSet<>(probedRoutes);
         uncontrolled.removeAll(controlled);
         uncontrolled.removeAll(NO_REVIEW_CONTENT.keySet());
+        uncontrolled.removeAll(PRIVATE_REVIEW);
         uncontrolled.removeAll(staffOnly);
         var mislisted = new TreeSet<>(NO_REVIEW_CONTENT.keySet());
         mislisted.retainAll(controlled);
@@ -748,6 +780,78 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     .as("routes that serve the team's content to %s%n%s", reader, answers(answers, routes))
                     .containsAll(routes));
         });
+    }
+
+    /**
+     * A member's private review: its member reads it on one host route and in their own export. Everyone else, an
+     * administrator too, asks each route with the review's own ids and gets none of it. Once the member has left the
+     * workspace, only the export stays theirs.
+     */
+    @Test
+    void shouldServeAPrivateReviewsContentOnlyToTheMemberWhoAskedForIt() {
+        var seeded = seed();
+        var scenario = data.onOtherWork(seeded.scenario());
+        long asker = account(scenario.workspace());
+        var review = new PrivateReviewRows(jdbc, transactions, teams)
+                .review(scenario, asker, PRIVATE, Instant.now().minusSeconds(600));
+        var ids = Map.of(
+                "reviewId", review.reviewId().toString(),
+                "resultId", review.resultId().toString(),
+                "problemId", review.problemId().toString(),
+                "itemId", Long.toString(review.itemId()),
+                "versionId", review.versionId().toString(),
+                "source", review.sourceKey().toString());
+        // A review id and an item id are operational: staff see that a review ran.
+        var content = List.of(
+                PRIVATE,
+                review.resultId().toString(),
+                review.problemId().toString(),
+                review.sourceKey().toString());
+
+        List<String> leaks = new ArrayList<>();
+        int answered = 0;
+        for (Route route : routes()) {
+            if (NOT_PROBED.containsKey(route.path())) continue;
+            for (Reader reader : Reader.values()) {
+                var values = new LinkedHashMap<>(seeded.values(reader));
+                values.putAll(ids);
+                if (!resolvable(route, values)) continue;
+                var response = get(fill(route, values), seeded.account(reader));
+                if (response.status() == 200) answered++;
+                String body = INSTANCE.matcher(response.body()).replaceAll("");
+                if (content.stream().anyMatch(body::contains)) leaks.add(reader + " " + route.path());
+            }
+        }
+        assertThat(leaks)
+                .as("routes that serve a private review to another reader")
+                .isEmpty();
+        assertThat(answered).as("routes that answered").isGreaterThan(100);
+
+        String own = Long.toString(readyExport(asker));
+        assertThat(served(asker, own, ids, seeded))
+                .containsExactlyInAnyOrder(W + "/host/reviews/{reviewId}", OWN_EXPORT);
+        String latest = "/workspaces/" + scenario.workspace().getWorkspaceSlug() + "/host/latest-review?source=";
+        assertThat(get(latest + review.sourceKey(), asker).body())
+                .contains(review.reviewId().toString());
+
+        memberships.leave(seeded.workspaceId(), asker);
+        assertThat(served(asker, Long.toString(readyExport(asker)), ids, seeded))
+                .containsExactly(OWN_EXPORT);
+    }
+
+    /** The routes that serve the private review's text to the member who asked for it. */
+    private Set<String> served(long asker, String export, Map<String, String> ids, Seeded seeded) {
+        var values = new LinkedHashMap<>(seeded.shared());
+        values.putAll(ids);
+        values.put("id", export);
+        values.put("id:UUID", UUID.randomUUID().toString());
+        values.put("trialId", UUID.randomUUID().toString());
+        Set<String> served = new TreeSet<>();
+        for (Route route : routes())
+            if (!NOT_PROBED.containsKey(route.path())
+                    && resolvable(route, values)
+                    && get(fill(route, values), asker).body().contains(PRIVATE)) served.add(route.path());
+        return served;
     }
 
     /**
@@ -1190,6 +1294,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map<String, String> own,
             Set<String> teamIds,
             List<UUID> versions,
+            ReviewIntegrationData.Scenario scenario,
             long workspaceId,
             UUID guidanceRevision) {
         /** The ids that the plain member's own review, the twin, fills instead. */
@@ -1481,6 +1586,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 Map.of("feedbackId", ownFeedback.toString()),
                 teamIds,
                 List.of(version, baseVersion),
+                scenario,
                 ws,
                 revision);
     }

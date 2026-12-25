@@ -11,6 +11,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.MonitoredRepositoryScope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -41,7 +42,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final String NAME = "[a-z_][a-z0-9_]*";
     private static final String PATH = "(?:" + NAME + "\\.)*";
     private static final String PROVIDER =
-            "(?:provider_id|providerid|provider\\.id|(?:source_)?connection_id|connectionid|connection\\.id)";
+            "(?:(?:source_)?provider_id|providerid|provider\\.id|(?:source_)?connection_id|connectionid|connection\\.id)";
     private static final String EQUALITY = "\\s*(?:=(?!=)|\\bin\\b)\\s*";
     private static final Pattern SQL_BLOCK = Pattern.compile("<sql(?:\\s[^>]*?)?>(.*?)</sql>", Pattern.DOTALL);
     private static final Pattern FUNCTION_BODY =
@@ -74,6 +75,12 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final String COPIED_IDENTITY = normalized(CopiedIdentityMatch.PERSON);
     private static final boolean REVIEWED_COPIED_IDENTITY = fingerprint(CopiedIdentityMatch.PERSON)
             .equals("db29d77dff2751abdf8f70804e13c02c6605966663916fe3fb478f779feb24e3");
+
+    // A person's choice counts at each address of their Outline team, so this predicate binds the team, or the server
+    // where there is no team, and never one provider. Pin its text so a change to it needs a review of this test.
+    private static final String OUTLINE_PERSON_GUARD = normalized(OutlineDocumentRepository.PERSON_PROJECTION_GUARD);
+    private static final boolean REVIEWED_OUTLINE_PERSON_GUARD = fingerprint(OUTLINE_PERSON_GUARD)
+            .equals("b1b0b8b44e2c24c44ae2c79c2e4a0539d81d450ec9e2821e6dff6c6ed436c395");
 
     private record Violation(Path file, long line, String predicate, String statement) {
 
@@ -122,6 +129,8 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
             value = {
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND r.provider.id = :p | 0",
                 "SELECT r FROM Repo r WHERE r.nativeId IN :ids AND r.provider.id = :p | 0",
+                "SELECT id FROM item WHERE source_provider_id = :p AND source_native_id = :id | 0",
+                "SELECT id FROM item WHERE target_provider_id = :p AND source_native_id = :id | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND s.provider.id = :p | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id OR r.provider.id = :p | 1",
                 "SELECT r FROM Repo r WHERE r.nativeId = :id AND NOT r.provider.id = :p | 1",
@@ -165,6 +174,21 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                 query.replace("copy.provider_origin = person->>'providerOrigin' AND ", ""),
                 violations);
         assertThat(violations).hasSize(1);
+    }
+
+    @Test
+    void shouldRecognizeTheOutlinePersonGuardOnlyWithItsTeamAndServer() {
+        assertThat(REVIEWED_OUTLINE_PERSON_GUARD)
+                .as("the pinned Outline person guard")
+                .isTrue();
+        List<Violation> violations = new ArrayList<>();
+        String query = "SELECT d.id FROM outline_document d WHERE d.workspace_id = :workspaceId "
+                + OutlineDocumentRepository.PERSON_PROJECTION_GUARD;
+        scan(Path.of("fixture"), 1, query, violations);
+        assertThat(violations).isEmpty();
+
+        scan(Path.of("fixture"), 1, query.replace("p.outline_origin=:#{#source.origin()}", "TRUE"), violations);
+        assertThat(violations).isNotEmpty();
     }
 
     private static String normalized(String sql) {
@@ -296,6 +320,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         String sql = normalized(raw);
         String predicates = REVIEWED_MONITOR_SCOPE ? sql.replace(MONITOR_SCOPE, "(true)") : sql;
         if (REVIEWED_COPIED_IDENTITY) predicates = predicates.replace(COPIED_IDENTITY, "(true)");
+        if (REVIEWED_OUTLINE_PERSON_GUARD) predicates = predicates.replace(OUTLINE_PERSON_GUARD, "and (true)");
         var scopes = new ArrayDeque<Position>();
         scopes.push(new Position(new Scope(null, false), 0, null));
         var matches = new ArrayList<Match>();

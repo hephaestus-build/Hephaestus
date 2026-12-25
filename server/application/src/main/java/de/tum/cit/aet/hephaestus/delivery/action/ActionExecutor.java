@@ -352,6 +352,7 @@ public class ActionExecutor implements SmartLifecycle {
                 claim.attempts(),
                 claim.epoch(),
                 claim.writeStarted(),
+                MessageRule.begin(claim.writeStarted(), claim.seen()) instanceof MessageRule.Step.LookFirst,
                 claim.readbackRef(),
                 additionalProof -> {
                     try {
@@ -385,17 +386,11 @@ public class ActionExecutor implements SmartLifecycle {
                     .addKeyValue("error.type", failure.getClass().getName())
                     .log("Action attempt failed");
             var limit = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
-            // An exception after the fence leaves the provider's state unknown: a kind that reads back looks again.
-            if (!fenced.get() && !claim.writeStarted())
-                result = limit != null
-                        ? new ActionResult.Defer(untilEndOf(limit))
-                        : new ActionResult.Retry(backoff(claim.attempts()));
-            else if (claim.kind().atMostOnce()) result = new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
-            else {
-                Duration after = backoff(claim.attempts());
-                if (limit != null && untilEndOf(limit).compareTo(after) > 0) after = untilEndOf(limit);
-                result = new ActionResult.Reread(after);
-            }
+            result = MessageRule.brokeOff(
+                    claim.kind(),
+                    fenced.get() || claim.writeStarted(),
+                    backoff(claim.attempts()),
+                    limit == null ? null : untilEndOf(limit));
         }
         // The workspace stopped during the attempt: the fence refused, or the provider could not be reached any more.
         boolean unread = result instanceof ActionResult.Reread;
@@ -412,7 +407,7 @@ public class ActionExecutor implements SmartLifecycle {
         }
         Optional<ActionStore.Settled> settled;
         try {
-            settled = store.settle(claim.id(), claim.epoch(), result, this::ended);
+            settled = store.settle(claim, result, this::ended);
         } catch (RuntimeException failed) {
             // Nothing recorded: the lease runs out, and the next attempt reads back or ends the action.
             event(log.atWarn(), "action.record.failed", claim.id(), claim.workspaceId(), claim.kind())
@@ -453,12 +448,7 @@ public class ActionExecutor implements SmartLifecycle {
         return switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {
             // Only a readback can settle a write that may have started.
             case WITHHELD -> mayHaveWritten ? null : new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
-            // A readback can also have found the write before the fence refused the next one. Without its mark, the
-            // attempt after the resume would not look for it and could send it again.
-            case WAITS ->
-                mayHaveWritten || claim.writeStarted()
-                        ? new ActionResult.Unreadable(UNTIL_RESUME)
-                        : new ActionResult.Defer(UNTIL_RESUME);
+            case WAITS -> new ActionResult.Defer(UNTIL_RESUME);
             case ADAPTER_DECIDES -> null;
         };
     }
@@ -469,9 +459,10 @@ public class ActionExecutor implements SmartLifecycle {
             case ActionResult.Failed failed -> true;
             case ActionResult.Cancelled cancelled -> cancelled.reason() == ActionStopReason.RECIPIENT_UNAVAILABLE;
             case ActionResult.Done done -> false;
+            case ActionResult.NotWritten refused -> false;
             case ActionResult.Defer defer -> false;
             case ActionResult.Reread reread -> false;
-            case ActionResult.Unreadable unreadable -> false;
+            case ActionResult.Absent absent -> false;
             case ActionResult.Uncertain uncertain -> false;
             case ActionResult.Abandoned abandoned -> false;
         };

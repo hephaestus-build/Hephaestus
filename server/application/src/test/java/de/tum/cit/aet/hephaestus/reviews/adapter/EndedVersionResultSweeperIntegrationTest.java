@@ -8,16 +8,19 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -36,7 +39,10 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -68,6 +74,12 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TeamStorageData submitted;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -126,6 +138,30 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
         assertThat(rows("result", "id", ofAvailable.getId())).isOne();
         assertThat(runs("success")).isEqualTo(successes + 2);
+    }
+
+    /** A captured version is deleted at its end. The observations of its private review go with the next run. */
+    @Test
+    void shouldDeleteTheResultsOfACapturedVersionOnceItsTimeHasEnded() {
+        var rows = new PrivateReviewRows(jdbcTemplate, transactions, submitted);
+        long developer = developer(scm);
+        var ended = rows.review(scm, developer, "An ended board", hourAgo());
+        var kept = rows.review(data.onOtherWork(scm), developer, "A board that stays", hourAgo());
+        rows.expire(ended.versionId());
+
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", ended.resultId())).isZero();
+        assertThat(rows("problem", "result_id", ended.resultId())).isZero();
+        assertThat(rows("review", "id", ended.reviewId())).isOne();
+        assertThat(rows("result", "id", kept.resultId())).isOne();
+
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", kept.workId());
+        sweeper.sweepNow();
+
+        assertThat(rows("result", "id", kept.resultId()))
+                .as("the result of a version that is gone")
+                .isZero();
     }
 
     /**
@@ -241,6 +277,36 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
         assertThat(rows("review_composition_basis", "job_id", cancelled))
                 .as("a copy alone makes the review due")
                 .isZero();
+    }
+
+    /** A job without an output can still store why it ended, or how its measurement ended. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "outcome = 'AUTHORITY_CHANGED'",
+                "measured_status = 'TIMED_OUT', measured_error = 'The container timed out.'"
+            })
+    void shouldClearTheOutcomeAndTheMeasurementOfAnEndedVersionWithoutAnOutput(String stored) {
+        TeamWork board = teamWork(scm);
+        UUID ended = version(board, 1);
+        UUID settled =
+                job(scm.workspace().getId(), stagedReview(board, ended, "WITHHELD", "VERSION_UNAVAILABLE"), "DONE");
+        UUID kept = job(scm.workspace().getId(), stagedReview(board, version(board, 2), "STAGED", null), "DONE");
+        end(ended);
+        // The first run also clears the staged content. The next one finds a review that holds only these columns.
+        sweeper.sweepNow();
+        for (UUID job : List.of(settled, kept))
+            jdbc.sql("UPDATE review_job SET output = NULL, " + stored + " WHERE id = :id")
+                    .param("id", job)
+                    .update();
+
+        sweeper.sweepNow();
+
+        String held = "num_nonnulls(output, outcome, measured_status, measured_error) > 0 AND id";
+        assertThat(rows("review_job", held, settled)).isZero();
+        assertThat(rows("review_job", held, kept))
+                .as("the version is still available")
+                .isOne();
     }
 
     /** A trial keeps what it found in its report, which can quote the version that it read (ADR 0118). */

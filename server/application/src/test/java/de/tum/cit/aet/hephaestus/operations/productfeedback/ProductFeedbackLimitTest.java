@@ -155,6 +155,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
                 number,
                 1,
                 false,
+                false,
                 null,
                 proof -> {
                     writes.incrementAndGet();

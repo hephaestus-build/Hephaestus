@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -147,6 +148,26 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                         .path("uri")
                         .asString())
                 .contains("src/Util.java", "copies/00001.java", "copies/01999.java");
+    }
+
+    @Test
+    void shouldScanWithoutAStoppedPracticeAndRefuseAScanThatNamesOnlyIt() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        var stopped = practice(upstream.workspace(), "stopped-files", List.of("src/**"), List.of());
+        jdbc.update("UPDATE practice SET state='STOPPED', stopped_at=now() WHERE id=?", stopped.getId());
+        sandbox.judgeFiles((slug, path) -> Judgement.met());
+
+        assertThatThrownBy(() -> scan(upstream, false, stopped)).isInstanceOf(ReviewRequestRejected.class);
+        var scan = scan(upstream, false);
+
+        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        assertThat(sandbox.judged).containsExactly(new Judged("clear-files", "src/Main.java"));
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM review WHERE workspace_id = ? AND kind = 'SCAN'",
+                        UUID.class,
+                        upstream.workspace().getId()))
+                .hasSize(1);
     }
 
     @Test

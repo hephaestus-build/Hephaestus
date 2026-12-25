@@ -23,7 +23,7 @@ class UncapturableReadsTest extends BaseUnitTest {
     void shouldCaptureAPredecessorPinWhoseSourcesAreUnchanged() {
         assertThat(UncapturableReads.of(shipped, reads("3.0.0", "scm.pull-request.core"), PULL_REQUEST))
                 .isNull();
-        assertThat(UncapturableReads.of(shipped, reads("3.1.0", "scm.pull-request.core"), PULL_REQUEST))
+        assertThat(UncapturableReads.of(shipped, reads("3.2.0", "scm.pull-request.core"), PULL_REQUEST))
                 .isNull();
     }
 
@@ -36,8 +36,8 @@ class UncapturableReadsTest extends BaseUnitTest {
 
         assertThat(uncapturable).isNotNull();
         assertThat(uncapturable.contract()).isEqualTo("3.0.0");
-        assertThat(uncapturable.currentContract()).isEqualTo("3.1.0");
-        assertThat(UncapturableReads.of(changed, reads("3.1.0", "scm.pull-request.core"), PULL_REQUEST))
+        assertThat(uncapturable.currentContract()).isEqualTo("3.2.0");
+        assertThat(UncapturableReads.of(changed, reads("3.2.0", "scm.pull-request.core"), PULL_REQUEST))
                 .isNull();
     }
 

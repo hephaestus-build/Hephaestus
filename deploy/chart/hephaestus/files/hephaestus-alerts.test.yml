@@ -3279,27 +3279,6 @@ tests:
               summary: No host reports the reconciler's metrics
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: tooling that no apply records for an hour fires, recorded tooling does not
-    interval: 1m
-    input_series:
-      - series: 'hephaestus_deploy_tooling_pending{instance="staging:9100"}'
-        values: "1x70"
-      - series: 'hephaestus_deploy_tooling_pending{instance="production:9100"}'
-        values: "0x70"
-    alert_rule_test:
-      - eval_time: 50m
-        alertname: HephaestusDeployToolingPending
-        exp_alerts: []
-      - eval_time: 61m
-        alertname: HephaestusDeployToolingPending
-        exp_alerts:
-          - exp_labels:
-              severity: warning
-              instance: staging:9100
-            exp_annotations:
-              summary: A host runs reconciler tooling that no apply has recorded
-              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-
   - name: server errors at 8 % of API requests burn the error budget fast
     interval: 1m
     input_series:
@@ -5151,6 +5130,8 @@ tests:
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="export_retention",outcome="success"}'
         values: "0+1x130"
+      - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="captured_work_expiry",outcome="success"}'
+        values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="connection_erasure",outcome="success"}'
         values: "0x130"
       - series: 'privacy_job_completed_total{job="hephaestus",instance="server:9090",exported_job="conversation_retention",outcome="success"}'
@@ -5171,6 +5152,12 @@ tests:
           - exp_labels:
               severity: warning
               exported_job: account_erasure
+            exp_annotations:
+              summary: An hourly privacy sweep ended no run in four hours
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              exported_job: captured_work_expiry
             exp_annotations:
               summary: An hourly privacy sweep ended no run in four hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
