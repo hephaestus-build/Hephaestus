@@ -6121,6 +6121,7 @@ export type PracticeProfileOverview = {
 export type PracticeProposal = {
 	definition: PracticeDefinition;
 	expectedVersionId: string;
+	kind: string;
 	ownTrialId?: string;
 	slug: string;
 	state: PracticeState;
@@ -13663,6 +13664,10 @@ export type AdminDeleteLoginProviderData = {
 
 export type AdminDeleteLoginProviderErrors = {
 	/**
+	 * The login provider is deleted and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -13771,6 +13776,10 @@ export type AdminEraseNamespaceErrors = {
 	 * The workspace is not a purged personal workspace with this namespace left, or a connection is not one of its source-control connections
 	 */
 	409: ProblemDetail;
+	/**
+	 * The provider login is erased and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -17546,6 +17555,10 @@ export type UpdateAccountAiChoiceData = {
 
 export type UpdateAccountAiChoiceErrors = {
 	/**
+	 * The choice is saved and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -17560,7 +17573,7 @@ export type UpdateAccountAiChoiceError =
 
 export type UpdateAccountAiChoiceResponses = {
 	/**
-	 * OK
+	 * The choice is saved
 	 */
 	200: AccountAiChoice;
 };
@@ -23874,6 +23887,10 @@ export type UpdateAiChoiceData = {
 
 export type UpdateAiChoiceErrors = {
 	/**
+	 * The choice is saved and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -23887,7 +23904,7 @@ export type UpdateAiChoiceError = UpdateAiChoiceErrors[keyof UpdateAiChoiceError
 
 export type UpdateAiChoiceResponses = {
 	/**
-	 * OK
+	 * The choice is saved
 	 */
 	200: WorkspaceOnboarding;
 };
@@ -24615,41 +24632,6 @@ export type AdoptPracticeResponses = {
 };
 
 export type AdoptPracticeResponse = AdoptPracticeResponses[keyof AdoptPracticeResponses];
-
-export type ListPracticeDraftsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-drafts";
-};
-
-export type ListPracticeDraftsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListPracticeDraftsError = ListPracticeDraftsErrors[keyof ListPracticeDraftsErrors];
-
-export type ListPracticeDraftsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<PracticeDraft>;
-};
-
-export type ListPracticeDraftsResponse =
-	ListPracticeDraftsResponses[keyof ListPracticeDraftsResponses];
 
 export type ListPracticeProposalsData = {
 	body?: never;

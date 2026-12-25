@@ -2062,6 +2062,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The login provider is deleted and its recovery record is pending
+            (journal-pending)
         "5XX":
           content:
             application/problem+json:
@@ -2179,6 +2186,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider login is erased and its recovery record is pending
+            (journal-pending)
         "5XX":
           content:
             application/problem+json:
@@ -6295,13 +6309,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccountAiChoice"
-          description: OK
+          description: The choice is saved
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The choice is saved and its recovery record is pending (journal-pending)
         "5XX":
           content:
             application/problem+json:
@@ -14149,13 +14169,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WorkspaceOnboarding"
-          description: OK
+          description: The choice is saved
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The choice is saved and its recovery record is pending (journal-pending)
         "5XX":
           content:
             application/problem+json:
@@ -15006,43 +15032,6 @@ paths:
       summary: Adopt a catalog practice
       tags:
       - Practice Catalog Adoption
-  /workspaces/{workspaceSlug}/practice-drafts:
-    get:
-      operationId: listPracticeDrafts
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/PracticeDraft"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the draft practices
-      tags:
-      - practice-draft
   /workspaces/{workspaceSlug}/practice-drafts/proposals:
     get:
       operationId: listPracticeProposals
@@ -33118,6 +33107,8 @@ components:
           $ref: "#/components/schemas/PracticeDefinition"
         expectedVersionId:
           type: string
+        kind:
+          type: string
         ownTrialId:
           type: string
           format: uuid
@@ -33135,6 +33126,7 @@ components:
       required:
       - definition
       - expectedVersionId
+      - kind
       - slug
       - state
       - tried

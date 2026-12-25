@@ -11915,6 +11915,9 @@ export const PracticeProposalSchema = {
 		expectedVersionId: {
 			type: "string",
 		},
+		kind: {
+			type: "string",
+		},
 		ownTrialId: {
 			type: "string",
 			format: "uuid",
@@ -11939,6 +11942,7 @@ export const PracticeProposalSchema = {
 	required: [
 		"definition",
 		"expectedVersionId",
+		"kind",
 		"slug",
 		"state",
 		"tried",
