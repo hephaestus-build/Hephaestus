@@ -72,8 +72,8 @@ const meta = preview.meta({
 	args: {
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		feedback: ready(reviewFeedbackDetail),
-		onRetryWithdrawal: fn(),
-		isRetryingWithdrawal: false,
+		onRetryRemoval: fn(),
+		isRetryingRemoval: false,
 		onCheckDelivery: fn(),
 		isCheckingDelivery: false,
 	},
@@ -400,7 +400,7 @@ export const WithdrawalNotConfirmed = meta.story({
 		await expect(events.queryByText("Retracted")).toBeNull();
 		await expect(events.getAllByText("Provider correction is not confirmed.")).toHaveLength(2);
 		events.getByText("Provider visibility is unknown.");
-		await expect(panel.getByRole("button", { name: "Retry withdrawal" })).toBeEnabled();
+		await expect(panel.getByRole("button", { name: "Retry removal" })).toBeEnabled();
 	},
 });
 
@@ -426,7 +426,7 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 		const panelElement = await settledDrawerPanel();
 		const panel = within(panelElement);
 		panel.getByText(
-			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry withdrawal. The observations behind it are unchanged.",
+			"It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.",
 		);
 		const events = history(panelElement);
 		events.getByText("Retraction incomplete");
@@ -436,8 +436,42 @@ export const WithdrawalStoppedByAnotherAccount = meta.story({
 			),
 		).toHaveLength(2);
 		await expect(events.queryByText("Last error")).toBeNull();
-		await userEvent.click(panel.getByRole("button", { name: "Retry withdrawal" }));
-		await expect(args.onRetryWithdrawal).toHaveBeenCalledOnce();
+		await userEvent.click(panel.getByRole("button", { name: "Retry removal" }));
+		await expect(args.onRetryRemoval).toHaveBeenCalledOnce();
+	},
+});
+
+/**
+ * An observation behind the feedback is marked as incorrect, and its comment can still be on the work.
+ * The page says no more, also while a try runs.
+ */
+export const MarkedCommentOnWork = meta.story({
+	args: { feedback: ready({ ...deliveredFeedbackDetail, markedComment: "ON_WORK" }) },
+	play: async ({ args, userEvent }) => {
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		panel.getByText(/can still be on the work\./u);
+		await expect(panel.queryByText(/retract/iu)).toBeNull();
+		await userEvent.click(panel.getByRole("button", { name: "Retry removal" }));
+		await expect(args.onRetryRemoval).toHaveBeenCalledOnce();
+	},
+});
+
+/** Hephaestus took the comment back, so nothing is left to try. */
+export const MarkedCommentTakenBack = meta.story({
+	args: {
+		feedback: ready({
+			...deliveredFeedbackDetail,
+			markedComment: "TAKEN_BACK",
+			copies: deliveredFeedbackDetail.copies.map((copy) => ({ ...copy, state: "RETRACTED" })),
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		panel.getByText(
+			"Hephaestus took back each comment that rests on an observation marked as incorrect.",
+		);
+		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
 	},
 });
 
@@ -450,16 +484,16 @@ export const CheckingWhileRetractable = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Check delivery" }));
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Retry withdrawal" }));
+		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Retry removal" }));
 	},
 });
 
 /** A retry in flight holds the check the same way. */
-export const RetryingWithdrawalWhileUnknown = meta.story({
-	args: { feedback: ready(RETRACTABLE_AND_UNKNOWN), isRetryingWithdrawal: true },
+export const RetryingRemovalWhileUnknown = meta.story({
+	args: { feedback: ready(RETRACTABLE_AND_UNKNOWN), isRetryingRemoval: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Retry withdrawal" }));
+		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Retry removal" }));
 		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Check delivery" }));
 	},
 });
@@ -477,7 +511,7 @@ export const DeliveryUnknownOnWork = meta.story({
 		panel.getByText(UNKNOWN_ON_WORK_NOW);
 		await expect(panel.queryByText(/conversation linked/iu)).toBeNull();
 		history(panelElement).getByText("Summary writing");
-		await expect(panel.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
+		await expect(panel.queryByRole("button", { name: "Retry removal" })).toBeNull();
 		await userEvent.click(panel.getByRole("button", { name: "Check delivery" }));
 		await expect(args.onCheckDelivery).toHaveBeenCalledOnce();
 	},

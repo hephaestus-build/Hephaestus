@@ -17,6 +17,9 @@ import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-wo
 /** How often feedback still being sent, checked, or removed is re-read until it settles. */
 export const DELIVERY_POLL_MS = 2000;
 
+/** How often feedback is re-read while a comment waits to be taken back. The server does not say if a try runs. */
+const MARKED_COMMENT_POLL_MS = 10_000;
+
 const READS_OF_FEEDBACK: ReadonlySet<string> = new Set([
 	...PRACTICE_REVIEW_READS,
 	"getOwnPracticeProfileOverview",
@@ -25,8 +28,8 @@ const READS_OF_FEEDBACK: ReadonlySet<string> = new Set([
 
 interface FeedbackController {
 	feedback: PanelState<{ feedback: ReviewFeedbackDetail }>;
-	onRetryWithdrawal: () => void;
-	isRetryingWithdrawal: boolean;
+	onRetryRemoval: () => void;
+	isRetryingRemoval: boolean;
 	onCheckDelivery: () => void;
 	isCheckingDelivery: boolean;
 }
@@ -40,22 +43,28 @@ export function useFeedbackController(
 	const feedbackOptions = getReviewFeedbackOptions({ path });
 	const feedbackQuery = useQuery({
 		...feedbackOptions,
-		refetchInterval: ({ state: { data } }) =>
-			data !== undefined &&
-			(isDeliveryInProgress(data) ||
+		refetchInterval: ({ state: { data } }) => {
+			if (data === undefined) {
+				return false;
+			}
+			if (
+				isDeliveryInProgress(data) ||
 				deliveryCheck(data) === "checking" ||
-				withdrawalCorrection(data) === "pending")
-				? DELIVERY_POLL_MS
-				: false,
+				withdrawalCorrection(data) === "pending"
+			) {
+				return DELIVERY_POLL_MS;
+			}
+			return data.markedComment === "ON_WORK" ? MARKED_COMMENT_POLL_MS : false;
+		},
 	});
 	const retry = useMutation({
 		...retryFeedbackMutation(),
 		onSettled: async () => invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_FEEDBACK),
 		onSuccess: () => {
-			toast.success("Removing the feedback from the work again");
+			toast.success("Trying to remove the comment again");
 		},
 		onError: (error) => {
-			toast.error("We could not retry the withdrawal", { description: problemDetailOf(error) });
+			toast.error("We could not retry the removal", { description: problemDetailOf(error) });
 		},
 	});
 
@@ -74,8 +83,8 @@ export function useFeedbackController(
 
 	return {
 		feedback: panelState(feedbackQuery, (feedback) => ({ status: "ready" as const, feedback })),
-		isRetryingWithdrawal: retry.isPending,
-		onRetryWithdrawal: () => retry.mutate({ path }),
+		isRetryingRemoval: retry.isPending,
+		onRetryRemoval: () => retry.mutate({ path }),
 		isCheckingDelivery: recheck.isPending,
 		onCheckDelivery: () => recheck.mutate({ path }),
 	};

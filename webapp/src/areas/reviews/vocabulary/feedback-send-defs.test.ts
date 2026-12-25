@@ -20,6 +20,7 @@ import {
 	deliveryCheck,
 	feedbackActions,
 	feedbackNow,
+	MARKED_COMMENT_NOW,
 	sendWords,
 	withdrawalCorrection,
 	WITHDRAWN_NOW,
@@ -193,7 +194,7 @@ const ON_WORK_RECORDS: {
 		name: "a write that nobody confirmed",
 		feedback: unknownWriteOnWork("DONE"),
 		now: "A comment was being written to the work, but the provider has not confirmed whether it appeared. It does not count as delivered until that is known. Until then, later reviews post no new feedback for this developer on this work.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: undefined,
 	},
 	{
@@ -212,7 +213,7 @@ const ON_WORK_RECORDS: {
 		name: "a posted summary and notes that nobody confirmed",
 		feedback: partlyUnknownOnWork({ action: "POST", state: "DONE", ...ENDED }),
 		now: "Part of this feedback appeared on the work. The rest is not confirmed yet. Check delivery to find out whether the remaining copies appeared. Until then, later reviews post no new feedback for this developer on this work.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: undefined,
 	},
 	{
@@ -231,7 +232,7 @@ const ON_WORK_RECORDS: {
 		name: "a withdrawal while the write was unknown",
 		feedback: unknownWriteOnWork("DONE", { withdrawn: true }),
 		now: "It is withdrawn, but one copy may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: undefined,
 	},
 	{
@@ -256,7 +257,7 @@ const ON_WORK_RECORDS: {
 			awaitingWriteProof: true,
 		}),
 		now: "It is withdrawn, but 3 copies may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: {
 			title: "Waiting for delivery check",
 			action: "Retract the posted copies",
@@ -274,7 +275,7 @@ const ON_WORK_RECORDS: {
 		name: "a removal that ended beside unknown writes",
 		feedback: partlyUnknownOnWork({ action: "RETRACT", state: "DONE", ...ENDED }),
 		now: "It is withdrawn, but 2 copies may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: true, retryWithdrawal: false },
+		actions: { checkDelivery: true, retryRemoval: false },
 		send: {
 			title: "Retraction incomplete",
 			action: "Retract the posted copies",
@@ -285,7 +286,7 @@ const ON_WORK_RECORDS: {
 		name: "an unacknowledged removal beside unknown writes",
 		feedback: RETRACTABLE_AND_UNKNOWN,
 		now: "It is withdrawn, but 3 copies may still be on the work, because a write was never confirmed. Check delivery to find out. A comment found there is then retracted. The observations behind it are unchanged.",
-		actions: { checkDelivery: true, retryWithdrawal: true },
+		actions: { checkDelivery: true, retryRemoval: true },
 		send: {
 			title: "Retraction incomplete",
 			action: "Retract the posted copies",
@@ -327,8 +328,8 @@ const ON_WORK_RECORDS: {
 			{ ...ANOTHER_ACCOUNT, state: "RETRACTED", readback: "TRANSIENT" },
 			{ state: "DONE", attemptCount: 1, lastError: null },
 		),
-		now: "It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry withdrawal. The observations behind it are unchanged.",
-		actions: { checkDelivery: false, retryWithdrawal: true },
+		now: "It is withdrawn, but 2 copies may still be on the work. Another account than the one Hephaestus uses now wrote them, so Hephaestus could not remove them. Someone who can delete other people’s comments there can remove them. Or connect the earlier account again and select Retry removal. The observations behind it are unchanged.",
+		actions: { checkDelivery: false, retryRemoval: true },
 		send: {
 			title: "Retraction incomplete",
 			action: "Retract the posted copies",
@@ -374,6 +375,20 @@ describe("feedback on the work", () => {
 	it("offers neither a withdrawal nor a restore", () => {
 		expect(feedbackActions(deliveredFeedbackDetail)).toBeUndefined();
 		expect(feedbackActions(withdrawnFeedbackDetail)).toBeUndefined();
+	});
+});
+
+describe("a comment on an observation marked as incorrect", () => {
+	it("offers another removal while the comment can be on the work", () => {
+		const marked = { ...deliveredFeedbackDetail, markedComment: "ON_WORK" } as const;
+		expect(feedbackActions(marked)).toStrictEqual({ checkDelivery: false, retryRemoval: true });
+		expect(feedbackNow(marked)).toBe(MARKED_COMMENT_NOW.ON_WORK);
+	});
+
+	it("offers none once Hephaestus took the comment back", () => {
+		const marked = { ...deliveredFeedbackDetail, markedComment: "TAKEN_BACK" } as const;
+		expect(feedbackActions(marked)).toBeUndefined();
+		expect(feedbackNow(marked)).toBe(MARKED_COMMENT_NOW.TAKEN_BACK);
 	});
 });
 

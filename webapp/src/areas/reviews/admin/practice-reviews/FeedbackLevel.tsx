@@ -90,11 +90,11 @@ export interface FeedbackLevelProps {
 	path: LevelPath;
 	feedback: PanelState<{ feedback: FeedbackRecord }>;
 	/**
-	 * Tries again to remove withdrawn feedback from the work, keeping the withdrawal. Offered only
-	 * while a posted copy waits on a removal the provider did not acknowledge.
+	 * Tries again to take comments off the work: those of withdrawn feedback whose removal the provider
+	 * did not acknowledge, or those that rest on an observation marked as incorrect.
 	 */
-	onRetryWithdrawal: () => void;
-	isRetryingWithdrawal: boolean;
+	onRetryRemoval: () => void;
+	isRetryingRemoval: boolean;
 	/**
 	 * Asks the provider again whether a comment whose write was never confirmed appeared on the work.
 	 * It posts nothing. Offered only while the post has finished with that write still unknown.
@@ -122,8 +122,8 @@ export function FeedbackLevel({
 	nested,
 	path,
 	feedback: state,
-	onRetryWithdrawal,
-	isRetryingWithdrawal,
+	onRetryRemoval,
+	isRetryingRemoval,
 	onCheckDelivery,
 	isCheckingDelivery,
 }: FeedbackLevelProps) {
@@ -189,7 +189,7 @@ export function FeedbackLevel({
 	const actions = feedbackActions(record);
 	// Both recoveries queue the feedback's one send, so while either is asked for, the other would
 	// only be refused.
-	const recovering = isCheckingDelivery || isRetryingWithdrawal;
+	const recovering = isCheckingDelivery || isRetryingRemoval;
 	return (
 		<>
 			{header}
@@ -253,10 +253,10 @@ export function FeedbackLevel({
 							Check delivery
 						</Button>
 					)}
-					{actions.retryWithdrawal && (
-						<Button variant="outline" disabled={recovering} onClick={onRetryWithdrawal}>
+					{actions.retryRemoval && (
+						<Button variant="outline" disabled={recovering} onClick={onRetryRemoval}>
 							<RotateCcwIcon aria-hidden />
-							Retry withdrawal
+							Retry removal
 						</Button>
 					)}
 				</DrawerFooter>
