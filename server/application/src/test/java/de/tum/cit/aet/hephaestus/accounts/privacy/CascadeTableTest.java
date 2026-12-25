@@ -640,6 +640,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL GitHub App installations",
             "PostgreSQL MCP client grants",
             "PostgreSQL Mentoring Plans",
+            "PostgreSQL own changes to a Mentoring Plan",
             "PostgreSQL Outline mirror",
             "PostgreSQL SCM mirror",
             "PostgreSQL Slack mirror",
