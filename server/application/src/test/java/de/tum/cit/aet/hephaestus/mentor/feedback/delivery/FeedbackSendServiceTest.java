@@ -75,7 +75,7 @@ import tools.jackson.databind.node.ObjectNode;
 class FeedbackSendServiceTest {
 
     final FeedbackSendTransactions transactions = mock(FeedbackSendTransactions.class);
-    final FeedbackTargetResolver targets = mock(FeedbackTargetResolver.class);
+    final FeedbackTargetResolver targets = FeedbackTargetResolverMocks.unmoved();
     final FeedbackGate gate = mock(FeedbackGate.class);
     final UUID id = UUID.randomUUID();
     final UUID copyId = UUID.randomUUID();
@@ -458,6 +458,25 @@ class FeedbackSendServiceTest {
         order.verify(notes).liveHead(target);
         order.verify(notes).postPackage(eq(target), any(), any());
         verify(notes, times(1)).liveHead(any());
+    }
+
+    @Test
+    void shouldWriteAPackageToThePlaceThatWorkKnowsAfterTheHeadWasRead() {
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        var renamed = mock(FeedbackTarget.class);
+        when(notes.liveHead(target)).thenAnswer(call -> {
+            when(targets.current(target)).thenReturn(renamed);
+            return LiveHead.CURRENT;
+        });
+        var places = new ArrayList<FeedbackTarget>();
+        when(notes.postPackage(any(), any(), any())).thenAnswer(call -> {
+            places.add(call.getArgument(0));
+            return CopyWriteResult.of(List.of());
+        });
+
+        sender.send(owner);
+
+        assertThat(places).containsExactly(renamed);
     }
 
     @Test

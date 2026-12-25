@@ -1,0 +1,198 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.item;
+
+import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import java.time.Instant;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+
+class EvidenceAdapterTest extends BaseUnitTest {
+    private static final long WORKSPACE = 1;
+    private static final long ITEM = 10;
+    private static final long PARENT = 11;
+    private static final long WORK = 100;
+    private static final long REVIEW = 101;
+    private static final long REPOSITORY = 200;
+    private static final long PROVIDER = 300;
+    private static final String SERVER = "https://scm.example.com";
+    private static final String BASE = "a".repeat(40);
+    private static final String HEAD = "b".repeat(40);
+    private static final ItemVersion VERSION = ScmVersion.pullRequest(BASE, HEAD, "Title", null);
+
+    private final ScmItemAccess items = mock(ScmItemAccess.class);
+    private final IssueRepository issues = mock(IssueRepository.class);
+    private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
+    private final PullRequestReviewRepository reviews = mock(PullRequestReviewRepository.class);
+    private final RepositoryRepository repositories = mock(RepositoryRepository.class);
+    private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
+    private final Repository repository = new Repository();
+    private final Evidence evidence =
+            new EvidenceAdapter(items, issues, pullRequests, reviews, repositories, providers);
+
+    @BeforeEach
+    void monitorTheRepository() {
+        when(repositories.isMonitored(WORKSPACE, REPOSITORY)).thenReturn(true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "GITHUB, false, group/project/issues/23, github:5151#23",
+        "GITHUB, true,  group/project#23,        github:5151#23",
+        "GITLAB, false, group/project#23,        gitlab:5151#23",
+        "GITLAB, true,  group/project!23,        gitlab:5151!23",
+    })
+    void shouldNameTheWorkAsItsProviderDoesWithTheCommitsOfTheVersion(
+            IdentityProviderType type, boolean pullRequest, String subject, String target) {
+        provider(type);
+        var item = stored(pullRequest);
+
+        assertThat(evidence.place(item, VERSION))
+                .contains(new Evidence.Place(
+                        requireNonNull(IntegrationKind.of(type)), SERVER, subject, 8720, BASE, HEAD));
+        assertThat(evidence.work(WORKSPACE, ITEM))
+                .contains(new Evidence.Work(target, SERVER, "group/project", ITEM, null, Instant.EPOCH));
+    }
+
+    @Test
+    void shouldKeepTheTargetAndGiveTheNewPathWhenTheRepositoryWasRenamed() {
+        provider(IdentityProviderType.GITLAB);
+        var item = stored(true);
+        var before = evidence.work(WORKSPACE, ITEM).orElseThrow();
+        repository.setNameWithOwner("group/renamed");
+
+        assertThat(evidence.place(item, VERSION).orElseThrow().subject()).isEqualTo("group/renamed!23");
+        assertThat(evidence.work(WORKSPACE, ITEM)).hasValueSatisfying(now -> {
+            assertThat(now.path()).isEqualTo("group/renamed");
+            assertThat(now.target()).isEqualTo(before.target());
+        });
+    }
+
+    @Test
+    void shouldGiveTheWorkWithoutCommitsWhenTheVersionNamesNone() {
+        provider(IdentityProviderType.GITHUB);
+
+        assertThat(evidence.place(stored(false), new ItemVersion("scm.issue:v1:digest", null)))
+                .hasValueSatisfying(place -> {
+                    assertThat(place.base()).isNull();
+                    assertThat(place.head()).isNull();
+                });
+    }
+
+    @Test
+    void shouldGiveThePullRequestOfAReviewOnlyWhenItIsTheParentOfTheItem() {
+        provider(IdentityProviderType.GITLAB);
+        var work = work(new PullRequest());
+        var review = new PullRequestReview();
+        review.setPullRequest((PullRequest) work);
+        when(reviews.findById(REVIEW)).thenReturn(Optional.of(review));
+        var item = item(ScmItemEvents.PULL_REQUEST_REVIEW, REVIEW);
+        when(items.parent(item, ScmItemEvents.PULL_REQUEST))
+                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK, null, null))
+                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK, null, null))
+                .thenReturn(new ItemRef(WORKSPACE, PARENT, ScmItemEvents.PULL_REQUEST, WORK + 5, null, null));
+
+        assertThat(evidence.place(item, VERSION).orElseThrow().subject()).isEqualTo("group/project!23");
+        assertThat(evidence.work(WORKSPACE, ITEM).orElseThrow().itemId()).isEqualTo(PARENT);
+        assertThat(evidence.place(item, VERSION)).isEmpty();
+    }
+
+    private enum Obstacle {
+        NOT_VISIBLE,
+        NOT_STORED,
+        DELETED,
+        NOT_MONITORED,
+        PULL_REQUEST_STORED_FOR_AN_ISSUE,
+        NO_SOURCE_CONTROL
+    }
+
+    @ParameterizedTest
+    @EnumSource(Obstacle.class)
+    void shouldGiveNoPlaceWhenTheWorkspaceCannotReachTheWork(Obstacle obstacle) {
+        provider(obstacle == Obstacle.NO_SOURCE_CONTROL ? IdentityProviderType.SLACK : IdentityProviderType.GITHUB);
+        var item = stored(false);
+        switch (obstacle) {
+            case NOT_VISIBLE -> {
+                var refused = new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Not in this workspace");
+                when(items.require(item)).thenThrow(refused);
+                when(items.find(WORKSPACE, ITEM)).thenThrow(refused);
+            }
+            case NOT_STORED ->
+                when(issues.findByIdWithAuthorAndRepository(WORK)).thenReturn(Optional.empty());
+            case DELETED -> {
+                var deleted = work(new Issue());
+                deleted.setDeletedAt(Instant.EPOCH);
+                when(issues.findByIdWithAuthorAndRepository(WORK)).thenReturn(Optional.of(deleted));
+            }
+            case NOT_MONITORED ->
+                when(repositories.isMonitored(WORKSPACE, REPOSITORY)).thenReturn(false);
+            case PULL_REQUEST_STORED_FOR_AN_ISSUE -> {
+                var pullRequest = work(new PullRequest());
+                when(issues.findByIdWithAuthorAndRepository(WORK)).thenReturn(Optional.of(pullRequest));
+            }
+            case NO_SOURCE_CONTROL -> {}
+        }
+
+        assertThat(evidence.place(item, VERSION)).isEmpty();
+        assertThat(evidence.work(WORKSPACE, ITEM)).isEmpty();
+    }
+
+    private void provider(IdentityProviderType type) {
+        when(providers.findById(PROVIDER))
+                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(PROVIDER, type, SERVER)));
+    }
+
+    private ItemRef stored(boolean pullRequest) {
+        if (pullRequest) {
+            when(pullRequests.findByIdWithAuthorAndRepository(WORK))
+                    .thenReturn(Optional.of((PullRequest) work(new PullRequest())));
+            return item(ScmItemEvents.PULL_REQUEST, WORK);
+        }
+        when(issues.findByIdWithAuthorAndRepository(WORK)).thenReturn(Optional.of(work(new Issue())));
+        return item(ScmItemEvents.ISSUE, WORK);
+    }
+
+    private Issue work(Issue work) {
+        repository.setId(REPOSITORY);
+        repository.setNativeId(5151L);
+        repository.setProviderId(PROVIDER);
+        repository.setNameWithOwner("group/project");
+        work.setId(WORK);
+        work.setNativeId(8720L);
+        work.setNumber(23);
+        work.setRepository(repository);
+        work.setCreatedAt(Instant.EPOCH);
+        return work;
+    }
+
+    private ItemRef item(ItemKind kind, long sourceId) {
+        var item = new ItemRef(WORKSPACE, ITEM, kind, sourceId, PARENT, null);
+        when(items.require(item)).thenReturn(item);
+        when(items.find(WORKSPACE, ITEM)).thenReturn(Optional.of(item));
+        return item;
+    }
+}

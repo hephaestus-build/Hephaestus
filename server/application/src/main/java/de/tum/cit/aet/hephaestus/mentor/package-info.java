@@ -70,6 +70,7 @@
             "reviews::review",
             "reviews::spi",
             "work::chat-item",
+            "work::contract",
             "work::docs-item",
             "work::evidence",
             "work::evidence-capture",

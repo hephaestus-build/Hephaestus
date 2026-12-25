@@ -112,7 +112,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         settle(approved, () -> {}).run();
 
         assertThat(row).isIn("69a", "75");
-        assertThat(reads).containsExactly(new DeliveryMarkers.WorkItem(target));
+        assertThat(reads).containsExactly(target);
         assertThat(adoptions)
                 .containsExactly(List.of(new WorkCopyGenerations.FoundPart(
                         "summary", lost.nativeRef(), lost.threadRef(), lost.key(), 2, null)));

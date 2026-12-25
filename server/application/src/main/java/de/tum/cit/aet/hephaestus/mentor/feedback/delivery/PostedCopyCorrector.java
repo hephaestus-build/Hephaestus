@@ -37,6 +37,7 @@ public class PostedCopyCorrector {
     private final List<SummaryWriter> summaries;
     private final List<LineNoteWriter> notes;
     private final CopyCorrectionTransactions transactions;
+    private final FeedbackTargetResolver targets;
 
     /**
      * Brings each posted copy to what its marks, the piece's withdrawal and the developer's removal now ask. Other
@@ -68,7 +69,9 @@ public class PostedCopyCorrector {
                 if (admission.get() == CorrectionAdmission.SKIPPED) continue;
                 return;
             }
-            if (delete && copy.getExternalRef() != null && delete(copy, target, owner)) continue;
+            // The copies before this one took calls to the provider.
+            var current = targets.current(target);
+            if (delete && copy.getExternalRef() != null && delete(copy, current, owner)) continue;
             if (copy.getExternalRef() == null
                     || (copy.getKind() == FeedbackCopyKind.SUMMARY && copy.getWriteKey() == null)) {
                 transactions.correctionError(
@@ -79,8 +82,8 @@ public class PostedCopyCorrector {
                         null,
                         "The historical receipt cannot identify a safe provider update.");
             } else if (copy.getKind() == FeedbackCopyKind.SUMMARY)
-                correctSummary(feedback, copy, target, remove, owner);
-            else correctNote(copy, target, remove, owner);
+                correctSummary(feedback, copy, current, remove, owner);
+            else correctNote(copy, current, remove, owner);
             if (remove && !delete) transactions.oweRemovalAskedMeanwhile(workspaceId, feedbackId, owner, copy.getId());
         }
     }

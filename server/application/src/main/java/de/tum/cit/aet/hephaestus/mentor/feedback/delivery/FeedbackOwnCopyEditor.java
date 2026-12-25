@@ -44,6 +44,7 @@ public class FeedbackOwnCopyEditor {
     private final List<LineNoteWriter> notes;
     private final FeedbackSendTransactions transactions;
     private final FeedbackVisibilityService visibility;
+    private final FeedbackTargetResolver targets;
     private final Clock clock;
 
     /**
@@ -106,11 +107,12 @@ public class FeedbackOwnCopyEditor {
                 transactions.nameEditedComment(workspace, feedbackId, owner, copy.getId(), comment);
             var readAt = clock.instant();
             var marker = started ? Objects.requireNonNull(copy.getWriteMarker()) : prior.marker();
+            var reading = targets.current(target);
             CopyReadback observed;
             try {
-                observed = read(reader, target, copy, prior, marker);
+                observed = read(reader, reading, copy, prior, marker);
                 if (!started && observed.allowsEdit() && copy.getKind() != FeedbackCopyKind.SUMMARY)
-                    reader.checkEditLimit(target);
+                    reader.checkEditLimit(reading);
             } catch (RuntimeException failure) {
                 var limit = limitOf(failure);
                 if (limit == null) throw failure;
@@ -137,9 +139,10 @@ public class FeedbackOwnCopyEditor {
                 if (writes.busy()) return null;
                 continue;
             }
+            var editing = targets.current(target);
             CopyUpdateReceipt update;
             try {
-                update = update(attempt, target, copy, prior);
+                update = update(attempt, editing, copy, prior);
             } catch (OutboundEgressSuppressedException held) {
                 // The lost post that an adopted copy edits is still on the work, so that copy stays unconfirmed.
                 if (adopted)
@@ -172,7 +175,7 @@ public class FeedbackOwnCopyEditor {
             }
             if (update.kind() == CopyUpdateKind.EDITED && !adopted) {
                 // A mutation can acknowledge the original id without proving that the new revision is visible.
-                if (showsTheEdit(reader, target, copy, prior)) {
+                if (showsTheEdit(reader, editing, copy, prior)) {
                     confirmed(copy, prior, owner);
                     continue;
                 }

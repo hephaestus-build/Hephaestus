@@ -1,170 +1,51 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import java.util.Objects;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
+/** Gives the place of a message only while the workspace has the connection that the message was made for. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliveryTarget {
-    private final ScmItemAccess items;
-    private final IssueRepository issues;
-    private final PullRequestRepository pullRequests;
-    private final PullRequestReviewRepository reviews;
-    private final RepositoryRepository repositories;
+public class ScmFeedbackTargetResolver {
     private final SourceConnections connections;
-    private final IdentityProviderLookup providers;
 
-    @Transactional(readOnly = true)
     public String serverUrl(FeedbackTarget target, IntegrationKind provider) {
-        return resolveWork(target, provider).serverUrl();
+        return connection(target, provider).serverUrl();
     }
 
-    @Transactional(readOnly = true)
     public String subject(FeedbackTarget target, IntegrationKind provider) {
-        return resolveWork(target, provider).subject();
+        connection(target, provider);
+        return target.reachable().subject();
     }
 
     /** The provider's own ID of the work at {@link #subject}, so that a writer can prove the number still names it. */
-    @Transactional(readOnly = true)
     public long nativeId(FeedbackTarget target, IntegrationKind provider) {
-        return resolveWork(target, provider).nativeId();
+        connection(target, provider);
+        return target.reachable().nativeId();
     }
 
-    private static String resolveSubject(Issue work, IntegrationKind provider) {
-        String path = Objects.requireNonNull(work.getRepository()).getNameWithOwner();
-        if (provider == IntegrationKind.GITHUB)
-            return path + (work instanceof PullRequest ? "#" : "/issues/") + work.getNumber();
-        return path + (work instanceof PullRequest ? "!" : "#") + work.getNumber();
-    }
-
-    private record Resolved(String serverUrl, String subject, Long nativeId) {}
-
-    private Resolved resolveWork(FeedbackTarget target, IntegrationKind provider) {
-        var item = target.item();
-        try {
-            items.require(item);
-        } catch (ItemCaptureException e) {
-            throw new FeedbackNotSentException("Feedback item is unavailable", e);
-        }
-        if (target.integration().kind() != provider
-                || target.integration().workspaceId() != target.item().workspaceId())
+    private SourceConnection connection(FeedbackTarget target, IntegrationKind provider) {
+        var place = target.reachable();
+        var integration = target.integration();
+        long workspaceId = target.item().workspaceId();
+        if (integration.kind() != provider || integration.workspaceId() != workspaceId)
             throw new FeedbackNotSentException("Feedback integration does not match the workspace");
-        var work = work(target.item());
-        var repository = monitored(work, target.item().workspaceId());
-        var instance = provider(repository);
-        if (IntegrationKind.of(instance.type()) != provider)
-            throw new FeedbackNotSentException("Workspace cannot access feedback target");
         var connection = connections
-                .findActive(item.workspaceId(), provider)
+                .findActive(workspaceId, provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
-        if (target.integration().connectionId() != connection.connectionId()
-                || (target.integration().providerAccountId() != null
-                        && !target.integration().providerAccountId().equals(connection.providerAccountId())))
+        if (integration.connectionId() != connection.connectionId()
+                || (integration.providerAccountId() != null
+                        && !integration.providerAccountId().equals(connection.providerAccountId())))
             throw new FeedbackNotSentException("SCM connection changed");
-        if (!connection.isAt(instance.serverUrl()))
+        if (!connection.isAt(place.serverUrl()))
             throw new FeedbackNotSentException("Feedback target belongs to another provider instance");
-        return new Resolved(connection.serverUrl(), resolveSubject(work, provider), work.getNativeId());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<Target> restoreTarget(long workspaceId, long itemId) {
-        return target(workspaceId, itemId);
-    }
-
-    /** The delivery identity of the work is its restore target. */
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<String> find(long workspaceId, long itemId) {
-        return target(workspaceId, itemId).map(Target::providerTarget);
-    }
-
-    private Optional<Target> target(long workspaceId, long itemId) {
-        try {
-            var item = items.find(workspaceId, itemId).orElse(null);
-            if (item == null) return Optional.empty();
-            var work = work(item);
-            var repository = monitored(work, workspaceId);
-            String prefix = switch (Objects.requireNonNull(
-                    IntegrationKind.of(provider(repository).type()))) {
-                case GITHUB -> "github:";
-                case GITLAB -> "gitlab:";
-                default -> throw new FeedbackNotSentException("The provider has no work copies");
-            };
-            String separator = prefix.equals("gitlab:") && work instanceof PullRequest ? "!" : "#";
-            var author = work.getAuthor();
-            long workItemId = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                    ? Objects.requireNonNull(item.parentId())
-                    : item.itemId();
-            return Optional.of(new Target(
-                    prefix + repository.getNativeId() + separator + work.getNumber(),
-                    workItemId,
-                    author == null ? null : author.getId(),
-                    work.getCreatedAt()));
-        } catch (FeedbackNotSentException | ItemCaptureException unavailable) {
-            return Optional.empty();
-        }
-    }
-
-    private Issue work(ItemRef item) {
-        Long sourceId = item.sourceId();
-        if (sourceId == null) throw new FeedbackNotSentException("SCM work has no source id");
-        Issue work;
-        if (item.kind().equals(ScmItemEvents.ISSUE))
-            work = issues.findByIdWithAuthorAndRepository(sourceId)
-                    .orElseThrow(() -> new FeedbackNotSentException("Issue is unavailable"));
-        else if (item.kind().equals(ScmItemEvents.PULL_REQUEST))
-            work = pullRequests
-                    .findByIdWithAuthorAndRepository(sourceId)
-                    .orElseThrow(() -> new FeedbackNotSentException("Pull request is unavailable"));
-        else if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            var review =
-                    reviews.findById(sourceId).orElseThrow(() -> new FeedbackNotSentException("Review is unavailable"));
-            work = Objects.requireNonNull(review.getPullRequest(), "Review has no pull request");
-            var parent = items.parent(item, ScmItemEvents.PULL_REQUEST);
-            if (!Objects.equals(parent.sourceId(), work.getId()))
-                throw new FeedbackNotSentException("Review parent does not match the item");
-        } else throw new FeedbackNotSentException("Item does not support SCM feedback");
-        if (item.kind().equals(ScmItemEvents.ISSUE) && work instanceof PullRequest)
-            throw new FeedbackNotSentException("Pull request cannot answer as an issue");
-        return work;
-    }
-
-    private Repository monitored(Issue work, long workspaceId) {
-        var repository = work.getRepository();
-        if (repository == null
-                || work.getDeletedAt() != null
-                || !repositories.isMonitored(workspaceId, repository.getId()))
-            throw new FeedbackNotSentException("Workspace cannot access feedback target");
-        return repository;
-    }
-
-    private IdentityProviderLookup.Provider provider(Repository repository) {
-        return providers
-                .findById(repository.getProviderId())
-                .orElseThrow(() -> new FeedbackNotSentException("SCM provider is unavailable"));
+        return connection;
     }
 }
