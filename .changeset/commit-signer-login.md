@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-An erasure now also removes the login of the person as the signer of other people's commits. Hephaestus no longer asks GitHub who signed a commit.
+Hephaestus no longer asks GitHub who signed a commit, and it no longer stores the login of the signer. The upgrade deletes the logins that an earlier release stored.
