@@ -31945,6 +31945,12 @@ components:
       - confirmedAt
       - operationId
       - state
+    PersonDataAdminPersonDataStoreState:
+      type: string
+      enum:
+      - NOT_DONE
+      - DONE
+      - NOT_CONFIRMED
     PersonDataCopyHandler:
       type: string
       enum:
@@ -31984,16 +31990,10 @@ components:
     PersonDataRequest:
       type: object
       properties:
-        completed:
-          type: object
-          additionalProperties:
-            type: integer
-            format: int64
-        counts:
-          type: object
-          additionalProperties:
-            type: integer
-            format: int64
+        dataFound:
+          type: boolean
+          description: Whether the request found any data beside requests about the
+            person. An identity with a typing error finds none.
         deliveredAt:
           type: string
           format: date-time
@@ -32015,15 +32015,19 @@ components:
           $ref: "#/components/schemas/PersonDataScope"
         state:
           $ref: "#/components/schemas/PersonDataRequestState"
+        stores:
+          type: array
+          items:
+            $ref: "#/components/schemas/PersonDataStore"
         waitingFor:
           $ref: "#/components/schemas/PersonDataWaitingFor"
       required:
-      - completed
-      - counts
+      - dataFound
       - expiresAt
       - externalDeliveries
       - id
       - state
+      - stores
     PersonDataRequestState:
       type: string
       enum:
@@ -32038,12 +32042,29 @@ components:
         accountId:
           type: integer
           format: int64
+        accountName:
+          type: string
+          description: "The name of the account. Absent without an account, and after\
+            \ its deletion"
         identities:
           type: array
           items:
-            $ref: "#/components/schemas/Identity"
+            $ref: "#/components/schemas/ResolvedIdentity"
       required:
       - identities
+    PersonDataStore:
+      type: object
+      description: |-
+        One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
+         a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+      properties:
+        name:
+          type: string
+        state:
+          $ref: "#/components/schemas/PersonDataAdminPersonDataStoreState"
+      required:
+      - name
+      - state
     PersonDataWaitingFor:
       type: string
       enum:
@@ -35581,6 +35602,24 @@ components:
       required:
       - days
       - workspaceId
+    ResolvedIdentity:
+      type: object
+      description: One identity of the person. The login lets the administrator check
+        that the ID belongs to the right person.
+      properties:
+        login:
+          type: string
+          description: The login at the provider. Absent if Hephaestus knows none
+        providerId:
+          type: integer
+          format: int64
+        providerTeamId:
+          type: string
+        subject:
+          type: string
+      required:
+      - providerId
+      - subject
     ResourceCounts:
       type: object
       description: Resource-level rollup for the connection overview badge

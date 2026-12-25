@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -365,7 +365,7 @@ class MentorPersonDataIntegrationTest extends BaseIntegrationTest {
 
         var completed = personData.get(id).request();
         assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        var receipts = PersonDataStoreReceipt.counts(mapper, Objects.requireNonNull(completed.getCompletedJson()));
+        var receipts = PersonDataReceiptCounts.of(mapper, Objects.requireNonNull(completed.getCompletedJson()));
         // The person's question and sealed review, and the question that the person asked the team.
         assertThat(counts)
                 .as("the preview's counts")

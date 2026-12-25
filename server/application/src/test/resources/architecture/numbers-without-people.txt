@@ -147,7 +147,6 @@ HostSubmittedVersionDTO.itemId  # identifier
 HostSubmittedVersionDTO.sequence  # version number
 HostTeamItemDTO.itemId  # identifier
 HostTeamItemDTO.newestSequence  # version number
-IdentityDTO.providerId  # identifier
 IdentityViewDTO.id  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
@@ -229,8 +228,6 @@ OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
 OwnerDTO.connectionId  # identifier
 PersonDataProviderDTO.id  # identifier
-PersonDataRequestDTO.completed
-PersonDataRequestDTO.counts  # rows of one named person, for their data request
 PersonDataScopeDTO.accountId  # identifier
 PersonalAiSettingsDTO.cloudModelId  # identifier
 PersonalAiSettingsDTO.inHouseModelId  # identifier
@@ -310,6 +307,7 @@ ReleaseStartDTO.revision # the Deployment revision of a server rollout
 RemovalGuardDTO.previousFiles
 RemovalGuardDTO.wouldRemove
 RepositoryInfoDTO.id  # identifier
+ResolvedIdentityDTO.providerId  # identifier
 ResourceCountsDTO.errored
 ResourceCountsDTO.pending
 ResourceCountsDTO.stale

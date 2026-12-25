@@ -3191,6 +3191,8 @@ export const zPendingCardCommand = z.object({
 	state: z.enum(["PENDING"]),
 });
 
+export const zPersonDataAdminPersonDataStoreState = z.enum(["NOT_DONE", "DONE", "NOT_CONFIRMED"]);
+
 export const zPersonDataCopyHandler = z.enum(["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"]);
 
 /**
@@ -3223,9 +3225,13 @@ export const zPersonDataRequestState = z.enum([
 	"EXPIRED",
 ]);
 
-export const zPersonDataScope = z.object({
-	accountId: z.int().optional(),
-	identities: z.array(zIdentity),
+/**
+ * One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
+ * a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+ */
+export const zPersonDataStore = z.object({
+	name: z.string(),
+	state: zPersonDataAdminPersonDataStoreState,
 });
 
 export const zPersonDataWaitingFor = z.enum([
@@ -3233,19 +3239,6 @@ export const zPersonDataWaitingFor = z.enum([
 	"MENTOR_RETRACT",
 	"OPEN_WRITES",
 ]);
-
-export const zPersonDataRequest = z.object({
-	completed: z.record(z.string(), z.int()),
-	counts: z.record(z.string(), z.int()),
-	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	externalDeliveries: z.array(zExternalDelivery),
-	failureCode: z.string().optional(),
-	id: z.uuid(),
-	scope: zPersonDataScope.optional(),
-	state: zPersonDataRequestState,
-	waitingFor: zPersonDataWaitingFor.optional(),
-});
 
 export const zPersonalAiScopeRequest = z.object({
 	aiChoice: zAiChoice,
@@ -4708,6 +4701,35 @@ export const zReserveResearchDays = z.object({
 		.string()
 		.min(1)
 		.regex(/[1-9][0-9]{0,18}/),
+});
+
+/**
+ * One identity of the person. The login lets the administrator check that the ID belongs to the right person.
+ */
+export const zResolvedIdentity = z.object({
+	login: z.string().optional(),
+	providerId: z.int(),
+	providerTeamId: z.string().optional(),
+	subject: z.string(),
+});
+
+export const zPersonDataScope = z.object({
+	accountId: z.int().optional(),
+	accountName: z.string().optional(),
+	identities: z.array(zResolvedIdentity),
+});
+
+export const zPersonDataRequest = z.object({
+	dataFound: z.boolean(),
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	externalDeliveries: z.array(zExternalDelivery),
+	failureCode: z.string().optional(),
+	id: z.uuid(),
+	scope: zPersonDataScope.optional(),
+	state: zPersonDataRequestState,
+	stores: z.array(zPersonDataStore),
+	waitingFor: zPersonDataWaitingFor.optional(),
 });
 
 /**
