@@ -138,21 +138,23 @@ class ActionStore {
     /** Starts a new revision of the action that ended in one of {@code ended}, or adds it when its key is free. */
     @Transactional
     public Optional<UUID> insertOrReopen(ActionRequest request, Duration delay, Collection<ActionState> ended) {
+        var revision = new AgentActionRepository.Revision(
+                request.kind().name(),
+                request.laneKey(),
+                request.idempotencyKey(),
+                request.deliveryKey(),
+                mapper.writeValueAsString(request.payload()),
+                request.subjectAccountId(),
+                request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
+                request.maxAttempts(),
+                request.expiresAt(),
+                delay.toSeconds(),
+                request.wanted().name());
         return actions.reopen(
                         request.workspaceId(),
-                        request.kind().name(),
-                        request.laneKey(),
-                        request.idempotencyKey(),
-                        request.deliveryKey(),
-                        mapper.writeValueAsString(request.payload()),
-                        request.subjectAccountId(),
-                        request.nativeRecipient() == null ? null : mapper.writeValueAsString(request.nativeRecipient()),
-                        request.maxAttempts(),
-                        request.expiresAt(),
-                        delay.toSeconds(),
                         request.restoreTime(),
                         request.restoreTarget(),
-                        request.wanted().name(),
+                        revision,
                         ended.stream().map(ActionState::name).toList())
                 .map(id -> {
                     queued(request, id);
@@ -334,20 +336,22 @@ class ActionStore {
                         actions.pause(
                                 id,
                                 epoch,
-                                wait.after().toSeconds(),
-                                wait.keepsMark(),
-                                wait.counts(),
-                                wait.seen().name(),
-                                false);
+                                new AgentActionRepository.Pause(
+                                        wait.after().toSeconds(),
+                                        wait.keepsMark(),
+                                        wait.counts(),
+                                        wait.seen().name(),
+                                        false));
                     case MessageRule.Step.Check check ->
                         actions.pause(
                                 id,
                                 epoch,
-                                check.after().toSeconds(),
-                                check.keepsMark(),
-                                false,
-                                check.seen().name(),
-                                true);
+                                new AgentActionRepository.Pause(
+                                        check.after().toSeconds(),
+                                        check.keepsMark(),
+                                        false,
+                                        check.seen().name(),
+                                        true));
                     case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
                         Optional.<AgentActionRepository.SettledRow>empty();
                 })

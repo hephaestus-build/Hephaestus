@@ -1,0 +1,29 @@
+package de.tum.cit.aet.hephaestus.delivery.action;
+
+import java.time.Duration;
+import java.util.Collection;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+class StoredActionRevisions implements ActionRevisions {
+    private final ActionStore store;
+
+    @Override
+    @Transactional
+    public Optional<UUID> enqueueAgain(ActionRequest request, Duration delay, Set<ActionState> ended) {
+        return store.insertOrReopen(request, delay, ended);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockByKeys(long workspaceId, Collection<String> keys) {
+        store.lockByKeys(workspaceId, keys);
+    }
+}

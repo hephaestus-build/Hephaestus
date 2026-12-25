@@ -80,6 +80,9 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 EgressGuards.open());
         adapter =
                 new SlackNoticeAdapter(posts, beans.getBeanProvider(SlackOnboardingService.class), connections, mapper);
+    }
+
+    private void connected() {
         when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
     }
 
@@ -129,6 +132,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldPostOneNoticeWithItsOwnReadbackMarker() {
+        connected();
         when(client.postAdmitted(eq(WORKSPACE), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> new SlackMessageService.Posted(CHANNEL, "101.0")));
 
@@ -148,6 +152,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldRecoverAnUnknownWriteFromItsNoticeMetadataWithoutPostingAgain() {
+        connected();
         when(client.isConnected(WORKSPACE)).thenReturn(true);
         when(client.postAdmitted(eq(WORKSPACE), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> {
@@ -172,6 +177,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldKeepAnIncompleteReadbackUncertain() {
+        connected();
         when(client.isConnected(WORKSPACE)).thenReturn(true);
         when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of(), true));
@@ -182,6 +188,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotPostAgainWhenCompleteReadbackFindsNoNotice() {
+        connected();
         when(client.isConnected(WORKSPACE)).thenReturn(true);
         when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of(), false));
@@ -192,6 +199,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldRespectTheProviderRetryAfterWithoutSpendingAnAttempt() {
+        connected();
         when(client.postAdmitted(eq(WORKSPACE), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> {
                     throw new SlackSendException(WORKSPACE, CHANNEL, "ratelimited", 120_000);
@@ -202,6 +210,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldEndARepeatedNoticeThatTheLookFindsWithoutPostingIt() {
+        connected();
         when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(2)))
                 .thenAnswer(invocation -> {
                     Predicate<Message> match = invocation.getArgument(4);
@@ -219,6 +228,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"absent", "more", "ratelimited", "channel_not_found", "transport_failure"})
     void shouldPostARepeatedNoticeInTheAttemptWhoseLookDoesNotFindIt(String look) {
+        connected();
         var read = when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(2)));
         switch (look) {
             case "absent", "more" -> read.thenReturn(new SlackMessageService.Matches(List.of(), "more".equals(look)));
@@ -233,6 +243,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotPostARepeatedNoticeAgainAfterItsOwnUnclearWrite() {
+        connected();
         when(client.isConnected(WORKSPACE)).thenReturn(true);
         // The look starts at the message, where the earlier notice can be. The readback of its own post starts at the
         // edit.
@@ -271,6 +282,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldHonorTheWriteFence() {
+        connected();
         when(client.postAdmitted(eq(WORKSPACE), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> {
                     throw new AssertionError("Slack received a post after admission refused");
@@ -281,6 +293,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldCancelBeforeWritingWhenSilentModeIsEngaged() {
+        connected();
         when(client.postAdmitted(eq(WORKSPACE), argThat(destination -> CHANNEL.equals(destination.channelId())), any()))
                 .thenAnswer(admittedPost(invocation -> {
                     throw new SlackSendException(WORKSPACE, CHANNEL, "silent_mode_engaged");
@@ -292,6 +305,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotClaimAbsenceWhenTheConnectionEndsAfterAnUnknownWrite() {
+        connected();
         when(client.isConnected(WORKSPACE)).thenReturn(false);
 
         assertThat(adapter.execute(attempt(true, true)))
@@ -309,6 +323,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"true, RECIPIENT_UNAVAILABLE", "false, WORKSPACE_INACTIVE"})
     void shouldSayWhetherTheConnectionOrTheWorkspaceKeptTheNotice(boolean active, ActionStopReason reason) {
+        connected();
         if (!active) WorkspaceSummaryFixtures.suspend(workspaces, WORKSPACE);
         when(client.postAdmitted(eq(WORKSPACE), any(), any()))
                 .thenThrow(new SlackSendException(WORKSPACE, CHANNEL, "no_active_slack_connection"));

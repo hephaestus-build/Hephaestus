@@ -198,12 +198,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             WITH reopened AS (
               UPDATE agent_action a
-                 SET state = 'ADMITTED', wanted = :wanted, wanted_revision = a.wanted_revision + 1, lane_key = :laneKey,
-                     delivery_key = :deliveryKey, payload = CAST(:payload AS jsonb),
-                     subject_account_id = CAST(:subject AS bigint), native_recipient = CAST(:nativeRecipient AS jsonb),
-                     attempts = 0, max_attempts = :maxAttempts,
-                     next_attempt_at = clock_timestamp() + make_interval(secs => :delay),
-                     expires_at = CAST(:expiresAt AS timestamptz), created_at = clock_timestamp(),
+                 SET state = 'ADMITTED', wanted = :#{#r.wanted()}, wanted_revision = a.wanted_revision + 1, lane_key = :#{#r.laneKey()},
+                     delivery_key = :#{#r.deliveryKey()}, payload = CAST(:#{#r.payload()} AS jsonb),
+                     subject_account_id = CAST(:#{#r.subject()} AS bigint), native_recipient = CAST(:#{#r.nativeRecipient()} AS jsonb),
+                     attempts = 0, max_attempts = :#{#r.maxAttempts()},
+                     next_attempt_at = clock_timestamp() + make_interval(secs => :#{#r.delay()}),
+                     expires_at = CAST(:#{#r.expiresAt()} AS timestamptz), created_at = clock_timestamp(),
                      updated_at = clock_timestamp(), ended_at = NULL, stop_reason = NULL, write_started_at = NULL,
                      readback_ref = NULL, restore_barrier_at = b.held_since,
                      restore_outcome = CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END, restore_reason = NULL,
@@ -211,27 +211,31 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      check_leased_until = NULL, check_token = NULL, checks = 0
                 FROM (SELECT 1) one
                 LEFT JOIN restore_barrier b ON b.held_since IS NOT NULL AND\s""" + SCOPE_REQUIRES_CHECK + """
-               WHERE a.workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint) AND a.kind = :kind
-                 AND a.idempotency_key = :key AND a.state IN (:ended)
+               WHERE a.workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint) AND a.kind = :#{#r.kind()}
+                 AND a.idempotency_key = :#{#r.key()} AND a.state IN (:ended)
               RETURNING a.id)
             SELECT id FROM reopened
             """, nativeQuery = true)
     Optional<UUID> reopen(
             @Param("workspaceId") @Nullable Long workspaceId,
-            @Param("kind") String kind,
-            @Param("laneKey") String laneKey,
-            @Param("key") String idempotencyKey,
-            @Param("deliveryKey") String deliveryKey,
-            @Param("payload") String payload,
-            @Param("subject") @Nullable Long subjectAccountId,
-            @Param("nativeRecipient") @Nullable String nativeRecipient,
-            @Param("maxAttempts") int maxAttempts,
-            @Param("expiresAt") @Nullable Instant expiresAt,
-            @Param("delay") long delaySeconds,
             @Param("restoreTime") @Nullable Instant restoreTime,
             @Param("providerTarget") @Nullable String providerTarget,
-            @Param("wanted") String wanted,
+            @Param("r") Revision revision,
             @Param("ended") Collection<String> ended);
+
+    /** What a new revision of an action writes. {@code delay} is in seconds. */
+    record Revision(
+            String kind,
+            String laneKey,
+            String key,
+            String deliveryKey,
+            String payload,
+            @Nullable Long subject,
+            @Nullable String nativeRecipient,
+            int maxAttempts,
+            @Nullable Instant expiresAt,
+            long delay,
+            String wanted) {}
 
     /**
      * Takes one admitted action under a new lease when it is due and heads its lane: the caller that
@@ -751,26 +755,27 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action
-                 SET state = CASE WHEN :keepsMark THEN 'EXECUTING' ELSE 'ADMITTED' END,
-                     write_started_at = CASE WHEN :keepsMark THEN write_started_at END, seen = :seen,
-                     leased_until = CASE WHEN :keepsMark
-                       THEN clock.now + make_interval(secs => CASE WHEN :toCheck THEN 0 ELSE :after END) END,
-                     attempts = CASE WHEN :counts THEN attempts ELSE attempts - 1 END,
-                     next_attempt_at = clock.now + make_interval(secs => :after),
-                     check_after = CASE WHEN :toCheck THEN clock.now ELSE check_after END,
+                 SET state = CASE WHEN :#{#p.keepsMark()} THEN 'EXECUTING' ELSE 'ADMITTED' END,
+                     write_started_at = CASE WHEN :#{#p.keepsMark()} THEN write_started_at END, seen = :#{#p.seen()},
+                     leased_until = CASE WHEN :#{#p.keepsMark()}
+                       THEN clock.now + make_interval(secs => CASE WHEN :#{#p.toCheck()} THEN 0 ELSE :#{#p.after()} END) END,
+                     attempts = CASE WHEN :#{#p.counts()} THEN attempts ELSE attempts - 1 END,
+                     next_attempt_at = clock.now + make_interval(secs => :#{#p.after()}),
+                     check_after = CASE WHEN :#{#p.toCheck()} THEN clock.now ELSE check_after END,
                      updated_at = clock.now
                 FROM (SELECT clock_timestamp() AS now) clock
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> pause(
-            @Param("id") UUID id,
-            @Param("epoch") long epoch,
-            @Param("after") long afterSeconds,
-            @Param("keepsMark") boolean keepsMark,
-            @Param("counts") boolean counts,
-            @Param("seen") String seen,
-            @Param("toCheck") boolean toCheck);
+    Optional<SettledRow> pause(@Param("id") UUID id, @Param("epoch") long epoch, @Param("p") Pause pause);
+
+    /**
+     * How an attempt waits.
+     *
+     * @param after the seconds until the next attempt
+     * @param toCheck whether its restore check decides first
+     */
+    record Pause(long after, boolean keepsMark, boolean counts, String seen, boolean toCheck) {}
 
     /**
      * Up to {@code limit} actions that can no longer run: expired before they started or before a lost lease wrote
