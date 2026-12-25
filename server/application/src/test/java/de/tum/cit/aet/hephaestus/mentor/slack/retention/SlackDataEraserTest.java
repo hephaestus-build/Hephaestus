@@ -153,7 +153,6 @@ class SlackDataEraserTest extends BaseUnitTest {
     void shouldEraseNothingWithoutTheContextFence() {
         assertThatThrownBy(() -> eraser.erase(REF)).isInstanceOf(IllegalStateException.class);
 
-        verifyNoInteractions(
-                actions, events, conversationEntries, slackMessageRepository, slackThreadRepository);
+        verifyNoInteractions(actions, events, conversationEntries, slackMessageRepository, slackThreadRepository);
     }
 }
