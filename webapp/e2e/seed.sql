@@ -59,6 +59,29 @@ ON CONFLICT DO NOTHING;
 UPDATE account SET ai_choice = 'IN_HOUSE_ONLY', ai_choice_at = now()
 WHERE primary_email = 'e2e@dev.invalid' AND ai_choice IS NULL;
 
+-- The person whose questions wait in `conversation.spec.ts`. A waiting question shows a loading
+-- placeholder for as long as it waits, and `accessibility.spec.ts` scans the e2e developer's conversation only when
+-- nothing on the page loads.
+-- Dev-login finds the account by its address.
+INSERT INTO account (display_name, primary_email, status, ai_choice, ai_choice_at, created_at, updated_at)
+SELECT 'E2E Asker', 'e2e-asker@dev.invalid', 'ACTIVE', 'IN_HOUSE_ONLY', now(), now(), now()
+WHERE NOT EXISTS (SELECT 1 FROM account WHERE primary_email = 'e2e-asker@dev.invalid');
+INSERT INTO membership (workspace_id, account_id, role)
+SELECT 1, id, 'MEMBER' FROM account WHERE primary_email = 'e2e-asker@dev.invalid'
+ON CONFLICT DO NOTHING;
+-- Hephaestus answers only a person with a linked identity.
+INSERT INTO "user" (id, native_id, provider_id, login, type, avatar_url, html_url, created_at, updated_at)
+SELECT 900002, 900002, id, 'e2e-asker', 'USER', '', 'https://github.com/e2e-asker', now(), now()
+FROM identity_provider
+WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO identity (account_id, provider_id, provider_user_key, linked_at, linked_via)
+SELECT a.id, p.id, '900002', now(), 'SIGN_IN'
+FROM account a
+JOIN identity_provider p ON p.type = 'GITHUB' AND p.server_url = 'https://github.com'
+WHERE a.primary_email = 'e2e-asker@dev.invalid'
+ON CONFLICT DO NOTHING;
+
 -- One answered exchange in the e2e developer's conversation: `conversation.spec.ts` votes on the answer. The
 -- question is older than anything a test asks, so every test's own messages are the newest.
 INSERT INTO conversation (id, workspace_id, account_id, created_at, last_activity_at)
