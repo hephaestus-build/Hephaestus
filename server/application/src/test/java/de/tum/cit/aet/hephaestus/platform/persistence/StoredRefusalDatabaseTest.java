@@ -93,6 +93,13 @@ class StoredRefusalDatabaseTest {
                 true,now());
             """;
 
+    private static final String MENTORING_PLAN_VERSION = """
+            INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
+            VALUES('00000000-0000-0000-0000-000000978190',978001,'{}',1,'WORKSPACE',now(),now());
+            INSERT INTO mentoring_plan_version(plan_id,number,workspace_id,document,published_at)
+            VALUES('00000000-0000-0000-0000-000000978190',1,978001,'{}',now());
+            """;
+
     private static final List<Refusal> REFUSALS = List.of(
             new Refusal(
                     "a finished turn whose run still holds its lease",
@@ -281,7 +288,23 @@ class StoredRefusalDatabaseTest {
                     "requires a resolved author"),
             new Refusal("a new GitLab review without an author", GITLAB_REVIEW, """
                     INSERT INTO pull_request_review(id,native_id,provider_id,state,is_dismissed)
-                    VALUES(978173,978173,978170,'COMMENTED',false)""", "requires a resolved author"));
+                    VALUES(978173,978173,978170,'COMMENTED',false)""", "requires a resolved author"),
+            new Refusal(
+                    "a changed version of a Mentoring Plan",
+                    MENTORING_PLAN_VERSION,
+                    "UPDATE mentoring_plan_version SET document='{\"name\":\"Other\"}' WHERE workspace_id=978001",
+                    "a published plan version never changes"),
+            new Refusal(
+                    "a second contact of a Mentoring Plan",
+                    MENTORING_PLAN_VERSION + """
+                    INSERT INTO account(id,display_name,status) VALUES(978192,'Ada','ACTIVE'),(978193,'Bo','ACTIVE');
+                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978192,978001,now());
+                    """,
+                    """
+                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978193,978001,now())""",
+                    "uk_mentoring_plan_person_one"));
 
     @Test
     void shouldRefuseEveryRegisteredWrite() {

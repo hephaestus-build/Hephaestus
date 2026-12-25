@@ -182,6 +182,7 @@ Add it when a transaction takes it together with a lock that is.
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
+| 17 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE` | A change by an admin (`MentoringPlans`), a contact who takes their own name off, the purge of a workspace, which holds the workspace row first |
 
 The lock of the ID of a deleted item (`DeletedItems`) comes after the connection row and before the row of that item.
 A write that stores the item shares it, and a deletion takes it exclusively.

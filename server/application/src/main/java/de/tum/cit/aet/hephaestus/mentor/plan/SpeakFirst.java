@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.plan;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Duration;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -14,6 +15,7 @@ final class SpeakFirst {
 
     private SpeakFirst() {}
 
+    @Schema(name = "PlanSilence")
     enum Silence {
         /** The person did not say yes to messages about this plan. */
         NO_YES,

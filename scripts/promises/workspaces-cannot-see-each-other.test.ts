@@ -35,6 +35,8 @@ const REFUSED_BY_THE_THING = [
 	"PATCH /workspaces/{workspaceSlug}/practice-groups/reorder body slugs",
 	"POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview body accountIds",
 	"POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview body selectedRepositories.repositoryItemId",
+	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds",
+	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact body accountId",
 	"PUT /workspaces/{workspaceSlug}/onboarding/settings body requiredConnectionIds",
 ];
 

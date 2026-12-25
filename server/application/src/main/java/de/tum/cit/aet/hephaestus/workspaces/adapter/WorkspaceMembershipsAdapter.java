@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceJoinDate;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
@@ -22,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class WorkspaceMembershipsAdapter implements WorkspaceMemberships {
+public class WorkspaceMembershipsAdapter implements WorkspaceMemberships, WorkspaceJoinDate {
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
     private final MembershipService memberVisibility;
@@ -32,6 +34,14 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships {
     @Override
     public Optional<WorkspaceRole> activeRole(long workspaceId, long accountId) {
         return memberships.findStandingRole(workspaceId, accountId);
+    }
+
+    @Override
+    public Optional<Instant> joinedAt(long workspaceId, long accountId) {
+        return memberships
+                .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
+                .filter(row -> row.getLeftAt() == null)
+                .map(Membership::getJoinedAt);
     }
 
     @Override

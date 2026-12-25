@@ -265,6 +265,7 @@ class OwnerFunctionsDatabaseTest {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_purge", SEEDED);
 
         keptPlaces(database);
+        namedInPlans(database);
 
         sweepAsApplication(database, RowSweepRule.WORKSPACE_PURGE, 1, null);
 
@@ -276,6 +277,11 @@ class OwnerFunctionsDatabaseTest {
                     .containsExactly(BO_ELSEWHERE_OLD, BO_TIE, BO_REDACTED);
             assertThat(owner.queryForList("SELECT locator FROM feedback_copy_location", String.class))
                     .containsExactly("https://places.example/2");
+            for (String table : List.of("mentoring_plan", "mentoring_plan_version", "mentoring_plan_person")) {
+                assertThat(owner.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
+                        .as(table)
+                        .containsExactly(2L);
+            }
         }
     }
 
@@ -285,6 +291,28 @@ class OwnerFunctionsDatabaseTest {
             jdbc(connection).execute("""
                     INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
                     SELECT w, gen_random_uuid(), 'https://places.example/' || w, now(), 12 FROM generate_series(1, 2) w
+                    """);
+        }
+    }
+
+    /**
+     * A published plan in each workspace. Each names Bo in every role, and the one in the first workspace also names Ada
+     * as one of its people.
+     */
+    private static void namedInPlans(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            jdbc(connection).execute("""
+                    INSERT INTO mentoring_plan (id, workspace_id, draft, revision, audience, created_at, updated_at)
+                    SELECT CAST('00000000-0000-0000-0000-00000000900' || w AS uuid), w, '{}', 1, 'NAMED_PEOPLE', now(), now()
+                    FROM generate_series(1, 2) w;
+                    INSERT INTO mentoring_plan_version (plan_id, number, workspace_id, document, published_at)
+                    SELECT id, 1, workspace_id, '{}', now() FROM mentoring_plan;
+                    UPDATE mentoring_plan SET published_version = 1;
+                    INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
+                    SELECT id, role, 12, workspace_id, now()
+                    FROM mentoring_plan, (VALUES ('AUDIENCE'), ('CONTACT'), ('PUBLISHER')) roles(role);
+                    INSERT INTO mentoring_plan_person (plan_id, role, account_id, workspace_id, created_at)
+                    SELECT id, 'AUDIENCE', 11, workspace_id, now() FROM mentoring_plan WHERE workspace_id = 1;
                     """);
         }
     }
@@ -310,6 +338,7 @@ class OwnerFunctionsDatabaseTest {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_absorb", SEEDED);
 
         keptPlaces(database);
+        namedInPlans(database);
 
         sweepAsApplication(database, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
 
@@ -344,6 +373,17 @@ class OwnerFunctionsDatabaseTest {
             assertThat(owner.queryForList("SELECT person_account_id FROM feedback_copy_location", Long.class))
                     .as("the kept places of deleted copies follow their account in every workspace")
                     .containsExactly(11L, 11L);
+            assertThat(owner.query(
+                            "SELECT workspace_id, role, account_id FROM mentoring_plan_person ORDER BY 1, 2",
+                            (rs, row) -> rs.getLong(1) + " " + rs.getString(2) + " " + rs.getLong(3)))
+                    .as("the plans name the claiming account, and once where they named both accounts")
+                    .containsExactly(
+                            "1 AUDIENCE 11",
+                            "1 CONTACT 11",
+                            "1 PUBLISHER 11",
+                            "2 AUDIENCE 11",
+                            "2 CONTACT 11",
+                            "2 PUBLISHER 11");
         }
     }
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.plan;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -8,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 
 /** The one check of a plan. It calls no model and reads no stored data. */
@@ -22,7 +24,8 @@ class PlanCheck {
     private final Validator validator;
 
     /** @param field the place in the document, such as {@code milestones[1].date} */
-    record Problem(String field, String message) {}
+    @Schema(name = "MentoringPlanProblem")
+    record Problem(@NonNull String field, @NonNull String message) {}
 
     /** Everything that must change before the plan can be used, or nothing. */
     List<Problem> problems(PlanDocument plan) {
