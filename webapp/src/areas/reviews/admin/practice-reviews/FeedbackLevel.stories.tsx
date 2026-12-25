@@ -1,13 +1,12 @@
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { FeedbackBasis, ReviewFeedbackDetail } from "@/api/types.gen";
 import { FEEDBACK_LOCATION_DEFS } from "@/areas/reviews/vocabulary/feedback-location-defs";
-import { WITHDRAW_DESCRIPTIONS } from "@/areas/reviews/vocabulary/feedback-send-defs";
 import { ModelLinkHostsContext } from "@/components/common/model-links";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
-import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
+import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 import {
 	expectSectionHeadings,
@@ -73,8 +72,6 @@ const meta = preview.meta({
 	args: {
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		feedback: ready(reviewFeedbackDetail),
-		onChangeWithdrawal: fn(async () => undefined),
-		isChangingWithdrawal: false,
 		onRetryWithdrawal: fn(),
 		isRetryingWithdrawal: false,
 		onCheckDelivery: fn(),
@@ -146,9 +143,6 @@ export const Withheld = meta.story({
 		history(panelElement).getByText(
 			"Found while reviewing past work, which is measured but never sent.",
 		);
-		await expect(
-			panel.queryByRole("button", { name: "Withdraw feedback" }),
-		).not.toBeInTheDocument();
 	},
 });
 
@@ -159,7 +153,12 @@ export const Withheld = meta.story({
 export const WithoutTheDeveloper = meta.story({
 	args: { feedback: ready(practicePageCard) },
 	play: async () => {
-		const panel = within(await settledDrawerPanel());
+		const panelElement = await settledDrawerPanel();
+		const panel = within(panelElement);
+		// The text is private to the developer, and is not reported as never composed.
+		panel.getByText(/written for the developer’s own practice pages and is withheld from admins/u);
+		await expect(panelElement.textContent).not.toContain(PRIVATE_FEEDBACK_TEXT);
+		panel.getByText("Card on their practice pages");
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveTextContent(
 			`Feedback · ${FEEDBACK_LOCATION_DEFS[practicePageCard.location].label}`,
 		);
@@ -198,7 +197,7 @@ export const Delivered = meta.story({
 		// Where it went, by provider: once, among What it is.
 		panel.getByText(/^Comment on GitHub pull request/u);
 		await expect(panel.queryByRole("button", { name: "Reject feedback" })).not.toBeInTheDocument();
-		await expect(panel.getByRole("button", { name: "Withdraw feedback" })).toBeEnabled();
+		await expect(panel.queryByRole("button", { name: /Withdraw/u })).toBeNull();
 	},
 });
 
@@ -232,7 +231,7 @@ export const DeliveredSummaryCommentWithFooterMarker = meta.story({
 	},
 });
 
-/** The summary is on the work and the line notes failed: partly delivered, and still withdrawable. */
+/** The summary is on the work and the line notes failed: partly delivered. */
 export const PartialPackage = meta.story({
 	args: { feedback: ready(partialPackageFeedbackDetail) },
 	play: async () => {
@@ -241,9 +240,6 @@ export const PartialPackage = meta.story({
 		within(panelElement).getByText(
 			"Part of this feedback appeared on the work. Another part failed to post.",
 		);
-		await expect(
-			within(panelElement).getByRole("button", { name: "Withdraw feedback" }),
-		).toBeEnabled();
 		await expect(panelElement.querySelector("[data-sheet-status]")).toHaveTextContent(
 			/1 posted · 2 failed/u,
 		);
@@ -340,6 +336,7 @@ export const Rejected = meta.story({
 	},
 });
 
+/** Withdrawn in an earlier release: it stays withdrawn, and the sheet offers no way back. */
 export const Withdrawn = meta.story({
 	args: { feedback: ready(withdrawnFeedbackDetail) },
 	play: async () => {
@@ -348,7 +345,7 @@ export const Withdrawn = meta.story({
 		await expectHeaderChip(panelElement, "Withdrawn");
 		panel.getByText(/It is off the developer’s practice pages/u);
 		await expect(panel.queryByRole("alert")).toBeNull();
-		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
+		await expect(panel.queryByRole("button", { name: /Restore|withdrawal/u })).toBeNull();
 		const events = history(panelElement);
 		events.getByText("Withdrawn");
 		events.getByText("by Grace Hopper");
@@ -373,9 +370,6 @@ export const Restored = meta.story({
 		events.getByText("Restored");
 		events.getByText(/The observation stands after all/u);
 		await expect(events.getByText(/an account that no longer exists/u)).toBeVisible();
-		await expect(
-			within(panelElement).getByRole("button", { name: "Withdraw feedback" }),
-		).toBeEnabled();
 	},
 });
 
@@ -407,7 +401,6 @@ export const WithdrawalNotConfirmed = meta.story({
 		await expect(events.getAllByText("Provider correction is not confirmed.")).toHaveLength(2);
 		events.getByText("Provider visibility is unknown.");
 		await expect(panel.getByRole("button", { name: "Retry withdrawal" })).toBeEnabled();
-		await expect(panel.getByRole("button", { name: "Restore feedback" })).toBeEnabled();
 	},
 });
 
@@ -471,63 +464,6 @@ export const RetryingWithdrawalWhileUnknown = meta.story({
 	},
 });
 
-/** The reason is required: a withdrawal nobody can explain later is not an audit. */
-export const WithdrawFeedback = meta.story({
-	args: { feedback: ready(practicePageCard) },
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, userEvent }) => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		// The text is private to the developer, and is not reported as never composed.
-		panel.getByText(/written for the developer’s own practice pages and is withheld from admins/u);
-		await expect(panelElement.textContent).not.toContain(PRIVATE_FEEDBACK_TEXT);
-		panel.getByText("Card on their practice pages");
-		await userEvent.click(panel.getByRole("button", { name: "Withdraw feedback" }));
-		const reason = await screen.findByRole("textbox", { name: "Reason" });
-		await expectSettledVisible(reason);
-		screen.getByText(WITHDRAW_DESCRIPTIONS.PRACTICE_PAGE);
-		const submit = screen.getAllByRole("button", { name: "Withdraw feedback" }).at(-1);
-		await expect(submit).toBeDisabled();
-		await userEvent.click(reason);
-		await userEvent.paste("  It describes issues from before this pull request.  ");
-		if (submit) {
-			await userEvent.click(submit);
-		}
-		await expect(args.onChangeWithdrawal).toHaveBeenCalledWith(
-			true,
-			"It describes issues from before this pull request.",
-		);
-		await waitFor(async () => expect(screen.queryByRole("textbox", { name: "Reason" })).toBeNull());
-	},
-});
-
-/** A refused withdrawal keeps the form open with the reason the admin wrote, ready for another try. */
-export const WithdrawFeedbackFails = meta.story({
-	args: {
-		feedback: ready(practicePageCard),
-		onChangeWithdrawal: fn(async () => {
-			throw new Error("409");
-		}),
-	},
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: "Withdraw feedback" }));
-		const reason = await screen.findByRole("textbox", { name: "Reason" });
-		await expectSettledVisible(reason);
-		await userEvent.click(reason);
-		await userEvent.paste("It describes older issues.");
-		const submit = screen.getAllByRole("button", { name: "Withdraw feedback" }).at(-1);
-		if (submit) {
-			await userEvent.click(submit);
-		}
-		await expect(args.onChangeWithdrawal).toHaveBeenCalledOnce();
-		await expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue(
-			"It describes older issues.",
-		);
-	},
-});
-
 /**
  * The post stopped trying while the provider never confirmed whether the summary appeared. Reading
  * the work again is offered, not another write.
@@ -542,7 +478,6 @@ export const DeliveryUnknownOnWork = meta.story({
 		await expect(panel.queryByText(/conversation linked/iu)).toBeNull();
 		history(panelElement).getByText("Summary writing");
 		await expect(panel.queryByRole("button", { name: "Retry withdrawal" })).toBeNull();
-		await expect(panel.getByRole("button", { name: "Withdraw feedback" })).toBeEnabled();
 		await userEvent.click(panel.getByRole("button", { name: "Check delivery" }));
 		await expect(args.onCheckDelivery).toHaveBeenCalledOnce();
 	},

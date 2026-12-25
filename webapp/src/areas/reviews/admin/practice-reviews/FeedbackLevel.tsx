@@ -1,4 +1,4 @@
-import { EyeOffIcon, RotateCcwIcon, SearchCheckIcon, Undo2Icon } from "lucide-react";
+import { RotateCcwIcon, SearchCheckIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
@@ -26,7 +26,6 @@ import {
 	feedbackActions,
 	feedbackNow,
 	sendWords,
-	withdrawDescription,
 	writtenByAnotherAccount,
 } from "@/areas/reviews/vocabulary/feedback-send-defs";
 import { WITHHOLDING_REASON_DEFS } from "@/areas/reviews/vocabulary/withholding-defs";
@@ -60,7 +59,6 @@ import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { accountName } from "@/lib/account-name";
 import { hasText } from "@/lib/text";
 
-import { CorrectionReasonPopover, type CorrectionReasonCopy } from "./CorrectionReason";
 import { FeedbackBody } from "./FeedbackBody";
 import { FeedbackLocationLabel } from "./FeedbackLocationLabel";
 import { levelFoldKey } from "./level-folds";
@@ -91,12 +89,6 @@ export interface FeedbackLevelProps {
 	nested?: boolean;
 	path: LevelPath;
 	feedback: PanelState<{ feedback: FeedbackRecord }>;
-	/**
-	 * Withdraws (`true`) or restores (`false`) the feedback, with the admin's note. Settles when the
-	 * server has answered; the form keeps the note until it succeeded.
-	 */
-	onChangeWithdrawal: (withdrawn: boolean, note: string) => Promise<unknown>;
-	isChangingWithdrawal: boolean;
 	/**
 	 * Tries again to remove withdrawn feedback from the work, keeping the withdrawal. Offered only
 	 * while a posted copy waits on a removal the provider did not acknowledge.
@@ -130,8 +122,6 @@ export function FeedbackLevel({
 	nested,
 	path,
 	feedback: state,
-	onChangeWithdrawal,
-	isChangingWithdrawal,
 	onRetryWithdrawal,
 	isRetryingWithdrawal,
 	onCheckDelivery,
@@ -197,9 +187,9 @@ export function FeedbackLevel({
 
 	const { feedback: record } = state;
 	const actions = feedbackActions(record);
-	// Both recoveries queue the feedback's one send, so while either is asked for, or the withdrawal
-	// changes, the other would only be refused.
-	const recovering = isCheckingDelivery || isRetryingWithdrawal || isChangingWithdrawal;
+	// Both recoveries queue the feedback's one send, so while either is asked for, the other would
+	// only be refused.
+	const recovering = isCheckingDelivery || isRetryingWithdrawal;
 	return (
 		<>
 			{header}
@@ -269,14 +259,6 @@ export function FeedbackLevel({
 							Retry withdrawal
 						</Button>
 					)}
-					<CorrectionReasonPopover
-						copy={withdrawalCopy(record)}
-						icon={record.withdrawn ? Undo2Icon : EyeOffIcon}
-						destructive={!record.withdrawn}
-						name="feedback-withdrawal-reason"
-						disabled={isChangingWithdrawal}
-						onSubmit={async (note) => onChangeWithdrawal(!record.withdrawn, note)}
-					/>
 				</DrawerFooter>
 			)}
 		</>
@@ -594,13 +576,6 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 	if (feedback.stopReason !== null) {
 		facts.push({ label: "Stop reason", value: <code>{feedback.stopReason}</code> });
 	}
-	if (hasText(feedback.contentDigest)) {
-		facts.push({
-			label: "Content digest",
-			value: <code>{feedback.contentDigest}</code>,
-			copy: feedback.contentDigest,
-		});
-	}
 	if (hasText(feedback.replacesId)) {
 		facts.push({
 			label: "Replaces",
@@ -636,24 +611,4 @@ function feedbackTechnical(feedback: FeedbackRecord): TechnicalFact[] {
 		}
 	}
 	return facts;
-}
-
-function withdrawalCopy(feedback: FeedbackRecord): CorrectionReasonCopy {
-	if (feedback.withdrawn) {
-		return {
-			trigger: "Restore feedback",
-			title: "Restore this feedback",
-			description:
-				feedback.destination === "PRACTICE_PAGE"
-					? "It returns to the developer’s practice pages if its observations can still be shown there. Nothing is sent again."
-					: "The withdrawal ends. It is sent again only after every check passes.",
-			placeholder: "Why the feedback was right after all…",
-		};
-	}
-	return {
-		trigger: "Withdraw feedback",
-		title: "Withdraw this feedback",
-		description: withdrawDescription(feedback),
-		placeholder: "What the feedback got wrong…",
-	};
 }

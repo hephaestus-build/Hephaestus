@@ -269,22 +269,6 @@ const createMarkSchema = z.object({
 
 const removeMarkSchema = z.object({ reason: z.string().min(1) });
 
-const createDecisionSchema = z.object({
-	action: z.enum(["WITHDRAW", "RESTORE"]),
-	reasonCode: z
-		.enum([
-			"INCORRECT",
-			"MISSING_CONTEXT",
-			"UNHELPFUL",
-			"DUPLICATE",
-			"INAPPROPRIATE_PLACEMENT",
-			"OTHER",
-		])
-		.optional(),
-	note: z.string().optional(),
-	contentDigest: z.string().optional(),
-});
-
 export interface ReviewMockOptions {
 	results?: ReviewResult[];
 	feedback?: ReviewFeedback[];
@@ -452,29 +436,6 @@ export function feedbackHandlers(rows: readonly ReviewFeedback[] = reviewFeedbac
 		http.get(
 			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/decisions",
 			({ params }) => HttpResponse.json(feedbackDecisions(String(params.feedbackId))),
-		),
-		http.post(
-			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/decisions",
-			async ({ params, request }) => {
-				const body = createDecisionSchema.safeParse(await request.json());
-				if (!body.success) {
-					return HttpResponse.json({ detail: "Unknown decision." }, { status: 400 });
-				}
-				const feedbackId = String(params.feedbackId);
-				return HttpResponse.json(
-					{
-						id: `${feedbackId.slice(0, -3)}d99`,
-						feedbackId,
-						action: body.data.action,
-						actor: reviewAccounts.grace,
-						reasonCode: body.data.reasonCode ?? null,
-						note: body.data.note ?? null,
-						contentDigest: body.data.contentDigest ?? null,
-						decidedAt: new Date(),
-					},
-					{ status: 201 },
-				);
-			},
 		),
 		http.post(
 			"*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId/retry",

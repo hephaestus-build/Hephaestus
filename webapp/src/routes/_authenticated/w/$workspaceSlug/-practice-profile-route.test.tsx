@@ -849,45 +849,15 @@ describe("a feedback card", () => {
 		expect(stack(router)).toStrictEqual([group, practiceEntry]);
 	});
 
-	it("takes a copy off the work once after a double click, for each card of its review", async () => {
-		const FIRST = feedback.id;
-		const SECOND = "00000000-0000-4000-8000-000000000402";
+	it("reads a copy only when its card is opened, and shows it without a command", async () => {
 		const COPY_ONLY = "00000000-0000-4000-8000-000000000403";
-		const secondHeadline = "Tests miss the empty case";
 		const item = { id: "pr-42", kind: "PULL_REQUEST", label: "#42", provider: "GITHUB" } as const;
-		const withdrawn = {
-			copyState: "WITHDRAWN",
-			revision: "rev-2",
-			allowedCommands: ["POST_EXACT"],
-			item,
-			words: { notes: [] },
-			withdrawnAt: "2026-12-01T11:00:00Z",
-			withdrawnBy: "PERSON",
-		};
-		// One copy on the work, which every card of the review reads.
-		let copy: Record<string, unknown> & { copyState: string } = {
-			copyState: "POSTED",
-			revision: "rev-1",
-			allowedCommands: ["WITHDRAW"],
-			item,
-			postedAt: "2026-12-01T10:00:00Z",
-			copies: [{ id: "c-1", kind: "REVIEW", postedAt: "2026-12-01T10:00:00Z" }],
-			problems: [],
-		};
+		const summary = { state: "WITHDRAWN", deadline: null, removable: false };
 		const cardReads: string[] = [];
-		const sent: unknown[] = [];
-		const answer = deferred();
-		const command = { command: "WITHDRAW", confirmedAt: "2026-12-01T12:00:00Z" };
 		server.use(
-			http.get(FEEDBACK_CARDS, () => {
-				const summary = {
-					state: copy.copyState,
-					deadline: null,
-					removable: copy.copyState === "POSTED",
-				};
-				return HttpResponse.json([
+			http.get(FEEDBACK_CARDS, () =>
+				HttpResponse.json([
 					{ ...feedback, copy: summary },
-					{ ...feedback, id: SECOND, headline: secondHeadline, copy: summary },
 					{
 						kind: "COPY_ONLY",
 						id: COPY_ONLY,
@@ -895,83 +865,38 @@ describe("a feedback card", () => {
 						preparedAt: feedback.preparedAt,
 						copy: summary,
 					},
-				]);
-			}),
+				]),
+			),
 			http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", ({ params }) => {
 				cardReads.push(String(params.feedbackId));
-				return HttpResponse.json(copy);
+				return HttpResponse.json({
+					copyState: "WITHDRAWN",
+					item,
+					words: { notes: [] },
+					withdrawnAt: "2026-12-01T11:00:00Z",
+					withdrawnBy: "PERSON",
+				});
 			}),
-			http.post(
-				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card/commands",
-				async ({ params, request }) => {
-					sent.push({ feedbackId: params.feedbackId, body: await request.json() });
-					await answer.promise;
-					copy = withdrawn;
-					return HttpResponse.json(
-						{ ...command, operationId: "00000000-0000-4000-8000-0000000000aa", state: "PENDING" },
-						{ status: 202 },
-					);
-				},
-			),
-			http.get(
-				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card/commands/:operationId",
-				({ params }) =>
-					HttpResponse.json({
-						...command,
-						operationId: params.operationId,
-						state: "DONE",
-						settledAt: "2026-12-01T12:00:05Z",
-					}),
-			),
 		);
 		const copyOnlyHeading = "This page no longer shows this feedback";
 
 		const { queryClient } = await renderProfile();
 		// Closed, a card says the state from the page's own read, and reads nothing of the copy.
-		await waitFor(
-			() => expect(screen.getAllByText("The copy is on the work.")).toHaveLength(2),
-			ROUTE_RENDER_WAIT,
-		);
+		await screen.findByRole("button", { name: "Copy on the work" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		expect(cardReads).toStrictEqual([]);
 		expect(screen.queryByRole("article", { name: copyOnlyHeading })).toBeNull();
 
-		const onFirst = await openCopyOf(feedback.headline);
-		const withdraw = await onFirst.findByRole("button", { name: "Withdraw" }, SETTLE_WAIT);
-		expect(cardReads).toStrictEqual([FIRST]);
-		const onSecond = await openCopyOf(secondHeadline);
-		await onSecond.findByRole("button", { name: "Withdraw" }, SETTLE_WAIT);
+		const onCard = await openCopyOf(feedback.headline);
+		await onCard.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
+		expect(cardReads).toStrictEqual([feedback.id]);
+		expect(onCard.queryByRole("button")).toBeNull();
 
-		await userEvent.click(withdraw);
-		const dialog = await screen.findByRole("alertdialog");
-		await userEvent.dblClick(within(dialog).getByRole("button", { name: "Withdraw" }));
-		await onFirst.findByText("Sending your command…", undefined, SETTLE_WAIT);
-		expect(onFirst.queryByRole("button")).toBeNull();
-		await waitFor(() => expect(sent).toHaveLength(1), SETTLE_WAIT);
-		answer.resolve();
-
-		await onFirst.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
-		await onSecond.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
-		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
-		const uuid: unknown = expect.stringMatching(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
-		// The whole body: a command on the whole copy names no problem.
-		expect(sent).toStrictEqual([
-			{
-				feedbackId: FIRST,
-				body: {
-					operationId: uuid,
-					revision: "rev-1",
-					command: "WITHDRAW",
-				},
-			},
-		]);
-
-		// A card whose feedback the page no longer shows is under All only. The reader never saw the
-		// words there, so putting them back speaks of the copy.
+		// A card whose feedback the page no longer shows is under All only.
 		await userEvent.click(screen.getByRole("tab", { name: /^All/u }));
 		const onCopyOnly = await openCopyOf(copyOnlyHeading);
-		await onCopyOnly.findByRole("button", { name: "Put the copy back on the work" }, SETTLE_WAIT);
-		expect(onCopyOnly.queryByRole("button", { name: "Post these exact words" })).toBeNull();
+		await onCopyOnly.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
+		expect(onCopyOnly.queryByRole("button")).toBeNull();
 	});
 });
 

@@ -347,55 +347,11 @@ function readyLine(feedback: ReviewFeedbackDetail): string {
 	}
 }
 
-function canChangeWithdrawal(feedback: ReviewFeedbackDetail): boolean {
-	return (
-		feedback.withdrawn ||
-		feedback.state === "READY" ||
-		feedback.state === "DELIVERED" ||
-		feedback.state === "UNCONFIRMED" ||
-		isPartialDelivery(feedback)
-	);
-}
-
-/**
- * What an admin can do about the feedback now, besides withdrawing or restoring it. Undefined for
- * feedback that can be neither withdrawn nor restored.
- */
+/** What an admin can do about the feedback now. Undefined when nothing can help. */
 export function feedbackActions(
 	feedback: ReviewFeedbackDetail,
 ): { checkDelivery: boolean; retryWithdrawal: boolean } | undefined {
-	return canChangeWithdrawal(feedback)
-		? {
-				checkDelivery: deliveryCheck(feedback) === "available",
-				retryWithdrawal: withdrawalCorrection(feedback) === "retryable",
-			}
-		: undefined;
-}
-
-export const WITHDRAW_DESCRIPTIONS = {
-	ON_WORK:
-		"Copies already posted on the work are retracted there, and nothing more is posted. Their receipts stay on this sheet, and the observations behind it are unchanged.",
-	PRACTICE_PAGE:
-		"It comes off the developer’s practice pages and out of the feedback given to later reviews and conversations. The observations behind it are unchanged. A developer who already saw it sees that it was withdrawn, not your reason.",
-	CONVERSATION:
-		"Hephaestus does not raise it in a conversation, and it leaves the feedback given to later reviews. The observations behind it are unchanged.",
-} satisfies Record<string, string>;
-
-// No removal can reach a comment whose write is unknown: it has no provider reference until found.
-const UNKNOWN_WRITE_WITHDRAW_DESCRIPTION =
-	"An unconfirmed comment may still be on the work. Hephaestus can retract that comment only if a check finds it. Receipts and observations are kept.";
-
-/** What withdrawing the feedback does, before the admin confirms it. */
-export function withdrawDescription(feedback: ReviewFeedbackDetail): string {
-	if (deliveryCheck(feedback) === undefined) {
-		return definitionFor(
-			WITHDRAW_DESCRIPTIONS,
-			feedback.destination,
-			"It is withdrawn wherever it went. The observations behind it are unchanged.",
-		);
-	}
-	// Posted copies beside the unknown one are still retracted the usual way.
-	return feedback.copies.some((copy) => copy.state === "POSTED")
-		? `Copies already posted on the work are retracted there. ${UNKNOWN_WRITE_WITHDRAW_DESCRIPTION}`
-		: UNKNOWN_WRITE_WITHDRAW_DESCRIPTION;
+	const checkDelivery = deliveryCheck(feedback) === "available";
+	const retryWithdrawal = withdrawalCorrection(feedback) === "retryable";
+	return checkDelivery || retryWithdrawal ? { checkDelivery, retryWithdrawal } : undefined;
 }

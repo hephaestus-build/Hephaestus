@@ -239,18 +239,10 @@ export interface FeedbackRatingProps {
 /**
  * The copy on the work, closed by default. Closed, it says the line of the page's summary. Open, only
  * the copy's own read speaks, which may be newer. A card whose work got no copy has nothing to open.
- * Once the reader has opened it, the control stays also when the copy is gone: a post that was refused
- * can leave no copy, and the open section says why.
+ * Once the reader has opened it, the control stays also when the copy is gone, so the open section
+ * does not disappear while they read it.
  */
-function CopyDisclosure({
-	summary,
-	children,
-	whileClosed,
-}: {
-	summary?: CopySummary;
-	children?: ReactNode;
-	whileClosed?: ReactNode;
-}) {
+function CopyDisclosure({ summary, children }: { summary?: CopySummary; children?: ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const [everOpened, setEverOpened] = useState(false);
 	const now = new Date(useNow());
@@ -263,7 +255,7 @@ function CopyDisclosure({
 		return null;
 	}
 	return (
-		// Above the card's link, which would take a press on a command.
+		// Above the card's link, which would take a press on this control.
 		<div className={cn("relative z-10 border-t px-4 py-2", INNER_RULE)}>
 			<Collapsible
 				open={open}
@@ -296,7 +288,6 @@ function CopyDisclosure({
 					{copySummaryText(summary, (date) => formatDayTime(date, now))}
 				</p>
 			)}
-			{!open && whileClosed}
 		</div>
 	);
 }
@@ -320,11 +311,6 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
-	/**
-	 * Mounted while the copy's control is closed, and draws nothing: the route keeps following there a
-	 * command that runs on this copy, so that the closed line does not stay behind.
-	 */
-	copyWhileClosed?: ReactNode;
 	className?: string;
 }
 
@@ -429,12 +415,7 @@ function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
 export function PracticeFeedbackCard(props: PracticeFeedbackCardProps) {
 	const { card } = props;
 	return isCopyOnly(card) ? (
-		<CopyOnlyCard
-			card={card}
-			copy={props.copy}
-			copyWhileClosed={props.copyWhileClosed}
-			className={props.className}
-		/>
+		<CopyOnlyCard card={card} copy={props.copy} className={props.className} />
 	) : (
 		<WordedCard {...props} card={card} />
 	);
@@ -445,14 +426,13 @@ const COPY_ONLY_HEADING = "This page no longer shows this feedback";
 
 /**
  * Only the work and the copy on it: no words, evidence, next step, meter, state badge or answer.
- * The copy's control and its commands are the same as on every other card.
+ * The copy's control is the same as on every other card.
  */
 function CopyOnlyCard({
 	card: { work, preparedAt, copySummary },
 	copy,
-	copyWhileClosed,
 	className,
-}: Pick<PracticeFeedbackCardProps, "copy" | "copyWhileClosed" | "className"> & {
+}: Pick<PracticeFeedbackCardProps, "copy" | "className"> & {
 	card: CopyOnlyFeedbackCardEntry;
 }) {
 	const headingId = useId();
@@ -474,9 +454,7 @@ function CopyOnlyCard({
 				</h3>
 				<p className="max-w-3xl text-sm text-foreground">Only its copy on the work shows here.</p>
 			</div>
-			<CopyDisclosure summary={copySummary} whileClosed={copyWhileClosed}>
-				{copy}
-			</CopyDisclosure>
+			<CopyDisclosure summary={copySummary}>{copy}</CopyDisclosure>
 			<div
 				className={cn(
 					"flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2.5 text-xs",
@@ -526,7 +504,6 @@ function WordedCard({
 	onOpenGroup,
 	onOpenObservation,
 	copy,
-	copyWhileClosed,
 	className,
 }: PracticeFeedbackCardProps & { card: PracticeFeedbackCardEntry }) {
 	const headingId = useId();
@@ -781,9 +758,7 @@ function WordedCard({
 				</div>
 			</div>
 
-			<CopyDisclosure summary={copySummary} whileClosed={copyWhileClosed}>
-				{copy}
-			</CopyDisclosure>
+			<CopyDisclosure summary={copySummary}>{copy}</CopyDisclosure>
 
 			{/* When it was written, and how the reader rates it. */}
 			<div
