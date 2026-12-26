@@ -1126,7 +1126,10 @@ class LlmProxyService {
                 throw new ProxyRoutingService.ModelRequestRefused(refused.busy(), failure);
             }
             var failed = fenceFailed.get();
-            if (failed != null) throw failed;
+            if (failed != null) {
+                if (failed != failure) failed.addSuppressed(failure);
+                throw failed;
+            }
             if (failure instanceof IllegalStateException && cancelledFirst.get()) return null;
             throw failure;
         } finally {
