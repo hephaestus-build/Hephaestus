@@ -25,6 +25,7 @@ import {
 	runStep,
 } from "./ci-contract-support.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { databaseJobs } from "./lib/integration-durations.ts";
 import { asRecord, asString } from "./lib/json.ts";
 import { DRAFT_TIER_STEP, REUSED_DRAFT_STEP } from "./report-ci-latency.ts";
 import { REUSABLE_LEGS, draftRecord } from "./resolve-draft-run.ts";
@@ -478,7 +479,7 @@ const READY_ONLY = [
  * the merged result, so a same-repository pull request leaves them to it. `ci:full`, a failed read and a
  * ready fork pull request run them.
  */
-const FULL_INTEGRATION = ["Build / Database migrations", ...numberedIntegrationJobs];
+const FULL_INTEGRATION = [...databaseJobs(), ...numberedIntegrationJobs];
 
 /** What `ci:full` adds to a ready pull request: the queue tier's browser suites and drills. */
 const QUEUE_ONLY = [
@@ -580,7 +581,7 @@ void describe("ci-contract: draft tier", () => {
 		]);
 		assert.equal(change.migrations, "true");
 		assert.equal(change["postgres-drill"], "true");
-		const heavy = ["Build / Database migrations", "Build / PostgreSQL drills"];
+		const heavy = [...databaseJobs(), "Build / PostgreSQL drills"];
 		const draft = simulate({ draft: true, full: "false" }, change).legs;
 		assert.ok(draft.includes("Build / Generated API"), "the migration chain is still replayed");
 		assert.deepEqual(
@@ -753,7 +754,7 @@ void describe("ci-contract: draft tier", () => {
 			] as const) {
 				const { legs } = simulate(pullRequest, change, event);
 				const reads = legs.some((leg) =>
-					/^(?:Server tests \/|Build \/ Database migrations$)/u.test(leg),
+					/^(?:Server tests \/|Build \/ Database migrations \()/u.test(leg),
 				);
 				seen.add(reads);
 				assert.equal(

@@ -44,6 +44,7 @@ permissions: {}
 env:
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 60
+  DATABASE_COUNT: "3"
   SERVER_BUILD_ARTIFACT: server-build-${{ github.run_id }}
   SERVER_TEST_CLASSES_ARTIFACT: server-test-classes-${{ github.run_id }}
 
@@ -224,8 +225,10 @@ jobs:
             exit 1
           fi
 
-  server-database:
-    name: Database migrations
+  # One Gradle tier in three jobs: the test classes split by the seconds that they took.
+  # docs/contributor/ci-cd.mdx § Database test jobs.
+  server-database-1:
+    name: Database migrations (1 of 3)
     if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true')
     runs-on: ubuntu-latest
     # Above the 20-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
@@ -233,7 +236,9 @@ jobs:
     permissions:
       contents: read
       actions: read
-    steps:
+    env:
+      DATABASE_SHARD: "1"
+    steps: &database-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -262,6 +267,7 @@ jobs:
       - name: Run database contract tests
         working-directory: server
         env:
+          HEPHAESTUS_DATABASE_SHARD: ${{ env.DATABASE_SHARD }}
           HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
           # As in the integration jobs: the runner is discarded after the job, so nothing removes containers.
           TESTCONTAINERS_RYUK_DISABLED: "true"
@@ -272,7 +278,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
         with:
-          name: "Test Results - Database migrations"
+          name: "Test Results - Database migrations (${{ env.DATABASE_SHARD }} of ${{ env.DATABASE_COUNT }})"
           path: "server/application/build/test-results/databaseTest/TEST-*.xml"
           reporter: java-junit
           list-suites: failed
@@ -287,10 +293,34 @@ jobs:
         uses: ./.github/actions/upload-artifact-retry
         with:
           required: "false"
-          name: database-test-reports-${{ github.run_attempt }}
+          name: database-${{ env.DATABASE_SHARD }}-test-reports-${{ github.run_attempt }}
           path: server/application/build/test-results/databaseTest
           retention-days: 14
           if-no-files-found: warn
+
+  server-database-2:
+    name: Database migrations (2 of 3)
+    if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      DATABASE_SHARD: "2"
+    steps: *database-steps
+
+  server-database-3:
+    name: Database migrations (3 of 3)
+    if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      DATABASE_SHARD: "3"
+    steps: *database-steps
 
   # The drills migrate their own named containers from the packaged JAR, so they take a job of
   # their own rather than queueing behind databaseTest's Gradle invocation. They share one job:

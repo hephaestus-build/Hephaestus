@@ -1,7 +1,7 @@
 import { appendFile } from "node:fs/promises";
 
 import { requiredEnv } from "./lib/env.ts";
-import { committedShards } from "./lib/integration-durations.ts";
+import { committedShards, databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
 
@@ -10,7 +10,7 @@ const requiredJobs = [
 	"Server package",
 	"Server test classes",
 	"Build / Generated API",
-	"Build / Database migrations",
+	...databaseJobs(),
 	"Build / PostgreSQL drills",
 	"Browser tests / Webapp",
 	"Images / linux/amd64",

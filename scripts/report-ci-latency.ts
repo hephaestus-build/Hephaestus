@@ -1,6 +1,6 @@
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 
-import { committedShards } from "./lib/integration-durations.ts";
+import { committedShards, databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { output } from "./lib/process.ts";
 import { median, percentile } from "./lib/statistics.ts";
@@ -58,7 +58,7 @@ const FULL_VERIFICATION_JOBS = [
 	"Quality / Webapp stories (2 of 2)",
 	"Quality / Webapp Storybook build",
 	"Browser tests / Webapp",
-	"Build / Database migrations",
+	...databaseJobs(),
 	"Build / Generated API",
 ];
 
@@ -85,7 +85,7 @@ const QUEUE_ONLY_JOBS = [
 // a migration. ci-contract-merge-queue.test.ts ties this list to the tier guards.
 export const QUEUE_TIER_JOBS = [
 	...QUEUE_ONLY_JOBS,
-	/^Build \/ Database migrations$/u,
+	/^Build \/ Database migrations \(\d+ of \d+\)$/u,
 	/^Build \/ PostgreSQL drill/u,
 ];
 

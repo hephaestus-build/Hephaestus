@@ -53,12 +53,13 @@ import {
 	workflowSources,
 	writesActions,
 	hasWorkflowTrigger,
+	databaseWorkers,
 } from "./ci-contract-support.ts";
 import { parseInventory } from "./commit-image-lock.ts";
 import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
-import { committedShards } from "./lib/integration-durations.ts";
+import { committedShards, databaseJobs } from "./lib/integration-durations.ts";
 import { asArray, asRecord, asString, asStringArray, at as valueAt, isRecord } from "./lib/json.ts";
 import { loadTasks } from "./lib/task-graph.ts";
 import { QUEUE_TIER_JOBS, QUEUE_TIER_STEP } from "./report-ci-latency.ts";
@@ -403,7 +404,7 @@ void describe("ci-contract: merge-queue", () => {
 			[
 				"extension-e2e",
 				"postgres-drill",
-				"server-database",
+				...databaseWorkers,
 				...Array.from(
 					{ length: committedShards() },
 					(_, index) => `server-integration-${index + 1}`,
@@ -556,7 +557,7 @@ void describe("ci-contract: merge-queue", () => {
 			[
 				".github/workflows/ci-build.yml",
 				"queue_tier",
-				["server-database", "postgres-drill"],
+				[...databaseWorkers, "postgres-drill"],
 				["server-api"],
 			],
 			[".github/workflows/ci-browser-tests.yml", "queue_tier", ["webapp-e2e", "extension-e2e"], []],
@@ -572,8 +573,12 @@ void describe("ci-contract: merge-queue", () => {
 			// The database tests also run on every server pull request; the drills follow the migrations
 			// and the files that the drills read.
 			const conditions: Record<string, RegExp> = {
-				"server-database":
-					/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.database_tier == 'true'\)$/u,
+				...Object.fromEntries(
+					databaseWorkers.map((name) => [
+						name,
+						/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.database_tier == 'true'\)$/u,
+					]),
+				),
 				"postgres-drill":
 					/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.drill_inputs_changed == 'true'\)$/u,
 			};
@@ -3550,6 +3555,12 @@ void test("the CI outline has static names and one reusable level, including ski
 			`Integration (${index} of ${committedShards()})`,
 		);
 	}
+	const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
+	assert.equal(build.getIn(["env", "DATABASE_COUNT"]), String(databaseWorkers.length));
+	assert.deepEqual(
+		databaseWorkers.map((name) => `Build / ${String(build.getIn(["jobs", name, "name"]))}`),
+		databaseJobs(),
+	);
 	for (const [key, definition] of Object.entries(jobs)) {
 		const caller = asRecord(definition, key);
 		const name = asString(caller.name ?? key, "caller name");

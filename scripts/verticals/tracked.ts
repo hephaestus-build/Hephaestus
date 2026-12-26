@@ -8,6 +8,11 @@ type Reference = (surface: string, file: string, name: string, from?: string, to
 const gradle = "server/application/build.gradle.kts";
 const sourceRoot =
 	/(?:(?:server\/application\/)?(?:src\/)?(?<scope>main|test|\*\*|\{main,test\})\/java\/)?/u;
+/** The test durations name each class of the split test tiers. */
+const TEST_DURATIONS: ReadonlySet<string> = new Set([
+	"server/application/integration-test-durations.json",
+	"server/application/database-test-durations.json",
+]);
 const packagePath = /de\/tum\/cit\/aet\/hephaestus\/(?<path>[\w$*/-]+(?:\\?\.java)?)/u;
 const relativeGlob =
 	/(?<glob>(?:\*\*\/|(?:(?<=java\/)|(?<![\\\w$*/.}:-]))(?=[\w$/.-]+[*?[]|[*?[][\w-]))(?:[\w$*?[\]-]+|\{[\w,.-]+\})\/(?:[\w$*/.?[\]-]|\{[\w,.-]+\})*)/u;
@@ -413,7 +418,7 @@ export function trackedReferences(files: Sources, move: Names, reference: Refere
 		if (file === gradle && floors.has(name)) {
 			return true;
 		}
-		if (file === "server/application/integration-test-durations.json" && to === "?") {
+		if (TEST_DURATIONS.has(file) && to === "?") {
 			// A past duration can outlive a removed test. Only a source declaration gives it a new identity.
 			reference("historical test duration", file, name, name, name);
 			return true;
@@ -426,7 +431,7 @@ export function trackedReferences(files: Sources, move: Names, reference: Refere
 			file === gradle ||
 			file === "server/pmd-ruleset.xml" ||
 			file === "scripts/check-pmd-canary.ts" ||
-			file === "server/application/integration-test-durations.json" ||
+			TEST_DURATIONS.has(file) ||
 			file.startsWith("docs/")
 		) {
 			reference("source reference", file, name, name, to);
