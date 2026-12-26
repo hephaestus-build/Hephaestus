@@ -196,6 +196,13 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         """, nativeQuery = true)
     List<Long> lockCommitsWithEmail(@Param("repositoryId") long repositoryId, @Param("email") String email);
 
+    @WorkspaceAgnostic("Keyed read of one shared commit row, bound to one repository")
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM (" + COMMITS_WITH_EMAIL + ") kept WHERE kept.id = :commitId)",
+            nativeQuery = true)
+    boolean holdsEmail(
+            @Param("commitId") long commitId, @Param("repositoryId") long repositoryId, @Param("email") String email);
+
     @WorkspaceAgnostic("Keyed read of one row of the shared repair queue")
     @Query(value = "SELECT commit_id FROM commit_identity_resolution WHERE id = :id", nativeQuery = true)
     Optional<Long> findCommitId(@Param("id") long id);

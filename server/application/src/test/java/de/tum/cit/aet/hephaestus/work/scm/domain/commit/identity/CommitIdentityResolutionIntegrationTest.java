@@ -1580,6 +1580,28 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("author_erased", true);
     }
 
+    /** GitLab can link only the contributor row, so the author without a link would bring the question back. */
+    @Test
+    void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson() throws Exception {
+        asksAboutNewAuthors = true;
+        User other = user("other");
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        long commit = commit(repository(), null, null, EMAIL);
+        contributor(commit, other, EMAIL);
+        var asked = new AtomicInteger();
+        provider = question -> {
+            asked.incrementAndGet();
+            return new Answer.Erased();
+        };
+
+        run(50);
+        run(50);
+
+        assertThat(asked).hasValue(1);
+        assertThat(jdbc.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, commit))
+                .isEqualTo(EMAIL);
+    }
+
     /** An erasure takes all questions of a commit in the order of their ids. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})

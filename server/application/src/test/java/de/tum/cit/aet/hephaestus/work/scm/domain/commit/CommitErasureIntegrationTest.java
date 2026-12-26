@@ -279,6 +279,41 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(emailsOf(wronglyLinked)).doesNotContain(ERASED);
     }
 
+    /** GitHub can also name the erased account on the commit itself: it finds the account by the email. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepAnotherPersonWhoHasTheEmailWhenTheProviderNamesTheErasedOneOnTheirCommit(Place place) {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        long theirs = commit(repository, "a", place);
+        link(theirs, place, other);
+        long unlinked = commit(repository, "b", place);
+
+        for (long commit : List.of(theirs, unlinked))
+            erasure.markActors(commit, place == Place.AUTHOR, false, place == Place.COMMITTER);
+
+        assertThat(marksOf(theirs)).isEqualTo("false false false");
+        assertThat(emailsOf(theirs)).contains(ERASED);
+        assertThat(emailsOf(unlinked)).doesNotContain(ERASED);
+    }
+
+    /** A sync can link the other person while the erasure waits for the commit. */
+    @Test
+    void shouldLeaveACommitThatAnotherTransactionLinkedWhileTheErasureWaited() throws Exception {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        long commit = commit(repository, "a", Place.AUTHOR);
+
+        var held = HeldTransaction.holdIn(
+                new TransactionTemplate(transactionManager), jdbc, () -> link(commit, Place.AUTHOR, other));
+        var erased = CompletableFuture.supplyAsync(() -> erasure.removeEmail(provider, ERASED));
+        held.commitAfter(erased);
+        erased.get(30, TimeUnit.SECONDS);
+
+        assertThat(emailsOf(commit)).contains(ERASED);
+        assertThat(textOf(commit)).isEqualTo("Headline Body");
+    }
+
     /** The profile of the erased person can still hold the email while their erasure runs. */
     @Test
     void shouldNotTakeTheProfileOfTheErasedPersonForAnotherPersons() {
