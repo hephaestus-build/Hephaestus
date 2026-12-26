@@ -511,7 +511,7 @@ function PurposeRow({
 	const servingModels = availableModels.filter((model) => model.purposes.includes(purpose));
 	return (
 		<AccordionItem value={purpose} ref={rowRef} className="relative scroll-mt-24">
-			{linked && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-highlight" />}
+			{linked && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-brand" />}
 			<AccordionTrigger
 				headingLevel={3}
 				className="items-center gap-3 px-4 py-3 hover:no-underline"

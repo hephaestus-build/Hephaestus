@@ -216,7 +216,7 @@ function ReviewHead({ path, detail, positionOnWork, totalOnWork }: ReviewHeadPro
 						? `${item.title}, ${itemKindNoun(item.kind, 1, item.provider)} ${number}`
 						: fallbackTitle
 				}
-				className="text-2xl font-semibold tracking-tight break-words"
+				size="lg"
 			>
 				{number === undefined && hasText(item?.url) ? (
 					<InlineLink href={item.url} external>

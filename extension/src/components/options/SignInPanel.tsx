@@ -74,14 +74,14 @@ function DevSignIn({
 				required
 				pattern="[A-Za-z0-9_.\-]{1,39}"
 				onChange={(event) => setUsername(event.target.value)}
-				className="h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+				className="h-9 rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo"
 			/>
 			<label className="flex items-center gap-2 text-sm">
 				<input
 					type="checkbox"
 					checked={admin}
 					onChange={(event) => setAdmin(event.target.checked)}
-					className="size-4 accent-(--highlight)"
+					className="size-4 accent-primary"
 				/>
 				Instance admin
 			</label>

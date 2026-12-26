@@ -2,16 +2,15 @@ import type { ComponentProps } from "react";
 
 import { cn } from "cn";
 
-export type ButtonVariant = "default" | "outline" | "ghost" | "destructive-outline" | "highlight";
+export type ButtonVariant = "default" | "outline" | "ghost" | "destructive-outline";
 export type ButtonSize = "default" | "sm" | "lg" | "icon";
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 	default: "bg-primary text-primary-foreground hover:bg-primary/85",
-	outline: "border-border bg-background shadow-xs hover:bg-muted",
+	outline: "border-input bg-background hover:bg-muted",
 	ghost: "hover:bg-muted",
 	"destructive-outline":
 		"border-destructive/30 bg-background text-destructive hover:bg-destructive/10",
-	highlight: "bg-highlight text-highlight-foreground shadow-xs hover:bg-highlight/90",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -24,7 +23,7 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
 /** The button look, for a link that acts as a button (`ExternalLink`). */
 export function buttonClasses(variant: ButtonVariant = "default", size: ButtonSize = "default") {
 	return cn(
-		"inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent font-medium whitespace-nowrap outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+		"inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent font-medium whitespace-nowrap outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
 		VARIANT_CLASSES[variant],
 		SIZE_CLASSES[size],
 	);

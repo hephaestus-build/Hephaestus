@@ -74,7 +74,7 @@ export function FeedbackExamplePage({
 				</AlertDescription>
 			</Alert>
 			<header className="flex flex-col gap-1">
-				<h1 className="text-2xl font-semibold">Example: from feedback to its evidence</h1>
+				<h1 className="type-display text-3xl">Example: from feedback to its evidence</h1>
 				<p className="text-muted-foreground">
 					Follow one piece of feedback back to the lines it is about, then see the work after the
 					author changed it.

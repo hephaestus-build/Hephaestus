@@ -22,7 +22,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(
-			canvas.getByRole("heading", { name: "Practice reviews, in context" }),
+			canvas.getByRole("heading", { name: "See your review beside your work" }),
 		).toBeVisible();
 		await expect(canvas.getByText("hephaestus.build")).toBeVisible();
 		// A first-contact surface says that Hephaestus is software and can be wrong.

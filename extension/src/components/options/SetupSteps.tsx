@@ -37,8 +37,8 @@ export function SetupSteps({ current }: SetupStepsProps) {
 							aria-hidden
 							className={cn(
 								"flex size-6 items-center justify-center rounded-full border text-xs font-semibold",
-								done && "border-highlight bg-highlight text-highlight-foreground",
-								active && "border-highlight text-highlight",
+								done && "border-primary bg-primary text-primary-foreground",
+								active && "border-warm bg-warm text-warm-foreground",
 								!done && !active && "border-border text-muted-foreground",
 							)}
 						>

@@ -3,7 +3,7 @@ import { DocLink } from "@/components/common/DocLink";
 export function AboutCallToActionSection() {
 	return (
 		<section aria-labelledby="about-participate-heading" className="space-y-3">
-			<h2 id="about-participate-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">
+			<h2 id="about-participate-heading" className="type-display text-2xl sm:text-3xl">
 				Take part in research
 			</h2>
 			<p className="text-muted-foreground">

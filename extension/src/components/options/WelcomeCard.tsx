@@ -51,24 +51,22 @@ export function WelcomeCard({
 	return (
 		<section
 			aria-labelledby={titleId}
-			className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xs sm:p-8"
+			className="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-sm sm:p-8"
 		>
 			<div className="flex flex-col gap-3">
 				<HephaestusMark size={48} />
-				<h2 id={titleId} className="text-2xl font-semibold tracking-display">
-					Practice reviews, in context
+				<h2 id={titleId} className="type-display text-2xl">
+					See your review beside your work
 				</h2>
 				<p className="max-w-prose text-base text-muted-foreground">
-					The extension shows the practice review of each pull request, merge request or issue you
-					open on GitHub or GitLab. It appears on the page, right after the description. It links to
-					the comments Hephaestus posted for you and shows what the review concluded about your
-					work. AI writes the review and can make mistakes, so check it against your work.
+					On GitHub and GitLab, open a pull request, merge request or issue. Below its description,
+					you can see when Hephaestus last reviewed the work and follow links to the comments it
+					posted for you. AI writes the review and can make mistakes, so check it against your work.
 				</p>
 			</div>
 			<div className="flex flex-col gap-2">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 					<Button
-						variant="highlight"
 						size="lg"
 						disabled={pending !== undefined}
 						aria-describedby={hostedError === undefined ? undefined : hostedErrorId}
@@ -89,7 +87,7 @@ export function WelcomeCard({
 				)}
 			</div>
 			<div className="flex gap-2.5 rounded-lg bg-muted/60 p-3.5 text-sm text-muted-foreground">
-				<ShieldCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-highlight" />
+				<ShieldCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
 				<p>
 					On the sites you allow, the extension sends the address of each pull request, merge
 					request or issue to your Hephaestus. It does this when you open the page, to find its

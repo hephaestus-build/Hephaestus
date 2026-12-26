@@ -35,10 +35,17 @@ export default defineConfig({
 			config.build.license = { fileName: `THIRD_PARTY_NOTICES/${group}.md` };
 		},
 		"build:publicAssets": (_wxt, files) => {
-			files.push({
-				relativeDest: "LICENSE",
-				contents: readFileSync(new URL("../LICENSE", import.meta.url), "utf8"),
-			});
+			const notice = "THIRD_PARTY_NOTICES/funnel-display-OFL.txt";
+			files.push(
+				{
+					relativeDest: "LICENSE",
+					contents: readFileSync(new URL("../LICENSE", import.meta.url), "utf8"),
+				},
+				{
+					relativeDest: notice,
+					contents: readFileSync(new URL(`../webapp/public/${notice}`, import.meta.url), "utf8"),
+				},
+			);
 		},
 		"build:manifestGenerated": (wxt, manifest) => {
 			if (wxt.config.command === "serve" && manifest.manifest_version === 3) {

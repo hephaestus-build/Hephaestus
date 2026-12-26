@@ -15,10 +15,14 @@ The figure is code. No picture of it is drawn by hand, and the repository has al
 | `webapp/src/components/brand/flame/` with `light.webp` | The living figure, and the two pictures `hephaestus.png` and `hephaestus-small.png` in `webapp/brand/` | `vp run --filter webapp export:assets --only figure` |
 | The two pictures in `webapp/brand/` | Every other brand image | `vp run --filter webapp export:assets` |
 
-`hephaestus-small.png` is the same figure for small places. It has larger eyes and no grooves, so that it stays clear at 16 pixels.
+The small figure has larger eyes and no grooves, so that it stays clear at 16 pixels.
+Use the small figure for the mark, the favicon and the 16px, 32px and 48px extension icons.
+The mark can fill a 64px space at three times the pixel density.
+Use the detailed figure for the 128px icons, the installed app, external profiles, lockups and share images.
+The grooves follow the flame from the foot to the tips.
 
-One exporter makes every tracked browser, app, documentation, README, social-card, and external-profile image from the two pictures.
-It embeds the pinned Inter font so raster output does not depend on fonts installed on a contributor's computer:
+One exporter makes these images from the two pictures.
+It reads the theme tokens and embeds the pinned Inter and Funnel Display fonts. The output is independent of the fonts on your computer.
 
 ```bash
 vp run --filter webapp export:assets
@@ -44,9 +48,31 @@ The two source pictures are one moment of it, and the living flame starts in tha
 Edit the file that owns what you want to change:
 
 - `form.ts` has the shape of the body and of the two tongues.
-- `movement.ts` has the movement.
-- `shader.ts` has the grooves, the shine and the eyes. `drawing.ts` has the size and the place of the eyes.
+- `movement.ts` moves the two tips. A long press can raise a third tip from the shoulder.
+- `tips.ts` bends each tip in the draft and toward the pointer. The base of a tip moves first. The end follows it.
+- `moods.ts` has the presets and the limits of each control. The `mood` prop of `HephaestusFlame` selects a preset. The still pictures always show the calm mood.
+- `expression.ts` sets the timing of a blink and the speed of each change. The gaze moves first. The eyes change shape, the body follows, and the heat changes more slowly. A new mood can interrupt a change.
+- `embers.ts` moves the sparks and the small flame that separates from a tip. The small flame shares the distance field of the body. Its base follows the tip until the two surfaces separate. The sparks follow the air and cool as they rise.
+- `pose.ts` has the pose of the body. The pose squashes or stretches the body over its foot and bends it to one side. The body keeps its volume.
+- `play.ts` has the reactions to the pointer. The `interactive` prop of `HephaestusFlame` turns them on. Then the eyes follow the pointer, a press squashes the body, and the release makes it jump. A slow stroke, quick taps and an idle pointer each have a reaction. Reduced motion and the `paused` prop turn the reactions off.
+- The `yaw` and `pitch` props of `HephaestusFlame` turn the camera around the living flame. The light turns with the camera. The still pictures always show the front.
+- `shader.ts` has the grooves, the shine and the eyes. It draws each eye as a solid shape on the surface of the face. `drawing.ts` sets the size and position of the eyes.
+- `light.webp` supplies the color and light of the surface.
 - `webapp/brand/flame-light.py` has the clay, its colors and the lamps.
+
+In Storybook, open `brand/HephaestusFlame` and select **Transitions**.
+Change the mood in the Controls panel. Select **Expression** to adjust the controls separately.
+
+- Set `gaze`, `eyeOpenness`, `squint`, `wink` and `tilt` for the eyes. A negative `wink` closes the left eye in the front view. A positive value closes the right eye.
+- Set `lean` and `stretch` for the body.
+- Set `warmth`, `speed` and `embers` for the fire. The speed of the gas does not change the timing of a blink.
+- With `interactive` on, set `attention` to control how closely the gaze follows the pointer.
+
+Each prop overrides one part of the preset. Remove the prop to use the preset again.
+Select **Drag To Turn** to check the eyes from the side.
+
+In **Interactive**, tap the flame or hold it and pull it to one side. Release it and watch the tip.
+In **Rising Flames**, the tips release small flames without a tap. Pause to inspect the shape.
 
 If you change `BODY` in `form.ts` or the clay, render the light first.
 This needs [Blender](https://www.blender.org/download/) 5.3. The repository does not install it. The render takes a few minutes at most on a laptop.
@@ -107,8 +133,8 @@ It keeps the figure clear of the corners, because the platform can crop the icon
 | Context                                                   | Asset                                                                 |
 | --------------------------------------------------------- | --------------------------------------------------------------------- |
 | In-app product lockup                                     | `HephaestusLogo`                                                       |
-| An answer, Ask Hephaestus, and every small place          | `HephaestusMark` with `webapp/brand/hephaestus-mark.webp`             |
-| The large figure on a public page                         | `HephaestusFlame` with `webapp/brand/hephaestus.webp`                 |
+| An answer, the **Ask Hephaestus** button, and small places | `HephaestusMark` with `webapp/brand/hephaestus-mark.webp`             |
+| The interactive figure on the About page                  | `HephaestusFlame` with `webapp/brand/hephaestus.webp`                 |
 | README                                                    | Light/dark lockup PNGs                                                |
 | Documentation navbar and footer                           | `webapp/brand/hephaestus-mark.webp` and the wordmark as text          |
 | Browser tab                                               | `favicon.png`                                                         |
@@ -122,10 +148,25 @@ It keeps the figure clear of the corners, because the platform can crop the icon
 | GitHub App, GitHub OAuth App, and other external profiles | `docs/public/img/brand/external-app-icon-1024.png`                    |
 | GitHub repository social preview                          | `docs/public/img/brand/github-repository-social-preview-1280x640.png` |
 
-Hephaestus has one brand blue, `#315FDC`.
-The `--brand` token in `webapp/src/styles/theme-tokens.css` holds it, and the figure does not use it.
-In light mode, the `--highlight` accent is the brand blue.
-In dark mode, the accent is a lighter step of it, because the brand blue gives text only 3.6:1 on the dark ground.
+In Storybook, open **brand/Assets** to check the source pictures, icons, lockups and share images.
+**Brand Color** shows both steps of ember on light and dark surfaces.
+On the About page, use **Pause flame animation** and **Resume flame animation** to control the figure.
+With reduced motion or without WebGL, the page shows the still picture and hides the control.
+
+The share images use the [product headline](./practice-feedback-language.mdx#tagline-and-lead).
+If you change their words, update the image descriptions in `webapp/index.html` and `docs/src/layouts/layout.astro`.
+The extension image and the welcome screen describe what the extension shows on GitHub and GitLab.
+
+Hephaestus has one accent, ember, the color of the figure.
+`webapp/src/styles/theme-tokens.css` holds it in two steps, each with a light and a dark value:
+
+- `--brand` is for a mark without words, such as an edge, a dot or a bar. It gives text only about 3:1 on white.
+- `--highlight` is for words and small icons. It gives them the contrast that WCAG AA asks for.
+
+The [design guide](https://github.com/hephaestus-build/Hephaestus/blob/main/webapp/DESIGN.md#color) says where ember appears.
+
+An email cannot read these tokens. The templates in `server/application/src/main/resources/templates/email/html/` repeat the light values as hex codes.
+When you change a light token, change them too.
 
 The wordmark has one color: the text color of its surface.
 No part of the name takes the accent.
@@ -144,7 +185,7 @@ The 128px store icon uses 112px artwork with 8px transparent margins, following 
 
 The 96px artwork and 16px margins on that page apply to square icons. These exports cover Chrome's
 [manifest icon sizes](https://developer.chrome.com/docs/extensions/develop/ui/configure-icons).
-The store promotional image shows the large figure beside the name on white, in the pinned Inter font and with no simulated product UI.
+The store promotional image shows the large figure beside the name on white, in the pinned fonts and with no simulated product UI.
 Chrome requires this [440×280 promotional image](https://developer.chrome.com/docs/webstore/images#promotional-images)
 alongside real screenshots of the extension.
 Capture screenshots from the running product.

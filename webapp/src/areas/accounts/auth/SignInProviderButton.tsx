@@ -25,7 +25,7 @@ export function SignInProviderButton({
 		<Button
 			variant="outline"
 			onClick={() => onSignIn(registrationId)}
-			className="h-auto min-h-9 w-full whitespace-normal"
+			className="h-auto min-h-10 w-full whitespace-normal"
 		>
 			<ProviderIcon provider={provider} />
 			<span className="min-w-0 wrap-anywhere">Continue with {label}</span>

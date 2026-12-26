@@ -43,10 +43,7 @@ export function PersonActivityHeader({
 						<MemberAvatar user={person} size="lg" />
 					)}
 					<div className="min-w-0 space-y-1">
-						<DrawerTitle
-							title={name}
-							className="line-clamp-3 min-w-0 text-2xl font-semibold tracking-tight break-words"
-						>
+						<DrawerTitle title={name} size="lg" className="line-clamp-3 min-w-0">
 							{loading && person === undefined ? (
 								<>
 									<span className="sr-only">{login}</span>

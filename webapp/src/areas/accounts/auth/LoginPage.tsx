@@ -76,7 +76,7 @@ export function LoginPage({
 	const errorCopy = hasText(error) ? (ERROR_COPY.get(error) ?? GENERIC_ERROR) : undefined;
 
 	return (
-		<div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6">
+		<div className="flex min-h-svh flex-col items-center justify-center gap-8 bg-sidebar p-6">
 			<Link
 				to="/"
 				aria-label="Hephaestus home"
@@ -85,13 +85,13 @@ export function LoginPage({
 					FOCUS_RING,
 				)}
 			>
-				<HephaestusLogo markClassName="size-7" wordmarkClassName="text-lg" />
+				<HephaestusLogo markClassName="size-10" wordmarkClassName="text-2xl" />
 			</Link>
 
-			<Card className="w-full max-w-sm">
+			<Card className="w-full max-w-md">
 				{/* No `HephaestusMark` here: the brand mark a few pixels above already is Hephaestus. */}
 				<CardHeader>
-					<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+					<h1 className="type-display text-3xl">{title}</h1>
 					<CardDescription>
 						An open-source AI mentor for learning through real project work. Get evidence-backed
 						feedback on pull requests and issues.

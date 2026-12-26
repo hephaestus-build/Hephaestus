@@ -395,7 +395,7 @@ export const LATEST_REVIEW = "Latest review";
  */
 const LATEST_ROW = [
 	"[&_tr[data-latest]]:bg-highlight-wash",
-	"[&_tr[data-latest]]:outline-1 [&_tr[data-latest]]:-outline-offset-1 [&_tr[data-latest]]:outline-highlight",
+	"[&_tr[data-latest]]:outline-1 [&_tr[data-latest]]:-outline-offset-1 [&_tr[data-latest]]:outline-brand",
 	"@2xl:[&_tr[data-latest]>td]:pt-7 @max-2xl:[&_tr[data-latest]]:pt-7",
 ].join(" ");
 

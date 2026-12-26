@@ -27,7 +27,7 @@ export function PublicActivitySection({ state }: PublicActivitySectionProps) {
 			className="scroll-mt-20 space-y-4"
 			aria-labelledby="public-activity-heading"
 		>
-			<h2 id="public-activity-heading" className="text-xl font-semibold">
+			<h2 id="public-activity-heading" className="type-display text-xl">
 				Public activity pages
 			</h2>
 			{state.status === "loading" && <Skeleton className="h-10 rounded-lg" />}

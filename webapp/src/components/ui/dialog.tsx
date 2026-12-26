@@ -108,7 +108,7 @@ function DialogContent({
 				className={cn(
 					docked
 						? [
-								"fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-xl ring-1 ring-foreground/10 focus-visible:outline-hidden",
+								"fixed right-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-background text-sm shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden",
 								motion === "default" && DOCKED_MOTION,
 							]
 						: [

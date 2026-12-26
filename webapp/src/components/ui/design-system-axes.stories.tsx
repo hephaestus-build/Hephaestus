@@ -356,7 +356,6 @@ const BUTTON_VARIANTS = [
 	"destructive-outline",
 	"warning-outline",
 	"link",
-	"highlight",
 ] as const;
 
 /**

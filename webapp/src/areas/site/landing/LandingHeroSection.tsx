@@ -38,7 +38,7 @@ function CodeLine({ line, text }: { line: number; text: string }) {
 
 /**
  * The reader's work with the mentor's note on it: one pull request, the lines Hephaestus looked at
- * ringed in the brand blue, and the note with its next step. Neutral work, blue mentor.
+ * ringed in ember, and the note with its next step. Neutral work, ember mentor.
  */
 export function LandingWorkIllustration() {
 	const GroupIcon = testing.Icon;
@@ -127,7 +127,7 @@ export function LandingWorkIllustration() {
  */
 function PhoneMentorLine() {
 	return (
-		<Bubble variant="speech" className="mt-6 w-full max-w-full lg:hidden" aria-hidden="true">
+		<Bubble variant="outline" className="mt-6 w-full max-w-full lg:hidden" aria-hidden="true">
 			<BubbleContent className="w-full">
 				<div className="flex items-start gap-3">
 					<HephaestusMark size={36} />
@@ -153,7 +153,7 @@ export function LandingHeroSection() {
 						<p className="text-base font-medium text-muted-foreground">Open source · from TUM</p>
 						<h1
 							id="landing-hero-heading"
-							className="mt-3 text-4xl font-bold tracking-display text-balance sm:text-5xl lg:text-6xl"
+							className="mt-3 type-display text-4xl text-balance sm:text-5xl lg:text-6xl"
 						>
 							Your personal <span className={styles.underlined}>AI mentor.</span>
 						</h1>
@@ -163,12 +163,7 @@ export function LandingHeroSection() {
 						</p>
 
 						<div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-							<Button
-								size="lg"
-								variant="highlight"
-								render={<Link to="/example" />}
-								className="w-full sm:w-auto"
-							>
+							<Button size="lg" render={<Link to="/example" />} className="w-full sm:w-auto">
 								See an example of feedback
 								<ArrowRight data-icon="inline-end" />
 							</Button>

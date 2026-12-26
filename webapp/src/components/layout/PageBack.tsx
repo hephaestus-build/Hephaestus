@@ -52,7 +52,10 @@ export function PageBack({ parent, alternateParent, className }: PageBackProps) 
 	return (
 		<Button
 			variant="quiet"
-			className={cn("h-auto min-h-9 max-w-full self-start text-start whitespace-normal", className)}
+			className={cn(
+				"-ms-2.5 h-auto min-h-9 max-w-full self-start text-start whitespace-normal",
+				className,
+			)}
 			onClick={back}
 		>
 			<ArrowLeft aria-hidden="true" data-icon="inline-start" />

@@ -1,73 +1,96 @@
-/* The web app and extension share one palette and theme scale. */
+/* The web app, the extension and the docs share one palette, one display face and one theme scale. */
 
 @custom-variant dark (&:is(.dark *));
 
-/* `.light` scopes the light tokens to a subtree of a dark page, as `.dark` does on a light one.
-   Only the tokens: the `dark:` variant still follows the page. */
+/* The face of the large headings. Its licence is in public/THIRD_PARTY_NOTICES/funnel-display-OFL.txt. */
+@font-face {
+	font-family: "Funnel Display";
+	src: url("./funnel-display.woff2") format("woff2");
+	font-weight: 300 800;
+	font-display: swap;
+}
+
+/*
+ * White ground, warm paper and warm ink, and ember as the one accent. The neutrals lean to the hue of
+ * the figure (50) with almost no chroma, so nothing beside the figure reads as brown.
+ *
+ * `.light` scopes the light tokens to a subtree of a dark page, as `.dark` does on a light one.
+ * Only the tokens: the `dark:` variant still follows the page.
+ */
 :root,
 .light {
 	--background: oklch(1 0 0);
-	--foreground: oklch(0.141 0.005 285.823);
+	--foreground: oklch(0.17 0.008 50);
 	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.141 0.005 285.823);
+	--card-foreground: oklch(0.17 0.008 50);
 	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.141 0.005 285.823);
+	--popover-foreground: oklch(0.17 0.008 50);
 	/* A drawer level another level covers. Light mode recedes it with the drawer's brightness filter. */
 	--popover-covered: oklch(1 0 0);
 	/* What a modal drawer lays over the page behind it. */
-	--scrim: oklch(0 0 0 / 25%);
-	--primary: oklch(0.21 0.006 285.885);
-	--primary-foreground: oklch(0.985 0 0);
-	--secondary: oklch(0.967 0.001 286.375);
-	--secondary-foreground: oklch(0.21 0.006 285.885);
-	--muted: oklch(0.967 0.001 286.375);
-	--muted-foreground: oklch(0.535 0.016 285.938);
-	--accent: oklch(0.967 0.001 286.375);
-	--accent-foreground: oklch(0.21 0.006 285.885);
-	--destructive: oklch(0.53 0.245 27.325);
-	--destructive-foreground: oklch(0.985 0 0);
-	--success: oklch(0.49 0.145 163.225);
-	--success-foreground: oklch(0.985 0 0);
-	--warning: oklch(0.5 0.153 70.08);
-	--warning-foreground: oklch(0.985 0 0);
-	--border: oklch(0.92 0.004 286.32);
-	--input: oklch(0.92 0.004 286.32);
-	--control-edge: oklch(0.62 0.016 285.938);
-	/* Zinc 500, one step darker than the registry's zinc 400. A focus indicator needs 3:1 against the
-	   ground next to it (WCAG 2.2 SC 1.4.11), and zinc 400 gives only 2.6:1 on white. The sidebar ring
-	   uses the same value for the same reason. */
-	--ring: oklch(0.552 0.016 285.938);
-	--chart-1: oklch(0.646 0.222 41.116);
-	--chart-2: oklch(0.6 0.118 184.704);
-	--chart-3: oklch(0.398 0.07 227.392);
-	--chart-4: oklch(0.828 0.189 84.429);
-	--chart-5: oklch(0.769 0.188 70.08);
-	--radius: 0.625rem;
-	--sidebar: oklch(0.985 0 0);
-	--sidebar-foreground: oklch(0.141 0.005 285.823);
-	--sidebar-primary: oklch(0.21 0.006 285.885);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
-	--sidebar-accent: oklch(0.967 0.001 286.375);
-	--sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-	--sidebar-border: oklch(0.92 0.004 286.32);
-	--sidebar-ring: oklch(0.552 0.016 285.938);
-	--code: oklch(0.98 0.002 286.3);
-	--code-header: oklch(0.955 0.003 286.3);
+	--scrim: oklch(0.17 0.008 50 / 28%);
+	--primary: oklch(0.2 0.008 50);
+	--primary-foreground: oklch(0.99 0 0);
+	--secondary: oklch(0.965 0.004 60);
+	--secondary-foreground: oklch(0.2 0.008 50);
+	--muted: oklch(0.965 0.004 60);
+	--muted-foreground: oklch(0.505 0.013 50);
+	--accent: oklch(0.965 0.004 60);
+	--accent-foreground: oklch(0.2 0.008 50);
+	/* Each status tone has a hue and a lightness of its own beside ember. For a reader who does not see
+	   red and green alike they come close, so a status always has its icon and its words. */
+	--destructive: oklch(0.45 0.18 14);
+	--destructive-foreground: oklch(0.99 0 0);
+	--success: oklch(0.49 0.112 158);
+	--success-foreground: oklch(0.99 0 0);
+	--warning: oklch(0.41 0.087 82);
+	--warning-foreground: oklch(0.99 0 0);
+	--border: oklch(0.912 0.005 60);
+	--input: oklch(0.88 0.007 60);
+	--control-edge: oklch(0.62 0.013 50);
+	/* Ink, not ember: focus must stay visible on a surface that ember already marks as selected, and
+	   must not read as an error or a warning on a field. */
+	--ring: oklch(0.32 0.012 50);
+	/* The halo alone shows focus on a control without an edge, so it has the contrast of an edge. */
+	--focus-halo: color-mix(in oklab, var(--ring) 60%, transparent);
+	--chart-1: oklch(0.665 0.195 43);
+	--chart-2: oklch(0.52 0.09 195);
+	--chart-3: oklch(0.36 0.02 50);
+	--chart-4: oklch(0.76 0.13 85);
+	--chart-5: oklch(0.55 0.12 330);
+	--radius: 0.75rem;
+	--sidebar: oklch(0.982 0.003 60);
+	--sidebar-foreground: oklch(0.17 0.008 50);
+	--sidebar-primary: oklch(0.2 0.008 50);
+	--sidebar-primary-foreground: oklch(0.99 0 0);
+	--sidebar-accent: oklch(0.945 0.006 60);
+	--sidebar-accent-foreground: oklch(0.2 0.008 50);
+	--sidebar-border: oklch(0.92 0.005 60);
+	--sidebar-ring: oklch(0.32 0.012 50);
+	--code: oklch(0.98 0.003 60);
+	--code-header: oklch(0.955 0.005 60);
 
-	/* The one brand blue, #315FDC, in both color modes. */
-	--brand: oklch(0.53 0.198 264.9);
-	--brand-foreground: oklch(0.985 0 0);
-	/* The offset shadow of the mentor's speech bubble, in the brand colour. */
-	--shadow-speech: 0.3rem 0.35rem 0 var(--brand);
-	--highlight: var(--brand);
-	--highlight-foreground: oklch(0.97 0.014 254.604);
+	/* Ember for a mark without words: an edge, a dot, a bar. Words on it are ink in both modes. */
+	--brand: oklch(0.67 0.195 43);
+	--brand-foreground: oklch(0.17 0.008 50);
+	/* Ember for words and small icons, deep enough to read on white and on its own wash. */
+	--highlight: oklch(0.55 0.17 41);
+	--highlight-foreground: oklch(0.99 0 0);
+	/* The one warm surface of a page, and the words or the row that Hephaestus points at. */
+	--warm: oklch(0.944 0.039 66);
+	--warm-foreground: oklch(0.17 0.008 50);
+	--marked: oklch(0.894 0.077 67.2);
+	--marked-foreground: oklch(0.17 0.008 50);
+	/* A sheet of paper that lies on the page: a card, a menu, a panel. */
+	--paper: 0 1px 1px rgb(48 34 26 / 0.04), 0 10px 20px -14px rgb(48 34 26 / 0.18);
+	--raised: 0 2px 4px rgb(48 34 26 / 0.06), 0 18px 36px -16px rgb(48 34 26 / 0.28);
 
 	--button-outline: var(--background);
 	--button-outline-hover: var(--muted);
-	--button-outline-edge: var(--border);
+	--button-outline-edge: var(--input);
 	--button-ghost-hover: var(--muted);
-	--highlight-wash: color-mix(in oklab, var(--highlight) 5%, transparent);
-	--success-wash: color-mix(in oklab, var(--success) 10%, transparent);
+	--highlight-wash: color-mix(in oklab, var(--warm) 55%, transparent);
+	--success-wash: color-mix(in oklab, var(--success) 9%, transparent);
 	--success-pressed: color-mix(in oklab, var(--success) 10%, transparent);
 	--success-pressed-hover: color-mix(in oklab, var(--success) 13%, transparent);
 	--destructive-pressed: color-mix(in oklab, var(--destructive) 6%, transparent);
@@ -121,67 +144,73 @@
 .dark {
 	/*
 	 * Elevation in dark mode is a lighter surface, not a shadow: a shadow or a dimming filter barely
-	 * changes a near-black surface. Page 0.141 < card 0.18 < overlay 0.21; a covered drawer level
-	 * recedes to 0.165, below the level in front of it.
+	 * changes a near-black surface. Page 0.15 < card 0.187 < overlay 0.218; a covered drawer level
+	 * recedes to 0.172, below the level in front of it.
 	 */
-	--background: oklch(0.141 0.005 285.823);
-	--foreground: oklch(0.985 0 0);
-	--card: oklch(0.18 0.006 285.9);
-	--card-foreground: oklch(0.985 0 0);
-	--popover: oklch(0.21 0.006 285.885);
-	--popover-foreground: oklch(0.985 0 0);
-	--popover-covered: oklch(0.165 0.005 285.9);
-	--scrim: oklch(0 0 0 / 50%);
-	--primary: oklch(0.985 0 0);
-	--primary-foreground: oklch(0.21 0.006 285.885);
-	--secondary: oklch(0.274 0.006 286.033);
-	--secondary-foreground: oklch(0.985 0 0);
-	--muted: oklch(0.274 0.006 286.033);
-	--muted-foreground: oklch(0.705 0.015 286.067);
-	--accent: oklch(0.274 0.006 286.033);
-	--accent-foreground: oklch(0.985 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--destructive-foreground: oklch(0.21 0.006 285.885);
-	--success: oklch(0.723 0.152 163.225);
-	--success-foreground: oklch(0.21 0.006 285.885);
-	--warning: oklch(0.769 0.153 70.08);
-	--warning-foreground: oklch(0.21 0.006 285.885);
-	--border: oklch(0.32 0.006 286);
-	--input: oklch(0.274 0.006 286.033);
-	--control-edge: oklch(0.55 0.016 285.938);
-	--ring: oklch(0.552 0.016 285.938);
-	--chart-1: oklch(0.488 0.243 264.376);
-	--chart-2: oklch(0.696 0.17 162.48);
-	--chart-3: oklch(0.769 0.188 70.08);
-	--chart-4: oklch(0.627 0.265 303.9);
-	--chart-5: oklch(0.645 0.246 16.439);
-	--sidebar: oklch(0.21 0.006 285.885);
-	--sidebar-foreground: oklch(0.985 0 0);
-	--sidebar-primary: oklch(0.488 0.243 264.376);
-	--sidebar-primary-foreground: oklch(0.985 0 0);
-	--sidebar-accent: oklch(0.274 0.006 286.033);
-	--sidebar-accent-foreground: oklch(0.985 0 0);
-	--sidebar-border: oklch(0.274 0.006 286.033);
-	--sidebar-ring: oklch(0.552 0.016 285.938);
-	--code: oklch(0.16 0.004 286);
-	--code-header: oklch(0.21 0.004 286);
+	--background: oklch(0.15 0.002 50);
+	--foreground: oklch(0.97 0.004 70);
+	--card: oklch(0.187 0.0025 50);
+	--card-foreground: oklch(0.97 0.004 70);
+	--popover: oklch(0.218 0.003 50);
+	--popover-foreground: oklch(0.97 0.004 70);
+	--popover-covered: oklch(0.172 0.0025 50);
+	--scrim: oklch(0 0 0 / 55%);
+	--primary: oklch(0.97 0.004 70);
+	--primary-foreground: oklch(0.2 0.008 50);
+	--secondary: oklch(0.275 0.004 50);
+	--secondary-foreground: oklch(0.97 0.004 70);
+	--muted: oklch(0.275 0.004 50);
+	--muted-foreground: oklch(0.72 0.012 60);
+	--accent: oklch(0.275 0.004 50);
+	--accent-foreground: oklch(0.97 0.004 70);
+	--destructive: oklch(0.71 0.175 15);
+	--destructive-foreground: oklch(0.17 0.008 50);
+	--success: oklch(0.78 0.14 165);
+	--success-foreground: oklch(0.17 0.008 50);
+	--warning: oklch(0.88 0.13 95);
+	--warning-foreground: oklch(0.17 0.008 50);
+	--border: oklch(0.31 0.004 50);
+	--input: oklch(0.34 0.005 50);
+	--control-edge: oklch(0.56 0.013 50);
+	--ring: oklch(0.87 0.008 60);
+	--focus-halo: color-mix(in oklab, var(--ring) 45%, transparent);
+	--chart-1: oklch(0.72 0.17 47);
+	--chart-2: oklch(0.72 0.1 195);
+	--chart-3: oklch(0.82 0.015 60);
+	--chart-4: oklch(0.82 0.13 88);
+	--chart-5: oklch(0.7 0.13 330);
+	--sidebar: oklch(0.178 0.0025 50);
+	--sidebar-foreground: oklch(0.97 0.004 70);
+	--sidebar-primary: oklch(0.97 0.004 70);
+	--sidebar-primary-foreground: oklch(0.2 0.008 50);
+	--sidebar-accent: oklch(0.255 0.004 50);
+	--sidebar-accent-foreground: oklch(0.97 0.004 70);
+	--sidebar-border: oklch(0.27 0.004 50);
+	--sidebar-ring: oklch(0.87 0.008 60);
+	--code: oklch(0.168 0.0025 50);
+	--code-header: oklch(0.218 0.003 50);
 
-	--brand: oklch(0.53 0.198 264.9);
-	--brand-foreground: oklch(0.985 0 0);
-	/* The brand blue is too dark for text on a dark ground (3.6:1), so the accent takes a lighter step of it. */
-	--highlight: oklch(0.707 0.165 254.624);
-	--highlight-foreground: oklch(0.21 0.006 285.885);
+	--brand: oklch(0.71 0.18 45);
+	--brand-foreground: oklch(0.17 0.008 50);
+	--highlight: oklch(0.77 0.145 54);
+	--highlight-foreground: oklch(0.17 0.008 50);
+	--warm: oklch(0.287 0.033 52.4);
+	--warm-foreground: oklch(0.97 0.004 70);
+	--marked: oklch(0.434 0.086 56.7);
+	--marked-foreground: oklch(0.97 0.004 70);
+	--paper: 0 0 #0000;
+	--raised: 0 18px 36px -12px rgb(0 0 0 / 0.6);
 
 	--button-outline: color-mix(in oklab, var(--input) 30%, transparent);
-	--button-outline-hover: color-mix(in oklab, var(--input) 50%, transparent);
+	--button-outline-hover: color-mix(in oklab, var(--input) 55%, transparent);
 	--button-outline-edge: var(--input);
-	--button-ghost-hover: color-mix(in oklab, var(--muted) 50%, transparent);
-	--highlight-wash: color-mix(in oklab, var(--highlight) 10%, transparent);
-	--success-wash: color-mix(in oklab, var(--success) 15%, transparent);
-	--success-pressed: color-mix(in oklab, var(--success) 20%, transparent);
-	--success-pressed-hover: color-mix(in oklab, var(--success) 25%, transparent);
-	--destructive-pressed: color-mix(in oklab, var(--destructive) 15%, transparent);
-	--destructive-pressed-hover: color-mix(in oklab, var(--destructive) 19%, transparent);
+	--button-ghost-hover: color-mix(in oklab, var(--muted) 60%, transparent);
+	--highlight-wash: color-mix(in oklab, var(--warm) 60%, transparent);
+	--success-wash: color-mix(in oklab, var(--success) 13%, transparent);
+	--success-pressed: color-mix(in oklab, var(--success) 18%, transparent);
+	--success-pressed-hover: color-mix(in oklab, var(--success) 23%, transparent);
+	--destructive-pressed: color-mix(in oklab, var(--destructive) 13%, transparent);
+	--destructive-pressed-hover: color-mix(in oklab, var(--destructive) 17%, transparent);
 
 	--group-red: oklch(25.8% 0.092 26.042);
 	--group-red-foreground: oklch(88.5% 0.062 18.334);
@@ -245,6 +274,10 @@
 	--color-accent-foreground: var(--accent-foreground);
 	--color-brand: var(--brand);
 	--color-brand-foreground: var(--brand-foreground);
+	--color-warm: var(--warm);
+	--color-warm-foreground: var(--warm-foreground);
+	--color-marked: var(--marked);
+	--color-marked-foreground: var(--marked-foreground);
 	--color-destructive: var(--destructive);
 	--color-destructive-foreground: var(--destructive-foreground);
 	--color-success: var(--success);
@@ -255,24 +288,27 @@
 	--color-input: var(--input);
 	--color-control-edge: var(--control-edge);
 	--color-ring: var(--ring);
-	/* Resolved where it is used: the halo follows the ring of the element, and `on-brand` sets it outright. */
-	--color-focus-halo: var(--focus-halo, color-mix(in oklab, var(--ring) 50%, transparent));
+	--color-focus-halo: var(--focus-halo);
 	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);
 	--color-chart-3: var(--chart-3);
 	--color-chart-4: var(--chart-4);
 	--color-chart-5: var(--chart-5);
 	/* Overrides Tailwind's flat 2px so the step below `sm` tracks `--radius` like the rest of the scale. */
-	--radius-xs: calc(var(--radius) - 6px);
-	--radius-sm: calc(var(--radius) - 4px);
-	--radius-md: calc(var(--radius) - 2px);
+	--radius-xs: calc(var(--radius) / 3);
+	--radius-sm: calc(var(--radius) / 2);
+	--radius-md: calc(var(--radius) * 0.75);
 	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) + 4px);
+	--radius-xl: calc(var(--radius) * 4 / 3);
 	/* Tailwind's scale stops at `xs` (12px); counters, meta lines and shortcut hints need one step below it. */
 	--text-2xs: 0.6875rem;
 	--text-2xs--line-height: calc(1 / 0.6875);
-	/* Hero headings sit between `tight` and `tighter`; one named step keeps every display heading on it. */
-	--tracking-display: -0.04em;
+	/* Two depths, a sheet and what opens over it, and a hairline for a thumb. No other step exists. */
+	--shadow-*: initial;
+	--shadow-xs: 0 1px 2px rgb(48 34 26 / 0.08);
+	--shadow-sm: var(--paper);
+	--shadow-lg: var(--raised);
+	--font-display: "Funnel Display", ui-sans-serif, system-ui, sans-serif;
 	--color-sidebar: var(--sidebar);
 	--color-sidebar-foreground: var(--sidebar-foreground);
 	--color-sidebar-primary: var(--sidebar-primary);
@@ -340,4 +376,19 @@
 	--color-group-zinc-foreground: var(--group-zinc-foreground);
 	--color-group-stone: var(--group-stone);
 	--color-group-stone-foreground: var(--group-stone-foreground);
+}
+
+/* The one hand of every large heading. The caller gives the size. */
+@utility type-display {
+	font-family: var(--font-display);
+	font-weight: 650;
+	letter-spacing: -0.03em;
+	text-wrap: balance;
+}
+
+@layer base {
+	::selection {
+		background-color: var(--marked);
+		color: var(--marked-foreground);
+	}
 }

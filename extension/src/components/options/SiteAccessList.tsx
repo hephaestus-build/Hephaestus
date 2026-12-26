@@ -89,7 +89,6 @@ function SiteRow({
 						</Button>
 					) : (
 						<Button
-							variant="highlight"
 							size="sm"
 							disabled={pending}
 							aria-label={`Allow on ${entry.origin}`}

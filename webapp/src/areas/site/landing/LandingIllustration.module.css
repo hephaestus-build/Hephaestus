@@ -85,7 +85,7 @@
 	vector-effect: non-scaling-stroke;
 }
 
-/* The note, pinned to the work: the brand's edge and hard blue shadow, a pointer up at the ring. */
+/* The note, pinned to the work: an ember edge and a hard ember shadow, a pointer up at the ring. */
 .note {
 	position: relative;
 	width: calc(100% - 1rem);

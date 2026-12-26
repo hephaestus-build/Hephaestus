@@ -184,9 +184,7 @@ function ReportHeading({ review, report }: { review: ReviewDetail; report?: Scan
 	const { itemVersion } = review;
 	return (
 		<header className="min-w-0 space-y-1">
-			<h1 className="text-2xl font-semibold tracking-tight break-words">
-				{repositoryName(review.item)}
-			</h1>
+			<h1 className="type-display text-2xl break-words">{repositoryName(review.item)}</h1>
 			<p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 				<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
 				{report !== undefined && itemVersion !== null && (

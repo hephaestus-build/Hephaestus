@@ -16,6 +16,9 @@ interface Props {
 
 const { title, description = DESCRIPTION, canonical, markdown } = Astro.props;
 const base = BASE;
+const socialImage = `${SITE_URL}${base}img/hephaestus-social-card.png`;
+const socialAlt =
+	"Hephaestus, your personal AI mentor. Get evidence-backed feedback on pull requests and issues. Ask what to try next.";
 // Earlier releases let a reader set the shared theme cookie from this site. This site ends it, so that
 // a reader who never opens the web app stops sending it too.
 const siteHost = new URL(SITE_URL).hostname;
@@ -31,10 +34,15 @@ const sharedDomain = siteHost.split(".").slice(1).join(".");
 		<meta name="description" content={description} />
 		<meta property="og:title" content={title ?? SITE_TITLE} />
 		<meta property="og:description" content={description} />
-		<meta property="og:image" content={`${SITE_URL}${base}img/hephaestus-social-card.png`} />
+		<meta property="og:image" content={socialImage} />
+		<meta property="og:image:alt" content={socialAlt} />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
 		<meta property="og:type" content="website" />
 		{canonical !== undefined && <meta property="og:url" content={`${SITE_URL}${canonical}`} />}
 		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:image" content={socialImage} />
+		<meta name="twitter:image:alt" content={socialAlt} />
 		{/* The unreleased docs repeat most pages of the release docs, so search engines index only the release. */}
 		{channel === "next" && <meta name="robots" content="noindex, nofollow" />}
 		{canonical !== undefined && <link rel="canonical" href={`${SITE_URL}${canonical}`} />}

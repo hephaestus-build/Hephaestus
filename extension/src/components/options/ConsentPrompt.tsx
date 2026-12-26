@@ -37,7 +37,7 @@ export function ConsentPrompt({
 					<ExternalLink
 						href={webAppOrigin}
 						allowedOrigin={webAppOrigin}
-						button={{ variant: "highlight" }}
+						button={{ variant: "default" }}
 					>
 						Open Hephaestus
 					</ExternalLink>

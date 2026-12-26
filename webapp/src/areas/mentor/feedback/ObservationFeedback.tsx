@@ -43,7 +43,7 @@ export interface ObservationFeedbackProps {
 const LINK_AT_REST = "text-highlight underline";
 
 /** The feedback card's edge, so the feedback an observation gave reads as the card it became. */
-const FEEDBACK_BOX = "rounded-xl border border-foreground/15 bg-background p-3 shadow-sm";
+const FEEDBACK_BOX = "rounded-xl border bg-background p-3 shadow-sm";
 
 /**
  * The delivered feedback an observation gave, one box each: where it went (on the work, on the

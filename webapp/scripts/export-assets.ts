@@ -31,7 +31,21 @@ const readmeImageDirectory = path.resolve(webappDirectory, "../docs/images/readm
 const interFont = await readFile(
 	new URL(import.meta.resolve("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")),
 );
-const FONT_FACE = `@font-face{font-family:Inter;font-style:normal;font-weight:100 900;src:url(data:font/woff2;base64,${interFont.toString("base64")}) format('woff2')}`;
+const displayFont = await readFile(
+	path.resolve(webappDirectory, "src/styles/funnel-display.woff2"),
+);
+const tokens = await readFile(path.resolve(webappDirectory, "src/styles/theme-tokens.css"), "utf8");
+const ARTWORK = `
+	${tokens.replace("./funnel-display.woff2", `data:font/woff2;base64,${displayFont.toString("base64")}`)}
+	@font-face { font-family: Inter; font-weight: 100 900; src: url(data:font/woff2;base64,${interFont.toString("base64")}) format("woff2") }
+	* { box-sizing: border-box }
+	html, body { margin: 0; height: 100%; color: var(--foreground); font-family: Inter, sans-serif }
+	main { display: flex; align-items: center; height: 100% }
+	img { flex: none }
+	.name { font-weight: 650; letter-spacing: -.03em }
+	h1 { font-family: "Funnel Display", sans-serif; font-weight: 650; letter-spacing: -.03em }
+	p { margin: 0; color: var(--muted-foreground) }
+`;
 /** The ground of an icon that must be opaque. The figure brings the color. */
 const ICON_GROUND = "#ffffff";
 // On this synthetic HTTP origin, MSW uses its in-page fallback for service workers.
@@ -120,7 +134,7 @@ async function render(): Promise<void> {
 		if (all || values.only === "figma") {
 			await captureIcon(
 				page,
-				small,
+				large,
 				path.resolve(docsBrandDirectory, "figma-plugin-icon-128.png"),
 				{
 					size: 128,
@@ -154,14 +168,17 @@ async function render(): Promise<void> {
 				[path.resolve(docsBrandDirectory, "slack-app-icon-512.png"), 512, 394],
 				[path.resolve(docsBrandDirectory, "external-app-icon-1024.png"), 1024, 760],
 			] as const) {
-				await captureIcon(page, small, target, { size, figure, opaque: true });
+				await captureIcon(page, large, target, { size, figure, opaque: true });
 			}
 
 			const lockupFigure = await scale(page, large, 256);
 			const captureLockup = async (target: string, dark: boolean): Promise<void> => {
 				await page.setViewportSize({ width: 1240, height: 256 });
 				await page.setContent(
-					`<style>${FONT_FACE}html,body{margin:0;width:100%;height:100%;font-family:Inter,sans-serif;background:transparent;color:${dark ? "#F8FAFC" : "#17191F"}}main{height:100%;display:flex;align-items:center;gap:40px}.mark{width:256px;height:256px}.name{font-size:144px;font-weight:650;letter-spacing:-4px}</style><main><img class="mark" src="${lockupFigure}" alt=""><div class="name">Hephaestus</div></main>`,
+					`<html class="${dark ? "dark" : "light"}"><style>${ARTWORK}
+						main { gap: 40px }
+						.name { font-size: 144px }
+					</style><main><img src="${lockupFigure}" alt=""><div class="name">Hephaestus</div></main></html>`,
 				);
 				await page.evaluate(async () => document.fonts.ready);
 				await page.screenshot({ path: await output(target), omitBackground: true });
@@ -170,7 +187,7 @@ async function render(): Promise<void> {
 			await captureLockup(path.resolve(docsBrandDirectory, "hephaestus-lockup-light.png"), false);
 			await captureLockup(path.resolve(docsBrandDirectory, "hephaestus-lockup-dark.png"), true);
 
-			const cardFigure = await scale(page, small, 72);
+			const cardFigure = await scale(page, large, 452);
 			const captureSocialCard = async (
 				width: number,
 				height: number,
@@ -178,7 +195,22 @@ async function render(): Promise<void> {
 			): Promise<void> => {
 				await page.setViewportSize({ width, height });
 				await page.setContent(
-					`<style>${FONT_FACE}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Inter,sans-serif;background:#fbfcff;color:#17191f}.card{position:relative;isolation:isolate;height:100%;padding:58px 68px;overflow:hidden;background-image:radial-gradient(#315fdc18 1.2px,transparent 1.2px);background-size:22px 22px}.card::before{content:"";position:absolute;z-index:-1;width:520px;height:520px;right:-170px;bottom:-290px;border-radius:50%;background:#315fdc;opacity:.13;filter:blur(72px)}.brand{display:flex;align-items:center;gap:16px}.mark{width:72px;height:72px;flex:none}.name{font-size:38px;font-weight:720;letter-spacing:-1.5px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;align-items:center;gap:64px;height:430px}.eyebrow{display:inline-flex;border:1px solid #b9cbff;border-radius:999px;padding:8px 14px;font-size:16px;font-weight:600;color:#315fdc;background:#f3f6ff}.headline{margin:20px 0 18px;font-size:58px;font-weight:760;letter-spacing:-3px;line-height:1.02}.cards{display:grid;gap:24px}.feedback{border:1px solid #cad7ff;border-radius:18px;padding:20px 22px;background:#fff;box-shadow:0 18px 44px rgb(32 46 80/.12)}.feedback:first-child{transform:rotate(-2deg)}.feedback:last-child{transform:rotate(2deg)}.practice{font-size:14px;font-weight:650;color:#315fdc}.finding{margin-top:12px;font-size:20px;font-weight:700;line-height:1.25}.detail{margin-top:7px;font-size:15px;line-height:1.35;color:#697386}</style><main class="card"><div class="brand"><img class="mark" src="${cardFigure}" alt=""><div class="name">Hephaestus</div></div><div class="layout"><section><div class="eyebrow">An open-source AI mentor for learning through real project work</div><h1 class="headline">Get better at the work<br>you already do.</h1><div class="detail">Get evidence-backed feedback on pull requests and issues.</div></section><aside class="cards"><div class="feedback"><div class="practice">Define a checkable outcome</div><div class="finding">No acceptance criteria.</div><div class="detail">Which outcome tells everyone the work is done?</div></div><div class="feedback"><div class="practice">Leave specific, actionable review comments</div><div class="finding">Name the doubt.</div><div class="detail">Say what evidence would settle it.</div></div></aside></div></main>`,
+					`<style>${ARTWORK}
+						main { padding: 0 3% 0 7%; justify-content: space-between; background: var(--background) }
+						.name { font-size: 36px }
+						h1 { font-size: 94px; line-height: 1; margin: 42px 0 }
+						span { position: relative; white-space: nowrap }
+						svg { position: absolute; width: 96%; height: .2em; left: 0; bottom: -.1em; color: var(--highlight) }
+						p { max-width: 580px; font-size: 26px; line-height: 1.4; text-wrap: pretty }
+					</style>
+					<main>
+						<section>
+							<div class="name">Hephaestus</div>
+							<h1>Your personal<br><span>AI mentor.<svg viewBox="0 0 200 12" preserveAspectRatio="none"><path d="M3 8 C40 3 90 2 130 4 S185 7 197 4" stroke="currentColor" fill="none" stroke-width="5" stroke-linecap="round"/></svg></span></h1>
+							<p>Get evidence-backed feedback on pull requests and issues. Ask what to try next.</p>
+						</section>
+						<img src="${cardFigure}" alt="">
+					</main>`,
 				);
 				await page.evaluate(async () => document.fonts.ready);
 				await page.screenshot({ path: await output(target) });
@@ -355,15 +387,33 @@ async function exportExtensionAssets(page: Page, large: string, small: string): 
 		[48, 44],
 		[128, 112],
 	] as const) {
-		await captureIcon(page, small, path.resolve(extensionIconDirectory, `${size}.png`), {
-			size,
-			figure,
-		});
+		await captureIcon(
+			page,
+			size <= 64 ? small : large,
+			path.resolve(extensionIconDirectory, `${size}.png`),
+			{
+				size,
+				figure,
+			},
+		);
 	}
 	const figure = await scale(page, large, 172);
 	await page.setViewportSize({ width: 440, height: 280 });
 	await page.setContent(
-		`<style>${FONT_FACE}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Inter,sans-serif;background:#fff;color:#18181b}.card{position:relative;height:100%;padding:28px}.figure{position:absolute;right:2px;bottom:52px;width:172px;height:172px}.name{font-size:20px;font-weight:650;letter-spacing:-.4px;line-height:28px;margin-top:24px}h1{margin:14px 0 16px;font-size:32px;line-height:1.13;letter-spacing:-1px;font-weight:700}.sites{display:flex;gap:14px;color:#52525b;font-size:14px;font-weight:550;line-height:20px}</style><main class="card"><img class="figure" src="${figure}" alt=""><div class="name">Hephaestus</div><h1>Practice reviews,<br>in context.</h1><div class="sites"><span>GitHub</span><span>GitLab</span></div></main>`,
+		`<style>${ARTWORK}
+			main { padding: 0 8px 0 28px; justify-content: space-between; background: var(--background) }
+			.name { font-size: 21px }
+			h1 { margin: 24px 0 18px; font-size: 29px; line-height: 1.08 }
+			p { font-size: 16px; font-weight: 550 }
+		</style>
+		<main>
+			<section>
+				<div class="name">Hephaestus</div>
+				<h1>See your review<br>beside your work</h1>
+				<p>GitHub and GitLab</p>
+			</section>
+			<img src="${figure}" alt="">
+		</main>`,
 	);
 	await page.evaluate(async () => document.fonts.ready);
 	await page.screenshot({
