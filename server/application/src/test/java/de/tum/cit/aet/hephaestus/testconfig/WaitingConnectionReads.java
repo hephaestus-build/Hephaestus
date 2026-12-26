@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionSync;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.core.EventSerializer;
@@ -23,7 +24,8 @@ public class WaitingConnectionReads {
                         SELECT serialized_event FROM event_publication WHERE event_type = ? AND completion_date IS NULL
                         AND (serialized_event::jsonb ->> 'workspaceId')::bigint = ? ORDER BY publication_date
                         """, String.class, ConnectionAccessRestoredEvent.class.getName(), workspaceId).stream()
-                .map(event -> serializer.deserialize(event, ConnectionAccessRestoredEvent.class))
+                .map(event ->
+                        serializer.deserialize(Objects.requireNonNull(event), ConnectionAccessRestoredEvent.class))
                 .toList();
     }
 
