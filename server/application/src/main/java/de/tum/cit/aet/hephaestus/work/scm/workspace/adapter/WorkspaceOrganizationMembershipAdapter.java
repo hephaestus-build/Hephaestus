@@ -12,14 +12,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import jakarta.persistence.EntityManager;
@@ -37,13 +35,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembershipListener {
+public class WorkspaceOrganizationMembershipAdapter {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceOrganizationMembershipAdapter.class);
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final MembershipService workspaceMembershipService;
+    private final ProviderMembers providerMembers;
     private final ProviderSyncLocks syncLocks;
     private final OrganizationMembershipRepository organizationMembershipRepository;
     private final OrganizationRepository organizationRepository;
@@ -60,7 +58,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     public WorkspaceOrganizationMembershipAdapter(
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
-            MembershipService workspaceMembershipService,
+            ProviderMembers providerMembers,
             ProviderSyncLocks syncLocks,
             OrganizationMembershipRepository organizationMembershipRepository,
             OrganizationRepository organizationRepository,
@@ -72,7 +70,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             OtherLinks otherLinks) {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
-        this.workspaceMembershipService = workspaceMembershipService;
+        this.providerMembers = providerMembers;
         this.syncLocks = syncLocks;
         this.organizationMembershipRepository = organizationMembershipRepository;
         this.organizationRepository = organizationRepository;
@@ -160,19 +158,16 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                 organization.getNativeId());
     }
 
-    @Override
     @Transactional
     public void onMemberAdded(MembershipChangedEvent event) {
         syncWorkspaceFromOrganization(event, "added");
     }
 
-    @Override
     @Transactional
     public void onMemberRemoved(MembershipChangedEvent event) {
         syncWorkspaceFromOrganization(event, "removed");
     }
 
-    @Override
     @Transactional
     public void onOrganizationMembershipsSynced(OrganizationSyncedEvent event) {
         Optional<Workspace> workspaceOpt = findWorkspace(event.organizationId(), event.organizationLogin());
@@ -195,8 +190,10 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         try {
             int synced = event.rosterComplete()
                     ? reconcileWorkspaceMembers(sync.get(), event.organizationId())
-                    : workspaceMembershipService.ensureMemberships(
-                            sync.get(), grantedUsers(event.organizationId()), event.listedUserIds());
+                    : providerMembers.apply(
+                            sync.get(),
+                            new ProviderMembers.Incomplete(
+                                    grantedUsers(event.organizationId()), event.listedUserIds()));
             log.info(
                     "Synced workspace members after scheduled org sync: workspaceId={},"
                             + " organizationId={}, memberCount={}",
@@ -238,10 +235,10 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         }
 
         try {
-            Membership.@Nullable WorkspaceRole role = currentGrant(organization.get(), event.userId());
+            var role = currentGrant(organization.get(), event.userId());
             // The event speaks for this link only. While another link of the same person at this provider is still
             // listed, the membership stays as it is, and the full roster sync decides it.
-            if (role == null && anotherLinkListed(organization.get(), event.userId())) {
+            if (role.isEmpty() && anotherLinkListed(organization.get(), event.userId())) {
                 log.info(
                         "Kept workspace member after member change: workspaceId={}, organizationId={}, action={},"
                                 + " userId={}, reason=anotherLinkListed",
@@ -251,7 +248,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                         event.userId());
                 return;
             }
-            workspaceMembershipService.applyProviderGrant(sync.get(), event.userId(), role);
+            providerMembers.apply(sync.get(), new ProviderMembers.One(event.userId(), role));
             log.info(
                     "Synced workspace member after member change: workspaceId={}, organizationId={},"
                             + " action={}, userId={}, role={}",
@@ -259,7 +256,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                     event.organizationId(),
                     action,
                     event.userId(),
-                    role);
+                    role.orElse(null));
         } catch (Exception e) {
             log.error(
                     "Failed to sync workspace member after member change: workspaceId={}, organizationId={}, action={}",
@@ -283,15 +280,17 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         return others.stream().anyMatch(teamMembers::contains);
     }
 
-    private Membership.@Nullable WorkspaceRole currentGrant(Organization organization, Long userId) {
+    private Optional<ProviderMembers.Role> currentGrant(Organization organization, Long userId) {
         return rosterRole(organization, userId)
-                .orElseGet(() -> teamMembers(organization).contains(userId) ? Membership.WorkspaceRole.MEMBER : null);
+                .or(() -> teamMembers(organization).contains(userId)
+                        ? Optional.of(ProviderMembers.Role.MEMBER)
+                        : Optional.empty());
     }
 
-    private Optional<Membership.WorkspaceRole> rosterRole(Organization organization, Long userId) {
+    private Optional<ProviderMembers.Role> rosterRole(Organization organization, Long userId) {
         return organizationMembershipRepository
                 .findByOrganizationIdAndUserId(organization.getId(), userId)
-                .map(membership -> mapOrgRoleToWorkspaceRole(membership.getRole()));
+                .map(membership -> providerRole(membership.getRole()));
     }
 
     private Set<Long> teamMembers(Organization organization) {
@@ -318,11 +317,8 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     }
 
     /**
-     * Sets the workspace's members to what the provider currently grants: the organization roster's
-     * roles, and MEMBER for anyone only a team of the organization lists, since a team grants no
-     * administration. No role is carried over from the workspace itself except OWNER, which is kept
-     * for anyone who holds it. Only a sync that read the whole roster calls it: whoever an incomplete one omits can still
-     * be a member. The caller has taken {@link #mayApplyGroupGrants} in this transaction.
+     * Reports the complete roster. A team alone grants membership without administration.
+     * The caller has taken {@link #mayApplyGroupGrants} in this transaction.
      *
      * @param sync the sync's hold on the workspace and on the people of {@link #grantedUsers}, read before it
      * @param organizationId the organization ID to sync members from
@@ -331,11 +327,8 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     int reconcileWorkspaceMembers(ProviderSync sync, Long organizationId) {
         List<OrganizationMembership> orgMemberships =
                 organizationMembershipRepository.findByOrganizationId(organizationId);
-        Map<Long, Membership.WorkspaceRole> desiredRoles = desiredRoles(organizationId, orgMemberships);
-        // An owner stays owner whether or not the provider still lists them.
-        workspaceMembershipService.syncWorkspaceMembers(sync, desiredRoles);
-
-        return desiredRoles.size();
+        Map<Long, ProviderMembers.Role> desiredRoles = desiredRoles(organizationId, orgMemberships);
+        return providerMembers.apply(sync, new ProviderMembers.Complete(desiredRoles));
     }
 
     /** The provider users whom the organization's roster or teams grant now. */
@@ -344,22 +337,57 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
                 .keySet();
     }
 
-    private Map<Long, Membership.WorkspaceRole> desiredRoles(
+    private Map<Long, ProviderMembers.Role> desiredRoles(
             Long organizationId, List<OrganizationMembership> orgMemberships) {
-        Map<Long, Membership.WorkspaceRole> desiredRoles = new HashMap<>();
+        Map<Long, ProviderMembers.Role> desiredRoles = new HashMap<>();
         for (OrganizationMembership orgMembership : orgMemberships) {
-            desiredRoles.put(orgMembership.getUserId(), mapOrgRoleToWorkspaceRole(orgMembership.getRole()));
+            desiredRoles.put(orgMembership.getUserId(), providerRole(orgMembership.getRole()));
         }
         for (Long userId : teamMembershipRepository.findDistinctUserIdsOfTeams(organizationId)) {
-            desiredRoles.putIfAbsent(userId, Membership.WorkspaceRole.MEMBER);
+            desiredRoles.putIfAbsent(userId, ProviderMembers.Role.MEMBER);
         }
         return desiredRoles;
     }
 
-    private Membership.WorkspaceRole mapOrgRoleToWorkspaceRole(OrganizationMemberRole orgRole) {
+    private ProviderMembers.Role providerRole(OrganizationMemberRole orgRole) {
         if (orgRole == OrganizationMemberRole.ADMIN) {
-            return Membership.WorkspaceRole.ADMIN;
+            return ProviderMembers.Role.ADMIN;
         }
-        return Membership.WorkspaceRole.MEMBER;
+        return ProviderMembers.Role.MEMBER;
     }
+
+    /**
+     * Event data for organization sync completion.
+     *
+     * @param organizationId    the organization's internal database ID
+     * @param organizationLogin the organization login (GitHub login or GitLab group path)
+     * @param rosterComplete    whether the provider listed the whole roster, so that an empty roster is a real
+     *                          answer rather than a shortfall
+     * @param listedUserIds     the people whom an incomplete list named. The stored roster also has people whom it
+     *                          omits, and nothing tells whether those are still members
+     */
+    public record OrganizationSyncedEvent(
+            Long organizationId, String organizationLogin, boolean rosterComplete, Set<Long> listedUserIds) {
+
+        /** The provider listed everybody, so the stored roster is what it listed. */
+        public static OrganizationSyncedEvent complete(Long organizationId, String organizationLogin) {
+            return new OrganizationSyncedEvent(organizationId, organizationLogin, true, Set.of());
+        }
+    }
+
+    /**
+     * Event data for organization membership changes.
+     *
+     * @param organizationId    the organization's internal database ID
+     * @param organizationLogin the organization login (GitHub login or GitLab group path)
+     * @param userId            the user's internal database ID
+     * @param userLogin         the user login
+     * @param role              the membership role (e.g., "admin", "member"), null for removals
+     */
+    public record MembershipChangedEvent(
+            Long organizationId,
+            String organizationLogin,
+            Long userId,
+            String userLogin,
+            @Nullable String role) {}
 }
