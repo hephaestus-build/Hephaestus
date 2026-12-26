@@ -2792,7 +2792,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID trial = UUID.randomUUID();
         assertThat(jdbc.update("""
                         INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(r)
-                          || jsonb_build_object('id', ?::text, 'origin', 'TRIAL', 'event_id', NULL, 'batch_id', NULL,
+                          || jsonb_build_object('id', ?::text, 'kind', 'TRIAL', 'origin', 'TRIAL', 'event_id', NULL, 'batch_id', NULL,
                                                 'request_key', NULL, 'request_digest', NULL, 'requested_by_id', NULL, 'status', 'COMPLETE',
                                                 'stop_reason', NULL, 'report', '{"schemaVersion":1,"candidates":[]}'::jsonb))).*
                           FROM review r WHERE r.id = ?

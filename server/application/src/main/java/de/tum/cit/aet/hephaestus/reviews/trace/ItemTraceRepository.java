@@ -31,7 +31,7 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
           UNION SELECT m.review_id FROM review_item m WHERE m.workspace_id=:ws AND m.item_id=:item)
           AND q.audience IS DISTINCT FROM 'TEAM'
           AND NOT (q.audience = 'PERSONAL' AND q.version_kind = 'SUBMITTED_VERSION')
-          AND NOT (q.origin = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader)
+          AND NOT (q.kind = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader)
         ORDER BY q.ordered_at DESC,q.id::text DESC LIMIT 100
         """, nativeQuery = true)
     List<Review> reviewsForItem(long ws, long item, long reader);
