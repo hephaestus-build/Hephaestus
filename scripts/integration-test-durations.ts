@@ -75,8 +75,8 @@ export function classSeconds(xml: string): ClassReport | undefined {
  * about each top-level class. When a run was attempted again, the report of the later attempt
  * (`…-reports-<attempt>/`) replaces the earlier one.
  */
-async function measure(directory: string, shard?: number): Promise<Map<string, ClassMeasure>> {
-	const latest = new Map<string, { attempt: number; report: ClassReport }>();
+export async function measure(directory: string, shard?: number) {
+	const latest = new Map<string, { attempt: number; report: ClassReport; part: string }>();
 	const reports = shard === undefined ? "" : `server-integration-${shard}-reports-*/`;
 	for await (const file of glob(`${directory}/${reports}**/TEST-*.xml`)) {
 		const attempt = Number(
@@ -88,26 +88,47 @@ async function measure(directory: string, shard?: number): Promise<Map<string, C
 		}
 		const report = classSeconds(await readFile(file, "utf8"));
 		if (report !== undefined) {
-			latest.set(path.basename(file), { attempt, report });
+			const parent = path.basename(path.dirname(file));
+			const part = parent.startsWith("part") ? parent : "single";
+			if (known?.attempt === attempt) {
+				throw new Error(
+					`Duplicate integration report for ${report.name} in ${known.part} and ${part}`,
+				);
+			}
+			latest.set(path.basename(file), { attempt, report, part });
 		}
 	}
-	const byClass = Map.groupBy(
-		[...latest.values()].map(({ report }) => report),
-		({ name }) => name,
-	);
-	return new Map(
-		[...byClass].map(([name, classReports]): [string, ClassMeasure] => [
-			name,
-			{
-				seconds: classReports.reduce((total, report) => total + report.seconds, 0),
-				boots: classReports.flatMap(({ boots }) => boots),
-			},
-		]),
-	);
+	const classes = new Map<string, ClassMeasure>();
+	const owners = new Map<string, string>();
+	const seconds = new Map<string, number>();
+	for (const { report, part } of latest.values()) {
+		const previous = owners.get(report.name);
+		if (previous !== undefined && previous !== part) {
+			throw new Error(`Integration class ${report.name} ran in both ${previous} and ${part}`);
+		}
+		owners.set(report.name, part);
+		const first = classes.get(report.name);
+		classes.set(report.name, {
+			seconds: (first?.seconds ?? 0) + report.seconds,
+			boots: [...(first?.boots ?? []), ...report.boots],
+		});
+		seconds.set(part, (seconds.get(part) ?? 0) + measuredSeconds(report));
+	}
+	return { classes, seconds };
+}
+
+export async function shardReports(shard: string, directory: string) {
+	const { classes, seconds } = await measure(directory);
+	for (const part of shard === "affected" ? ["single"] : ["part1", "part2"]) {
+		if (!seconds.has(part)) {
+			throw new Error(`Integration shard ${shard} has no test results for ${part}`);
+		}
+	}
+	return classes;
 }
 
 async function summary(shard: string, directory: string): Promise<void> {
-	const measured = [...(await measure(directory))]
+	const measured = [...(await shardReports(shard, directory))]
 		.map(([name, measurement]) => ({
 			name,
 			seconds: measuredSeconds(measurement),
@@ -117,7 +138,7 @@ async function summary(shard: string, directory: string): Promise<void> {
 	const total = measured.reduce((sum, { seconds }) => sum + seconds, 0);
 	const boots = measured.reduce((sum, { boot }) => sum + boot, 0);
 	const lines = [
-		`### Integration shard ${shard}: ${measured.length} classes, ${(total / 60).toFixed(1)} min, ${(boots / 60).toFixed(1)} min of it test context boots`,
+		`### Integration shard ${shard}: ${measured.length} classes, ${(total / 60).toFixed(1)} min across JVMs, ${(boots / 60).toFixed(1)} min of it test context boots`,
 		"",
 		"Run one class locally: `./gradlew :application:integrationTest --tests <class>` from `server/`.",
 		"",
@@ -154,7 +175,7 @@ async function refresh(runId: string): Promise<void> {
 			"--dir",
 			directory,
 		]);
-		const measured = await measure(directory);
+		const { classes: measured } = await measure(directory);
 		if (measured.size === 0) {
 			throw new Error(`Run ${runId} has no integration reports`);
 		}
@@ -249,16 +270,13 @@ async function checkDrift(count: number, write: boolean): Promise<void> {
 			);
 			const totals: number[] = [];
 			for (let shard = 1; shard <= committed.shards; shard += 1) {
-				const measured = await measure(reports, shard);
-				totals.push(
-					[...measured.values()].reduce(
-						(sum, measurement) => sum + measuredSeconds(measurement),
-						0,
-					),
-				);
+				const { seconds } = await measure(reports, shard);
+				// The two parts run together. Older reports have one entry for the whole shard.
+				totals.push(Math.max(0, ...seconds.values()));
 			}
+			const { classes } = await measure(reports);
 			runs.push({
-				classes: await measure(reports),
+				classes,
 				shards: totals,
 				current: Date.parse(asString(createdAt, "run created_at")) >= changedAt,
 			});

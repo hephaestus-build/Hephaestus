@@ -710,6 +710,17 @@ void describe("ci-contract: merge-queue", () => {
 			/env\.INTEGRATION_SHARD/u,
 			"The shard's selector reaches the task as an environment value",
 		);
+		assert.equal(environment.get("HEPHAESTUS_SPLIT_INTEGRATION"), "true");
+		assert.equal(
+			namedStep(workflow, jobPath, "Upload test results").getIn(["with", "path"]),
+			"server/application/build/test-results/integrationTest/**/TEST-*.xml",
+		);
+		const summary = namedStep(workflow, jobPath, "List the shard's classes");
+		assert.equal(summary.get("continue-on-error"), undefined);
+		assert.equal(
+			summary.get("run"),
+			'node scripts/integration-test-durations.ts summary "$SHARD" server/application/build/test-results/integrationTest',
+		);
 		const steps = workflow.getIn([...jobPath, "steps"]);
 		assert.ok(isSeq(steps));
 		const postgres = steps.items.find(
@@ -1091,7 +1102,10 @@ void describe("ci-contract: merge-queue", () => {
 					paginate: async (_method: unknown, parameters: unknown) => {
 						listed.push(parameters);
 						return [
-							{ name: "Server tests / Integration (1 of 8)", conclusion: "success" },
+							{
+								name: `Server tests / Integration (1 of ${committedShards()})`,
+								conclusion: "success",
+							},
 							...(conclusion === undefined ? [] : [{ name, conclusion }]),
 						];
 					},
