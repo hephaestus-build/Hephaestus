@@ -1588,7 +1588,6 @@
 		"workspaces.ResourceSyncErrorPersistenceIntegrationTest": "work.workspace",
 		"workspaces.adapter.RepositorySyncTargetsTest": "work.workspace.adapter",
 		"workspaces.adapter.WorkspaceContextResolverAdapterTest": "work.workspace.adapter",
-		"workspaces.adapter.WorkspaceSyncTargetProviderEnumerationTest": "work.workspace.adapter",
 		"workspaces.adapter.WorkspaceSyncTargetProviderReconcileTest": "work.workspace.adapter",
 		"workspaces.spi.PublicRepositoryVisibilityTest": "work.spi"
 	},
