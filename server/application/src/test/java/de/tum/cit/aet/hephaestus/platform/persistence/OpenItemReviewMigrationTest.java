@@ -33,13 +33,14 @@ class OpenItemReviewMigrationTest {
         var writing = UUID.randomUUID();
         var withJob = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO review(id, workspace_id, item_id, item_version, kind, origin, ordered_at, version_kind, audience, status, completed_at)
-                VALUES (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'QUEUED', NULL),
-                       (?, 992101, 4, 'v1', 'ITEM', 'TRIAL', now(), 'ITEM_REVISION', 'OPERATIONAL', 'RUNNING', NULL),
-                       (?, 992101, 1, 'head', 'SCAN', 'REQUEST', now(), 'REPOSITORY_COMMIT', 'OPERATIONAL', 'QUEUED', NULL),
-                       (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now()),
-                       (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'RUNNING', NULL),
-                       (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'RUNNING', NULL)
+                INSERT INTO review(id, workspace_id, item_id, item_version, kind, origin, ordered_at, version_kind, audience, status, completed_at,
+                    budget_usd)
+                VALUES (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'QUEUED', NULL, NULL),
+                       (?, 992101, 4, 'v1', 'ITEM', 'TRIAL', now(), 'ITEM_REVISION', 'OPERATIONAL', 'RUNNING', NULL, NULL),
+                       (?, 992101, 1, 'head', 'SCAN', 'REQUEST', now(), 'REPOSITORY_COMMIT', 'OPERATIONAL', 'QUEUED', NULL, 1),
+                       (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), NULL),
+                       (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'RUNNING', NULL, NULL),
+                       (?, 992101, 4, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'RUNNING', NULL, NULL)
                 """, queued, trial, scan, finished, withJob, writing);
         jdbc.update("""
                 INSERT INTO review_job(id, review_id, workspace_id, status, run_id, attempt, processing_status, trace_id,
