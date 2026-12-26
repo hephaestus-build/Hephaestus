@@ -103,7 +103,9 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         lenient()
                 .when(locks.holdActive(WS, IntegrationKind.SLACK))
                 .thenReturn(Optional.of(new LockedConnection(grant, 1L)));
-        lenient().when(slackConnections.findActive(WS)).thenReturn(Optional.of(new MessageTeam("T1", null, grant)));
+        lenient()
+                .when(slackConnections.findActive(WS))
+                .thenReturn(Optional.of(new MessageTeam(WS, "T1", null, grant, null)));
         lenient().when(consentEventRepository.save(any())).thenAnswer(inv -> {
             SlackChannelConsentEvent event = inv.getArgument(0);
             ReflectionTestUtils.setField(event, "id", 42L);

@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ConnectionResultErasure implements ConnectionDataErasure {
     private final DerivedResultEraser eraser;
-    private final ConnectionQueries.Removed removed;
+    private final EndedConnections endedConnections;
 
     @Override
     public boolean covers(IntegrationKind kind) {
@@ -65,7 +65,9 @@ public class ConnectionResultErasure implements ConnectionDataErasure {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void onAccessEnded(ConnectionLifecycleEvent.Deactivated event) {
-        if (event.accessEnded() && covers(event.kind()) && removed.isCurrent(event))
+        if (event.accessEnded()
+                && covers(event.kind())
+                && endedConnections.find(event).isPresent())
             eraser.stop(event.workspaceId(), reviewedWork(event.kind()));
     }
 

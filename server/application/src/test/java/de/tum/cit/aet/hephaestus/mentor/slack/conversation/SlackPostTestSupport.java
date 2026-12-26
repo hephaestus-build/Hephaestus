@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -42,7 +41,7 @@ public final class SlackPostTestSupport {
                         new SlackReplyRemoval(
                                 beans.getBeanProvider(SlackReplyDeletion.class),
                                 client,
-                                context.getBean(ConnectionQueries.class),
+                                context.getBean(MessageTeams.class),
                                 context.getBean(ErasureReplyRecord.class),
                                 context.getBean(MeterRegistry.class)),
                         beans.getBeanProvider(SlackOnboardingService.class),

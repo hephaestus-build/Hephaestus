@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
@@ -137,9 +136,6 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private MessageHistory history;
-
-    @Autowired
-    private ConnectionQueries connectionQueries;
 
     @Autowired
     private ConnectionLocks locks;
@@ -293,8 +289,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             when(admission.refusal(each.getId(), developerId)).thenReturn(Optional.empty());
         }
         service = new SlackConversationService(
-                new SlackConversationWrites(
-                        teams, history, connectionQueries, locks, workspaceLocks, storedEvents, transactionTemplate),
+                new SlackConversationWrites(teams, history, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, revisions, mapper, registry),

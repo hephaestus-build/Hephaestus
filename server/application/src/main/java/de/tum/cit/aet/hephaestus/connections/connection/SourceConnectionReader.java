@@ -75,6 +75,11 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
     }
 
     @Override
+    public Optional<Long> findActiveId(long workspaceId, IntegrationKind kind) {
+        return connections.findActiveId(workspaceId, kind);
+    }
+
+    @Override
     public boolean hasWebhook(long workspaceId, long connectionId) {
         return webhooks.hasWebhook(workspaceId, connectionId);
     }

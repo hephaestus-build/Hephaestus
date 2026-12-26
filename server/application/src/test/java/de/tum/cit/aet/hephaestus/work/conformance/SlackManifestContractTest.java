@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.NO_MESSAGE_USE;
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageUse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -7,10 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -59,9 +59,9 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     Read readableItem(Connection connection) {
-        var activeConnections = mock(ConnectionQueries.class);
-        when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK))
-                .thenReturn(List.of(new WorkspaceConnectionRef(
+        var teams = mock(MessageTeams.class);
+        when(teams.findUse(WORKSPACE))
+                .thenReturn(messageUse(new WorkspaceConnectionRef(
                         connection.getKind(), WORKSPACE, connection.getProviderAccountId(), connection.getId())));
         var threads = mock(SlackThreadRepository.class);
         var thread = mock(SlackThreadRepository.SettledCandidateRow.class);
@@ -82,8 +82,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                 mock(ThreadCaptureSource.class),
                 mock(GitProviderRegistry.class),
                 new ObjectMapper(),
-                mock(MessageTeams.class),
-                activeConnections);
+                teams);
         return new Read(
                 reader,
                 ThreadEvents.THREAD,
@@ -92,9 +91,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                         case ITEM_WITHDRAWN ->
                             when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE))
                                     .thenReturn(Optional.empty());
-                        case DISCONNECTED ->
-                            when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK))
-                                    .thenReturn(List.of());
+                        case DISCONNECTED -> when(teams.findUse(WORKSPACE)).thenReturn(NO_MESSAGE_USE);
                         case FOREIGN_INSTANCE -> when(thread.getSlackTeamId()).thenReturn("T2");
                         case OTHER_WORKSPACE ->
                             when(threads.findConsentedCandidateRow(WORKSPACE + 1, SOURCE))

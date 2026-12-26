@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -40,7 +40,7 @@ class SlackReplyRemoval {
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
     private final ObjectProvider<SlackMessageService> slack;
-    private final ConnectionQueries connections;
+    private final MessageTeams teams;
     private final ErasureReplyRecord erasures;
     private final MeterRegistry meters;
 
@@ -49,8 +49,8 @@ class SlackReplyRemoval {
      * connect. So a question that was erased before the current connection became active deletes nothing.
      */
     boolean isCurrent(long workspaceId, Removal removal) {
-        return connections
-                .activeSince(workspaceId, IntegrationKind.SLACK)
+        return teams.findActive(workspaceId)
+                .map(MessageTeam::since)
                 .filter(removal.questionDeletedAt()::isBefore)
                 .isEmpty();
     }
