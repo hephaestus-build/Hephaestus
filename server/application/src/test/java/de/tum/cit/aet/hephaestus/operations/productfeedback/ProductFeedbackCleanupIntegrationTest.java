@@ -850,6 +850,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .thenThrow(new ProductFeedbackIssues.Held("Silent Mode holds product feedback writes."))
                 .thenReturn(new ProductFeedbackIssues.Issue(
                         88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
+        setSilentMode(true);
         try {
             assertThatThrownBy(() -> myReports.makePrivate(Objects.requireNonNull(reporter.getId()), report))
                     .isInstanceOfSatisfying(
@@ -857,6 +858,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                             held -> assertThat(held.getReason()).contains("Silent mode is on"));
             assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
 
+            setSilentMode(false);
             ActionTestSupport.drain(executor, jdbc);
 
             assertThat(filings.findById(report).orElseThrow().getRoute()).isEqualTo(FilingRoute.PRIVATE);

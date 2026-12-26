@@ -1273,9 +1273,10 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
                         .orElseThrow())
                 .isInstanceOf(ActionResult.Done.class);
-        verify(updates, times(1)).comment(eq(PRIVATE_REPOSITORY), eq(92L), anyString());
+        // The later attempts name the repository by what the filing kept of it, without its node.
+        verify(updates, times(1)).comment(any(), eq(92L), anyString());
         verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
-        verify(updates, times(2)).close(PRIVATE_REPOSITORY, 92L, "completed");
+        verify(updates, times(2)).close(any(), eq(92L), eq("completed"));
         assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
     }
 

@@ -291,8 +291,8 @@ class FollowService {
             if (refusal != null || publicRepository == null) {
                 // The read found no publication, so the mark of this comment must not read as one of a create.
                 if (plan.frozen())
-                    transactions.executeWithoutResult(
-                            status -> filings.lock(feedbackId).ifPresent(FollowService::thaw));
+                    transactions.executeWithoutResult(status ->
+                            filings.lock(feedbackId).ifPresent(ProductFeedbackFiling::forgetPromotionRecipient));
                 if (!attempt.fence().beginWrite()) return new Ended(new ActionResult.Abandoned());
                 fenced = true;
                 comment(attempt, plan.issue(), Objects.requireNonNull(refusal));
@@ -383,7 +383,7 @@ class FollowService {
                     filing.setIssueTitle(created ? plan.title() : null);
                     filing.setIssueText(created ? plan.shown() : null);
                     filing.setLastCommentId(null);
-                    thaw(filing);
+                    filing.forgetPromotionRecipient();
                     filing.setFollowedAt(now);
                     filing.setUpdatedAt(now);
                     ProductFeedback report =
@@ -465,7 +465,7 @@ class FollowService {
         // The attempt after the lift finds no report, or no filed issue to publish from, and writes nothing.
         if (filing == null || filing.getIssueNodeId() == null) return new CheckResult.Absent();
         if (filing.publicRoute() && filing.getPublishRequestedBy() != null) return new CheckResult.Located();
-        var frozen = frozenRecipient(filing);
+        var frozen = filing.promotionRecipient();
         String current = destinations.current().getPublicRepository();
         var recipient = frozen != null ? frozen : currentRecipient(current);
         // An unreachable public destination may hold the issue.
@@ -556,7 +556,7 @@ class FollowService {
                     filing.setIssueTitle(null);
                     filing.setIssueText(null);
                     filing.setLastCommentId(null);
-                    thaw(filing);
+                    filing.forgetPromotionRecipient();
                     filing.setUpdatedAt(clock.instant());
                     return true;
                 })
@@ -594,7 +594,7 @@ class FollowService {
     void publishEnded(UUID feedbackId, ActionState state) {
         if (state == ActionState.DONE) return;
         transactions.executeWithoutResult(status -> filings.lock(feedbackId).ifPresent(filing -> {
-            if (filing.publicRoute()) clear(filing);
+            if (filing.publicRoute()) filing.endPublishRequest();
             else filing.setPublishRequestedBy(null);
         }));
     }
@@ -613,21 +613,8 @@ class FollowService {
     }
 
     private void clearRequest(UUID feedbackId) {
-        transactions.executeWithoutResult(status -> filings.lock(feedbackId).ifPresent(FollowService::clear));
-    }
-
-    private static void clear(ProductFeedbackFiling filing) {
-        filing.setPublishRequestedBy(null);
-        filing.setPublishRequestedAt(null);
-        thaw(filing);
-    }
-
-    /** Forgets the recipient, once the issue there is recorded or a complete read found none. */
-    private static void thaw(ProductFeedbackFiling filing) {
-        filing.setPromotionRepository(null);
-        filing.setPromotionRepositoryId(null);
-        filing.setPromotionInstallationId(null);
-        filing.setPromotionRepositoryNodeId(null);
+        transactions.executeWithoutResult(
+                status -> filings.lock(feedbackId).ifPresent(ProductFeedbackFiling::endPublishRequest));
     }
 
     private record Plan(
@@ -658,7 +645,7 @@ class FollowService {
     /** Reads the public destination with no lock held, so a slow GitHub does not block the filing. */
     private Resolved resolve(UUID feedbackId) {
         var filing = transactions.execute(status -> filings.findById(feedbackId).orElse(null));
-        if (filing == null || frozenRecipient(filing) != null) return new Resolved(null, null);
+        if (filing == null || filing.promotionRecipient() != null) return new Resolved(null, null);
         String name = destinations.current().getPublicRepository();
         return new Resolved(name, currentRecipient(name));
     }
@@ -670,7 +657,7 @@ class FollowService {
         Instant requested = filing == null ? null : filing.getPublishRequestedAt();
         if (filing == null || login == null || requested == null) return null;
         if (filing.getState() != FilingState.FILED || filing.publicRoute()) {
-            clear(filing);
+            filing.endPublishRequest();
             return null;
         }
         var issue = new PrivateIssue(
@@ -691,7 +678,7 @@ class FollowService {
                         .isPresent();
         FilingReason refused =
                 RoutingGate.refusePromotion(filing.isAllowPublic() && consentCurrent, draft, filing.isRiskLatch());
-        var frozenRecipient = frozenRecipient(filing);
+        var frozenRecipient = filing.promotionRecipient();
         boolean frozen = frozenRecipient != null;
         String current = destinations.current().getPublicRepository();
         if (!frozen && !Objects.equals(current, resolved.name())) throw new DestinationChanged();
@@ -744,16 +731,6 @@ class FollowService {
 
     private ProductFeedbackIssues.@Nullable Repository currentRecipient(@Nullable String name) {
         return name == null ? null : issues.repository(name).orElse(null);
-    }
-
-    /** The repository an earlier attempt froze; reconciliation addresses it by ID, so a rename does not lose it. */
-    private static ProductFeedbackIssues.@Nullable Repository frozenRecipient(ProductFeedbackFiling filing) {
-        String name = filing.getPromotionRepository();
-        Long id = filing.getPromotionRepositoryId();
-        Long installation = filing.getPromotionInstallationId();
-        String node = filing.getPromotionRepositoryNodeId();
-        if (name == null || id == null || installation == null || node == null) return null;
-        return new ProductFeedbackIssues.Repository(id, node, name, installation, false);
     }
 
     private static final String PRIVATE_UNREACHABLE =
