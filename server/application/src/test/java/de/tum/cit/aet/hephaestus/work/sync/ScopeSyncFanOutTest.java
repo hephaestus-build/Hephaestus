@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;

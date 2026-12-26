@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -34,10 +35,8 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -352,9 +351,8 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 WorkspaceProperties.CreationPolicy.SELF_SERVICE);
         return new WorkspaceProvisioningService(
                 settings,
-                context.getBean(WorkspaceRoots.class),
                 context.getBean(WorkspaceLookup.class),
-                context.getBean(RepositoryMonitorCommands.class),
+                context.getBean(ConnectedRepositories.class),
                 context.getBean(WorkspaceService.class),
                 context.getBean(WorkspaceSlugService.class),
                 context.getBean(UserRepository.class),
@@ -387,9 +385,8 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 null);
         return new WorkspaceProvisioningService(
                 settings,
-                context.getBean(WorkspaceRoots.class),
                 context.getBean(WorkspaceLookup.class),
-                context.getBean(RepositoryMonitorCommands.class),
+                context.getBean(ConnectedRepositories.class),
                 context.getBean(WorkspaceService.class),
                 context.getBean(WorkspaceSlugService.class),
                 context.getBean(UserRepository.class),
@@ -455,8 +452,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                     serverUrl,
                     request.account(),
                     AccountType.ORG,
-                    null,
-                    List.of(),
                     workspaceId -> connect.withToken(
                             workspaceId, config, request.account(), request.token(), "start-" + workspaceId));
         }

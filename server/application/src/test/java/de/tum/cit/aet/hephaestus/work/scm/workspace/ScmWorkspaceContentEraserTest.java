@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -27,17 +27,19 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -95,13 +97,13 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, mock());
-        var monitors = new WorkspaceRepositoryMonitorsAdapter(repositoryToMonitorRepository, workspaceRepository);
+        var monitors = new WorkspaceRepositoryMonitorsAdapter(
+                repositoryToMonitorRepository, new SyncedWorkspacesAdapter(workspaceRepository));
         eraser = new ScmWorkspaceContentEraser(
                 roots,
                 roots,
                 new WorkspaceQueriesAdapter(
                         workspaceRepository,
-                        repositoryToMonitorRepository,
                         mock(ReviewScopeRepositoryRepository.class),
                         mock(WorkspaceQueryService.class)),
                 organizations,
@@ -117,14 +119,19 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     /** A workspace with an active connection whose monitors read the repositories 101, 102 and so on. */
     private Workspace workspaceWithMonitors(String... namesWithOwner) {
-        when(connections.findAll(WORKSPACE_ID))
-                .thenReturn(List.of(ActiveConnectionFixtures.recorded(CONNECTION, ConnectionState.ACTIVE)));
-        return monitoring(namesWithOwner);
+        Workspace workspace = newWorkspace();
+        connectedWith(workspace, monitorsOf(workspace, namesWithOwner));
+        return workspace;
     }
 
-    private Workspace monitoring(String... namesWithOwner) {
-        Workspace workspace = newWorkspace();
-        List<RepositoryToMonitor> monitors = LongStream.rangeClosed(1L, namesWithOwner.length)
+    private void connectedWith(Workspace workspace, List<RepositoryToMonitor> monitors) {
+        when(connections.findAll(WORKSPACE_ID))
+                .thenReturn(List.of(ActiveConnectionFixtures.recorded(CONNECTION, ConnectionState.ACTIVE)));
+        store(workspace, monitors);
+    }
+
+    private static List<RepositoryToMonitor> monitorsOf(Workspace workspace, String... namesWithOwner) {
+        return LongStream.rangeClosed(1L, namesWithOwner.length)
                 .mapToObj(nativeId -> {
                     RepositoryToMonitor monitor = new RepositoryToMonitor();
                     monitor.setNativeId(nativeId);
@@ -133,11 +140,11 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
                     return monitor;
                 })
                 .toList();
-        workspace.getRepositoriesToMonitor().addAll(monitors);
-        when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+    }
+
+    private void store(Workspace workspace, List<RepositoryToMonitor> monitors) {
         when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         mirror(monitors);
-        return workspace;
     }
 
     private void mirror(List<RepositoryToMonitor> monitors) {
@@ -169,16 +176,26 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     @Test
     void erase_clearsThisWorkspacesMonitorsAndFlushesBeforeTheOrphanCheckReadsThem() {
-        Workspace workspace = workspaceWithMonitors("acme/alpha");
+        Workspace workspace = newWorkspace();
+        var monitors = monitorsOf(workspace, "acme/alpha");
+        connectedWith(workspace, monitors);
+        // countForRepository is a native query that does not see a deletion that waits for the flush.
+        var stored = new ArrayList<>(monitors);
+        var waiting = new ArrayList<RepositoryToMonitor>();
+        var readByTheCheck = new ArrayList<List<RepositoryToMonitor>>();
+        doAnswer(call -> waiting.addAll(monitors))
+                .when(repositoryToMonitorRepository)
+                .deleteAll(monitors);
+        doAnswer(call -> stored.removeAll(waiting))
+                .when(repositoryToMonitorRepository)
+                .flush();
+        doAnswer(call -> readByTheCheck.add(List.copyOf(stored)))
+                .when(unusedRepositories)
+                .deleteIfUnused(101L);
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
-        assertThat(workspace.getRepositoriesToMonitor()).isEmpty();
-        // saveAndFlush, not save: a pending orphanRemoval DELETE is invisible to
-        // countForRepository.
-        InOrder order = inOrder(workspaceRepository, unusedRepositories);
-        order.verify(workspaceRepository).saveAndFlush(workspace);
-        order.verify(unusedRepositories).deleteIfUnused(101L);
+        assertThat(readByTheCheck).containsExactly(List.of());
     }
 
     /**
@@ -230,7 +247,8 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
         doNothing().when(context).requireExcluded(WORKSPACE_ID);
         endConnection();
-        monitoring("acme/alpha");
+        Workspace workspace = newWorkspace();
+        store(workspace, monitorsOf(workspace, "acme/alpha"));
         eraser.erase(ref);
         verify(unusedRepositories).deleteIfUnused(101L);
     }
@@ -290,7 +308,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         assertThat(workspace.getOrganizationId()).isNull();
         // Flushed first, or the guard's COUNT still reads the stale link.
         InOrder order = inOrder(workspaceRepository);
-        order.verify(workspaceRepository, times(2)).saveAndFlush(workspace);
+        order.verify(workspaceRepository).saveAndFlush(workspace);
         order.verify(workspaceRepository).countOtherActiveWorkspacesForOrganization(7L, WORKSPACE_ID);
     }
 

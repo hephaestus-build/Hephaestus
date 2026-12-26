@@ -31,12 +31,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -430,9 +430,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/demo-repo");
         repository.setWorkspace(workspaceAlpha);
-        repository = repositoryToMonitorRepository.save(repository);
-        workspaceAlpha.getRepositoriesToMonitor().add(repository);
-        workspaceRepository.save(workspaceAlpha);
+        repositoryToMonitorRepository.save(repository);
 
         String[] alphaRepositories = webTestClient
                 .get()
@@ -628,9 +626,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/test-repo");
         repository.setWorkspace(workspace);
-        repository = repositoryToMonitorRepository.save(repository);
-        workspace.getRepositoriesToMonitor().add(repository);
-        workspaceRepository.save(workspace);
+        repositoryToMonitorRepository.save(repository);
 
         ProblemDetail problem = webTestClient
                 .post()
@@ -1193,8 +1189,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         monitor.setNameWithOwner(slug + "/kept-project");
         monitor.setNativeId(projectNativeId);
         monitor.setWorkspace(workspace);
-        monitor = repositoryToMonitorRepository.save(monitor);
-        workspace.getRepositoriesToMonitor().add(monitor);
+        repositoryToMonitorRepository.save(monitor);
         workspaceRepository.save(workspace);
 
         connectActivitySource(workspace, ensureGitLabProvider());

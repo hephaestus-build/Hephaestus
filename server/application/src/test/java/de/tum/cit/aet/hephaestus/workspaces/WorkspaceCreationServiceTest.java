@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Attachment;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Confirmed;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -59,13 +58,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     /** Connects the confirmed account. */
     private static final Attachment CONNECTION = mock(Attachment.class);
 
-    private static final Confirmed CONFIRMED = new Confirmed(
-            GITLAB,
-            "my-group",
-            AccountType.ORG,
-            RepositorySelection.SELECTED,
-            List.of(new Repository(5L, "my-group/five"), new Repository(6L, "my-group/six")),
-            CONNECTION);
+    private static final Confirmed CONFIRMED = new Confirmed(GITLAB, "my-group", AccountType.ORG, CONNECTION);
 
     @Mock
     private WorkspaceService workspaces;

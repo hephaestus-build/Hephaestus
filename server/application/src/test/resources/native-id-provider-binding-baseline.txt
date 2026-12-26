@@ -35,39 +35,39 @@ src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryReposit
 # src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
 src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:113 rtm.native_id in
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:113 rtm.native_id in
 # MonitoredRepositoryScope.NATIVE_RTM_SOURCE_PROVIDER binds the provider in the same condition.
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | rtm.native_id in | 9c7b09e5efaf6627fa53b967c7bcf8d84aba99c92bbdfbaef0c19baf88f79a2d
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | rtm.native_id in | 9c7b09e5efaf6627fa53b967c7bcf8d84aba99c92bbdfbaef0c19baf88f79a2d
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:140 r.native_id =
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = | 1c1fbfd9370c71f60b758e66f5b891bdcbdaae5d4ac2fdeee6741f8229bb401f
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:140 r.native_id =
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | r.native_id = | 1c1fbfd9370c71f60b758e66f5b891bdcbdaae5d4ac2fdeee6741f8229bb401f
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:140 r.native_id = rtm.native_id
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 1c1fbfd9370c71f60b758e66f5b891bdcbdaae5d4ac2fdeee6741f8229bb401f
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:140 r.native_id = rtm.native_id
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 1c1fbfd9370c71f60b758e66f5b891bdcbdaae5d4ac2fdeee6741f8229bb401f
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:140 r.native_id = rtm.native_id
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 1c1fbfd9370c71f60b758e66f5b891bdcbdaae5d4ac2fdeee6741f8229bb401f
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:140 r.native_id = rtm.native_id
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 1c1fbfd9370c71f60b758e66f5b891bdcbdaae5d4ac2fdeee6741f8229bb401f
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:178 r.native_id = rtm.native_id
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 5f7ba8bb33e5dccdaa1ff7dbd931e6b540c97115620cc975fa5d728fad11cbca
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:178 r.native_id = rtm.native_id
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 5f7ba8bb33e5dccdaa1ff7dbd931e6b540c97115620cc975fa5d728fad11cbca
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:191 r.native_id = rtm.native_id
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:191 r.native_id = rtm.native_id
 # MonitoredRepositoryScope.NATIVE_RTM_R binds the provider in the same condition.
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 0fcf45bdbfabc717714e88bb273b18716cb7a467ff175958c4cb478947fa924a
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | r.native_id = rtm.native_id | 0fcf45bdbfabc717714e88bb273b18716cb7a467ff175958c4cb478947fa924a
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:189 m.nativeid =
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:189 m.nativeid =
 # A monitor names no provider, and a disconnected workspace has none to bind. The only caller asks each workspace again
 # under its lock: WorkspaceRepositoryMonitorService.isExcludedAtSource compares the provider and its server.
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | m.nativeid = | ff2967f89873b4d961014b7a10da1b68f72b44647d069a267d4c4fa535ec65cb
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | m.nativeid = | ff2967f89873b4d961014b7a10da1b68f72b44647d069a267d4c4fa535ec65cb
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:195 WorkspaceIdAndNativeId
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 299e5913537cce401d8bef386c145a3dea64989f63c7c3a322f038a1afdea9a4
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:195 WorkspaceIdAndNativeId
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 299e5913537cce401d8bef386c145a3dea64989f63c7c3a322f038a1afdea9a4
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:198 WorkspaceIdAndNativeId
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 6e7571cd4508a6042002290710ae0e21722c158be4292047981436ded2d9492c
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:198 WorkspaceIdAndNativeId
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeId | 6e7571cd4508a6042002290710ae0e21722c158be4292047981436ded2d9492c
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:200 WorkspaceIdAndNativeIdAndIdNot
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeIdAndIdNot | 31937e9ccc42ec93e81e8ca57f620af8dd697d5473de1e48560cdf70c326aeb5
+# src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java:200 WorkspaceIdAndNativeIdAndIdNot
+src/main/java/de/tum/cit/aet/hephaestus/work/workspace/RepositoryToMonitorRepository.java | WorkspaceIdAndNativeIdAndIdNot | 31937e9ccc42ec93e81e8ca57f620af8dd697d5473de1e48560cdf70c326aeb5
 
 # src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml:291 h.native_id = p_native_id
 # A delivery names a hook before its tool is known. Each caller of ConnectionWebhooks.holders binds the tool:

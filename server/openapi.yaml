@@ -136,6 +136,8 @@ tags:
 - description: "Workspace-scoped \"bring your own\" AI provider connections, models\
     \ and settings"
   name: Workspace LLM
+- description: What an admin still has to set up in a workspace
+  name: Workspace Setup
 - name: account-public-activity
 - name: catalog-admin
 - name: failed-event
@@ -22800,6 +22802,48 @@ paths:
       summary: List the observations of a review of your team project
       tags:
       - Team reviews
+  /workspaces/{workspaceSlug}/setup:
+    get:
+      operationId: getWorkspaceSetup
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceSetup"
+          description: "Whether the setup is open, for an admin or owner"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account is not a member\
+            \ of it"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Whether the workspace's own setup is still open
+      tags:
+      - Workspace Setup
   /workspaces/{workspaceSlug}/slack/channels:
     get:
       operationId: listSlackChannels
@@ -46071,11 +46115,6 @@ components:
           type: boolean
         workspaceName:
           type: string
-        workspaceSetupOpen:
-          type: boolean
-          description: Whether the workspace lacks an active GitHub or GitLab connection
-            or a repository in review scope. Present only for workspace admins and
-            owners.
       required:
       - aiOptions
       - enabled
@@ -46250,6 +46289,14 @@ components:
       - people
       - repositories
       - selectedRepositories
+    WorkspaceSetup:
+      type: object
+      properties:
+        open:
+          type: boolean
+          description: Whether the workspace lacks an active GitHub or GitLab connection
+            or a repository in review scope. Present only for workspace admins and
+            owners.
     WorkspaceSlackPreferences:
       type: object
       description: One workspace's Slack preferences of the signed-in person.

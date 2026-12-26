@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
 import java.time.Instant;
@@ -45,11 +46,10 @@ public class WorkspaceLifecycleService {
 
     private final WorkspaceDataPurge dataPurge;
 
-    private final WorkspaceStoppedRepositories stoppedRepositories;
-
     private final WorkspaceSlugService slugs;
 
     private final List<WorkspacePurgeGuard> purgeGuards;
+    private final List<WorkspaceBoundPurge> boundPurges;
     private final WorkspaceResumption resumption;
 
     /** Empty in a role without provider resource cleanup. */
@@ -64,9 +64,9 @@ public class WorkspaceLifecycleService {
             WorkspaceRepository workspaceRepository,
             MembershipRepository memberships,
             WorkspaceDataPurge dataPurge,
-            WorkspaceStoppedRepositories stoppedRepositories,
             WorkspaceSlugService slugs,
             List<WorkspacePurgeGuard> purgeGuards,
+            List<WorkspaceBoundPurge> boundPurges,
             WorkspaceResumption resumption,
             List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
             PlatformTransactionManager transactionManager,
@@ -79,9 +79,9 @@ public class WorkspaceLifecycleService {
         this.workspaceRepository = workspaceRepository;
         this.memberships = memberships;
         this.dataPurge = dataPurge;
-        this.stoppedRepositories = stoppedRepositories;
         this.slugs = slugs;
         this.purgeGuards = purgeGuards;
+        this.boundPurges = boundPurges;
         this.resumption = resumption;
         this.providerResourceCleanups = providerResourceCleanups;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -191,13 +191,8 @@ public class WorkspaceLifecycleService {
         Long workspaceId = workspace.getId();
         dataPurge.delete(workspaceId);
 
-        // Bulk deletion would leave these managed children queued for a second orphan-removal
-        // delete.
-        workspace.getRepositoriesToMonitor().clear();
-
         slugs.forgetEarlier(workspaceId);
-        // Not a purge contributor: the erasure of an account runs those in a transaction that is bound to the person.
-        stoppedRepositories.erase(workspaceId);
+        boundPurges.forEach(purge -> purge.deleteBoundRows(workspaceId));
         workspace.setOrganizationId(null);
         // The row survives the purge, and an admin's words may name people.
         workspace.setSupportResources(null);

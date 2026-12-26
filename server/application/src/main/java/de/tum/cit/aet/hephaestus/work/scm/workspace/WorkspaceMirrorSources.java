@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;

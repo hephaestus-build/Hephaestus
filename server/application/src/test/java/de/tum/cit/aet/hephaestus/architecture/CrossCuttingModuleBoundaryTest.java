@@ -117,6 +117,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..conversation..",
                             "..delivery.notification..",
                             "..work.contributors..",
+                            "de.tum.cit.aet.hephaestus.work.workspace..",
                             "de.tum.cit.aet.hephaestus.workspaces..")
                     .because("The platform is a foundation layer - should not depend on feature modules");
             rule.check(classes);
@@ -141,6 +142,19 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                     .dependOnClassesThat()
                     .resideInAPackage("de.tum.cit.aet.hephaestus.workspaces.adapter..")
                     .because("Workspace adapters are internal - use workspace public API");
+            rule.check(classes);
+        }
+
+        /** The adapters of the followed repositories are details of Work. */
+        @Test
+        void followedRepositoryAdaptersAreInternal() {
+            ArchRule rule = noClasses()
+                    .that()
+                    .resideOutsideOfPackage("de.tum.cit.aet.hephaestus.work..")
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAPackage("de.tum.cit.aet.hephaestus.work.workspace.adapter..")
+                    .because("The adapters of Work are internal - use the ports in work.spi");
             rule.check(classes);
         }
 

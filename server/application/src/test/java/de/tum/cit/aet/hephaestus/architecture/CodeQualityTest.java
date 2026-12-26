@@ -58,7 +58,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             9,
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
-            "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
+            "de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope",
             31);
 
     // Exact counts with the default methods, for published interfaces that are wide only because of them.

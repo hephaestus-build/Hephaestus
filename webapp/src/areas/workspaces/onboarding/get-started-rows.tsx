@@ -30,6 +30,8 @@ export interface GetStartedFacts {
 	conversation: boolean;
 	/** The reader administers the workspace, by their own membership: setup gaps are then theirs. */
 	isAdmin?: boolean;
+	/** The workspace's own setup is still open; the server says so only to an admin. */
+	workspaceSetupOpen?: boolean;
 	/** The workspace's source-control provider, from the workspace list; absent without a connection. */
 	workspaceProvider?: string;
 }
@@ -206,10 +208,10 @@ function integrationRows(
  * and only it decides whether the row shows; the provider only chooses the words.
  */
 function workspaceSetupRow(
-	{ onboarding, workspaceProvider }: GetStartedFacts,
+	{ workspaceSetupOpen, workspaceProvider }: GetStartedFacts,
 	adminSetup: GetStartedLinks["adminSetup"],
 ): GetStartedSetupRow[] {
-	if (onboarding.workspaceSetupOpen !== true || adminSetup === undefined) {
+	if (workspaceSetupOpen !== true || adminSetup === undefined) {
 		return [];
 	}
 	return [
@@ -310,27 +312,36 @@ export interface GetStartedInputs {
 		facts: GetStartedReview | undefined;
 		content: FirstRunContent | undefined;
 	};
+	/** For an admin: whether the workspace's own setup is open, and the state of that read. */
+	workspaceSetup?: { state: LoadState; open: boolean | undefined };
 	links: GetStartedLinks;
 	isAdmin?: boolean;
 	workspaceProvider?: string;
 }
 
 /**
- * Get started from two reads: the member onboarding read and the overview. It never reads the
- * feedback cards, because reading them delivers them. A failed read says so in the card, with a
- * retry; the app shell decides whether the button shows at all.
+ * Get started from the member onboarding read, the overview and, for an admin, the workspace's setup.
+ * It never reads the feedback cards, because reading them delivers them. A failed read says so in the
+ * card, with a retry. The workspace's setup is one step of many, so its failed read leaves the other
+ * rows. The app shell decides whether the button shows at all.
  */
 export function getStartedState({
 	onboarding,
 	review,
+	workspaceSetup,
 	links,
 	...facts
 }: GetStartedInputs): GetStartedState {
 	const state = combinePanelStates([onboarding.state, review?.state ?? { status: "ready" }]);
+	const setupState = workspaceSetup?.state;
 	if (state.status === "error") {
 		return { status: "error", pending: state.pending, onRetry: state.onRetry };
 	}
-	if (state.status !== "ready" || onboarding.data === undefined) {
+	if (
+		state.status !== "ready" ||
+		setupState?.status === "loading" ||
+		onboarding.data === undefined
+	) {
 		return { status: "loading" };
 	}
 	const reviewFacts = review?.facts;
@@ -340,6 +351,7 @@ export function getStartedState({
 			{
 				...facts,
 				onboarding: onboarding.data,
+				workspaceSetupOpen: workspaceSetup?.open,
 				review:
 					review === undefined || reviewFacts === undefined
 						? undefined
@@ -349,5 +361,9 @@ export function getStartedState({
 			},
 			links,
 		),
+		failure:
+			setupState?.status === "error"
+				? { pending: setupState.pending, onRetry: setupState.onRetry }
+				: undefined,
 	};
 }

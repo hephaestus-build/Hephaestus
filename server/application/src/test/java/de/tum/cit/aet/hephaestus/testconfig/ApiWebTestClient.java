@@ -33,6 +33,7 @@ public class ApiWebTestClient {
             "/admin/failed-events/**",
             "/admin/person-data/erased-namespaces",
             "/workspaces/{workspaceSlug}/sync/progress",
+            "/workspaces/{workspaceSlug}/setup",
             // Connecting a tool, and what it covers
             "/workspaces/gitlab/**",
             "/github-installations/**",

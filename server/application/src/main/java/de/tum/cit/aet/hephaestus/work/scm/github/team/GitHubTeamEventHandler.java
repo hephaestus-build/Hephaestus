@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
+import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;

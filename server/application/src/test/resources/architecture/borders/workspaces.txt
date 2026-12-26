@@ -7,7 +7,6 @@ Mentor team_decision writes x1
 Reviews OfferTeamReviewSetupRequestDTO x1
 Reviews PracticeReviewPolicy x3
 Reviews PracticeReviewSettings x3
-Reviews ReviewRepositoryScope x1
 Reviews ReviewScopeMode x4
 Reviews ReviewScopeRepository x2
 Reviews ReviewScopeRepositoryRepository x2
@@ -16,18 +15,10 @@ Reviews TeamReviewSetupDTO x1
 Reviews TeamReviewSetupService x2
 Reviews TeamReviewSetups x1
 Reviews WorkspaceReviewScope x1
-Work IntegrationDispatchScope x1
 Work ProviderSync x1
-Work RepositorySelection x8
-Work RepositoryToMonitor x12
-Work RepositoryToMonitorRepository x7
-Work ResourceReaderRepository x1
+Work RepositorySelection x6
 Work SyncSchedulerProperties x2
-Work WorkspaceStoppedRepositories x1
 Work organization key x1
-Work resource_reader database-reads x1
-Work resource_reader database-writes x1
-Work resource_reader writes x1
 Work team_context database-writes x1
 Work team_item database-reads x3
 Work team_item database-writes x1

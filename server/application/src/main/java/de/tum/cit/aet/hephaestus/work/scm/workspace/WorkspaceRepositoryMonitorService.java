@@ -21,21 +21,22 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.RepositoryReads;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import io.micrometer.common.util.StringUtils;
 import java.time.Instant;
 import java.util.Collection;
@@ -147,7 +148,7 @@ public class WorkspaceRepositoryMonitorService {
     public List<String> getMonitoredRepositories(String slug) {
         Workspace workspace = requireWorkspace(slug);
         log.debug("Retrieved monitored repositories: workspaceId={}", workspace.getId());
-        return workspace.getRepositoriesToMonitor().stream()
+        return monitors.monitors(workspace.getId()).stream()
                 .map(RepositoryToMonitor::getNameWithOwner)
                 .toList();
     }
@@ -157,7 +158,7 @@ public class WorkspaceRepositoryMonitorService {
         String slug = requireSlug(workspaceContext);
         Workspace workspace = requireWorkspace(slug);
         log.debug("Retrieved monitored repositories: workspaceId={}", workspace.getId());
-        return workspace.getRepositoriesToMonitor().stream()
+        return monitors.monitors(workspace.getId()).stream()
                 .map(RepositoryToMonitor::getNameWithOwner)
                 .toList();
     }
@@ -405,6 +406,8 @@ public class WorkspaceRepositoryMonitorService {
 
         var credential = installations
                 .fenceActiveInstallation(workspaceId, installationId)
+                .map(token ->
+                        new Credential(token.connectionId(), token.credentialGeneration(), token.lifecycleGeneration()))
                 .orElse(null);
         if (credential == null) return;
 

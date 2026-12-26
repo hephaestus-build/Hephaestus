@@ -8,11 +8,11 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryHoldings;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryHoldings;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.List;
 import java.util.Map;
@@ -42,8 +42,7 @@ public class ExcludedRepositoryWithdrawalService {
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup identityProviders;
     private final ItemIndexService items;
-    // Absent in a role without Activity; that role holds no Activity to withdraw.
-    private final List<RepositoryHoldings> holdings;
+    private final RepositoryHoldings activity;
     private final WorkspaceQueries workspaces;
     private final WorkspaceScopeFilter scopeFilter;
     private final ApplicationEventPublisher eventPublisher;
@@ -92,7 +91,7 @@ public class ExcludedRepositoryWithdrawalService {
         if (repositoryIds.isEmpty()) return 0;
         SortedSet<Long> holders =
                 new TreeSet<>(items.workspacesHoldingSources(ScmItemEvents.REPOSITORY.value(), repositoryIds));
-        holdings.forEach(holding -> holders.addAll(holding.workspacesHolding(repositoryIds)));
+        holders.addAll(activity.workspacesHolding(repositoryIds));
         int failed = 0;
         for (long workspaceId : holders) {
             try {

@@ -88,53 +88,6 @@ erDiagram
         BIGINT version "NOT NULL"
     }
 
-    RepositoryToMonitor {
-        BIGINT id PK,UK
-        TIMESTAMPTZ labels_synced_at
-        TIMESTAMPTZ milestones_synced_at
-        VARCHAR(255) name_with_owner UK
-        TIMESTAMPTZ repository_synced_at
-        BIGINT workspace_id FK,UK "NOT NULL"
-        TIMESTAMPTZ backfill_last_run_at
-        TIMESTAMPTZ collaborators_synced_at
-        VARCHAR(255) issue_sync_cursor
-        VARCHAR(255) pull_request_sync_cursor
-        INTEGER issue_backfill_high_water_mark
-        INTEGER issue_backfill_checkpoint
-        INTEGER pull_request_backfill_high_water_mark
-        INTEGER pull_request_backfill_checkpoint
-        TIMESTAMPTZ issues_synced_at
-        TIMESTAMPTZ pull_requests_synced_at
-        BIGINT native_id UK "NOT NULL"
-        VARCHAR(2048) historical_backfill_sync_error
-        VARCHAR(2048) recent_sync_error
-        JSONB generated_paths "NOT NULL"
-        TIMESTAMPTZ unavailable_retry_at
-        TIMESTAMPTZ unavailable_since
-        INTEGER backfill_repair_provider_count
-        TIMESTAMPTZ repository_visibility_confirmed_at
-        VARCHAR(255) issue_recent_cursor
-        TIMESTAMPTZ issue_recent_window_start
-        VARCHAR(255) pull_request_recent_cursor
-        TIMESTAMPTZ pull_request_recent_window_start
-        TIMESTAMPTZ readers_synced_at
-        VARCHAR(16) visibility_class "NOT NULL"
-        VARCHAR(32) proof_reason "NOT NULL"
-        VARCHAR(16) proof_state "NOT NULL"
-        BIGINT proof_generation "NOT NULL"
-        TIMESTAMPTZ public_observation_at
-        TIMESTAMPTZ proof_generation_at "NOT NULL"
-        TIMESTAMPTZ proof_changed_at "NOT NULL"
-    }
-
-    ResourceReader {
-        BIGINT id PK
-        BIGINT provider_id FK,UK "NOT NULL"
-        BIGINT reader_native_id UK "NOT NULL"
-        BIGINT repository_to_monitor_id FK,UK "NOT NULL"
-        BIGINT workspace_id FK,UK "NOT NULL"
-    }
-
     ReviewScopeRepository {
         BIGINT workspace_id PK,FK
         BIGINT repository_monitor_id PK,FK
@@ -168,13 +121,6 @@ erDiagram
         UUID setup_id PK,FK
         UUID team_id PK
         BIGINT workspace_id FK "NOT NULL"
-    }
-
-    StoppedRepository {
-        BIGINT workspace_id PK,FK
-        BIGINT provider_id PK,FK
-        BIGINT native_id PK
-        UUID receipt
     }
 
     TeamDecision {
@@ -267,10 +213,10 @@ erDiagram
     }
 
     Account["Account · Accounts"]
-    IdentityProvider["IdentityProvider · Accounts"]
     LoginProvider["LoginProvider · Accounts"]
     Organization["Organization · Work"]
     Practice["Practice · Practices"]
+    RepositoryToMonitor["RepositoryToMonitor · Work"]
 
     %% Relationships
     %% One-to-One relationships
@@ -292,9 +238,6 @@ erDiagram
     ProjectTeam ||--o{ ProjectTeamPlacement : has
     Workspace ||--o{ ProjectTeamPlacement : has
     ProjectTeam ||--o{ ProjectTeamRepository : has
-    Workspace ||--o{ RepositoryToMonitor : monitors
-    RepositoryToMonitor ||--o{ ResourceReader : has
-    IdentityProvider ||--o{ ResourceReader : references
     Workspace ||--o{ ReviewSetup : reviewed
     ReviewSetup ||--o{ ReviewSetupTeam : reviewed
     Account ||--o{ TeamDecision : references
@@ -308,8 +251,6 @@ erDiagram
     Workspace }o--o{ ReviewScopeRepository : reviewed
     Practice }o--o{ ReviewSetupPractice : reviewed
     ReviewSetup }o--o{ ReviewSetupPractice : reviewed
-    IdentityProvider }o--o{ StoppedRepository : references
-    Workspace }o--o{ StoppedRepository : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -318,9 +259,8 @@ erDiagram
     classDef referenceEntity stroke-dasharray:5 5
 
     class Account referenceEntity
-    class IdentityProvider referenceEntity
     class LoginProvider referenceEntity
     class Organization referenceEntity
     class Practice referenceEntity
-    class RepositoryToMonitor metadataEntity
+    class RepositoryToMonitor referenceEntity
     class Workspace primaryEntity

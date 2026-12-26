@@ -12319,10 +12319,6 @@ export type WorkspaceOnboarding = {
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
-	/**
-	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
-	 */
-	workspaceSetupOpen?: boolean;
 };
 
 export type WorkspaceOnboardingLink = {
@@ -12417,6 +12413,13 @@ export type WorkspaceReviewScope = {
 	people: ReviewScopeMode;
 	repositories: ReviewScopeMode;
 	selectedRepositories: Array<ReviewScopeRepository>;
+};
+
+export type WorkspaceSetup = {
+	/**
+	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
+	 */
+	open?: boolean;
 };
 
 /**
@@ -30984,6 +30987,45 @@ export type ListTeamReviewResultsResponses = {
 
 export type ListTeamReviewResultsResponse =
 	ListTeamReviewResultsResponses[keyof ListTeamReviewResultsResponses];
+
+export type GetWorkspaceSetupData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/setup";
+};
+
+export type GetWorkspaceSetupErrors = {
+	/**
+	 * The workspace does not exist, or the account is not a member of it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceSetupError = GetWorkspaceSetupErrors[keyof GetWorkspaceSetupErrors];
+
+export type GetWorkspaceSetupResponses = {
+	/**
+	 * Whether the setup is open, for an admin or owner
+	 */
+	200: WorkspaceSetup;
+};
+
+export type GetWorkspaceSetupResponse =
+	GetWorkspaceSetupResponses[keyof GetWorkspaceSetupResponses];
 
 export type ListSlackChannelsData = {
 	body?: never;

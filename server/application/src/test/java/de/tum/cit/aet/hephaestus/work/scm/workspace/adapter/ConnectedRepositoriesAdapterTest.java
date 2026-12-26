@@ -1,17 +1,28 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -28,6 +39,12 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
 
     @Mock
     private RepositoryMonitorQuery monitors;
+
+    @Mock
+    private WorkspaceRoots workspaces;
+
+    @Mock
+    private RepositoryMonitorCommands commands;
 
     @BeforeEach
     void setUp() {
@@ -62,11 +79,41 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         assertThat(repositories(Set.of(), Set.of()).reachableIds(7L)).containsExactly(9L, 1L);
     }
 
+    /** The list of a workspace with all repositories fills with the first sync. */
+    @Test
+    void shouldStoreTheChoiceBeforeTheFirstRepositories() {
+        var stored = new ArrayList<List<Object>>();
+        doAnswer(call -> stored.add(List.of(call.getArguments())))
+                .when(workspaces)
+                .selectRepositories(anyLong(), any());
+        when(commands.add(anyLong(), anyString(), anyLong())).thenAnswer(call -> {
+            stored.add(List.of(call.getArguments()));
+            return new RepositoryToMonitor();
+        });
+        var repositories = repositories(Set.of(), Set.of());
+
+        repositories.followFirst(7L, true, List.of());
+        repositories.followFirst(9L, false, List.of(new Repository(5L, "acme/app"), new Repository(6L, "acme/docs")));
+
+        assertThat(stored)
+                .containsExactly(
+                        List.of(7L, RepositorySelection.ALL),
+                        List.of(9L, RepositorySelection.SELECTED),
+                        List.of(9L, "acme/app", 5L),
+                        List.of(9L, "acme/docs", 6L));
+    }
+
     private ConnectedRepositoriesAdapter repositories(Set<String> organizations, Set<String> names) {
         var filter = new FilterProperties(organizations, names);
         var properties = new SyncSchedulerProperties(false, 7, "0 0 3 * * *", 15, null, filter);
         return new ConnectedRepositoriesAdapter(
-                sources, monitors, new WorkspaceScopeFilter(properties, List.of()), mock(), mock());
+                sources,
+                monitors,
+                new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), List.of()),
+                mock(),
+                mock(),
+                workspaces,
+                commands);
     }
 
     private static Set<String> only(@Nullable String name) {

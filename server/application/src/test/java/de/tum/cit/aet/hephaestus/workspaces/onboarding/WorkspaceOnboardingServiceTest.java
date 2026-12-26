@@ -23,9 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -71,12 +69,6 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @Mock
     private AuditLog audit;
 
-    @Mock
-    private WorkspaceSourceConnection connections;
-
-    @Mock
-    private ReviewRepositoryScope reviewRepositories;
-
     private static final Instant NOW = Instant.parse("2026-09-01T12:00:00Z");
     private final Map<Long, Account> savedChoices = new HashMap<>();
     private static final WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO OPEN_SLACK =
@@ -91,18 +83,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = new WorkspaceOnboardingService(
-                workspaces,
-                settings,
-                members,
-                people,
-                choices,
-                memberships,
-                links,
-                availability,
-                aiReadiness,
-                audit,
-                connections,
-                reviewRepositories);
+                workspaces, settings, members, people, choices, memberships, links, availability, aiReadiness, audit);
         lenient().when(people.find(anyLong())).thenAnswer(invocation -> {
             var row = savedChoices.get(invocation.<Long>getArgument(0));
             return row == null
@@ -208,17 +189,6 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         assertThat(result.aiChoice()).isNull();
         verify(members, never()).save(any());
         verify(choices, never()).setAiChoice(anyLong(), any(), any());
-    }
-
-    @Test
-    void shouldRunNoWorkspaceSetupQueryForAMember() {
-        member();
-        enabledPolicy();
-        var memberContext = new WorkspaceContext(
-                1L, "engineering", "Engineering", null, null, Set.of(Membership.WorkspaceRole.MEMBER));
-
-        assertThat(service.state(memberContext, 10L).workspaceSetupOpen()).isNull();
-        verifyNoInteractions(connections, reviewRepositories);
     }
 
     @Test

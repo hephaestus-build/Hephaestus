@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositoriesChangedEvent;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.StoppedRepositoriesChangedEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
 import java.util.stream.Stream;

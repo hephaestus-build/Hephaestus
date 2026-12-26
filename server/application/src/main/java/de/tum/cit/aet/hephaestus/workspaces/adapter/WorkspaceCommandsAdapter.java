@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryReposi
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -24,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class WorkspaceCommandsAdapter implements WorkspaceCommands {
     private final WorkspaceRepository workspaces;
-    private final RepositoryToMonitorRepository monitors;
     private final ReviewScopeRepositoryRepository targets;
 
     @Override
@@ -51,13 +50,25 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
     }
 
     @Override
-    public void patchGeneratedPaths(long workspaceId, Map<Long, List<String>> paths) {
-        if (paths.isEmpty()) return;
-        for (var monitor : monitors.lockForGeneratedPaths(workspaceId, paths.keySet())) {
-            var patterns = paths.get(monitor.getId());
-            if (patterns != null) monitor.setGeneratedPaths(patterns);
-        }
+    public void carryReviewScope(long workspaceId, long fromMonitorId, long toMonitorId) {
+        var carried = targets.findById(new ReviewScopeRepository.Key(workspaceId, fromMonitorId))
+                .orElse(null);
+        if (carried == null) return;
+        var branches = targets.findById(new ReviewScopeRepository.Key(workspaceId, toMonitorId))
+                .map(own -> both(own.getBaseBranches(), carried.getBaseBranches()))
+                .orElse(carried.getBaseBranches());
+        targets.delete(carried);
+        targets.save(new ReviewScopeRepository(workspaceId, toMonitorId, branches));
     }
+
+    /** No base branches means every branch. */
+    private static List<String> both(List<String> own, List<String> carried) {
+        if (own.isEmpty() || carried.isEmpty()) return List.of();
+        var branches = new LinkedHashSet<>(own);
+        branches.addAll(carried);
+        return List.copyOf(branches);
+    }
+
     // The lock makes the previous choice in the audit entry the one that this choice replaces.
     @Override
     public BudgetChange updateInstanceLlmBudget(String workspaceSlug, Supplier<@Nullable BigDecimal> chosenAmountUsd) {

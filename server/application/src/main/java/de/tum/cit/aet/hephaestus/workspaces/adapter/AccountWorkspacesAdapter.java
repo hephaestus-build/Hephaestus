@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import jakarta.persistence.EntityManager;
 import java.util.Optional;
@@ -30,14 +30,14 @@ public class AccountWorkspacesAdapter implements AccountWorkspaces {
     private final WorkspaceRoots roots;
     private final WorkspaceService creation;
     private final WorkspaceSlugService slugs;
-    private final WorkspaceScopeFilter scopeFilter;
+    private final OrganizationFilter organizations;
     private final PeopleRegistry people;
     private final EntityManager entityManager;
 
     @Override
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean allows(String accountLogin) {
-        return scopeFilter.isOrganizationAllowed(accountLogin);
+        return organizations.allows(accountLogin);
     }
 
     @Override

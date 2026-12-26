@@ -31,12 +31,6 @@ public record WorkspaceOnboardingDTO(
         @NonNull List<WorkspaceOnboardingLinkDTO> links,
 
         @Schema(
-                description = "Whether the workspace lacks an active GitHub or GitLab connection or a repository in"
-                        + " review scope. Present only for workspace admins and owners.")
-        @Nullable
-        Boolean workspaceSetupOpen,
-
-        @Schema(
                 description =
                         "Why Hephaestus declines this member here, by the rule that admits each question; null when Hephaestus can answer")
         @Nullable

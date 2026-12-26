@@ -71,10 +71,10 @@ de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler 
 # Work owns work.scm.domain.repository.Repository. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x2
 
-# Workspaces owns workspaces.RepositoryToMonitor. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x21
-de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x1
-
 # Workspaces owns workspaces.Workspace. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope -> de.tum.cit.aet.hephaestus.workspaces.Workspace x4 | Moved from Workspaces with the followed repositories
+de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3 | Moved from Workspaces with the followed repositories
 de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
+de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x6 | Moved from Workspaces with the followed repositories
 de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets -> de.tum.cit.aet.hephaestus.workspaces.Workspace x16
+de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceSyncTargetProvider -> de.tum.cit.aet.hephaestus.workspaces.Workspace x24 | Moved from Workspaces with the followed repositories

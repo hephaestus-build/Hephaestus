@@ -14,8 +14,6 @@ public interface WorkspaceQueries {
 
     Optional<ReviewWorkspace> findByIdForUpdate(long workspaceId);
 
-    List<RepositorySettings> repositorySettings(long workspaceId);
-
     List<RepositoryTarget> reviewRepositoryTargets(long workspaceId);
 
     Optional<LlmBudgets> llmBudgets(long workspaceId);
@@ -62,12 +60,6 @@ public interface WorkspaceQueries {
             boolean eventReviewsEnabled,
             boolean requestReviewsEnabled,
             boolean teamMentorEnabled) {}
-
-    record RepositorySettings(long id, List<String> generatedPaths) {
-        public RepositorySettings {
-            generatedPaths = List.copyOf(generatedPaths);
-        }
-    }
 
     record RepositoryTarget(long repositoryMonitorId, List<String> baseBranches) {
         public RepositoryTarget {

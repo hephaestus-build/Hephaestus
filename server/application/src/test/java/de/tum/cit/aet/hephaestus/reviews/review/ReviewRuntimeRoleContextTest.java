@@ -33,12 +33,15 @@ import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManagerFactory;
@@ -71,7 +74,10 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                     .withBean(JsonMapper.class, () -> JsonMapper.builder().build()),
             WorkspaceQueries.class,
             WorkspaceCommands.class,
+            WorkspaceSourceConnection.class,
             MonitoredRepositoryQuery.class,
+            RepositoryMonitorCommands.class,
+            RepositoryMonitorQuery.class,
             MembershipReviewSelection.class,
             HistoryCustodyQuery.class,
             TeamAiReviewCheck.class,

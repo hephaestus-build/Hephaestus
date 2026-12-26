@@ -51,9 +51,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -229,7 +229,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private double paused() {
-        var counter = meters.find(WorkspaceMetrics.WORKSPACE_SYNC_PAUSED)
+        var counter = meters.find(MonitoredRepositoryMetrics.WORKSPACE_SYNC_PAUSED)
                 .tags("kind", "gitlab", "reason", "credential_revoked")
                 .counter();
         return counter == null ? 0 : counter.count();
