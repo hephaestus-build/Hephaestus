@@ -132,8 +132,10 @@ class TransferIssueAdapter implements ActionAdapter {
         Payload payload = mapper.treeToValue(attempt.payload(), Payload.class);
         boolean fenced = false;
         try {
-            if (attempt.writeStarted() || attempt.lookFirst()) {
-                // An earlier attempt may have moved it: the issue keeps its marker in the private repository.
+            // An earlier attempt may have moved it: the issue keeps its marker in the private repository.
+            // An action from before 1.0 can have lost its mark, so a later attempt also looks. Only the mark decides
+            // that nothing is moved.
+            if (attempt.writeStarted() || attempt.lookFirst() || attempt.attempt() > 1) {
                 var moved = findMoved(payload);
                 if (moved.isPresent()) return done(moved.get(), payload.to());
                 if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
@@ -146,6 +148,8 @@ class TransferIssueAdapter implements ActionAdapter {
                             payload.to()),
                     payload.to());
         } catch (ProductFeedbackIssues.Refused refused) {
+            // With a mark, only the look can be refused, and that says nothing about the earlier write.
+            if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
             return new ActionResult.NotWritten(FileIssueAdapter.HELD_WAIT);

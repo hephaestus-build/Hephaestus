@@ -256,9 +256,8 @@ class FollowService {
             if (plan == null) return new Ended(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
             var publicRepository = plan.publicRepository();
             String refusal = plan.refusal();
-            // Only a create follows a frozen recipient, so with a mark an earlier create may have reached GitHub. A
-            // mark
-            // without one is from a refusal's comment.
+            // Only a create follows a frozen recipient, so with a mark an earlier create may have reached GitHub.
+            // A mark without a frozen recipient is from a refusal's comment.
             boolean mayExist = attempt.writeStarted() && plan.frozen();
             Promotion earlier = null;
             try {

@@ -132,7 +132,9 @@ class FileIssueAdapter implements ActionAdapter {
         boolean fenced = false;
         try {
             IssueText issue = payload.issue();
-            if (issue == null || attempt.writeStarted() || attempt.lookFirst()) {
+            // An action from before 1.0 can have lost its mark, so a later attempt also looks. Only the mark decides
+            // that nothing is created.
+            if (issue == null || attempt.writeStarted() || attempt.lookFirst() || attempt.attempt() > 1) {
                 Optional<ProductFeedbackIssues.Issue> found = issues.findByMarker(
                         payload.repository(), payload.feedbackId().toString(), payload.since());
                 if (found.isPresent()) return done(found.get());
@@ -149,6 +151,8 @@ class FileIssueAdapter implements ActionAdapter {
             fenced = true;
             return done(issues.create(repository, issue.title(), issue.body(), type));
         } catch (ProductFeedbackIssues.Refused refused) {
+            // With a mark, only the look can be refused, and that says nothing about the earlier write.
+            if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
             return new ActionResult.NotWritten(HELD_WAIT);

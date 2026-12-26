@@ -148,13 +148,42 @@ class ProductFeedbackRestoreCheckTest {
 
     @Test
     void shouldNotFileAgainWhileTheIssueOfALostAnswerIsNotFound() {
-        var adapter = new FileIssueAdapter(issues, mock(FilingService.class), destinations, mapper);
-        var payload = new FileIssueAdapter.Payload(
-                reportId, 1, PUBLIC, SINCE, new FileIssueAdapter.IssueText("title", "body", null));
-
-        assertThat(adapter.execute(attempt(ActionKind.FILE_ISSUE, payload, true)))
-                .isEqualTo(LOOKS_AGAIN);
+        assertThat(file(true)).isEqualTo(LOOKS_AGAIN);
         verify(issues, never()).create(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldTakeTheFiledIssueWhenALaterAttemptHasNoMark() {
+        when(issues.findByMarker(PUBLIC, reportId.toString(), SINCE)).thenReturn(Optional.of(ISSUE));
+
+        assertThat(file(false)).isEqualTo(new ActionResult.Done(fileRef(null)));
+        verify(issues, never()).create(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldLookAgainForTheFiledIssueWhenGitHubRefusesTheLook() {
+        when(issues.findByMarker(PUBLIC, reportId.toString(), SINCE))
+                .thenThrow(new ProductFeedbackIssues.Refused("no"));
+
+        assertThat(file(true)).isEqualTo(LOOKS_AGAIN);
+    }
+
+    @Test
+    void shouldTakeTheMovedIssueWhenALaterAttemptHasNoMark() {
+        when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE)).thenReturn(Optional.of(MOVED_ISSUE));
+
+        assertThat(transferAdapter().execute(attempt(ActionKind.TRANSFER_ISSUE, transferPayload(), false)))
+                .isInstanceOf(ActionResult.Done.class);
+        verify(updates, never()).transfer(any(), any());
+    }
+
+    @Test
+    void shouldLookAgainForTheMovedIssueWhenGitHubRefusesTheLook() {
+        when(issues.findByMarker(PRIVATE, reportId.toString(), SINCE))
+                .thenThrow(new ProductFeedbackIssues.Refused("no"));
+
+        assertThat(transferAdapter().execute(attempt(ActionKind.TRANSFER_ISSUE, transferPayload(), true)))
+                .isEqualTo(LOOKS_AGAIN);
     }
 
     @ParameterizedTest
@@ -1253,6 +1282,13 @@ class ProductFeedbackRestoreCheckTest {
                 .clean(
                         attempt(ActionKind.CLEANUP_ISSUE, new CleanupIssueAdapter.Payload(row.getId()), false),
                         row.getId());
+    }
+
+    private ActionResult file(boolean writeStarted) {
+        var adapter = new FileIssueAdapter(issues, mock(FilingService.class), destinations, mapper);
+        var payload = new FileIssueAdapter.Payload(
+                reportId, 1, PUBLIC, SINCE, new FileIssueAdapter.IssueText("title", "body", null));
+        return adapter.execute(attempt(ActionKind.FILE_ISSUE, payload, writeStarted));
     }
 
     private CheckResult fileCheck() {
