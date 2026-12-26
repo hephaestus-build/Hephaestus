@@ -213,7 +213,7 @@ const FEEDBACK_WORDS = {
 	},
 	NO_FEEDBACK: {
 		work: "Hephaestus has no comment on the work to show here.",
-		personal: "There is no personal feedback for you from this review.",
+		personal: "Hephaestus has no personal feedback from this review to show here.",
 	},
 	NOT_WRITTEN: {
 		work: "Hephaestus could not write its comment on the work.",
@@ -229,8 +229,6 @@ const FEEDBACK_WORDS = {
 	NOT_ENABLED: "Personal feedback was turned off for this work.",
 	NO_LINKED_AUTHOR: "Hephaestus could not link the author to an account.",
 	PERSON_NOT_ELIGIBLE: "You could not receive personal feedback at the time of this review.",
-	WITHHELD: "Hephaestus withheld your personal feedback.",
-	NO_LONGER_STORED: "What Hephaestus recorded for you is no longer stored.",
 } satisfies Record<
 	(typeof ReviewFeedbackOutcomeSchema.examples)[number],
 	string | Record<"work" | "personal", string>

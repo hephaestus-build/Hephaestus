@@ -29,8 +29,6 @@ public record FeedbackAfterReviewDTO(
         NOTHING_TO_SAY,
         NOT_ENABLED,
         NO_LINKED_AUTHOR,
-        PERSON_NOT_ELIGIBLE,
-        WITHHELD,
-        NO_LONGER_STORED
+        PERSON_NOT_ELIGIBLE
     }
 }

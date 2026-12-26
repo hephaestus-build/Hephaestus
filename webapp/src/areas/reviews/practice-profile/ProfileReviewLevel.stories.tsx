@@ -430,11 +430,3 @@ export const NoLinkedAuthor = meta.story({
 export const PersonNotEligible = meta.story({
 	args: withFeedback({ work: "NO_FEEDBACK", personal: "PERSON_NOT_ELIGIBLE" }),
 });
-
-export const FeedbackWithheld = meta.story({
-	args: withFeedback({ work: "NO_FEEDBACK", personal: "WITHHELD" }),
-});
-
-export const FeedbackNoLongerStored = meta.story({
-	args: withFeedback({ work: "NO_FEEDBACK", personal: "NO_LONGER_STORED" }),
-});

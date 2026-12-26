@@ -57,6 +57,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -170,7 +171,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                                     .afterReviews(ws, ids, true)
                                     .get(reviewId))
                             .personal())
-                    .isEqualTo(Outcome.WITHHELD);
+                    .isEqualTo(Outcome.NO_FEEDBACK);
             store.prepareAll(
                     ws, reviewId, List.of(withheld(supportingResult.getId(), FeedbackStopReason.NOT_COMPOSED)));
             assertThat(Objects.requireNonNull(feedbackOfResults
@@ -193,18 +194,25 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         }
     }
 
-    @Test
-    void shouldShowWhenThePersonalTextIsNoLongerStored() {
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackStopReason.class,
+            names = {"PERSON_SUPPRESSED", "FEEDBACK_OFF", "FEEDBACK_ON_REQUEST"})
+    @NullSource
+    void shouldGiveOneAnswerWhenThereIsNoPersonalFeedbackToShow(@Nullable FeedbackStopReason reason) {
         var before = SecurityContextHolder.getContext();
         try {
             SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                     Long.toString(developerId), new String[0], "review-reader"));
-            record(reviewId, developerId, "FEEDBACK", null);
-            assertThat(Objects.requireNonNull(feedbackOfResults
-                                    .afterReviews(workspace.getId(), List.of(reviewId), true)
-                                    .get(reviewId))
-                            .personal())
-                    .isEqualTo(Outcome.NO_LONGER_STORED);
+            long ws = workspace.getId();
+            var ids = List.of(reviewId);
+            var missing = json.writeValueAsString(
+                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
+            if (reason == null) record(reviewId, developerId, "FEEDBACK", null);
+            else store.prepareAll(ws, reviewId, List.of(withheld(supportingResult.getId(), reason)));
+            var decision = Objects.requireNonNull(
+                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
+            assertThat(json.writeValueAsString(decision)).isEqualTo(missing);
         } finally {
             SecurityContextHolder.setContext(before);
         }

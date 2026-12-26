@@ -52,9 +52,6 @@ class ReviewFeedbackRead {
      */
     private static Outcome outcome(List<Fact> facts, boolean personal) {
         boolean pending = false;
-        boolean stored = false;
-        boolean hasText = false;
-        boolean withheld = false;
         boolean notWritten = false;
         String reason = null;
         for (var fact : facts) {
@@ -67,22 +64,18 @@ class ReviewFeedbackRead {
                                 && (state == FeedbackState.READY
                                         || state == FeedbackState.REPLACED
                                         || state == FeedbackState.FAILED))) return Outcome.FEEDBACK;
-                hasText = true;
                 pending |= state == FeedbackState.UNCONFIRMED;
                 if (personal && state == FeedbackState.WITHHELD) {
-                    withheld = true;
                     notWritten |= fact.getStopReason() == FeedbackStopReason.NOT_COMPOSED
                             || fact.getStopReason() == FeedbackStopReason.STEP_LIMIT;
                 }
             } else {
                 pending |= "OPEN".equals(fact.getRecordState());
-                stored |= "FEEDBACK".equals(fact.getRecordState());
                 reason = fact.getReason();
             }
         }
         if (pending) return Outcome.PENDING;
-        if (withheld) return notWritten ? Outcome.NOT_WRITTEN : Outcome.WITHHELD;
-        if (personal && stored && !hasText) return Outcome.NO_LONGER_STORED;
+        if (notWritten) return Outcome.NOT_WRITTEN;
         return reason(reason, personal);
     }
 

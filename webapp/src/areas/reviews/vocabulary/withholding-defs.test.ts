@@ -64,8 +64,8 @@ describe("feedback after a review", () => {
 		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOTHING_TO_SAY" }, "personal")).toBe(
 			"Hephaestus has no personal feedback to show for this review.",
 		);
-		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_LONGER_STORED" }, "personal")).toBe(
-			"What Hephaestus recorded for you is no longer stored.",
+		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_FEEDBACK" }, "personal")).toBe(
+			"Hephaestus has no personal feedback from this review to show here.",
 		);
 	});
 });
