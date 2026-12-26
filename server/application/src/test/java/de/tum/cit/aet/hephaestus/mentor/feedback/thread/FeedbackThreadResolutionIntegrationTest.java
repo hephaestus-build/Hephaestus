@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -61,6 +62,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
@@ -144,6 +146,9 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
 
     @Autowired
     FeedbackVisibilityService visibility;
+
+    @Autowired
+    FeedbackThreadResolver resolver;
 
     @Autowired
     FeedbackThreadEvidence threadEvidence;
@@ -303,7 +308,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(resolution(thread).getActor()).isEqualTo(Threads.BOT);
 
         var scope = new PersonScope(tokenOwner, List.of(), List.of());
-        assertThat(actors.export(actors.select(scope), scope))
+        assertThat(PersonDataBundles.records(actors, actors.select(scope), scope))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("actor").asString()).isEqualTo(Threads.BOT));
         assertThat(eraseActors(actors, tokenOwner)).isEqualTo(1);
@@ -531,6 +536,39 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(reopening.isResolved()).isFalse();
         assertThat(run(reopening)).containsInstanceOf(ActionResult.Done.class);
         assertThat(provider.threads).containsEntry(thread, false);
+    }
+
+    @Test
+    void shouldIgnoreALateMarkAfterItsRemovalEvenWhenTheProofNoLongerChains() {
+        long ws = scenario.workspace().getId();
+        var first = sealed("late1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        var proof = sealed(
+                "late2",
+                20,
+                ResultOutcome.MET,
+                c -> withProblems(c, List.of()),
+                cited -> CapturedTextProbe.Presence.GONE);
+        assertThat(run(resolution(thread))).containsInstanceOf(ActionResult.Done.class);
+        var mark = store.mark(ws, proof, ResultMarkKind.INCORRECT, developer, "The fix is not there.");
+        var added = new ResultMarkChanged(mark, ws, proof, ResultMarkKind.INCORRECT, false, Instant.now());
+        var removed = new ResultMarkChanged(mark, ws, proof, ResultMarkKind.INCORRECT, true, Instant.now());
+        resolver.marked(added);
+        assertThat(resolution(thread).isResolved()).isFalse();
+        assertThat(store.removeMark(ws, mark, developer, "Checked the fix")).isTrue();
+        resolver.marked(removed);
+        var restored = resolution(thread);
+        assertThat(restored.isResolved()).isTrue();
+
+        // Without current proof the existing resolution stays, unless the proof really has an incorrect mark.
+        jdbc.update("""
+                UPDATE review_practice SET method = COALESCE(method, '{}'::jsonb) || '{"epoch": 99}'::jsonb
+                WHERE review_id = (SELECT review_id FROM result WHERE id = ?)
+                """, proof);
+        resolver.marked(added);
+        resolver.marked(added);
+        assertThat(resolution(thread).getGeneration()).isEqualTo(restored.getGeneration());
+        assertThat(resolution(thread).isResolved()).isTrue();
     }
 
     @Test

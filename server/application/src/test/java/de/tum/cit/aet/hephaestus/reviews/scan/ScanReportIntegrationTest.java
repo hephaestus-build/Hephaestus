@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -1802,7 +1803,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         var selection = copies.select(person);
 
-        assertThat(copies.export(selection, person))
+        assertThat(PersonDataBundles.records(copies, selection, person))
                 .singleElement()
                 .satisfies(row ->
                         assertThat(row.toString()).contains("outline-person", "team-1", "\"made_change\":false"));

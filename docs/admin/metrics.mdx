@@ -687,7 +687,7 @@ One instance-wide lock orders every removal of team message and team guidance te
 | `integration_gauge_read_timestamp_seconds` | Gauge | `gauge` | Unix time when this server last read the stored rows behind the gauge. The start of the server before the first good read |
 
 `kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
-`problem` is `credential_unreadable`, `credential_refused`, `credential_shared`, `credential_expiring`, `provider_suspended`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
+`problem` is `credential_unreadable`, `credential_refused`, `credential_shared`, `credential_expiring`, `provider_suspended`, `provider_refused`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
 A connection with more than one problem counts once for each.
 The labels name no workspace.
 
@@ -723,7 +723,13 @@ To start the check again for later refusals, disconnect Slack and connect it aga
 The count goes down when an admin replaces the credential.
 For GitLab, Slack and Outline, it also goes down when the provider accepts the old credential again.
 
+`provider_refused` counts the connections of a GitHub App that get no token.
+GitHub answered the request for a token with status `403`, the answer names no rate limit, and the installation is not suspended.
+A suspended installation counts as `provider_suspended`.
+The count goes down when GitHub gives a server a new token for the installation, or tells it that the installation is suspended.
+
 `HephaestusConnectionCredentialRefused` reads `credential_refused`, and `HephaestusConnectionCredentialShared` reads `credential_shared`.
+`HephaestusConnectionProviderRefused` reads `provider_refused`.
 The [alert response](./production-operations-runbook#alert-response) states the action.
 
 ## Repository sync metrics

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,8 +10,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -20,7 +20,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,7 +35,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
 
     private AccountExportRepository repository;
     private AccountRepository accounts;
-    private ExportBundleAssembler assembler;
+    private ExportRunner assembler;
     private ObjectMapper objectMapper;
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final PrivacyJobMetrics metrics = new PrivacyJobMetrics(registry);
@@ -45,7 +44,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         repository = mock(AccountExportRepository.class);
-        assembler = mock(ExportBundleAssembler.class);
+        assembler = mock(ExportRunner.class);
         objectMapper = mock(ObjectMapper.class);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         when(transactionManager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
@@ -55,15 +54,6 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
                 repository,
                 accounts,
                 assembler,
-                new ErasableExportSources(
-                        accountId -> List.of(),
-                        accountId -> List.of(),
-                        mock(AccountFeedbackExport.class),
-                        ignored -> null,
-                        ignored -> List.of(),
-                        ignored -> List.of(),
-                        ignored -> List.of(),
-                        ignored -> List.of()),
                 objectMapper,
                 new AccountExportWriter(repository, accounts, clock),
                 metrics,
@@ -88,31 +78,8 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
     void shouldSetPayloadExpiryAndReadyWhenGenerationSucceeds() {
         AccountExport export = existingExport();
         when(accounts.lockStatusForShare(ACCOUNT_ID)).thenReturn(Optional.of(Account.Status.ACTIVE.name()));
-        ExportBundle.Profile profile =
-                new ExportBundle.Profile(Long.toString(ACCOUNT_ID), "User", null, null, "ACTIVE", NOW, false);
-        ExportBundle bundle = new ExportBundle(
-                ExportBundle.SCHEMA_VERSION,
-                NOW,
-                profile,
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                List.of(),
-                null,
-                null,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of());
-        when(assembler.assemble(ACCOUNT_ID)).thenReturn(bundle);
+        var bundle = new ObjectMapper().createObjectNode();
+        when(assembler.render(new Current(ACCOUNT_ID), null)).thenReturn(bundle);
         when(objectMapper.writeValueAsBytes(bundle)).thenReturn(new byte[] {1, 2, 3});
 
         worker.generate(EXPORT_ID, ACCOUNT_ID);
@@ -136,7 +103,8 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
     @Test
     void shouldMarkFailedAndClearPayloadWhenAssemblyFails() {
         AccountExport export = existingExport();
-        when(assembler.assemble(ACCOUNT_ID)).thenThrow(new RuntimeException("db unavailable"));
+        when(accounts.lockStatusForShare(ACCOUNT_ID)).thenReturn(Optional.of(Account.Status.ACTIVE.name()));
+        when(assembler.render(new Current(ACCOUNT_ID), null)).thenThrow(new RuntimeException("db unavailable"));
 
         worker.generate(EXPORT_ID, ACCOUNT_ID);
 
@@ -153,8 +121,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
     @Test
     void shouldMarkFailedWhenThePublicationLookupFails() {
         pendingExport();
-        var bundle = mock(ExportBundle.class);
-        when(assembler.assemble(ACCOUNT_ID)).thenReturn(bundle);
+
         // The export row lookup fails before the writer builds the payload.
         when(accounts.lockStatusForShare(ACCOUNT_ID)).thenReturn(Optional.of(Account.Status.ACTIVE.name()));
         AccountExport export = new AccountExport(ACCOUNT_ID);
@@ -178,15 +145,12 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
         pendingExport();
         AccountExport export = new AccountExport(ACCOUNT_ID);
         AccountExport rolledBack = new AccountExport(ACCOUNT_ID);
-        var bundle = mock(ExportBundle.class);
+        var bundle = new ObjectMapper().createObjectNode();
         when(accounts.lockStatusForShare(ACCOUNT_ID)).thenReturn(Optional.of(Account.Status.ACTIVE.name()));
         when(repository.lockByIdAndAccountId(EXPORT_ID, ACCOUNT_ID))
                 .thenReturn(Optional.of(export))
                 .thenReturn(Optional.of(rolledBack));
-        when(assembler.assemble(ACCOUNT_ID)).thenReturn(bundle);
-        when(bundle.withErasableSources(new ExportBundle.ErasableSources(
-                        List.of(), List.of(), List.of(), List.of(), null, List.of(), List.of(), List.of(), List.of())))
-                .thenReturn(bundle);
+        when(assembler.render(new Current(ACCOUNT_ID), null)).thenReturn(bundle);
         when(objectMapper.writeValueAsBytes(bundle)).thenReturn(new byte[] {1});
         when(repository.save(export)).thenThrow(new IllegalStateException("save failed"));
 
@@ -231,7 +195,7 @@ class ExportGenerationWorkerTest extends BaseUnitTest {
         worker.generate(EXPORT_ID, ACCOUNT_ID);
 
         verify(repository, never()).save(any());
-        verify(assembler, never()).assemble(eq(ACCOUNT_ID));
+        verify(assembler, never()).render(new Current(ACCOUNT_ID), null);
         assertThat(registry.get("privacy.job.completed")
                         .tags("job", "export_generation", "outcome", "failure")
                         .counter()

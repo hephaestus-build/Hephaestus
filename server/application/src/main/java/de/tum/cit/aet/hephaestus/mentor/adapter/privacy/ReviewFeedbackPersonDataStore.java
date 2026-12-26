@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
@@ -17,7 +17,7 @@ import tools.jackson.databind.ObjectMapper;
  * binding, so it reaches the records only through the functions that compare the bound account.
  */
 record ReviewFeedbackPersonDataStore(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper)
-        implements PersonDataContributor {
+        implements PersonDataCatalog.Store {
     @Override
     public String store() {
         return "review_feedback";

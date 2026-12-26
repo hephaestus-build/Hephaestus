@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
@@ -206,7 +207,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow();
         var subject = new PersonScope(ownerId, List.of(), List.of());
 
-        assertThat(memberships.export(memberships.select(subject), subject))
+        assertThat(PersonDataBundles.records(memberships, memberships.select(subject), subject))
                 .singleElement()
                 .satisfies(row -> assertThat(row.get("workspace_id").asLong()).isEqualTo(teamId));
         // The conversation copy store deletes the sandboxes of both, the personal space's too.
@@ -220,10 +221,12 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(selected.rows())
                 .singleElement()
                 .satisfies(row -> assertThat(row.columns()).containsEntry("id", Long.toString(spaceId)));
-        assertThat(spaces.export(selected, subject)).singleElement().satisfies(row -> {
-            assertThat(row.get("slug").asString()).isEqualTo(slug);
-            assertThat(row.propertyNames()).containsExactlyInAnyOrder("slug", "created_at");
-        });
+        assertThat(PersonDataBundles.records(spaces, selected, subject))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.get("slug").asString()).isEqualTo(slug);
+                    assertThat(row.propertyNames()).containsExactlyInAnyOrder("slug", "created_at");
+                });
     }
 
     /**

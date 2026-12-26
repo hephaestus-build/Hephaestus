@@ -8,6 +8,7 @@ import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -105,7 +106,7 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
                                 pendingElsewhere.toString(),
                                 "workspace_id",
                                 Long.toString(otherCourse.workspace())));
-        var export = store.export(selection, scope);
+        var export = PersonDataBundles.records(store, selection, scope);
         assertThat(export)
                 .allSatisfy(row -> {
                     assertThat(row.propertyNames())
@@ -157,7 +158,7 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
 
         var store = store(STORE);
         var scope = new PersonScope(subject, List.of(), List.of());
-        assertThat(store.export(store.select(scope), scope))
+        assertThat(PersonDataBundles.records(store, store.select(scope), scope))
                 .extracting(
                         row -> row.path("id").asString(),
                         row -> row.path("provider_registration_id").asString(),
@@ -190,7 +191,7 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
 
         accountService.unlinkIdentity(subject, disconnected);
 
-        assertThat(store.export(beforeDisconnect, scope))
+        assertThat(PersonDataBundles.records(store, beforeDisconnect, scope))
                 .extracting(row -> row.path("id").asString())
                 .containsExactly(applied.toString());
         // The disconnect changes what the preview listed, so the administrator previews again.

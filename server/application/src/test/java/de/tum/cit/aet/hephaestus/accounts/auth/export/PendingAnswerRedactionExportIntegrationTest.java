@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
@@ -12,8 +10,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -66,10 +66,10 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
     private PracticeModelTestFixtures modelFixtures;
 
     @Autowired
-    private AccountFeedbackExport feedbackExport;
+    private FeedbackExportAdapter feedbackExport;
 
     @Autowired
-    private AccountConversationExport conversations;
+    private ConversationExportAdapter conversations;
 
     @Autowired
     private PendingAnswerRedactions pendingAnswers;
@@ -400,7 +400,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             ownerScope.ofJob(account);
             return conversations.messages(account).stream()
-                    .map(AccountConversationExport.Message::text)
+                    .map(ConversationExportAdapter.Message::text)
                     .toList();
         }));
     }

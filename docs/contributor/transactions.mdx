@@ -307,7 +307,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
 - **The recovery of a repository removal.** It takes no removal lock, because it runs with background work off.
 - **The seal post of a team.** Its commit writes the team's guidance after the commit's own locks and before the post.
-  It holds the source versions and then the source results, shared.
+  The seal holds the sources for the post and all guidance revisions together (`Results.holdForTeam`).
+  Reviews first asks Work to hold the submitted versions (`SubmittedVersions.holdAll`).
+  Then Reviews holds the results.
   Then the seal takes the team redaction lock shared, once, before the first guidance entry row.
   A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
   The team feedback row and the discussion thread come last.
@@ -387,6 +389,11 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It also stops the resumed composition of a review that has ended.
   When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
+- A team post, a guidance revision and a private answer about team work hold the submitted versions before the results.
+  Each hold takes shared locks in ID order, before the thread, guidance entry or conversation tree.
+  `Results.holdForTeam` locks only results of the team, including the results of the problems that a post names.
+  A second statement checks the locked results for incorrect marks and loss of text.
+  An earlier result can still supply text after it ends.
 - Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
   Composition also holds the results of the queued conversation feedback that a text replaces.
   It does not hold a result that only a replaced practice-page card rests on, and a repair does not hold one that only the corrected text rests on.
