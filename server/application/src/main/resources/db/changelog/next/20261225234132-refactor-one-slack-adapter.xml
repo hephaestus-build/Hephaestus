@@ -19,7 +19,7 @@ BEGIN
           AND NEW.write_started_at = OLD.write_started_at)
       OR (NEW.slack_retry_block = 'REPEATED' AND OLD.restore_outcome IS NULL
           AND NEW.state = 'ADMITTED' AND NEW.write_started_at IS NULL AND NEW.seen = 'NOTHING'
-          AND starts_with(OLD.delivery_key, 'slack:v1:'))), false) THEN
+          AND starts_with(OLD.delivery_key, 'slack:v1:')))), false) THEN
   RAISE EXCEPTION 'a Slack answer permits only one further post' USING ERRCODE='55000';
  END IF;
  IF NEW.subject_account_id IS DISTINCT FROM OLD.subject_account_id
