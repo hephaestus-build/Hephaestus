@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.contributors;
+package de.tum.cit.aet.hephaestus.operations.contributors;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;

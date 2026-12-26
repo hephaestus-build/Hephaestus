@@ -3,4 +3,4 @@
  */
 @org.springframework.modulith.NamedInterface("contributors")
 @org.jspecify.annotations.NullMarked
-package de.tum.cit.aet.hephaestus.work.contributors;
+package de.tum.cit.aet.hephaestus.operations.contributors;

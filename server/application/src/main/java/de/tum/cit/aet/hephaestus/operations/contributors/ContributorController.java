@@ -1,7 +1,8 @@
-package de.tum.cit.aet.hephaestus.work.contributors;
+package de.tum.cit.aet.hephaestus.operations.contributors;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Controller for Hephaestus project contributor information.
  * This is a public endpoint used by the about page.
  */
+@ConditionalOnServerRole
 @RestController
 @RequestMapping("/contributors")
 @RequiredArgsConstructor

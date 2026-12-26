@@ -135,8 +135,6 @@ de.tum.cit.aet.hephaestus.aimodels.usage.NewWorkspaceBudgetService
 de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository
-de.tum.cit.aet.hephaestus.work.contributors.ContributorController
-de.tum.cit.aet.hephaestus.work.contributors.github.ContributorService
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.countChangedSinceInCoverage(java.util.UUID, long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.accounts.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DuePage, int)
@@ -288,6 +286,8 @@ de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitBucketSweeper
 de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyChallengeRepository
 de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyCredentialRepository
 de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRecoveryCodeRepository
+de.tum.cit.aet.hephaestus.operations.contributors.ContributorController
+de.tum.cit.aet.hephaestus.operations.contributors.github.ContributorService
 de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsController
 de.tum.cit.aet.hephaestus.platform.persistence.DatabaseSizeMonitor
 de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrierMonitor

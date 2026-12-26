@@ -33,7 +33,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void contributorsDoesNotDependOnPractices() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..work.contributors..")
+                    .resideInAPackage("..operations.contributors..")
                     .should()
                     .dependOnClassesThat(PRACTICE_CODE)
                     .because("Contributors module should not depend on practices");
@@ -47,7 +47,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void contributorsDoesNotDependOnConversation() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..work.contributors..")
+                    .resideInAPackage("..operations.contributors..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("..conversation..")
@@ -73,7 +73,10 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
-                            "..activity..", "..conversation..", "..delivery.notification..", "..work.contributors..")
+                            "..activity..",
+                            "..conversation..",
+                            "..delivery.notification..",
+                            "..operations.contributors..")
                     .because("Account is a foundational module - feature modules depend on it");
             rule.check(classes);
         }
@@ -116,7 +119,7 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..activity..",
                             "..conversation..",
                             "..delivery.notification..",
-                            "..work.contributors..",
+                            "..operations.contributors..",
                             "de.tum.cit.aet.hephaestus.work.workspace..",
                             "de.tum.cit.aet.hephaestus.workspaces..")
                     .because("The platform is a foundation layer - should not depend on feature modules");

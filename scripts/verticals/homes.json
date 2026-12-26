@@ -373,6 +373,8 @@
 		"reviews.practices.trace": "reviews.trace",
 		"reviews.practices.trace.dto": "reviews.trace.dto",
 		"work.agent.context": "work.context",
+		"work.contributors": "operations.contributors",
+		"work.contributors.github": "operations.contributors.github",
 		"work.framework": "work.registry",
 		"work.integration.chat.item": "work.chat.item",
 		"work.integration.core.api": "work.api",

@@ -12,6 +12,7 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessage is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageSource is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamThread is an entity
+de.tum.cit.aet.hephaestus.operations.contributors.ContributorController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseActivation is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseStart is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Problem is an entity
@@ -144,7 +145,6 @@ de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController is a controller
 de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController is a controller
 de.tum.cit.aet.hephaestus.operations.release.ReleaseAdminController is a controller
 de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController is a controller
-de.tum.cit.aet.hephaestus.work.contributors.ContributorController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamVersionController is a controller
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionController is a controller
