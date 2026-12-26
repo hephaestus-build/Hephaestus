@@ -660,7 +660,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         assertThat(waited).isTrue();
         assertThat(started.isPresent()).as("the send started").isEqualTo(sendFirst);
-        started.ifPresent(attempt -> attempt.apply(sender.adapter()));
+        started.ifPresent(attempt -> assertThat(attempt.apply(sender.adapter())).isNotNull());
         sendUntilItEnds();
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
@@ -702,7 +702,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
         assertThat(started.isPresent()).as("the send started").isEqualTo(sendFirst);
         assertThat(queued).as("the new send").isEqualTo(!sendFirst);
-        started.ifPresent(attempt -> attempt.apply(sender.adapter()));
+        started.ifPresent(attempt -> assertThat(attempt.apply(sender.adapter())).isNotNull());
         sendUntilItEnds();
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(provider.summaryCreates).isEqualTo(1);
