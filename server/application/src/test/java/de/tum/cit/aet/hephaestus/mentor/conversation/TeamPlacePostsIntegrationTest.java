@@ -464,9 +464,9 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     private Results.Held hold(Chosen seen) {
-        return Objects.requireNonNull(transactions.execute(
-                status -> results.holdForTeam(place.id(), team, List.of(), List.of(seen.result()), List.of())
-                        .get(seen.result())));
+        var held = Objects.requireNonNull(transactions.execute(
+                status -> results.holdForTeam(place.id(), team, List.of(), List.of(seen.result()), List.of())));
+        return Objects.requireNonNull(held.get(seen.result()));
     }
 
     private int change(Chosen seen, Change change) {
