@@ -316,8 +316,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         link(theirs, place, other);
         long unlinked = commit(repository, "b", place);
 
-        for (long commit : List.of(theirs, unlinked))
-            erasure.markActors(commit, place == Place.AUTHOR, false, place == Place.COMMITTER);
+        for (long commit : List.of(theirs, unlinked)) mark(commit, place == Place.AUTHOR, place == Place.COMMITTER);
 
         assertThat(marksOf(theirs)).isEqualTo("false false false");
         assertThat(emailsOf(theirs)).contains(ERASED);
@@ -334,7 +333,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", ERASED, commit);
         link(commit, linked, other);
 
-        erasure.markActors(commit, true, false, true);
+        mark(commit, true, true);
 
         assertThat(marksOf(commit)).isEqualTo("false false false");
         assertThat(textOf(commit)).isEqualTo("Headline Body");
@@ -369,6 +368,11 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         erasure.removeEmail(provider, ERASED);
 
         assertThat(emailsOf(commit)).containsOnly(OTHER);
+    }
+
+    private void mark(long commit, boolean author, boolean committer) {
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> erasure.markActors(commit, author, false, committer));
     }
 
     private void link(long commit, Place place, long person) {
