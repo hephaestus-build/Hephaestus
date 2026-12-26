@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewReadinessBlocker;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -44,7 +44,7 @@ public class MemberReviewReadinessService {
     private final MembershipReviewSelection selection;
     private final MemberAiReadiness ai;
     private final ReviewPracticeQueries practices;
-    private final PracticeItemOptions items;
+    private final ItemDescriptorRegistry items;
 
     public MemberReviewReadinessDTO readiness(long workspaceId, long accountId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();

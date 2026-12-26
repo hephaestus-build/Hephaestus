@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 class FeedbackRestoreLookup {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
+    private final FeedbackBasisRepository basis;
     private final Evidence evidence;
     private final ItemIndexService items;
     private final GitProviderRegistry actors;
@@ -38,6 +40,9 @@ class FeedbackRestoreLookup {
 
     /**
      * @param work what the marker reader needs to find the work at its provider
+     * @param withheldParts the parts that only a mark holds back. The mark can be newer than their post, so a found one is
+     *     recorded, but the check does not wait for one.
+     * @param problemIds the problems of the feedback. The key of each of its posts contains their digest.
      * @param ownLane the lane of the action under check, else the lane in the stored markers of started copies. A claim
      *     of the developer's account keeps it, although a new copy of the claimed account gets another one.
      * @param ownKeys the action's key and the stored keys of copies the check needs to verify
@@ -53,6 +58,8 @@ class FeedbackRestoreLookup {
             long accountId,
             List<Long> candidateAccounts,
             List<String> expectedParts,
+            List<String> withheldParts,
+            List<UUID> problemIds,
             String ownLane,
             Set<String> ownKeys,
             int ownGeneration,
@@ -141,6 +148,11 @@ class FeedbackRestoreLookup {
                 row.getDeveloperId(),
                 List.copyOf(accounts),
                 expectedParts(work.target(), workCopies, deliveryKey, reconciling),
+                workCopies.stream()
+                        .filter(FeedbackRestoreLookup::withheldByMark)
+                        .map(FeedbackRestoreLookup::part)
+                        .toList(),
+                basis.findProblemIds(workspaceId, feedbackId),
                 ownLane,
                 Set.copyOf(ownKeys),
                 ownGeneration,
@@ -191,6 +203,13 @@ class FeedbackRestoreLookup {
 
     static boolean awaitsReceipt(FeedbackCopy copy) {
         return copy.getState() == FeedbackCopyState.PLANNED || copy.getState() == FeedbackCopyState.WRITE_STARTED;
+    }
+
+    /** Whether a mark holds back a copy that has no write. A post after the recovery point can still have put it there. */
+    static boolean withheldByMark(FeedbackCopy copy) {
+        return copy.getState() == FeedbackCopyState.WITHHELD
+                && copy.getStopReason() == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                && copy.getWriteStartedAt() == null;
     }
 
     static String part(FeedbackCopy copy) {

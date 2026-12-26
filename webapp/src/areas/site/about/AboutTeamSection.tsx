@@ -19,7 +19,7 @@ export function AboutTeamSection({
 }: AboutTeamSectionProps) {
 	return (
 		<section id="team" aria-labelledby="about-team-heading" className="space-y-5">
-			<h2 id="about-team-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">
+			<h2 id="about-team-heading" className="type-display text-2xl sm:text-3xl">
 				People
 			</h2>
 			<ProjectManagerCard projectManager={projectManager} />

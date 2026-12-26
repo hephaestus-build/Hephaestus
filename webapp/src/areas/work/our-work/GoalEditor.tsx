@@ -78,7 +78,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 	return (
 		<section aria-labelledby="goal-heading" className="max-w-2xl space-y-4">
 			<div className="space-y-1">
-				<h2 id="goal-heading" className="text-xl font-semibold">
+				<h2 id="goal-heading" className="type-display text-xl">
 					Your goal
 				</h2>
 				<p className="text-sm text-muted-foreground">

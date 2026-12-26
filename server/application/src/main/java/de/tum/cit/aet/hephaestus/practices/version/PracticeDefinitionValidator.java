@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.HashSet;
 import java.util.List;
@@ -18,7 +19,7 @@ public class PracticeDefinitionValidator {
     private static final Pattern RESULT_WORD =
             Pattern.compile("\\b(?:MET|NOT_MET|DOES_NOT_APPLY|COULD_NOT_DETERMINE)\\b");
     private final ClasspathSourceCatalogRegistry sources;
-    private final PracticeItemOptions items;
+    private final ItemDescriptorRegistry items;
 
     /** Validates a definition that a person authored: it must pin the current source contract. */
     public void validate(ItemKind kind, PracticeDefinition definition) {

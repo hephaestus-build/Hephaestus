@@ -20,12 +20,15 @@ interface ReplaceStillOptions {
 /**
  * Puts the living flame in the place of the still picture in `host`, once `host` is on the screen and
  * the page is idle. With reduced motion, and wherever the flame cannot start, the picture stays.
- * Returns the function that ends it.
+ * Returns a cleanup function when it can observe the figure.
  */
 export function replaceStill(
 	host: HTMLElement,
 	{ className, onChange }: ReplaceStillOptions,
-): () => void {
+): (() => void) | undefined {
+	if (typeof IntersectionObserver === "undefined") {
+		return undefined;
+	}
 	const reduced = window.matchMedia(REDUCED_MOTION);
 	let end: (() => void) | undefined;
 

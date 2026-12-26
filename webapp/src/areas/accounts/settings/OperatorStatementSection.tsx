@@ -21,7 +21,7 @@ export interface OperatorStatementSectionProps {
 export function OperatorStatementSection({ state }: OperatorStatementSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby="operator-statement-heading">
-			<h2 id="operator-statement-heading" className="text-xl font-semibold">
+			<h2 id="operator-statement-heading" className="type-display text-xl">
 				Who runs this server
 			</h2>
 			{state.status === "loading" && (

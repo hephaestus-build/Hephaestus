@@ -42,8 +42,8 @@ export async function expectSectionLines(root: HTMLElement, lines: number) {
 	}
 }
 
-/** The size of a section heading on a practice surface and a record sheet, `Section size="lg"`. */
-const SECTION_HEADING = { fontSize: "20px", fontWeight: "600" } as const;
+/** A large section uses the display face at text-xl. Subsection labels keep their own weight. */
+const SECTION_HEADING = { fontSize: "20px", fontWeight: "650" } as const;
 
 function stackSections(root: HTMLElement): HTMLElement[] {
 	const stack = root.querySelector<HTMLElement>('[data-slot="section-stack"]');

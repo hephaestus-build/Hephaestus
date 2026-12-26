@@ -5,11 +5,12 @@
   </h1>
   <!-- The headline, the tagline, the lead and the scope line: docs/contributor/practice-feedback-language.mdx § Tagline and lead. -->
   <h3>Your personal AI mentor.</h3>
-  <p><strong>Get better at the work you already do.</strong> Hephaestus reads your pull requests and issues, and it can tell you what matters, why, and what to try next.</p>
+  <p><strong>Hephaestus gets to know you and helps you grow.</strong></p>
+  <p>Set a goal, talk through a decision, or practice a difficult conversation.</p>
   <p>Open source, from the Technical University of Munich. Works with GitHub and GitLab today.</p>
 
   <p>
-    <a href="https://docs.hephaestus.build/user/practice-feedback-example"><strong>See a worked example</strong></a> ·
+    <a href="https://docs.hephaestus.build/next/user/ask-hephaestus#try-something-out"><strong>What can I ask?</strong></a> ·
     <a href="https://docs.hephaestus.build/"><strong>Docs</strong></a> ·
     <a href="https://docs.hephaestus.build/admin/first-steps"><strong>Self-host</strong></a> ·
     <a href="#contributing"><strong>Contribute</strong></a>
@@ -23,7 +24,22 @@
   <p><a href="./FOUNDATIONS.md"><strong>Foundations</strong></a>: the purpose of Hephaestus and the principles behind it.</p>
 </div>
 
-## See it on one change
+## Before and after a difficult conversation
+
+You often say yes to deadlines you cannot meet.
+[Set a private goal](https://docs.hephaestus.build/next/user/our-work#your-goal) to give more realistic estimates.
+Choose the workspace where Hephaestus can use it in private answers in the app.
+Before your next meeting, ask Hephaestus to play a teammate who needs a demo today.
+
+<div align="center">
+  <img alt="You practice pushing back on a deadline. You offer charts today and filters on Friday. Hephaestus asks how you would find out what the customer needs for the demo." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="576">
+  <img alt="You practice pushing back on a deadline. You offer charts today and filters on Friday. Hephaestus asks how you would find out what the customer needs for the demo." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="576">
+</div>
+
+After the meeting, return to the conversation and tell Hephaestus what happened.
+You might ask, “We agreed on a smaller demo, but I still worked late. What did I miss when I estimated the work?”
+
+## Learn from a change you made
 
 A pull request fixes how a web shop rounds discounts, but adds no test.
 Hephaestus checks it against a practice, a way of working that the team agreed on: **Include tests with the change**.
@@ -36,21 +52,19 @@ The author adds the test, and the next review finds it.
 Other practices cover writing an issue someone can act on, reviewing a change, or handling failure.
 Hephaestus ships a catalog of practices, and a team can write its own.
 
-<div align="center">
-  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
-  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
-</div>
-
 ## How it works
 
-1. **It reads your work.**
+1. **You choose what to work on.**
+   [Talk through a decision](https://docs.hephaestus.build/next/user/ask-hephaestus#try-something-out) or practice what to say.
+   If your workspace gives you a [Mentoring Plan](https://docs.hephaestus.build/next/user/your-mentoring-plans), you can adjust the milestones for yourself.
+2. **Hephaestus can draw on your work.**
    It reads pull requests, merge requests, issues and reviews from connected repositories.
    It can also use selected Outline collections and messages in Slack channels where it announced monitoring.
    You can turn off use of your own channel messages.
-2. **It gives feedback on your team's practices.**
+3. **It gives feedback on your team's practices.**
    When a review finds a problem it can point to in your work, it can suggest a next step.
    Feedback can appear on your work, on your Practice profile, or in a conversation.
-3. **You decide what to do.**
+4. **You decide what to do.**
    Fix the work, ask Hephaestus why, ask for an example, or disagree.
    Your Practice profile keeps recurring feedback and what is going well, so you can find it again.
 
@@ -87,9 +101,9 @@ See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 | --- | --- | --- |
 | GitHub | Reviews pull requests, issues and code | The instance operator creates a GitHub App |
 | GitLab, gitlab.com or self-managed | Reviews merge requests, issues and code | The instance operator turns it on |
-| Slack | Conversations in direct messages, and monitored channels | The instance operator, then a workspace admin. For direct messages, each member links their own Slack account |
-| Outline | Reads selected collections during reviews | The instance operator, then a workspace admin |
-| Chrome extension | Shows your practice review beside the work | Your instance allows it |
+| Slack | Questions about team practices in direct messages, and monitored channels | The instance operator, then a workspace admin. For direct messages, each member links their own Slack account |
+| Outline | Uses selected documents in answers and reviews | The instance operator, then a workspace admin |
+| Chrome extension | Lets you request a review and find comments for you on GitHub and GitLab | Your instance allows it |
 
 [What connects to a workspace](https://docs.hephaestus.build/user/integrations#what-connects-to-a-workspace) has the details.
 

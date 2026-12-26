@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice.dto;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;

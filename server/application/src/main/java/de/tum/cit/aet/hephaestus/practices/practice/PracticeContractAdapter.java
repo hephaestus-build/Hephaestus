@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.practice;
 
+import static java.util.stream.Collectors.toUnmodifiableMap;
+
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
@@ -15,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +32,7 @@ import tools.jackson.databind.JsonNode;
 class PracticeContractAdapter implements PracticeVersions {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
+    private final PracticeGroupRepository groups;
     private final PracticeVersionService service;
     private final ReviewPracticeFilterRepository filters;
 
@@ -54,6 +58,27 @@ class PracticeContractAdapter implements PracticeVersions {
     public Set<Long> matching(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
         if (practiceSlug == null && groupSlug == null) return Set.of();
         return Set.copyOf(filters.matchingPracticeIds(workspaceId, practiceSlug, groupSlug));
+    }
+
+    @Override
+    public Map<Long, String> slugs(long workspaceId, Set<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        return practices.assignmentLabelsWithDrafts(workspaceId, practiceIds).stream()
+                .collect(toUnmodifiableMap(
+                        PracticeRepository.AssignmentLabel::id, PracticeRepository.AssignmentLabel::slug));
+    }
+
+    @Override
+    public boolean hasGroup(long workspaceId, String slug) {
+        return groups.existsByWorkspaceIdAndSlug(workspaceId, slug);
+    }
+
+    @Override
+    public Map<Long, Optional<String>> scannedKinds(long workspaceId, Set<Long> versionIds) {
+        if (versionIds.isEmpty()) return Map.of();
+        return versions.scanKinds(workspaceId, versionIds).stream()
+                .collect(toUnmodifiableMap(
+                        PracticeVersionRepository.ScanKind::getId, row -> Optional.ofNullable(row.getItemKind())));
     }
 
     @Override
