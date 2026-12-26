@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -34,9 +35,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private static final Logger log = LoggerFactory.getLogger(RepositorySyncTargets.class);
 
     private final RepositorySyncScope scope;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, SourceConnections sources) {
+    public RepositorySyncTargets(RepositorySyncScope scope, ActiveConnections sources) {
         this.scope = scope;
         this.sources = sources;
     }
@@ -273,8 +274,8 @@ public class RepositorySyncTargets implements SyncTargetProvider {
 
         long workspaceId = workspace.getId();
         var source = sources.findActive(workspaceId);
-        Long installationId = source.map(SourceConnection::installationId).orElse(null);
-        String serverUrl = source.map(SourceConnection::serverUrl).orElse(null);
+        Long installationId = source.flatMap(InstallationFacts::installationOf).orElse(null);
+        String serverUrl = source.map(ActiveConnection::serverUrl).orElse(null);
 
         SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
                 workspaceId, workspace.getWorkspaceSlug(), workspace.getDisplayName(), installationId);

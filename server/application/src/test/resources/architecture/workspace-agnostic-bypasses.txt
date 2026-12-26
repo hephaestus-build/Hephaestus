@@ -316,10 +316,8 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findWorksp
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findWorkspaceIdsOfAnotherAccount([Ljava.lang.Long;, java.lang.String, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
 de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch()
-de.tum.cit.aet.hephaestus.connections.connection.InstallationConnectionRepository.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup
-de.tum.cit.aet.hephaestus.connections.connection.StoredInstallationConnections.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.ofInstance(int, int)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.releaseOrphan(java.util.UUID, boolean, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.findByOperation_Id(java.util.UUID)
@@ -446,6 +444,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateComm
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateCommitterIdFromStoredEmail(java.lang.String, java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.deleteFileChanges(java.lang.Long, java.lang.String)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.findMergeRequestsWithUnlinkedAuthors(java.lang.Long, java.time.Instant, java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.hasActivity(long, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.linkCommitToPullRequests(java.lang.Long, java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.linkPullRequestToCommits(java.lang.Long, long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.markErased(long, boolean, boolean, boolean)

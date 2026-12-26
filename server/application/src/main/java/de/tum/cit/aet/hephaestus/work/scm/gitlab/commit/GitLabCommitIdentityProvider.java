@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -41,7 +41,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     private final GitLabSyncProperties properties;
     private final GitLabUserService users;
     private final Removals removals;
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final ProviderCredentialPauseRepository pauses;
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -71,7 +71,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
 
     @Override
     public Batch answer(
-            String nameWithOwner, long providerId, long scopeId, SourceConnection asked, Set<Question> questions) {
+            String nameWithOwner, long providerId, long scopeId, ActiveConnection asked, Set<Question> questions) {
         Map<Question, Answer> answers = new HashMap<>();
         String serverUrl = asked.serverUrl();
         CommitIdentityStop outage = null;
@@ -169,7 +169,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     }
 
     /** The scope's connection to this server, if it still has one with a token that reads. */
-    private Optional<SourceConnection> current(long scopeId, String serverUrl) {
+    private Optional<ActiveConnection> current(long scopeId, String serverUrl) {
         try {
             return connections
                     .findForRequests(scopeId)

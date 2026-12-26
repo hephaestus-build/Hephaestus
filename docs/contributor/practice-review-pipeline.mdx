@@ -909,6 +909,7 @@ The ledger schedules a retry when it records an occasion without a version.
 On each retry, the GitLab adapter reads the merge request again for its diff base.
 If the item leaves the workspace index, an unpinned occasion can stay open until its pending deadline.
 A ledger sweep after the deadline records `EXPIRED` with reason `PENDING_DEADLINE_EXCEEDED`.
+An occasion that comes too late gets the same state and reason when it is recorded: [A late event starts nothing](./ingest-durability.mdx#a-late-event-starts-nothing).
 If the initial publication runs again after withdrawal while the occasion is open, it records `WITHHELD` with reason `ITEM_NOT_VISIBLE`.
 
 An occasion whose source can read neither a version nor a fence is withheld at once.

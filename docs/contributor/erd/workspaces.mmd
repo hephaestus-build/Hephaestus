@@ -218,7 +218,6 @@ erDiagram
         INTEGER practice_cooldown_minutes
         NUMERIC(10,2) monthly_llm_budget_usd
         NUMERIC(10,2) monthly_byo_llm_budget_usd
-        VARCHAR(16) practice_default_feedback_mode
         VARCHAR(24) review_scope_repositories "NOT NULL"
         VARCHAR(24) review_scope_people "NOT NULL"
         VARCHAR(16) practice_delivery_status "NOT NULL"
@@ -235,7 +234,6 @@ erDiagram
         VARCHAR(4000) support_resources
         TIMESTAMPTZ namespace_erased_at
         TIMESTAMPTZ namespace_erasure_pending_at
-        BOOLEAN work_copy_enabled "NOT NULL"
         TIMESTAMPTZ suspended_by_admin_at
         TIMESTAMPTZ suspended_by_provider_at
         TEXT recovered_research_periods

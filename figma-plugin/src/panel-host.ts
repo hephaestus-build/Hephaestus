@@ -242,7 +242,10 @@ export async function openPanel({ relaunch }: { relaunch: boolean }): Promise<vo
 			return;
 		}
 		const read = readSelection();
-		send({ type: "preview", result: figjamPreview(read, preview(read.nodes, message)) });
+		send({
+			type: "preview",
+			result: figjamPreview(read, preview(read.nodes, message), figma.currentPage),
+		});
 	}
 
 	figma.on("selectionchange", sendSelection);

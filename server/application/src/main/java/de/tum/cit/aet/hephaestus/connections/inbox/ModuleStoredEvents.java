@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 class ModuleStoredEvents implements StoredEvents {
     private final ProviderEventRepository events;
     private final PersonDataCopyFence copyFence;
+    private final ProviderEventConsumerProperties properties;
 
     @Override
     @Transactional
@@ -60,5 +63,12 @@ class ModuleStoredEvents implements StoredEvents {
     @Override
     public boolean isTooLateToRespond() {
         return ProviderEventDispatch.isTooLateToRespond();
+    }
+
+    @Override
+    public boolean isTooLateToRespond(@Nullable Instant actedAt) {
+        return isTooLateToRespond()
+                || actedAt == null
+                || !actedAt.plus(properties.retry().transientWindow()).isAfter(Instant.now());
     }
 }

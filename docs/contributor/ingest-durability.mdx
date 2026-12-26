@@ -178,9 +178,34 @@ If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED`, the 
 `EventAttempt.isTooLateToRespond` is true when the event arrived, or was replayed, longer ago than `retry.transient-window`.
 A handler then updates what is stored and starts nothing that a person sees:
 
-- `ItemEventService` stores the event of the item as `EXPIRED`, so it starts no review. A sync calls it too, so it asks `StoredEvents` and not an attempt.
+- `ItemEventService` stores the event of the item as `EXPIRED`, so it starts no review. It still ends the results that the change makes out of date. A sync calls it too, so it asks `StoredEvents` and not an attempt.
 - The GitHub and GitLab comment handlers skip the command `/hephaestus review`.
 - `SlackConversationService` neither answers nor stores a direct message.
+
+Work that a GitHub or GitLab sync finds has the same limit, also in the first sync and in the backfill of a repository.
+`ScmItemEventRecorder` measures it from the time of the act at the provider, not from the time of the read:
+
+| What the sync found | Time of the act |
+|---|---|
+| Opened | `createdAt` |
+| Closed | `closedAt` |
+| Merged | `mergedAt` |
+| Review submitted | `submittedAt` |
+| Checks completed | The end of the last check run |
+| Push, edit, or ready for review | `updatedAt` of the pull request |
+| Issue updated or reopened | `updatedAt` of the issue |
+| GitHub sub-issue linked, or its progress read | None |
+| GitLab sub-issue linked or its link removed | The time of the read |
+| Approval of an open GitLab merge request | None |
+
+A change to a linked issue, and a close or reopen of a sub-issue, take the time of that issue, also for the pull request or parent issue that they reach.
+Without a time from the provider, the work counts as old.
+So the first sync starts no review of work that is older than the limit, except for GitLab sub-issue links.
+A commit that was pushed today to an old pull request still gets its review if Hephaestus already stored that pull request.
+On GitLab, only the sync finds sub-issue links, and GitLab gives no time for them. So each new or removed link counts as new and can start a review of the parent issue.
+Thus, a first sync or a backfill can still start a review of a parent issue for an old GitLab link.
+On GitHub, the webhook of a link starts that review, unless a sync stored the same link first.
+**Review past work** is the way to review older work.
 
 Two things have no such limit. A direct message or an edit whose newest text asks for human help still gets the fixed support reply.
 Before it, `SlackConversationService` asks Slack for the person. A refused token then shows while the event can still wait, because the outbox does not repeat a reply that Slack refused.

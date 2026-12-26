@@ -117,7 +117,7 @@ public class ItemEventService {
                             evidence,
                             evidenceExpiresAt)
                     == 1) {
-                offer(input.workspaceId(), id, input.itemId());
+                offer(input, id);
                 return id;
             }
             return repository
@@ -143,7 +143,7 @@ public class ItemEventService {
                 evidenceExpiresAt);
         // A redelivered occasion keeps the evidence of its first record.
         if (inserted == 1) {
-            offer(input.workspaceId(), id, input.itemId());
+            offer(input, id);
             return id;
         }
         // A conflict is a redelivery of one provider event, found by its source key, or a second occasion at a version
@@ -157,18 +157,23 @@ public class ItemEventService {
         return existing.getId();
     }
 
-    /** Offers a new occasion for a review, unless the provider event that brought it waited too long for one. */
-    private void offer(long workspaceId, UUID id, long itemId) {
-        if (inbox != null && inbox.isTooLateToRespond()) {
+    /**
+     * Offers a new occasion for a review. One that comes too late, such as old work that a first sync finds, only
+     * ends the results that it outdates.
+     */
+    private void offer(ItemEventInput input, UUID id) {
+        var found = input.providerTime();
+        if (inbox != null && (found == null ? inbox.isTooLateToRespond() : inbox.isTooLateToRespond(found.actedAt()))) {
             decide(
-                    workspaceId,
+                    input.workspaceId(),
                     id,
                     ItemEventState.RECORDED,
                     ItemEventState.EXPIRED,
                     ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
+            observeSource(input.workspaceId(), input.itemId(), input.name());
             return;
         }
-        publisher.publishEvent(new ItemEventRecorded(workspaceId, id, itemId));
+        publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
     }
 
     /** Records an occasion that cannot be pinned now or identified for a later pin. */

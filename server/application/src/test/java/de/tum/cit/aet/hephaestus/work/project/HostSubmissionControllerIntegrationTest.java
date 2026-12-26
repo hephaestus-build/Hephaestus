@@ -319,6 +319,30 @@ class HostSubmissionControllerIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(link);
     }
 
+    /** An editor that cannot tell leaves the extent out. It cannot send the value that a review reads then. */
+    @Test
+    void shouldStoreTheExtentThatTheEditorSendsAndRefuseAnyOtherWord() {
+        for (Object word : List.of("NOT_KNOWN", "whole_page", 0)) {
+            var body = submission(UUID.randomUUID());
+            body.put("extent", word);
+            for (var route : List.of("previews", "submissions"))
+                assertThat(refusal(post(path(team, route), body), HttpStatus.BAD_REQUEST))
+                        .as(route + " " + word)
+                        .containsEntry("status", 400);
+        }
+        assertNoSubmissionRows();
+
+        var body = submission(UUID.randomUUID());
+        body.put("extent", "PART_OF_PAGE");
+        var version = submitted(body, HttpStatus.CREATED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT extent FROM team_item_version WHERE workspace_id = ? AND id = ?",
+                        String.class,
+                        id(course),
+                        version.versionId()))
+                .isEqualTo("PART_OF_PAGE");
+    }
+
     @Test
     void shouldRefuseASubmissionThatCarriesTheSessionCookie() {
         var refused = problem(

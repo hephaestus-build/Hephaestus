@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
-import static java.util.stream.Collectors.toUnmodifiableMap;
-
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
@@ -12,6 +11,10 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -28,27 +31,52 @@ import tools.jackson.databind.JsonNode;
 class PracticeContractAdapter implements PracticeVersions {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
+    private final PracticeVersionService service;
+    private final ReviewPracticeFilterRepository filters;
 
     @Override
     public Map<Long, VersionFacts> versions(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
-        return versions.findWithPracticesAndDrafts(workspaceId, versionIds).stream()
-                .map(version -> facts(version.getPractice(), version))
-                .collect(toUnmodifiableMap(VersionFacts::id, Function.identity()));
+        return inOrder(
+                versions.findWithPracticesAndDrafts(workspaceId, versionIds),
+                version -> facts(version.getPractice(), version),
+                VersionFacts::id);
     }
 
     @Override
     public Map<Long, PresentPractice> practices(long workspaceId, Set<Long> practiceIds) {
         if (practiceIds.isEmpty()) return Map.of();
-        return practices.findWithDraftsByWorkspaceIdAndIdIn(workspaceId, practiceIds).stream()
-                .map(PracticeContractAdapter::present)
-                .collect(toUnmodifiableMap(PresentPractice::id, Function.identity()));
+        return inOrder(
+                practices.findWithDraftsByWorkspaceIdAndIdInOrderBySlugAsc(workspaceId, practiceIds),
+                PracticeContractAdapter::present,
+                PresentPractice::id);
+    }
+
+    @Override
+    public Set<Long> matching(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
+        if (practiceSlug == null && groupSlug == null) return Set.of();
+        return Set.copyOf(filters.matchingPracticeIds(workspaceId, practiceSlug, groupSlug));
     }
 
     @Override
     public Map<Long, Instant> questionChangedAt(long workspaceId, Set<Long> versionIds) {
         if (versionIds.isEmpty()) return Map.of();
         return QuestionChanges.first(versionIds, versions.questionsOfOwners(workspaceId, versionIds));
+    }
+
+    @Override
+    public Map<Long, Set<Long>> sameQuestion(long workspaceId, Set<Long> versionIds) {
+        return service.sameQuestion(workspaceId, versionIds);
+    }
+
+    /** Only the database knows the order of its collation, so the answer keeps the order of the rows. */
+    private static <R, V> Map<Long, V> inOrder(List<R> rows, Function<R, V> toValue, Function<V, Long> id) {
+        Map<Long, V> values = new LinkedHashMap<>();
+        for (R row : rows) {
+            V value = toValue.apply(row);
+            values.put(id.apply(value), value);
+        }
+        return Collections.unmodifiableMap(values);
     }
 
     private static PresentPractice present(Practice practice) {
@@ -60,6 +88,7 @@ class PracticeContractAdapter implements PracticeVersions {
                 practice.getPosition(),
                 group == null ? null : new PresentPractice.Group(group.getSlug(), group.getName(), group.getPosition()),
                 practice.getState() != PracticeState.DRAFT,
+                practice.getState().name(),
                 chosen == null ? null : chosen.name(),
                 facts(practice, practice.getCurrentVersion()));
     }
@@ -76,7 +105,18 @@ class PracticeContractAdapter implements PracticeVersions {
                 version.getReviewDigest(),
                 text(definition, "about"),
                 text(guidance, "whyItMatters"),
-                text(guidance, "whatGoodLooksLike"));
+                text(guidance, "whatGoodLooksLike"),
+                questions(definition));
+    }
+
+    private static Map<String, String> questions(JsonNode definition) {
+        Map<String, String> texts = new HashMap<>();
+        for (var question : definition.path("questions")) {
+            var key = text(question, "key");
+            var words = text(question, "text");
+            if (key != null && words != null) texts.putIfAbsent(key, words);
+        }
+        return texts;
     }
 
     private static @Nullable String text(JsonNode owner, String field) {

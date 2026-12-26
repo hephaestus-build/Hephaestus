@@ -12,9 +12,7 @@ public record PracticeReviewPolicy(
         ReviewScopeMode reviewScopePeople,
         PracticeDeliveryStatus deliveryStatus,
         long rolloutRevision,
-        long configVersion,
-        @Nullable String defaultFeedbackMode,
-        boolean workCopyEnabled) {
+        long configVersion) {
     public boolean resolveDeliverToMerged(boolean fallback) {
         return PracticeReviewSettings.detached(this).resolveDeliverToMerged(fallback);
     }
@@ -36,14 +34,6 @@ public record PracticeReviewPolicy(
             @Nullable ReviewScopeMode people,
             @Nullable PracticeDeliveryStatus delivery) {
         return edit(settings -> settings.applyRollout(repositories, people, delivery));
-    }
-
-    public PracticeReviewPolicy applyDefaultFeedbackMode(@Nullable String mode) {
-        return edit(settings -> settings.applyDefaultFeedbackMode(mode));
-    }
-
-    public PracticeReviewPolicy applyWorkCopyEnabled(@Nullable Boolean enabled) {
-        return edit(settings -> settings.applyWorkCopyEnabled(enabled));
     }
 
     private PracticeReviewPolicy edit(Consumer<PracticeReviewSettings> change) {

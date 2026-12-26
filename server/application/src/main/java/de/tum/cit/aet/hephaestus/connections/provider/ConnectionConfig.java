@@ -86,9 +86,7 @@ public interface ConnectionConfig {
             AuthMode mode, String serverUrl, @Nullable Long installationId) {
         /** Whether the requests go to the server at {@code url}. False when either names no comparable server. */
         public boolean isAt(@Nullable String url) {
-            return ScmOrigin.of(serverUrl)
-                    .filter(origin -> ScmOrigin.of(url).filter(origin::equals).isPresent())
-                    .isPresent();
+            return ScmOrigin.same(serverUrl, url);
         }
     }
 

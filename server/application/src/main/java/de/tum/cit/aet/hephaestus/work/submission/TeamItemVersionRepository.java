@@ -121,7 +121,7 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
      */
     @Query(
             value = "SELECT s.snapshot_key AS \"snapshotKey\", s.role AS \"role\","
-                    + " CAST(s.limitations AS text) AS \"limitations\","
+                    + " CAST(s.limitations AS text) AS \"limitations\", v.extent AS \"extent\","
                     + " e.element_id AS \"elementId\", e.text AS \"text\", e.first_line AS \"firstLine\","
                     + " e.last_line AS \"lastLine\""
                     + " FROM team_item_version v"
@@ -174,6 +174,10 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         String getRole();
 
         String getLimitations();
+
+        /** The version's extent, the same on each of its rows. */
+        @Nullable
+        String getExtent();
 
         @Nullable
         String getElementId();

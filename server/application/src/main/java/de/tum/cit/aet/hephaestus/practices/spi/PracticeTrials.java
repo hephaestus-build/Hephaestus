@@ -21,7 +21,4 @@ public interface PracticeTrials {
      * @param readerId the account that gets its own trial IDs
      */
     Map<Long, Tried> tried(long workspaceId, Set<Long> versionIds, long readerId);
-
-    /** Deletes every trial of the practice, in the caller's transaction. Trials are all that refer to a draft. */
-    void deleteAll(long workspaceId, long practiceId);
 }

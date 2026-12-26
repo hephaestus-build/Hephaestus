@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.FeedbackRo
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewRow;
+import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ShippedDefinition;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -124,7 +125,7 @@ final class ResearchDatasetAssembler {
             ResearchDataset.StandardSource standardSource,
             ResearchPseudonyms keys) {
         ResearchRows rows = snapshot.rows();
-        Map<String, ResearchRows.Standard> bundled = rows.bundled();
+        Map<String, ShippedDefinition> bundled = rows.bundled();
         Set<Long> authorised = snapshot.grants().keySet();
         Set<UUID> resultIds = new HashSet<>();
         for (ResultRow result : rows.results()) {
@@ -203,7 +204,7 @@ final class ResearchDatasetAssembler {
         for (var version : rows.practiceVersions()) {
             if (!versions.contains(version.id())) continue;
             String slug = bundledSlugs.get(version.practiceId());
-            ResearchRows.Standard shipped = slug == null ? null : bundled.get(slug);
+            ShippedDefinition shipped = slug == null ? null : bundled.get(slug);
             boolean matches = shipped != null && shipped.reviewDigest().equals(version.reviewDigest());
             if (matches) matchedSlugs.add(slug);
             versionRecords.add(new ResearchDataset.PracticeVersion(
@@ -214,7 +215,7 @@ final class ResearchDatasetAssembler {
         }
         List<ResearchDataset.Standard> standards = new ArrayList<>();
         for (String slug : matchedSlugs) {
-            ResearchRows.Standard shipped = Objects.requireNonNull(bundled.get(slug));
+            ShippedDefinition shipped = Objects.requireNonNull(bundled.get(slug));
             standards.add(
                     new ResearchDataset.Standard(slug, shipped.reviewDigest(), shipped.criteria(), standardSource));
         }

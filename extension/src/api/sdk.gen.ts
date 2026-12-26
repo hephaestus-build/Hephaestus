@@ -665,6 +665,9 @@ import type {
 	GetPracticeReviewSettingsData,
 	GetPracticeReviewSettingsErrors,
 	GetPracticeReviewSettingsResponses,
+	GetPracticeSettingsData,
+	GetPracticeSettingsErrors,
+	GetPracticeSettingsResponses,
 	GetPracticeTrialData,
 	GetPracticeTrialErrors,
 	GetPracticeTrialResponses,
@@ -1385,6 +1388,9 @@ import type {
 	UpdatePracticeReviewSettingsData,
 	UpdatePracticeReviewSettingsErrors,
 	UpdatePracticeReviewSettingsResponses,
+	UpdatePracticeSettingsData,
+	UpdatePracticeSettingsErrors,
+	UpdatePracticeSettingsResponses,
 	UpdateProductFeedbackDestinationsData,
 	UpdateProductFeedbackDestinationsErrors,
 	UpdateProductFeedbackDestinationsResponses,
@@ -10158,6 +10164,54 @@ export const getOwnReview = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}",
 		...options,
+	});
+
+/**
+ * Get the workspace's default feedback mode and its switch for the copy on the work
+ */
+export const getPracticeSettings = <ThrowOnError extends boolean = false>(
+	options: Options<GetPracticeSettingsData, ThrowOnError>,
+): RequestResult<GetPracticeSettingsResponses, GetPracticeSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetPracticeSettingsResponses,
+		GetPracticeSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-settings",
+		...options,
+	});
+
+/**
+ * Update the workspace's default feedback mode and its switch for the copy on the work
+ */
+export const updatePracticeSettings = <ThrowOnError extends boolean = false>(
+	options: Options<UpdatePracticeSettingsData, ThrowOnError>,
+): RequestResult<UpdatePracticeSettingsResponses, UpdatePracticeSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdatePracticeSettingsResponses,
+		UpdatePracticeSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-settings",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

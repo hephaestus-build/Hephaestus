@@ -23,8 +23,8 @@ import tools.jackson.databind.ObjectMapper;
  * keeps its state, title and captured work. A workspace purge needs nothing here: the database deletes items and
  * versions with their project team.
  *
- * <p>The export fields hold the versions with their titles and the person's own notes, and the captured work only as
- * ids, kinds and digests: the work is the team's and can hold other members' words. No route returns them
+ * <p>The export fields hold the versions with their titles and extents and the person's own notes, and the captured
+ * work only as ids, kinds and digests: the work is the team's and can hold other members' words. No route returns them
  * (ADR 0164); a request's preview counts the rows. The random source key is one of those ids, because it points at the
  * person's submission until an erasure. After it, the key stays with the team's work and names no person.
  *
@@ -52,7 +52,7 @@ public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
                 new Held(
                         "team_item_version",
                         "t.submitted_by=:account",
-                        "id,workspace_id,item_id,sequence_number,submitted_at,state,expires_at,title",
+                        "id,workspace_id,item_id,sequence_number,submitted_at,state,expires_at,title,extent",
                         "submitted_by=NULL",
                         -135),
                 new Held(
