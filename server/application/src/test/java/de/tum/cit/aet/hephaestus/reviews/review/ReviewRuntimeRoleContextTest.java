@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
@@ -34,9 +35,9 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositories;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -73,6 +74,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             WorkspaceCommands.class,
             MonitoredRepositoryQuery.class,
             MembershipReviewSelection.class,
+            ReviewScopeModes.class,
             HistoryCustodyQuery.class,
             TeamAiReviewCheck.class,
             ReviewPracticeQueries.class,

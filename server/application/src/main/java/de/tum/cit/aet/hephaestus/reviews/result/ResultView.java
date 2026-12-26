@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;

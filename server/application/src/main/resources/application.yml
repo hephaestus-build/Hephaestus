@@ -624,12 +624,10 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # The gate that decides whether an event on reviewed work starts a practice review.
     practice-review:
-        # minimum minutes between reviews for the same PR (0 = no cooldown)
-        cooldown-minutes: ${PRACTICE_REVIEW_COOLDOWN_MINUTES:15}
         # How many reviews one person may ask for by hand, per workspace, per hour (0 = no limit).
         # The only limit keyed on a person rather than on a piece of work, so it is the only one that
         # catches somebody asking for one review each on twenty colleagues' merge requests. The cooldown
-        # above will not: those are twenty different PRs.
+        # on one item will not: those are twenty different PRs.
         max-requests-per-requester-per-hour: ${PRACTICE_REVIEW_MAX_REQUESTS_PER_REQUESTER_PER_HOUR:5}
         # The sampling temperature of every model call in a practice review; unset means the model's
         # own default. A review classifies work against fixed criteria, so a low value keeps the same

@@ -6,8 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
@@ -35,7 +33,7 @@ public class InboxArrivals {
             String subject,
             String deliveryKey,
             boolean onlyRemoves,
-            Map<String, String> headers,
+            ProviderEvent.Details details,
             byte[] payload) {}
 
     private final ProviderEventRepository events;
@@ -64,16 +62,13 @@ public class InboxArrivals {
                         connectionId,
                         id,
                         stored.get().getReceivedAt(),
-                        (match, name) -> events.handledHeader(
-                                workspaceId, arrival.provider().path(), mapper.writeValueAsString(match), name)));
+                        (producer, resource) -> events.handledAuthor(
+                                workspaceId, arrival.provider().path(), producer, resource)));
         int changed = switch (answer) {
             case Answer.StoreNothing() -> events.deleteHandled(workspaceId, id);
-            case Answer.Handled(var headers, var keepsContent) ->
+            case Answer.Handled(var producer, var resource, var author, var keepsContent) ->
                 events.keepHandled(
-                        workspaceId,
-                        id,
-                        mapper.writeValueAsString(joined(arrival.headers(), headers)),
-                        keepsContent ? arrival.payload() : noContent());
+                        workspaceId, id, producer, resource, author, keepsContent ? arrival.payload() : noContent());
             case Answer.Later(var reduced) ->
                 enqueue(
                         workspaceId,
@@ -97,11 +92,11 @@ public class InboxArrivals {
             long connectionId,
             long rowId,
             Instant receivedAt,
-            BiFunction<Map<String, String>, String, Optional<String>> earlier)
+            BiFunction<String, String, Optional<String>> earlier)
             implements EventArrival {
         @Override
-        public Optional<String> earlierHeader(Map<String, String> match, String name) {
-            return earlier.apply(match, name);
+        public Optional<String> earlierAuthor(String producer, String resource) {
+            return earlier.apply(producer, resource);
         }
     }
 
@@ -112,17 +107,11 @@ public class InboxArrivals {
                 arrival.subject(),
                 arrival.deliveryKey(),
                 arrival.onlyRemoves(),
-                arrival.headers(),
+                arrival.details(),
                 noContent());
     }
 
     private static byte[] noContent() {
         return "{}".getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static Map<String, String> joined(Map<String, String> stored, Map<String, String> added) {
-        var headers = new LinkedHashMap<>(stored);
-        headers.putAll(added);
-        return headers;
     }
 }

@@ -11,7 +11,6 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * Each query here names the state, or has {@code WithDrafts} in its name and includes drafts, so a draft never reaches
@@ -20,7 +19,6 @@ import org.springframework.modulith.NamedInterface;
  * must not hide them: while one is enabled in a session, Hibernate keeps no query plan and translates each JPQL query
  * again on every call.
  */
-@NamedInterface(name = "practice", propagate = false)
 @WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation")
 public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})

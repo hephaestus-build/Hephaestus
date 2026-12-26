@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -22,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class FeedbackSettingsControllerIntegrationTest extends BaseIntegrationTest {
     private static final String FEEDBACK = "/feedback-settings";
-    private static final String REVIEWS = "/practices/review-settings";
+    private static final String REVIEWS = "/admin/review-settings";
 
     @Autowired
     ReviewIntegrationData data;
@@ -71,21 +72,49 @@ class FeedbackSettingsControllerIntegrationTest extends BaseIntegrationTest {
         String feedback = etag(FEEDBACK);
         String reviews = etag(REVIEWS);
 
-        patch(admin, FEEDBACK, feedback, Map.of("deliveryStatus", "PAUSED"))
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-        patch(admin, REVIEWS, reviews, Map.of("cooldownMinutes", 45))
+        String initialFeedback = feedback;
+        var pause = CompletableFuture.supplyAsync(
+                () -> patch(admin, FEEDBACK, initialFeedback, Map.of("deliveryStatus", "PAUSED")));
+        patch(
+                        admin,
+                        REVIEWS,
+                        reviews,
+                        Map.of(
+                                "reviewScope",
+                                Map.of(
+                                        "repositories",
+                                        "SELECTED",
+                                        "people",
+                                        "ALL",
+                                        "selectedRepositories",
+                                        List.of(),
+                                        "accountIds",
+                                        List.of())))
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.cooldownMinutesOverride")
-                .isEqualTo(45);
+                .jsonPath("$.reviewScope.repositories")
+                .isEqualTo("SELECTED");
+        pause.join().expectStatus().isOk().expectBody(Void.class);
         assertStored("PAUSED");
 
         // The other order: a change of the review settings leaves the version of the feedback settings alone.
         feedback = etag(FEEDBACK);
-        patch(admin, REVIEWS, etag(REVIEWS), Map.of("cooldownMinutes", 30))
+        patch(
+                        admin,
+                        REVIEWS,
+                        etag(REVIEWS),
+                        Map.of(
+                                "reviewScope",
+                                Map.of(
+                                        "repositories",
+                                        "ALL",
+                                        "people",
+                                        "ALL",
+                                        "selectedRepositories",
+                                        List.of(),
+                                        "accountIds",
+                                        List.of())))
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);

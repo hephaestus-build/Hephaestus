@@ -8,6 +8,14 @@
 		},
 		{
 			"module": "Practices",
+			"contract": "FeedbackModeQuery",
+			"kind": "call",
+			"calls": [
+				"effectivePlaces(workspaceId: long, practiceIds: List<Long>): Map<Long, FeedbackPlaces>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeDeletion",
 			"kind": "port",
 			"calls": ["beforePracticeDeletion(workspaceId: long, practiceId: long): void"]
@@ -45,12 +53,17 @@
 		},
 		{
 			"module": "Practices",
-			"contract": "ResearchPractices",
+			"contract": "Practices",
 			"kind": "call",
 			"calls": [
-				"practices(workspaceId: long, practiceIds: Set<Long>): List<ResearchPractices.ResearchPractice>",
-				"shipped(): Map<String, ResearchPractices.ShippedDefinition>",
-				"versions(workspaceId: long, versionIds: Set<Long>): List<ResearchPractices.ResearchVersion>"
+				"bundleMatches(workspaceId: long, practiceIds: Set<Long>, versionIds: Set<Long>): BundleMatch",
+				"bySlug(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
+				"facts(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
+				"feedbackContext(workspaceId: long, versionIds: Set<Long>): Map<Long, FeedbackContext>",
+				"list(workspaceId: long): List<CatalogPractice>",
+				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
+				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>",
+				"workspaceFeedbackMode(workspaceId: long): FeedbackMode"
 			]
 		},
 		{
@@ -111,6 +124,81 @@
 	"values": [
 		{
 			"module": "Practices",
+			"value": "BundleMatch",
+			"parts": [
+				"practices: List<BundleMatch.ResearchPractice>",
+				"versions: List<BundleMatch.ResearchVersion>",
+				"shipped: Map<String, BundleMatch.ShippedDefinition>"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "BundleMatch.ResearchPractice",
+			"parts": ["id: long", "catalogSlug: String?"]
+		},
+		{
+			"module": "Practices",
+			"value": "BundleMatch.ResearchVersion",
+			"parts": ["id: long", "practiceId: long", "reviewDigest: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "BundleMatch.ShippedDefinition",
+			"parts": ["reviewDigest: String", "criteria: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "CatalogPractice",
+			"parts": [
+				"slug: String",
+				"name: String",
+				"criteria: String",
+				"whyItMatters: String?",
+				"whatGoodLooksLike: String?",
+				"visualDescription: String?",
+				"guide: String?"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackContext",
+			"parts": [
+				"name: String?",
+				"reason: String?",
+				"example: String?",
+				"limits: List<String>",
+				"lineNotes: boolean",
+				"reviewDigest: String",
+				"requiredState: Map<String, List<String>>?"
+			]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackDestination",
+			"parts": ["ON_WORK", "PRACTICE_PAGE", "CONVERSATION"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackMode",
+			"parts": ["OFF", "ON_REQUEST", "AUTOMATIC"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackModeSource",
+			"parts": ["PRACTICE", "GROUP", "WORKSPACE", "INSTANCE"]
+		},
+		{
+			"module": "Practices",
+			"value": "FeedbackPlaces",
+			"parts": [
+				"mode: FeedbackMode",
+				"destinations: Set<FeedbackDestination>",
+				"onlyOnRequest: boolean",
+				"stopped: boolean"
+			]
+		},
+		{
+			"module": "Practices",
 			"value": "PracticeLevel",
 			"parts": ["ITEM", "MEMBER"]
 		},
@@ -145,6 +233,7 @@
 				"inUse: boolean",
 				"state: String",
 				"feedbackMode: String?",
+				"stoppedAt: Instant?",
 				"current: VersionFacts"
 			]
 		},
@@ -157,21 +246,6 @@
 			"module": "Practices",
 			"value": "ReadNeed",
 			"parts": ["REQUIRED", "COMPLETE", "OPTIONAL"]
-		},
-		{
-			"module": "Practices",
-			"value": "ResearchPractices.ResearchPractice",
-			"parts": ["id: long", "catalogSlug: String?"]
-		},
-		{
-			"module": "Practices",
-			"value": "ResearchPractices.ResearchVersion",
-			"parts": ["id: long", "practiceId: long", "reviewDigest: String"]
-		},
-		{
-			"module": "Practices",
-			"value": "ResearchPractices.ShippedDefinition",
-			"parts": ["reviewDigest: String", "criteria: String"]
 		},
 		{
 			"module": "Practices",

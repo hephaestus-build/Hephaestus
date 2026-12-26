@@ -124,6 +124,7 @@ enum TableScope {
                         "feedback_decision",
                         "feedback_response",
                         "feedback_settings",
+                        "review_settings",
                         "feedback_thread_resolution",
                         "item",
                         "item_event",

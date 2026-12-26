@@ -37,9 +37,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabMemberUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
@@ -98,7 +98,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
     private WorkspaceActorSelector actorSelector;
 
     @Mock
-    private OrganizationMembershipListener organizationMembershipListener;
+    private WorkspaceOrganizationMembershipAdapter organizationMembershipListener;
 
     private final GitLabSyncProperties gitLabProperties = new GitLabSyncProperties(
             Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10)); // fast throttle for tests

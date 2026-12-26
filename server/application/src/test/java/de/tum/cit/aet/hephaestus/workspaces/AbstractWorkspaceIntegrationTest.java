@@ -22,8 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -186,10 +184,11 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        Workspace workspace = fixtureWorkspaces.saveAndFlush(WorkspaceTestFixtures.withBudgetsChosen(
-                Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
-        PracticeSettingsFixtures.row(fixtureJdbc, workspace.getId());
-        FeedbackSettingsFixtures.row(fixtureJdbc, workspace.getId());
+        Workspace workspace = WorkspaceTestFixtures.saveWithSettings(
+                fixtureWorkspaces,
+                fixtureJdbc,
+                WorkspaceTestFixtures.withBudgetsChosen(
+                        Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.handler;
 
 import de.tum.cit.aet.hephaestus.mentor.composer.JsonText;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;

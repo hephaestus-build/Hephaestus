@@ -65,6 +65,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -79,8 +81,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -358,6 +358,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** The on-work feedback of another review of the same work and person, with a summary copy. */
     protected Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
+        var onWork = onAnotherReview(state);
+        summary(onWork, copyState);
+        return onWork;
+    }
+
+    protected Feedback onAnotherReview(FeedbackState state) {
         UUID review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
@@ -368,7 +374,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 itemId,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
-        var onWork = feedback.saveAndFlush(Feedback.builder()
+        return feedback.saveAndFlush(Feedback.builder()
                 .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
@@ -381,8 +387,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 .createdAt(AT)
                 .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
                 .build());
-        summary(onWork, copyState);
-        return onWork;
     }
 
     protected UUID mark(UUID resultId) {

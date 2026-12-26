@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.PublicActivityChoice;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -33,6 +34,9 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
+
+    @Autowired
+    private ProviderMembers providerMembers;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -109,9 +113,9 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ProviderSyncs.sync(
                 transactionTemplate,
                 providerSyncLocks,
-                membershipService,
+                providerMembers,
                 workspace,
-                Map.of(member.getId(), Membership.WorkspaceRole.ADMIN));
+                Map.of(member.getId(), ProviderMembers.Role.ADMIN));
 
         assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE)).contains(ConfigAuditAction.UPDATED);
     }
@@ -129,8 +133,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
         membershipService.createMembership(workspace, accountId(removed), Membership.WorkspaceRole.MEMBER);
         membershipService.createMembership(workspace, accountId(omitted), Membership.WorkspaceRole.MEMBER);
         membershipService.createMembership(workspace, accountId(left), Membership.WorkspaceRole.MEMBER);
-        ProviderSyncs.grant(
-                transactionTemplate, providerSyncLocks, membershipService, workspace, returned.getId(), null);
+        ProviderSyncs.grant(transactionTemplate, providerSyncLocks, providerMembers, workspace, returned.getId(), null);
         // The next sync adds back whom an admin removed and the provider still lists.
         membershipService.removeMembership(workspace.getId(), accountId(removed));
         // The stored roster still names this one, whom the provider lists no more.
@@ -142,7 +145,7 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
         int members = ProviderSyncs.ensure(
                 transactionTemplate,
                 providerSyncLocks,
-                membershipService,
+                providerMembers,
                 workspace,
                 Set.of(added.getId(), returned.getId(), removed.getId(), omitted.getId(), left.getId()),
                 Set.of(added.getId(), returned.getId(), removed.getId(), left.getId()));

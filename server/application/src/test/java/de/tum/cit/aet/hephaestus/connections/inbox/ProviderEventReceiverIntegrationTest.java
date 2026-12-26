@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -28,7 +27,7 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -143,15 +142,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
         Workspace first = workspace("fanout-a", 20001L);
         Workspace second = patWorkspace("fanout-b", 20002L, "https://github.com");
 
-        assertThat(receiver.receive(
-                        IntegrationKind.GITHUB,
-                        new VerifiedEvent(
-                                SUBJECT,
-                                issue("20001").sender(),
-                                false,
-                                Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://untrusted.example.test")),
-                        "github-d-1",
-                        BODY))
+        assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20001"), "github-d-1", BODY))
                 .isEqualTo(new Stored(2));
         assertThat(receiver.receive(IntegrationKind.GITHUB, issue("20001"), "github-d-1", BODY))
                 .as("GitHub keeps X-GitHub-Delivery on a redelivery")
@@ -161,9 +152,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         "SELECT workspace_id FROM provider_event WHERE delivery_key = 'github-d-1'", Long.class))
                 .containsExactlyInAnyOrder(first.getId(), second.getId());
         assertThat(jdbc.queryForList(
-                        "SELECT headers->>? FROM provider_event WHERE delivery_key = ?",
+                        "SELECT source_server_url FROM provider_event WHERE delivery_key = ?",
                         String.class,
-                        ProviderEvent.SOURCE_SERVER_URL,
                         "github-d-1"))
                 .containsExactlyInAnyOrder("https://github.com", "https://github.com");
     }
@@ -195,7 +185,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                                     "github.?.?.installation",
                                     new Installation("https://github.com", "20001", null),
                                     false,
-                                    Map.of()),
+                                    List.of()),
                             "github-blocked",
                             BODY))
                     .isInstanceOf(DataAccessException.class);
@@ -238,7 +228,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
     void shouldNotPersistAWorkEventInTheSystemScopeWhenItsRepositoryIsMissing() {
         assertThat(receiver.receive(
                         IntegrationKind.GITHUB,
-                        new VerifiedEvent("github.?.?.issues", null, false, Map.of()),
+                        new VerifiedEvent("github.?.?.issues", null, false, List.of()),
                         "missing-work-source",
                         BODY))
                 .isEqualTo(new Unread("issues"));
@@ -293,7 +283,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
 
         assertThat(receiver.receive(
                         IntegrationKind.GITHUB,
-                        new VerifiedEvent(SUBJECT, null, false, Map.of()),
+                        new VerifiedEvent(SUBJECT, null, false, List.of()),
                         "missing-installation",
                         BODY))
                 .isEqualTo(new Stored(0));
@@ -385,7 +375,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 SUBJECT,
                 new Installation("https://github.com", installation, new Work(LOGIN, "app")),
                 false,
-                Map.of(GitHubSubjectKeyDeriver.INSTALLATION_ID, installation));
+                List.of());
     }
 
     private Workspace patWorkspace(String slug, long nativeId, String serverUrl) {

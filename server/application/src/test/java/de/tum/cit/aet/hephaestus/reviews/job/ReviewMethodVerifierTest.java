@@ -31,7 +31,7 @@ class ReviewMethodVerifierTest extends BaseUnitTest {
             DataHandlingTier.IN_HOUSE,
             new ModelTarget(UsageFundingSource.INSTANCE, 1L, 2L, 3L));
     private final ReviewMethodVerifier verifier = new ReviewMethodVerifier(
-            models, new PracticeReviewProperties(15, 5, 0.5, 12, 16000, 342_000, Duration.ofMinutes(10)));
+            models, new PracticeReviewProperties(5, 0.5, 12, 16000, 342_000, Duration.ofMinutes(10)));
 
     private ReviewMethod persisted() {
         when(models.pin(binding)).thenReturn(new ModelPin("openai-completions", "model", 32000, 16000, null));

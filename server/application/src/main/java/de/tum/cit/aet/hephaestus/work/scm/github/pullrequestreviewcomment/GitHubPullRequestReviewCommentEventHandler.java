@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
@@ -67,7 +67,7 @@ public class GitHubPullRequestReviewCommentEventHandler
     public void handle(GitHubPullRequestReviewCommentEventDTO event, EventAttempt attempt) {
         var comment = event.comment();
         if (event.actionType() == GitHubEventAction.PullRequestReviewComment.DELETED && comment != null)
-            waitingEvents.end(GitHubEventHeaders.reviewComment(comment.id()), attempt);
+            waitingEvents.end(GitHubEventResources.reviewComment(comment.id()), attempt);
         attempt.once(() -> handleEvent(event));
     }
 

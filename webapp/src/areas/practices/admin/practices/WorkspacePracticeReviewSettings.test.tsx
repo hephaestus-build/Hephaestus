@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { assert, describe, expect, it, vi } from "vitest";
-import type { ModelAssignment, PracticeReviewSettings as Settings } from "@/api/types.gen";
+import type { ModelAssignment, ReviewSettings as Settings } from "@/api/types.gen";
 import { renderWithRouter } from "@/test/router-harness";
 import { reviewSettings } from "./review/fixtures";
 import { WorkspacePracticeReviewSettings } from "./WorkspacePracticeReviewSettings";
@@ -14,7 +14,7 @@ const readyBinding: ModelAssignment = {
 	instanceModelId: 20,
 	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 };
-const settings = reviewSettings({ cooldownMinutes: 15 });
+const settings = reviewSettings();
 const repositories = {
 	status: "ready" as const,
 	options: [
@@ -47,7 +47,7 @@ async function renderSettings(
 				pending: false,
 				onUpdate: vi.fn(),
 			}}
-			policy={{ settings, pending: false, onUpdate: vi.fn(), onReset: vi.fn() }}
+			policy={{ settings, pending: false, onUpdate: vi.fn() }}
 			scope={{
 				preview: vi.fn(async () => ({
 					current: settings.scopeSummary,
@@ -91,7 +91,6 @@ function RollbackHarness() {
 			policy={{
 				settings: current,
 				pending: false,
-				onReset: vi.fn(),
 				onUpdate: async (request) => {
 					assert(request.reviewScope);
 					setCurrent({ ...settings, reviewScope: request.reviewScope });
@@ -141,7 +140,6 @@ function RebaseHarness() {
 				policy={{
 					settings: current,
 					pending: false,
-					onReset: vi.fn(),
 					onUpdate: async (request) => {
 						assert(request.reviewScope);
 						setCurrent({ ...current, reviewScope: request.reviewScope, etag: '"saved"' });
@@ -171,7 +169,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 		const onUpdate = vi.fn();
 		const persisted = selectedSettings();
 		await renderSettings({
-			policy: { settings: persisted, pending: false, onUpdate, onReset: vi.fn() },
+			policy: { settings: persisted, pending: false, onUpdate },
 			scope: { preview, repositories, people },
 		});
 
@@ -207,7 +205,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 		}));
 		const onUpdate = vi.fn();
 		await renderSettings({
-			policy: { settings, pending: false, onUpdate, onReset: vi.fn() },
+			policy: { settings, pending: false, onUpdate },
 			scope: { preview, repositories, people },
 		});
 
@@ -231,7 +229,6 @@ describe("WorkspacePracticeReviewSettings", () => {
 			settings: persisted,
 			pending: false,
 			onUpdate: vi.fn(),
-			onReset: vi.fn(),
 		};
 		function EtagHarness() {
 			const [current, setCurrent] = useState(persisted);
@@ -290,7 +287,7 @@ describe("WorkspacePracticeReviewSettings", () => {
 							pending: false,
 							onUpdate: vi.fn(),
 						}}
-						policy={{ settings: current, pending: false, onUpdate, onReset: vi.fn() }}
+						policy={{ settings: current, pending: false, onUpdate }}
 						scope={{ preview: vi.fn(), repositories, people }}
 					/>
 				</>
@@ -351,7 +348,6 @@ describe("WorkspacePracticeReviewSettings", () => {
 				}),
 				pending: false,
 				onUpdate: vi.fn(),
-				onReset: vi.fn(),
 			},
 			scope: {
 				preview: vi.fn(),
@@ -378,7 +374,6 @@ describe("WorkspacePracticeReviewSettings", () => {
 				}),
 				pending: false,
 				onUpdate: vi.fn(),
-				onReset: vi.fn(),
 			},
 		});
 
@@ -388,26 +383,11 @@ describe("WorkspacePracticeReviewSettings", () => {
 
 	it("keeps the review scope draft available while an unrelated policy field saves", async () => {
 		await renderSettings({
-			policy: { settings, pending: true, onUpdate: vi.fn(), onReset: vi.fn() },
+			policy: { settings, pending: true, onUpdate: vi.fn() },
 		});
 
 		expect(
 			screen.getByRole("radio", { name: "Selected repositories" }).getAttribute("aria-disabled"),
 		).not.toBe("true");
-	});
-
-	it("keeps 1441 minutes as typed, says why it is wrong and saves nothing", async () => {
-		const onUpdate = vi.fn();
-		await renderSettings({ policy: { settings, pending: false, onUpdate, onReset: vi.fn() } });
-		const field = screen.getByRole<HTMLInputElement>("textbox", {
-			name: "Time between reviews (minutes)",
-		});
-
-		fireEvent.change(field, { target: { value: "1441" } });
-		fireEvent.blur(field);
-
-		expect(field.value).toBe("1,441");
-		screen.getByText("Enter a whole number from 0 to 1,440.");
-		expect(onUpdate).not.toHaveBeenCalled();
 	});
 });

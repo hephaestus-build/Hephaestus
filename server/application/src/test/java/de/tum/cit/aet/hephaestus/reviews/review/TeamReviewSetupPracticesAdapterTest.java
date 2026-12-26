@@ -79,7 +79,7 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
 
     private static PresentPractice practice(long id, String slug, String state) {
         var version = PracticeContractFixtures.version(id * 10, 1, slug, null);
-        return new PresentPractice(id, slug, 0, null, !state.equals("DRAFT"), state, null, version);
+        return new PresentPractice(id, slug, 0, null, !state.equals("DRAFT"), state, null, null, version);
     }
 
     @Test

@@ -50,6 +50,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -106,8 +108,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -966,10 +966,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private List<Object> whatTheAnswerMustNotChange(Result result, UUID cardId) {
         long ws = workspace.getId();
         var until = Instant.now().plusSeconds(120);
-        String slug = pageScenario().practice().getSlug();
+        var practice = pageScenario().practice();
         var standing = standings.standings(ws, developerId);
         assertThat(standing).isNotEmpty();
-        var previous = previousCard.find(ws, developerId, slug, until, until).orElseThrow();
+        var previous = previousCard
+                .find(ws, developerId, practice.getId(), practice.getStoppedAt(), until, until)
+                .orElseThrow();
         assertThat(previous.id()).isEqualTo(cardId);
         assertThat(previous.isOpen()).isTrue();
         var changes = profileChanges.changes(ws, developerId, new OverviewWindow(AT, until));
@@ -1561,7 +1563,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var originalAnswer =
                 responseWriter.respond(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
         var previous = previousCard
-                .find(ws, developerId, practice.getSlug(), cutoff, cutoff)
+                .find(ws, developerId, practice.getId(), practice.getStoppedAt(), cutoff, cutoff)
                 .orElseThrow();
         assertThat(previous.isOpen()).isTrue();
         var delivered = List.of(beforeAnswer, afterAnswer, newest).stream()

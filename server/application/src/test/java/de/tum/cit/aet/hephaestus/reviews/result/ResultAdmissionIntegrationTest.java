@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -112,7 +113,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -2817,8 +2817,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         switch (changed) {
-                            case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
-                            case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
+                            case "repository" ->
+                                "UPDATE review_settings SET review_scope_repositories='SELECTED' WHERE workspace_id=?";
+                            case "person" ->
+                                "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?";
                             default -> "UPDATE feedback_settings SET pause_count=pause_count+1 WHERE workspace_id=?";
                         },
                         workspace);

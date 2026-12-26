@@ -14,7 +14,6 @@ import {
 	type Completion,
 	numberedIntegrationJobs,
 	bashRunsRunnerSteps,
-	databaseChecksRun,
 	expandExpressions,
 	jobRuns,
 	jobsOf,
@@ -370,16 +369,10 @@ function stepRuns(workflow: Document, job: string, name: string, inputs: Record<
 /** The steps of Webapp Storybook build that need a browser. The job itself still runs, to build Storybook. */
 const STORY_BROWSER_CHECKS = ["Check the generated assets", "Check affected story renders"];
 
-/** The two sets of checks in Database migrations, by the variable of the job that selects each. */
-const DATABASE_CHECKS = {
-	"Database tests": "RUN_DATABASE_TESTS",
-	"PostgreSQL drills": "RUN_DRILLS",
-} as const;
-
 /**
  * The legs that one pull-request run starts, every job it needs succeeding, as display names. A
- * caller of an expanded reusable workflow is its jobs. Webapp Storybook build also names its browser checks,
- * and Database migrations its two sets of checks, which their steps select.
+ * caller of an expanded reusable workflow is its jobs, and Webapp Storybook build also names its browser
+ * checks, which its steps select.
  */
 function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_request") {
 	const outputs = detect(pullRequest, change, eventName);
@@ -418,13 +411,6 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 			inner[job] = { result: selected ? "success" : "skipped" };
 			if (selected) {
 				legs.push(`${display} / ${String(workflow.getIn(["jobs", job, "name"]))}`);
-				if (job === "server-database") {
-					legs.push(
-						...Object.entries(DATABASE_CHECKS)
-							.filter(([, selector]) => databaseChecksRun(workflow, selector, eventName, inputs))
-							.map(([checks]) => `${display} / Database migrations / ${checks}`),
-					);
-				}
 				if (job === "webapp-storybook-build") {
 					legs.push(
 						...STORY_BROWSER_CHECKS.filter((check) => stepRuns(workflow, job, check, inputs)).map(
@@ -492,18 +478,13 @@ const READY_ONLY = [
  * the merged result, so a same-repository pull request leaves them to it. `ci:full`, a failed read and a
  * ready fork pull request run them.
  */
-const FULL_INTEGRATION = [
-	"Build / Database migrations",
-	"Build / Database migrations / Database tests",
-	...numberedIntegrationJobs,
-];
+const FULL_INTEGRATION = ["Build / Database migrations", ...numberedIntegrationJobs];
 
 /** What `ci:full` adds to a ready pull request: the queue tier's browser suites and drills. */
 const QUEUE_ONLY = [
 	"Browser tests / Extension",
-	"Browser tests / Restarts",
 	"Browser tests / Webapp",
-	"Build / Database migrations / PostgreSQL drills",
+	"Build / PostgreSQL drills",
 ];
 
 /** The legs of a ready layer of a stack that package, test or run the server. */
@@ -599,11 +580,7 @@ void describe("ci-contract: draft tier", () => {
 		]);
 		assert.equal(change.migrations, "true");
 		assert.equal(change["postgres-drill"], "true");
-		const heavy = [
-			"Build / Database migrations",
-			"Build / Database migrations / Database tests",
-			"Build / Database migrations / PostgreSQL drills",
-		];
+		const heavy = ["Build / Database migrations", "Build / PostgreSQL drills"];
 		const draft = simulate({ draft: true, full: "false" }, change).legs;
 		assert.ok(draft.includes("Build / Generated API"), "the migration chain is still replayed");
 		assert.deepEqual(
@@ -776,7 +753,7 @@ void describe("ci-contract: draft tier", () => {
 			] as const) {
 				const { legs } = simulate(pullRequest, change, event);
 				const reads = legs.some((leg) =>
-					/^(?:Server tests \/|Build \/ Database migrations \/ Database tests$)/u.test(leg),
+					/^(?:Server tests \/|Build \/ Database migrations$)/u.test(leg),
 				);
 				seen.add(reads);
 				assert.equal(

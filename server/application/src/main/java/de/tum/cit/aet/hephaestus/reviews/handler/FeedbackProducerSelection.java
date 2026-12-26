@@ -306,11 +306,11 @@ public class FeedbackProducerSelection {
         var subject = PULL_REQUEST_REVIEW.equals(kind) ? AboutRole.REVIEWER : AboutRole.AUTHOR;
         // A practice about another role has a private destination with no cutover yet.
         if (assigned.stream()
-                .map(assignment -> assignment.practice().definition().about())
+                .map(assignment -> assignment.practice().about())
                 .anyMatch(about -> about != null && about != subject))
             return legacy(FeedbackProducerReason.UNSUPPORTED_ROUTE);
         var people = assigned.stream()
-                .filter(assignment -> assignment.practice().definition().about() == subject)
+                .filter(assignment -> assignment.practice().about() == subject)
                 .map(assignment -> assignment.developerId())
                 .filter(Objects::nonNull)
                 .distinct()
