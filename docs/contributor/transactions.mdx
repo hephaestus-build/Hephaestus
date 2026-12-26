@@ -374,9 +374,10 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It takes only the attempt row `FOR SHARE`, so a claim skips the attempt until the grant ends, and a commit waits for it.
   It reads the lease time, the request and the attempt's frozen personal route only after it holds the row.
 - A workspace budget edit and a purge lock the workspace and then its budgets.
-  Use Hibernate's `PESSIMISTIC_WRITE` for the workspace. On PostgreSQL this takes `FOR NO KEY UPDATE`.
+  Use Hibernate's `PESSIMISTIC_WRITE` for the workspace in an edit. On PostgreSQL this takes `FOR NO KEY UPDATE`.
   It permits the `KEY SHARE` lock that the foreign key of a new usage row takes after the call locks its budget.
-  Do not take `FOR UPDATE` on a team workspace before a budget. It can deadlock with that insert.
+  A purge also takes `FOR UPDATE`, which does not permit that lock.
+  So a mentor call shares the workspace row before its budget (`MentorCallSourceReads.holdForCall`), and a purge waits for the whole call transaction.
   A hold locks the budget after the other rows of the call and reads the balance in a separate statement.
   The insert and the hold commit together before the provider receives the request.
   An installation model test or report draft locks the installation budget before the model.
