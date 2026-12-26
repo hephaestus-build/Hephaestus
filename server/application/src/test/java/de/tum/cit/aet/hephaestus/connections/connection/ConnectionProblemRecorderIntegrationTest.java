@@ -466,6 +466,20 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                         ConnectionProblemType.WEBHOOK_UNAVAILABLE, ConnectionProblemType.CREDENTIAL_REFUSED);
     }
 
+    /** The activation announces the access itself, and a second announcement would ask for a second sync. */
+    @Test
+    void shouldAnnounceNoAccessOfItsOwnWhenAnActivationEndsASuspension() {
+        Connection connection = connection();
+        move(connection, ConnectionState.ACTIVE);
+        report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+
+        transactions.executeWithoutResult(tx -> publisher.publishEvent(new ConnectionLifecycleEvent.Activated(
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.SLACK)));
+
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+        assertThat(restored(connection.getId())).isEmpty();
+    }
+
     @Test
     void shouldNotSendAnAlertThatWasReportedAfterTheConnectionStopped() {
         Connection connection = connection();

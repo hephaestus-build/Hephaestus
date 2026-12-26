@@ -280,7 +280,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(monitored()).containsExactly(login + "/website");
     }
 
-    /** The release finds the workspace paused by its admin and requests no sync, so the admin's resume starts it. */
+    /** The release finds the workspace paused by its admin and starts no sync, so the admin's resume starts it. */
     @Test
     void shouldMonitorTheRepositoriesOfTheInstallationWhenAnAdminResumesTheWorkspaceAfterGitHub() throws Exception {
         event("created", false);
