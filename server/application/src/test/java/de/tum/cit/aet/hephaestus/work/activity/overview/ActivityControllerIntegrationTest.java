@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
 import de.tum.cit.aet.hephaestus.work.activity.EveryActivityEvent;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCoverageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
@@ -152,6 +153,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private static final String FROM = "2026-01-01T00:00:00Z";
     private static final String TO = "2026-02-01T00:00:00Z";
     private static final Instant DAY = Instant.parse("2026-01-10T12:00:00Z");
+    private static final String COMPLETE_HISTORY = "UPDATE repository_to_monitor SET issue_backfill_high_water_mark=0,"
+            + " pull_request_backfill_high_water_mark=0 WHERE workspace_id=?";
     /** The role a GitLab collaborator sync stores for Reporter (20) and for Guest (10). */
     private static final String REPORTER = "TRIAGE";
 
@@ -1079,6 +1082,23 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .getResponseBody());
             assertThat(allTime.from()).isEqualTo(DAY);
             assertThat(allTime.coverage().since()).isEqualTo(DAY);
+        }
+
+        @Test
+        void shouldStartPublicHistoryAtAMergeWhenItIsTheFirstPublicEvent() {
+            jdbc.update(COMPLETE_HISTORY, workspace.getId());
+            Instant first = DAY.minus(Duration.ofDays(60));
+            record(ada, ActivityEventType.PULL_REQUEST_MERGED, ActivityTargetType.PULL_REQUEST, -1, first);
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
+
+            var all = page();
+
+            assertThat(all.from()).isEqualTo(first);
+            assertThat(all.coverage().since()).isEqualTo(first);
+            assertThat(all.people())
+                    .singleElement()
+                    .extracting(person -> person.counts().pullRequestsMerged())
+                    .isEqualTo(1L);
         }
 
         @Test
@@ -3298,6 +3318,132 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectBody(ActivityPeopleDTO.class)
                     .returnResult()
                     .getResponseBody());
+        }
+    }
+
+    /** The start of all time, and the date since which the complete repositories are covered. */
+    @Nested
+    class FirstDate {
+        private Repository other;
+
+        @BeforeEach
+        void publishTwoRepositoriesWithCompleteHistory() {
+            other = repository("activity-org/other", true);
+            for (var repository : List.of(monitored, other)) {
+                repository.setVisibility(Repository.Visibility.PUBLIC);
+                repository.setPrivate(false);
+                repositoryRepository.save(repository);
+            }
+            jdbc.update(COMPLETE_HISTORY, workspace.getId());
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldCoverFromTheFirstEventOfACompleteRepositoryWhenAnIncompleteOneStartsEarlier(boolean publicOnly) {
+            incomplete(other);
+            Instant early = DAY.minus(Duration.ofDays(400));
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, early, other);
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
+
+            var scope = scope(publicOnly);
+
+            assertThat(peopleQueries.findEarliest(scope)).isEqualTo(early);
+            assertThat(peopleQueries.coverage(scope)).isEqualTo(new ActivityCoverageDTO(DAY, 1, 2));
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldCoverFromNoDateWhenNoRepositoryIsComplete(boolean publicOnly) {
+            incomplete(monitored);
+            incomplete(other);
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
+
+            assertThat(peopleQueries.coverage(scope(publicOnly))).isEqualTo(new ActivityCoverageDTO(null, 0, 2));
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldHaveNoDateWhenACompleteRepositoryHasNoShownEvent(boolean publicOnly) {
+            recordEachKindNotShown(ada, DAY, monitored);
+            if (publicOnly) {
+                record(ada, ActivityEventType.COMMENT_CREATED, ActivityTargetType.ISSUE_COMMENT, -1, DAY);
+            }
+
+            var scope = scope(publicOnly);
+
+            assertThat(peopleQueries.findEarliest(scope)).isNull();
+            assertThat(peopleQueries.coverage(scope)).isEqualTo(new ActivityCoverageDTO(null, 2, 2));
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldNotStartAtAnEarlierEventOfTheRepositoryInAnotherWorkspace(boolean publicOnly) {
+            var elsewhere =
+                    createWorkspace("first-date-other", "Other", "first-date-org", AccountType.ORG, persistUser("fd"));
+            store(ada.getId(), elsewhere.getId(), DAY.minus(Duration.ofDays(400)));
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
+
+            assertStartsAt(DAY, publicOnly);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldNotStartAtAnEventWithoutAPerson(boolean publicOnly) {
+            store(null, workspace.getId(), DAY.minus(Duration.ofDays(400)));
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
+
+            assertStartsAt(DAY, publicOnly);
+        }
+
+        /** Each new event is the earliest, so no fixed order of the repositories and kinds finds all of them first. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldStartAtTheEarliestEventOfEveryRepositoryAndKind(boolean publicOnly) {
+            var kinds = publicOnly ? PublicActivityPersonDetailDTO.SUPPORTED_KINDS : List.of(ActivityKind.values());
+            Instant at = DAY;
+            for (var kind : kinds) {
+                for (var repository : List.of(monitored, other)) {
+                    at = at.minus(Duration.ofDays(1));
+                    record(ada, kind.eventType(), ActivityTargetType.PULL_REQUEST, -1, at, repository);
+
+                    assertStartsAt(at, publicOnly);
+                }
+            }
+        }
+
+        private void assertStartsAt(Instant first, boolean publicOnly) {
+            var scope = scope(publicOnly);
+            assertThat(peopleQueries.findEarliest(scope)).isEqualTo(first);
+            assertThat(peopleQueries.coverage(scope).since()).isEqualTo(first);
+        }
+
+        private ActivityScope scope(boolean publicOnly) {
+            var repositories = Set.of(monitored.getId(), other.getId());
+            return publicOnly
+                    ? ActivityScope.published(workspace.getId(), repositories, ActivityScope.WithoutAccount.SHOWN)
+                    : new ActivityScope(workspace.getId(), Set.of(), Set.of(), repositories);
+        }
+
+        private void incomplete(Repository repository) {
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET issue_backfill_high_water_mark = NULL"
+                            + " WHERE workspace_id = ? AND name_with_owner = ?",
+                    workspace.getId(),
+                    repository.getNameWithOwner());
+        }
+
+        private void store(@Nullable Long actorId, long workspaceId, Instant at) {
+            UUID id = UUID.randomUUID();
+            activityEventRepository.insertIfAbsent(
+                    id,
+                    "first-date-" + id,
+                    ActivityEventType.ISSUE_CREATED.name(),
+                    at,
+                    actorId,
+                    workspaceId,
+                    monitored.getId(),
+                    ActivityTargetType.ISSUE.getValue(),
+                    -1L);
         }
     }
 
