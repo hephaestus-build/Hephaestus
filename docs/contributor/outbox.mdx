@@ -99,14 +99,19 @@ If more than one owner uses the lane, call `withdrawWithKeyPrefix`.
 | runs, without a write marker | `wanted` changes to `NOT_SENT`. Its attempt starts no write, and no other attempt takes it. It ends `CANCELLED` with `WITHDRAWN`, and its adapter is told. | `WILL_STOP` |
 | has a write marker or an open restore check | It stays as it is. | `MAY_HAVE_BEEN_SENT` |
 
-The answer covers each action of the lane or prefix, also the ended ones. An action that retention deleted does not count.
+The answer covers each action of the lane or prefix that the database has, also the ended ones.
 It is also `MAY_HAVE_BEEN_SENT` in these cases:
 
 - An action, or an earlier revision of it, may have written.
-- An action is a removal.
 - The restore barrier marked an action. Its check can find a part of the effect, and it does not look for an effect that it repeats.
 
-Only `NOT_SENT` says that none of these actions reached the provider. To take back what may be there, send its removal.
+The answer does not count these sends:
+
+- A send whose action was deleted by retention.
+- A send after the recovery point of a restored backup, if the restore barrier did not mark its action.
+- A send of an earlier revision that only the mark of the restore barrier shows. A new revision does not keep that mark.
+
+If the answer is `MAY_HAVE_BEEN_SENT`, send a removal to take back what may be there.
 
 While a withdrawn action still runs, its key takes no request: `enqueue` throws, and `enqueueAgain` returns empty.
 
