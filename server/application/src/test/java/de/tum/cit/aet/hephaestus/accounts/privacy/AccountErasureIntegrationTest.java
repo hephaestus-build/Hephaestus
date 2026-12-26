@@ -663,6 +663,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         long connection = Objects.requireNonNull(connections
                 .saveAndFlush(new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("T1", null, null)))
                 .getId());
+        jdbc.update(
+                "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
+                workspace,
+                person);
         long message = Objects.requireNonNull(jdbc.queryForObject("""
                 INSERT INTO slack_message (workspace_id,slack_team_id,slack_channel_id,slack_ts,author_account_id,text)
                 VALUES (?,'T1','C1','1795680000.000001',?,'Own message') RETURNING id
