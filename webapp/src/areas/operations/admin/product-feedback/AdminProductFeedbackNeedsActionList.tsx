@@ -198,7 +198,7 @@ function CleanupRow({
 				An issue in {cleanup.repository} may still show the erased text, but the app could not find
 				it. Look for an issue whose body contains{" "}
 				<code className="break-all">{cleanup.marker}</code>, or that has the same title as the
-				report's other issues. Steps with the same erasure date can link to them, and the timeline
+				report’s other issues. Steps with the same erasure date can link to them, and the timeline
 				of an erased issue shows its earlier title. Remove the issue if it exists.
 			</>
 		);
