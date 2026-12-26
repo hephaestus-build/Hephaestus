@@ -519,8 +519,9 @@ It includes the turns after the preview, and exports none of what they stored. T
 after every step that erases data that a turn can read. It also removes the turn
 sandboxes of those workspaces.
 
-`text_source` records what a turn could read, by ID and without words.
-It names the repositories, Slack threads, results and feedback.
+`text_source` records what feedback cites, what the writer of a private card read and what a conversation turn could read.
+It stores source IDs without the words of the sources.
+For a turn, it names the repositories, Slack threads, results and feedback.
 For issues and pull requests, it names each person with a role on them, because their comment can be gone before the erasure.
 It also names a pull request with a commit that has an unlinked author or co-author, because a later sync can link that person.
 

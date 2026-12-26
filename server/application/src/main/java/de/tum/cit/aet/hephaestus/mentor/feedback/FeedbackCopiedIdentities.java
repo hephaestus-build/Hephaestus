@@ -44,9 +44,12 @@ public class FeedbackCopiedIdentities {
     private final ResultHistoryQuery results;
 
     /**
-     * The captured work comes with each admitted result. A previous text contributes both the custody of its
-     * citations and its own copy record, including what it took from still earlier texts. Read these after the
-     * result hold and before taking a recipient lock, as for {@link #of}.
+     * Each admitted result's copy record names everyone in the work captured up to the seal. For each read after
+     * the seal, the call must name the result or feedback ID. A previous text contributes both the custody of its
+     * citations and its own copy record, including what it took from still earlier texts.
+     *
+     * <p>Read these after the result hold and before taking a recipient lock, as for {@link #of}. Read any needed
+     * receipts before locking earlier feedback. An erasure can hold the copy fence while it waits for that feedback.
      */
     public CopiedPeople privateCall(
             long workspaceId, UUID reviewId, long developer, PrivateSources read, Set<UUID> resultIds) {
@@ -55,15 +58,19 @@ public class FeedbackCopiedIdentities {
         entries.values().forEach(entry -> people.addAll(entry.copiedIdentities()));
         boolean complete = read.complete() && entries.keySet().containsAll(resultIds);
         var ids = read.feedback();
+        // An incomplete record can become complete, but a complete record stays complete.
+        if (complete && !ids.isEmpty()) {
+            var texts = feedback.findByWorkspaceIdAndIdIn(workspaceId, ids);
+            complete = texts.size() == ids.size() && texts.stream().allMatch(Feedback::isCopiedIdentitiesRecorded);
+        }
+        if (!complete) people.addAll(of(workspaceId, reviewId, null, resultIds).people());
         if (!ids.isEmpty()) {
             var texts = feedback.lockAllByIdInAndWorkspaceId(ids, workspaceId);
             if (texts.size() != ids.size() || texts.stream().anyMatch(row -> row.getDeveloperId() != developer))
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An earlier feedback text is no longer available.");
-            complete &= texts.stream().allMatch(Feedback::isCopiedIdentitiesRecorded);
             readCopies(workspaceId, ids).values().forEach(people::addAll);
         }
-        if (!complete) people.addAll(of(workspaceId, reviewId, null, resultIds).people());
         return new CopiedPeople(complete, people);
     }
 

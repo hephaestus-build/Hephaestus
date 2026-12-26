@@ -1640,8 +1640,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                                 result);
                     var refusal = assertThatThrownBy(() -> compositionAdmissions.publishPackage(
                             second.identity(), pagePackage(next).withSources(read)));
-                    if (change.equals("erase")) assertThat(resultsLeft(first)).isZero();
-                    else
+                    if (change.equals("erase")) {
+                        // Erasure cancels the job whose receipt names the person before the result hold.
+                        refusal.isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+                        assertThat(resultsLeft(first)).isZero();
+                    } else
                         refusal.isInstanceOf(ResponseStatusException.class)
                                 .hasMessageContaining("A source of this composition");
                     assertThat(feedback(second)).isEmpty();
