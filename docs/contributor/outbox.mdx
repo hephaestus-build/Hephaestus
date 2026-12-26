@@ -161,7 +161,7 @@ Each adapter answers `whileInactive` for its action. The executor asks before th
 
 | Answer | Actions | What happens |
 | --- | --- | --- |
-| `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | An action with a write marker runs to read back the result. Without a marker, a Slack answer with an unconfirmed first post ends `UNCERTAIN` with `WRITE_UNCONFIRMED`, including when the second post is reserved. Other due actions end `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send them. |
+| `WITHHELD` | A Slack post or notice, feedback on the work and its edit, and the reply to a review command | With a write marker, the adapter decides whether it can read back the result. Without a marker, a Slack answer with an unconfirmed first post ends `UNCERTAIN` with `WRITE_UNCONFIRMED`, including when the second post is reserved. Other due actions end `CANCELLED` with `WORKSPACE_INACTIVE`. A later resume does not send them. |
 | `WAITS` | A channel join, a consent announcement, the removal of feedback from the work, and the resolution of a thread | The action waits for the resume and spends no attempt. If its write may have started, it keeps its fence, and it reads back after the resume. This also holds when a readback found the write. |
 | `ADAPTER_DECIDES` | A deletion for an erasure or for a deleted question, an effect of a conversation, an email, and a private report | The action runs. |
 
@@ -357,7 +357,7 @@ If Slack or the destination is no longer configured, an attempt with a marker en
 The attempt limit also ends readback as `UNCERTAIN` if history still does not prove presence or absence.
 Only an answer to a person's question can use an empty history to post again.
 The transaction that clears the marker sets `slack_retry_block` to `REPEATED` and keeps `seen` at `UNKNOWN`.
-Erasure lists the unconfirmed answer while the second post waits, runs or awaits a restore check.
+Erasure lists the unconfirmed answer while a second post waits or runs, or while a restore check is pending.
 An empty read on the last attempt ends the action as `UNCERTAIN`.
 If the second post stops without a receipt, the first post also stays `UNCERTAIN`, even if Slack refused the second post.
 If Slack confirms the second post, the action ends as `DONE` with that receipt.
@@ -368,7 +368,9 @@ A deletion before the read finishes sets `REMOVED`. A later deletion stops the s
 The action then ends as `UNCERTAIN` because the first post is unconfirmed.
 The database guard prevents a second change to this column.
 Live posts with an attempt before the upgrade get `INELIGIBLE` because the previous version did not record this decision.
-For a waiting answer, the upgrade sets `seen` to `UNKNOWN` because the earlier version cleared it after an empty read.
+The upgrade sets `seen` to `UNKNOWN` for an answer that waits after an earlier attempt.
+It does the same if a later attempt claimed the answer and has no write marker yet.
+The earlier version cleared the marker after an empty read.
 A failure message, a notice and a consent announcement cannot use an empty history to repeat an unknown write.
 An empty history after an unknown notice or announcement leaves it `UNCERTAIN`.
 A workspace admin can still retry the channel activation.

@@ -28,11 +28,18 @@ class SlackAnswerMigrationTest {
                     max_attempts, next_attempt_at, created_at, updated_at, state, write_started_at, attempts,
                     lease_epoch, leased_until, wanted, seen)
                 SELECT gen_random_uuid(), 983101, 'SLACK_POST', lane, lane, 'slack:v1:' || lane,
-                       '{"reply":{"kind":"ANSWER"},"turnId":"69f71e6c-77dc-42df-80b9-f891dc6af16e"}',
-                       3, now(), now(), now(), CASE WHEN marked THEN 'EXECUTING' ELSE 'ADMITTED' END,
-                       CASE WHEN marked THEN now() END, epoch, epoch, CASE WHEN marked THEN now() END,
+                       jsonb_build_object('reply', jsonb_build_object('kind', reply_kind), 'turnId', gen_random_uuid()),
+                       3, now(), now(), now(), state,
+                       CASE WHEN marked THEN now() END, epoch, epoch, CASE WHEN state = 'EXECUTING' THEN now() END,
                        'PRESENT', CASE WHEN marked THEN 'UNKNOWN' ELSE 'NOTHING' END
-                FROM (VALUES ('new', 0, false), ('waiting', 2, false), ('started', 1, true)) AS old(lane, epoch, marked);
+                FROM (VALUES
+                    ('new', 'ANSWER', 'ADMITTED', 0, false),
+                    ('first', 'ANSWER', 'EXECUTING', 1, false),
+                    ('started', 'ANSWER', 'EXECUTING', 1, true),
+                    ('waiting', 'ANSWER', 'ADMITTED', 2, false),
+                    ('claimed', 'ANSWER', 'EXECUTING', 3, false),
+                    ('failure', 'FAILURE', 'ADMITTED', 2, false)
+                ) AS old(lane, reply_kind, state, epoch, marked);
                 """);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
@@ -48,6 +55,9 @@ class SlackAnswerMigrationTest {
                 FROM agent_action WHERE workspace_id = 983101 ORDER BY lane_key
                 """))
                 .containsExactly(
+                        "claimed EXECUTING INELIGIBLE UNKNOWN",
+                        "failure ADMITTED INELIGIBLE NOTHING",
+                        "first EXECUTING INELIGIBLE NOTHING",
                         "new ADMITTED open NOTHING",
                         "started EXECUTING INELIGIBLE UNKNOWN",
                         "waiting ADMITTED INELIGIBLE UNKNOWN");

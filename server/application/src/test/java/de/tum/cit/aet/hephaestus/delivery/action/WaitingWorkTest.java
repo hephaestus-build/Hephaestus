@@ -62,10 +62,12 @@ class WaitingWorkTest extends BaseUnitTest {
             # A refusal says nothing about an earlier attempt
             FILE_ISSUE,           2, EARLIER, NOT_WRITTEN,      wait read
             FILE_ISSUE,           2, EARLIER, RETRY,            wait read spent
-            # An empty history can permit another post without ruling out the first one
+            # An empty read clears the earlier write for a mentor effect and a channel join
             MENTOR_EFFECT,        2, EARLIER, ABSENT,           wait
-            SLACK_POST,           2, EARLIER, ABSENT_SPENT,     wait spent
             SLACK_JOIN,           2, EARLIER, ABSENT_SPENT,     wait spent
+            # An eligible Slack answer can repeat once while its first post stays unconfirmed
+            SLACK_POST,           2, EARLIER, ABSENT_SPENT,     wait spent
+            # A command reply keeps its mark and reads again
             REVIEW_COMMAND_REPLY, 2, EARLIER, ABSENT,           wait read spent
             # The last attempt
             FILE_ISSUE,           3, NOW,     NOT_WRITTEN,      wait

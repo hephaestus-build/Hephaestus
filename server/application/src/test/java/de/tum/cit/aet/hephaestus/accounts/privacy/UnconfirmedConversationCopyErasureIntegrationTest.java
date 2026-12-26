@@ -1592,6 +1592,54 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .containsExactly(unconfirmedAnswers(onItsWay, 1));
     }
 
+    @Test
+    void shouldListAnUpgradedAnswerWhileItWaitsForRestore() {
+        assertListedBeforeWrite(2, true);
+    }
+
+    @Test
+    void shouldListAFirstPostWhileItWaitsForRestore() {
+        assertListedBeforeWrite(0, true);
+    }
+
+    @Test
+    void shouldListAnUpgradedAnswerWhileTheNextAttemptHoldsItWithoutAMark() {
+        assertListedBeforeWrite(3, false);
+    }
+
+    private void assertListedBeforeWrite(int epoch, boolean pendingCheck) {
+        Asked asked = ended(main, CHANNEL);
+        jdbc.update(
+                """
+                INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+                    subject_account_id, attempts, max_attempts, lease_epoch, leased_until, next_attempt_at, created_at,
+                    updated_at, wanted, seen, slack_retry_block, restore_barrier_at, restore_outcome, check_after)
+                SELECT uuidv7(), ?, 'SLACK_POST', ?, ?, 'slack:v1:' || gen_random_uuid(),
+                    CASE WHEN pending THEN 'ADMITTED' ELSE 'EXECUTING' END,
+                    jsonb_build_object('entryId', ?::text, 'turnId', ?::text, 'reply', jsonb_build_object('kind', 'ANSWER')),
+                    ?, epoch, 3, epoch, CASE WHEN NOT pending THEN now() + interval '1 hour' END, now(), now(), now(),
+                    'PRESENT', CASE WHEN epoch = 0 THEN 'NOTHING' ELSE 'UNKNOWN' END,
+                    CASE WHEN epoch > 0 THEN 'INELIGIBLE' END, CASE WHEN pending THEN now() END,
+                    CASE WHEN pending THEN 'PENDING' END, CASE WHEN pending THEN now() + interval '1 hour' END
+                FROM (VALUES (?, ?)) AS attempt(epoch, pending)
+                """,
+                workspace.getId(),
+                postKey(asked),
+                postKey(asked),
+                asked.question(),
+                asked.turn().getId(),
+                developer,
+                epoch,
+                pendingCheck);
+        try {
+            assertThat(personData.preview(administrator, developer, List.of()).copies())
+                    .containsExactly(
+                            new ListedCopy(workspace.getId(), unconfirmedAnswers(asked, 1), CopyHandler.ADMINISTRATOR));
+        } finally {
+            jdbc.update("DELETE FROM agent_action WHERE idempotency_key=?", postKey(asked));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"FAILED", "CANCELLED"})
     void shouldListAnOlderAnswerThatEndedWithAnUnknownWrite(String state) {

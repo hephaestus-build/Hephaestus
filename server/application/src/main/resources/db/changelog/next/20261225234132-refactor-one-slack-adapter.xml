@@ -14,7 +14,9 @@ ALTER TABLE public.agent_action DROP CONSTRAINT ck_agent_action_wanted,
        AND stop_reason IS NOT DISTINCT FROM 'WRITE_UNCONFIRMED')))));
 -- An earlier version cleared the mark after an empty read, even when the first post could still arrive.
 UPDATE public.agent_action SET slack_retry_block = 'INELIGIBLE',
- seen = CASE WHEN state = 'ADMITTED' AND payload #>> '{reply,kind}' = 'ANSWER' THEN 'UNKNOWN' ELSE seen END
+ seen = CASE WHEN payload #>> '{reply,kind}' = 'ANSWER'
+              AND (state = 'ADMITTED' OR (state = 'EXECUTING' AND write_started_at IS NULL AND lease_epoch > 1))
+             THEN 'UNKNOWN' ELSE seen END
  WHERE kind = 'SLACK_POST' AND wanted = 'PRESENT' AND ended_at IS NULL AND lease_epoch > 0;
 CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
 BEGIN

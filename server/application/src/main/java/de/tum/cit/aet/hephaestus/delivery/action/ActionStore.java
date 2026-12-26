@@ -442,7 +442,7 @@ class ActionStore {
                 row.getUpdatedAt(),
                 Wanted.valueOf(row.getWanted()),
                 row.getUnproven(),
-                row.getRepeated(),
+                row.getEarlierWrite(),
                 row.getReceipt());
     }
 
