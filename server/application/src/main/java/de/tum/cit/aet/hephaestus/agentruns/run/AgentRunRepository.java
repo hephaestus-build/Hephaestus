@@ -225,6 +225,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     String LEASE_WRITE = """
             , lease_time AS MATERIALIZED (SELECT id, clock_timestamp() AS leased_at FROM picked)
             UPDATE agent_run r SET state = 'LEASED', lease_epoch = r.lease_epoch + 1, hold_reason = NULL, deferred_until = NULL,
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    leased_until =\s""" + SERVER_LEASE_CAP + "lease_time.leased_at + " + LEASE_INTERVAL
             + ", r.deadline) ELSE lease_time.leased_at + " + LEASE_INTERVAL + """
              END,
@@ -361,6 +362,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
         /** Seconds since the oldest due one became due; 0 when none is due. */
         long getOldestDueSeconds();
+
+        long getFirstFailureSeconds();
     }
 
     /**
@@ -378,7 +381,8 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                    count(due.id) AS "due",
                    COALESCE(floor(EXTRACT(EPOCH FROM clock_timestamp() - min(o.available_at)
                        FILTER (WHERE due.id IS NOT NULL))), 0)::bigint
-                       AS "oldestDueSeconds"
+                       AS "oldestDueSeconds",
+                   COALESCE(floor(EXTRACT(EPOCH FROM min(o.reap_failed_at))), 0)::bigint AS "firstFailureSeconds"
               FROM agent_run o
               LEFT JOIN (SELECT r.id AS id
             """ + CLAIMABLE + """
@@ -454,6 +458,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') OR holder = 'SERVER' THEN deadline ELSE NULL END, attempt = attempt + :spent,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
@@ -481,6 +486,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      */
     @Query(value = """
             UPDATE agent_run SET state = 'QUEUED', leased_until = NULL,
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    deadline = CASE WHEN kind IN ('REVIEW_COMPOSE', 'DRAFT_REPORT') OR holder = 'SERVER' THEN deadline ELSE NULL END,
                    deferred_until = clock_timestamp() + make_interval(secs => :waitSeconds), hold_reason = :hold
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
@@ -510,6 +516,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true)
     @Query(value = """
             UPDATE agent_run SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, stop_reason = :reason,
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    ended_at = clock_timestamp()
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
             """, nativeQuery = true)
@@ -522,6 +529,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, deferred_until = NULL, stop_reason = 'CANCELLED',
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    ended_at = clock_timestamp()
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND state <> 'ENDED'
             """, nativeQuery = true)
@@ -531,6 +539,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, deferred_until = NULL, stop_reason = 'CANCELLED',
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    ended_at = clock_timestamp()
              WHERE id IN (:runIds) AND state <> 'ENDED' AND holder = 'SANDBOX'
             """, nativeQuery = true)
@@ -615,24 +624,26 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
         int getLeaseEpoch();
 
         boolean getPastDeadline();
+
+        String getState();
+
+        int getReapFailures();
     }
 
     @WorkspaceAgnostic("The reaper takes back expired leases in every workspace; each row carries its workspace")
     @Query(value = """
             SELECT id, COALESCE(workspace_id, 0) AS "workspaceId", kind, concurrency_key AS "concurrencyKey", attempt,
-                   lease_epoch AS "leaseEpoch",
+                   lease_epoch AS "leaseEpoch", r.state, r.reap_failures AS "reapFailures",
             """ + PAST_DEADLINE + """
                    AS "pastDeadline"
               FROM agent_run r WHERE kind = :kind AND state = 'LEASED'
                AND (leased_until < clock_timestamp() OR\s""" + PAST_DEADLINE + """
                )
-               AND (:#{#skipped.isEmpty()} OR id NOT IN (:skipped))
-             ORDER BY LEAST(leased_until, COALESCE(deadline, leased_until)), id LIMIT 1
+               AND (r.reap_retry_at IS NULL OR r.reap_retry_at <= clock_timestamp())
+             ORDER BY LEAST(leased_until, COALESCE(deadline, leased_until)), id LIMIT 1 OFFSET :unwritten
             """, nativeQuery = true)
     Optional<ExpiredRow> findExpired(
-            @Param("kind") String kind,
-            @Param("skipped") Collection<UUID> skipped,
-            @Param("time") AgentRunTiming.Reading time);
+            @Param("kind") String kind, @Param("unwritten") int unwritten, @Param("time") AgentRunTiming.Reading time);
 
     /** A digest's contact window applies even while another run of its subject is ahead of it. */
     String OVERDUE_QUEUED = "r.state = 'QUEUED' AND (" + PAST_DEADLINE + " OR (" + START_WINDOW + " = 'ELAPSED' AND "
@@ -641,23 +652,56 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @WorkspaceAgnostic("The reaper ends queued runs past their deadline or start window in every workspace")
     @Query(value = TURN_STIMULI + """
             SELECT r.id, COALESCE(r.workspace_id, 0) AS "workspaceId", r.kind, r.concurrency_key AS "concurrencyKey", r.attempt,
-                   r.lease_epoch AS "leaseEpoch",
+                   r.lease_epoch AS "leaseEpoch", r.state, r.reap_failures AS "reapFailures",
             """ + PAST_DEADLINE + """
                    AS "pastDeadline"
               FROM agent_run r WHERE r.kind = :kind AND (""" + OVERDUE_QUEUED + """
                )
-               AND (:#{#skipped.isEmpty()} OR r.id NOT IN (:skipped))
-             ORDER BY r.available_at, r.id LIMIT 1
+               AND (r.reap_retry_at IS NULL OR r.reap_retry_at <= clock_timestamp())
+             ORDER BY r.available_at, r.id LIMIT 1 OFFSET :unwritten
             """, nativeQuery = true)
     Optional<ExpiredRow> findOverdueQueued(
-            @Param("kind") String kind,
-            @Param("skipped") Collection<UUID> skipped,
+            @Param("kind") String kind, @Param("unwritten") int unwritten, @Param("time") AgentRunTiming.Reading time);
+
+    String EXPIRED = """
+             WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch
+               AND ((state = 'LEASED' AND (leased_until < clock_timestamp() OR\s""" + PAST_DEADLINE + """
+                    ))
+                    OR (state = 'QUEUED' AND id IN (SELECT r.id FROM agent_run r WHERE r.id = :runId AND (""" + OVERDUE_QUEUED + """
+               ))))
+            """;
+
+    interface RetryRow {
+        Instant getFailedAt();
+
+        Instant getRetryAt();
+
+        boolean getPersistent();
+    }
+
+    /** After rollback, only one replica can schedule the next try for this failure of this claim. */
+    @Query(value = TURN_STIMULI + """
+            UPDATE agent_run r SET reap_failures = reap_failures + 1,
+                   reap_failed_at = COALESCE(reap_failed_at, clock_timestamp()),
+                   reap_retry_at = clock_timestamp() + make_interval(secs => LEAST(900, 30 * power(2, LEAST(reap_failures, 5))))
+            """ + EXPIRED + """
+               AND state = :state AND reap_failures = :failures
+            RETURNING reap_failed_at AS "failedAt", reap_retry_at AS "retryAt",
+                      reap_failed_at <= clock_timestamp() - interval '1 hour' AS "persistent"
+            """, nativeQuery = true)
+    Optional<RetryRow> retryReap(
+            @Param("runId") UUID runId,
+            @Param("workspaceId") long workspaceId,
+            @Param("epoch") int epoch,
+            @Param("state") String state,
+            @Param("failures") int failures,
             @Param("time") AgentRunTiming.Reading time);
 
     /** The reaper's write: the expired holder's epoch fences it, so a renewal that won the race keeps its lease. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run r SET state = 'QUEUED', leased_until = NULL,
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    deadline = CASE WHEN kind = 'DRAFT_REPORT' OR holder = 'SERVER' THEN deadline END, attempt = attempt + 1,
                    available_at = clock_timestamp() + make_interval(secs => :delaySeconds)
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
@@ -673,6 +717,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE agent_run r SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, stop_reason = 'CANCELLED',
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    attempt = attempt + 1, ended_at = clock_timestamp()
              WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch AND state = 'LEASED'
                AND leased_until < clock_timestamp() AND NOT\s""" + PAST_DEADLINE, nativeQuery = true)
@@ -685,13 +730,9 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = TURN_STIMULI + """
             UPDATE agent_run r SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, deferred_until = NULL, stop_reason = :reason,
+                   reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
                    attempt = attempt + CASE WHEN state = 'LEASED' THEN 1 ELSE 0 END, ended_at = clock_timestamp()
-             WHERE id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND lease_epoch = :epoch
-               AND ((state = 'LEASED' AND (leased_until < clock_timestamp() OR\s""" + PAST_DEADLINE + """
-                    ))
-                    OR (state = 'QUEUED' AND id IN (SELECT r.id FROM agent_run r WHERE r.id = :runId AND (""" + OVERDUE_QUEUED + """
-               ))))
-            """, nativeQuery = true)
+            """ + EXPIRED, nativeQuery = true)
     int endExpired(
             @Param("runId") UUID runId,
             @Param("workspaceId") long workspaceId,

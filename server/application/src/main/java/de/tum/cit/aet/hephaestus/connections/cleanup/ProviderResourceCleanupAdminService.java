@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView.Owner;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView.WithOwners;
@@ -38,7 +38,7 @@ public class ProviderResourceCleanupAdminService {
     private final ProviderResourceOperationRepository operations;
     private final ProviderResourceOperationOwnerRepository references;
     private final ProviderResourceOperations coordination;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -47,7 +47,7 @@ public class ProviderResourceCleanupAdminService {
             ProviderResourceOperationRepository operations,
             ProviderResourceOperationOwnerRepository references,
             ProviderResourceOperations coordination,
-            ConfigAuditPort audit) {
+            AuditLog audit) {
         this.operations = operations;
         this.references = references;
         this.coordination = coordination;

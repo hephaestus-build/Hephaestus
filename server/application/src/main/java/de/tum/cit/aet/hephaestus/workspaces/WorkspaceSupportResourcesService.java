@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots.SupportResourcesSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.dto.SupportResourcesDTO;
@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceSupportResourcesService {
     private final WorkspaceRepository workspaces;
     private final OperatorStatementQuery operator;
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
 
     @Transactional(readOnly = true)
     public SupportResourcesDTO effective(long workspaceId) {
