@@ -139,7 +139,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String CONVERSATION_HOST = BASE_PACKAGE + ".mentor.conversation.host.";
     private static final String CONVERSATION_SPI = BASE_PACKAGE + ".mentor.conversation.spi.";
     private static final String CORE_ACTION = BASE_PACKAGE + ".delivery.action.";
-    private static final String PRACTICES_REVIEW = BASE_PACKAGE + ".reviews.review.";
     private static final String PRACTICES_SPI = BASE_PACKAGE + ".mentor.spi.";
 
     private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
@@ -257,13 +256,13 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
-                    PRACTICES_REVIEW + "ReviewCommandListener",
+                    DELIVERY + "CommandAnswers",
                     Set.of("ReviewCommandReplies.reply"),
-                    "the answer to a review command that judged nothing"),
+                    "the answer to a review command that no feedback answers"),
             new StatusText(
                     DELIVERY_ADAPTER + "ReviewCommandReplyAdapter",
                     Set.of("ScmCommentReplySink.reply"),
-                    "the answer to a review command that judged nothing"),
+                    "the answer to a review command that no feedback answers"),
             new StatusText(
                     SLACK + "events.SlackConversationService",
                     Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace", "SlackNoticeActions.reply"),
