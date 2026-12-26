@@ -42,6 +42,12 @@ public record ActivityScope(
         return new ActivityScope(workspaceId, actors, teamIds, repositoryIds, publicOnly, withoutAccount);
     }
 
+    /** The kinds that the reader of this scope sees, as {@code activity_event} stores them. */
+    public String[] storedEventTypes() {
+        return (publicOnly ? ActivityKind.publicStoredEventTypes() : ActivityKind.storedEventTypes())
+                .toArray(String[]::new);
+    }
+
     boolean inTeams() {
         return !teamIds.isEmpty();
     }
