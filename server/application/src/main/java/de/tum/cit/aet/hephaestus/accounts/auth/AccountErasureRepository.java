@@ -71,14 +71,14 @@ interface AccountErasureRepository extends Repository<Account, Long> {
     /** Erased accounts that an audit row still names: a request that was already running can store one afterwards. */
     @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
     @Query(value = """
-        SELECT a.id FROM account a
-         WHERE a.status = 'DELETED'
-           AND (EXISTS (SELECT 1 FROM auth_event e WHERE e.account_id = a.id)
-             OR EXISTS (SELECT 1 FROM auth_event e WHERE e.acting_account_id = a.id)
-             OR EXISTS (SELECT 1 FROM auth_event e WHERE e.viewed_account_id = a.id)
-             OR a.id IN (SELECT c.actor_account_id FROM config_audit_event c WHERE c.actor_account_id IS NOT NULL)
-             OR a.id IN (SELECT c.acting_account_id FROM config_audit_event c WHERE c.acting_account_id IS NOT NULL))
-         ORDER BY a.id
+        SELECT a.id FROM account a JOIN auth_event e ON e.account_id = a.id WHERE a.status = 'DELETED'
+        UNION
+        SELECT a.id FROM account a JOIN auth_event e ON e.acting_account_id = a.id WHERE a.status = 'DELETED'
+        UNION
+        SELECT a.id FROM account a JOIN config_audit_event c ON c.actor_account_id = a.id WHERE a.status = 'DELETED'
+        UNION
+        SELECT a.id FROM account a JOIN config_audit_event c ON c.acting_account_id = a.id WHERE a.status = 'DELETED'
+        ORDER BY 1
         """, nativeQuery = true)
     List<Long> findErasedAccountsInAuditRows();
 
