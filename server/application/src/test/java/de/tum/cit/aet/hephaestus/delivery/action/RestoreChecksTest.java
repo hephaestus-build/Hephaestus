@@ -63,6 +63,9 @@ class RestoreChecksTest extends BaseUnitTest {
             }
 
             @Override
+            public void holdOwner(ActionRef action) {}
+
+            @Override
             public ActionVariants variants() {
                 return ActionVariants.none();
             }

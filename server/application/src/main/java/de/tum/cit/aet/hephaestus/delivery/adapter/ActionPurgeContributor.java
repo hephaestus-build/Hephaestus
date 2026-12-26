@@ -16,9 +16,9 @@ class ActionPurgeContributor implements WorkspacePurgeContributor {
         actions.eraseWorkspace(workspaceId);
     }
 
-    /** Before every domain row: an attempt that ends holds its action and then waits for the row that it serves. */
+    /** After every domain row: an attempt holds the row that it serves and then waits for its action. */
     @Override
     public int getOrder() {
-        return -310;
+        return 1000;
     }
 }

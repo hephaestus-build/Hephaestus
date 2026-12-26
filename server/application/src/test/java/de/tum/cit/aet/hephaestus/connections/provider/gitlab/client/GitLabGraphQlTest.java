@@ -8,12 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -258,8 +258,8 @@ class GitLabGraphQlTest extends BaseUnitTest {
 
     private static Row token(long connectionId, long lifecycleGeneration, String serverUrl, String token) {
         return new Row(
-                SourceConnectionFixtures.withGrant(
-                        SourceConnectionFixtures.gitLab(connectionId, 41L, serverUrl),
+                ActiveConnectionFixtures.withGrant(
+                        ActiveConnectionFixtures.gitLab(connectionId, 41L, serverUrl),
                         grant(connectionId, lifecycleGeneration, token)),
                 new BearerToken(token, null));
     }

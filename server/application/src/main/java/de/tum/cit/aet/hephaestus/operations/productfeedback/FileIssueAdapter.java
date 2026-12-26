@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
@@ -205,6 +206,11 @@ class FileIssueAdapter implements ActionAdapter {
                 .orElseGet(CheckResult.Absent::new);
     }
 
+    @Override
+    public void holdOwner(ActionRef action) {
+        filing.hold(reportOf(action.idempotencyKey()));
+    }
+
     /** The key is {@code file_issue:<report>:<generation>}, as {@link #request} writes it. */
     @Override
     public void ended(ActionEnded ended) {
@@ -212,9 +218,13 @@ class FileIssueAdapter implements ActionAdapter {
         int split = key.lastIndexOf(':');
         String ref = ended.readbackRef();
         filing.ended(
-                UUID.fromString(key.substring(0, split)),
+                reportOf(ended.idempotencyKey()),
                 Integer.parseInt(key.substring(split + 1)),
                 ended,
                 ended.state() == ActionState.DONE && ref != null ? mapper.readValue(ref, Ref.class) : null);
+    }
+
+    private static UUID reportOf(String key) {
+        return UUID.fromString(key.substring(KEY_PREFIX.length(), key.lastIndexOf(':')));
     }
 }

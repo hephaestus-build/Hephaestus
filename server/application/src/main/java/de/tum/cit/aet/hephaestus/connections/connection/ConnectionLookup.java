@@ -21,7 +21,7 @@ public interface ConnectionLookup {
          * @param refusals why a connection, or the event as a whole, was left out. Each is a fixed word for the log and
          *     the metric.
          */
-        record Connections(List<ActiveConnection> active, List<String> refusals) implements Recipients {}
+        record Connections(List<Recipient> active, List<String> refusals) implements Recipients {}
     }
 
     /**
@@ -31,5 +31,5 @@ public interface ConnectionLookup {
      *     finds the events of a server by this value, also after the connection is gone.
      * @param lifecycleGeneration changes when the connection ends and starts again
      */
-    record ActiveConnection(long workspaceId, long id, String serverUrl, long lifecycleGeneration) {}
+    record Recipient(long workspaceId, long id, String serverUrl, long lifecycleGeneration) {}
 }

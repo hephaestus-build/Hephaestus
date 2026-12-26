@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -161,6 +162,13 @@ class SlackConsentAdapter implements ActionAdapter {
 
     private String timestamp(String ref) {
         return mapper.readValue(ref, SlackPostAdapter.Receipt.class).ts();
+    }
+
+    @Override
+    public void holdOwner(ActionRef action) {
+        activation.hold(
+                Objects.requireNonNull(action.workspaceId()),
+                SlackConsentAnnouncement.requestId(action.idempotencyKey()));
     }
 
     @Override

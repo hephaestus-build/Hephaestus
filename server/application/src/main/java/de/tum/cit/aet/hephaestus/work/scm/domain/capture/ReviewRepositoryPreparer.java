@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class ReviewRepositoryPreparer {
     private final GitRepositoryManager git;
     private final PullRequestRepository pullRequests;
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final GitCredentials credentials;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;

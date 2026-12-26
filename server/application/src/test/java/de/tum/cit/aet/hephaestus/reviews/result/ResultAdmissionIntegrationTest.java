@@ -2387,6 +2387,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the occasion's own record\"}",
+                null,
                 null));
         started(occasion);
         String carried = ItemEventName.carried(scenario.item().getKind()).value();
@@ -2829,6 +2830,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the comment's record\"}",
+                null,
                 null));
 
         close(owing);
@@ -2909,6 +2911,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the occasion's own record\"}",
+                null,
                 null)));
     }
 

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -33,14 +33,14 @@ public class GitHubConnectionStateListener {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubConnectionStateListener.class);
 
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceRoots workspaceRoots;
     private final GitHubDataSyncTrigger dataSyncTrigger;
     private final AsyncTaskExecutor monitoringExecutor;
 
     public GitHubConnectionStateListener(
-            SourceConnections sources,
+            ActiveConnections sources,
             WorkspaceSummaryQuery workspaces,
             WorkspaceRoots workspaceRoots,
             GitHubDataSyncTrigger dataSyncTrigger,
