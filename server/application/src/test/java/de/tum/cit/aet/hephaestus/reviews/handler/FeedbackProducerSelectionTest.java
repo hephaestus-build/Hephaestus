@@ -17,8 +17,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection.TeamHold;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;

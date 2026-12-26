@@ -151,3 +151,13 @@ export const LoadFailed = meta.story({
 		await expect(canvas.getByText("We could not load the reviews of this work")).toBeVisible();
 	},
 });
+
+export const FeedbackNotWritten = meta.story({
+	args: {
+		reviews: {
+			status: "ready",
+			total: 1,
+			reviews: [{ ...newest, feedbackAfterReview: { work: "NOT_WRITTEN" } }],
+		},
+	},
+});

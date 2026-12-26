@@ -51,6 +51,10 @@ INSERT INTO practice_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
 ON CONFLICT DO NOTHING;
 
+INSERT INTO feedback_settings (workspace_id, version)
+VALUES (20, 0), (21, 0)
+ON CONFLICT DO NOTHING;
+
 INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, config, created_at, updated_at, version)
 SELECT workspace_id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000,
   '{"mode":"GITLAB"}'::jsonb,
@@ -350,10 +354,12 @@ BEGIN
     ) AS feedback(ordinal, destination, state, other_account, body) LOOP
       this_feedback := format('8f1e2026-%s-4b00-8000-%s', lpad(target.number::text, 4, '0'),
         lpad(f.ordinal::text, 12, '0'))::uuid;
-      INSERT INTO feedback (id, workspace_id, review_id, item_id, person_account_id, destination, state, body,
+      INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, item_tool, person_account_id, destination, state, body,
         replaces_id, created_at, delivered_at)
       VALUES (this_feedback, 20, this_review,
         CASE WHEN f.destination = 'PRACTICE_PAGE' THEN NULL ELSE target.item_id END,
+        CASE WHEN f.destination <> 'PRACTICE_PAGE' THEN 'scm.pull_request' END,
+        CASE WHEN f.destination <> 'PRACTICE_PAGE' THEN 'GITLAB' END,
         CASE WHEN f.other_account THEN other ELSE reader END, f.destination, f.state,
         f.body || '_MR' || target.number,
         CASE WHEN f.ordinal = 1 THEN format('8f1e2026-%s-4b00-8000-000000000008',

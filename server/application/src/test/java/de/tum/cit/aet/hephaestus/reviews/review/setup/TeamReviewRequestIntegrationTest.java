@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
@@ -18,11 +19,11 @@ import de.tum.cit.aet.hephaestus.aimodels.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelPortFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -82,6 +83,9 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind BOARD = new ItemKind("team.board");
     private static final String OFFER = "/workspaces/{slug}/admin/team-projects/{team}/review-setup";
     private static final String REQUEST = "/workspaces/{slug}/team-projects/{team}/reviews";
+
+    @Autowired
+    private People accountReads;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -526,7 +530,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         var version = submit(alice);
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", alice);
 
-        assertThat(directory.find(alice)).isPresent();
+        assertThat(accountReads.find(alice)).isPresent();
         var refusal =
                 catchThrowable(() -> teamReviewRequests.request(workspace(), team, alice, version.versionId(), null));
 

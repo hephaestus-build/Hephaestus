@@ -110,17 +110,17 @@ class FeedbackThreadResolver {
             // stays resolved, and a problem that came back reaches the developer through a new note.
             if (!resolve && row.isResolveWritten() && !Boolean.TRUE.equals(row.getReopens())) {
                 // A resolve that still waits, also one that began and was deferred, must not land now.
-                if (row.withdrawPending(now)) actions.cancelPending(workspaceId, LANE + row.getId());
+                if (row.withdrawPending(now)) actions.withdraw(workspaceId, LANE + row.getId());
                 return;
             }
             if (!row.ask(resolve, thread.getCopyId(), now)) {
                 // A withdrawn resolve that never started leaves nothing to undo: its waiting action goes too.
-                if (row.getGeneration() != asked) actions.cancelPending(workspaceId, LANE + row.getId());
+                if (row.getGeneration() != asked) actions.withdraw(workspaceId, LANE + row.getId());
                 return;
             }
         }
         String lane = LANE + row.getId();
-        actions.cancelPending(workspaceId, lane);
+        actions.withdraw(workspaceId, lane);
         actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.RESOLVE_FEEDBACK_THREAD,
                 workspaceId,
@@ -136,7 +136,6 @@ class FeedbackThreadResolver {
         var row = resolutions
                 .lockThread(workspaceId, itemId, thread.getThreadRef())
                 .orElse(null);
-        if (row != null && row.withdrawUnstarted(clock.instant()))
-            actions.cancelPending(workspaceId, LANE + row.getId());
+        if (row != null && row.withdrawUnstarted(clock.instant())) actions.withdraw(workspaceId, LANE + row.getId());
     }
 }

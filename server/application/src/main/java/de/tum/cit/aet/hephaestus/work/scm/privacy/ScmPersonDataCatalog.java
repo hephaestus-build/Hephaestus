@@ -46,7 +46,7 @@ import tools.jackson.databind.ObjectMapper;
     "git_commit_committer",
     "issue_merger"
 })
-public class ScmPersonDataCatalog implements PersonDataCatalog {
+public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
     static final String ERASED_LOGIN = "erased:";
 

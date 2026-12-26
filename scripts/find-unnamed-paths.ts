@@ -22,7 +22,8 @@ const plainDots = (value: string) => value.replaceAll(/(?<=^|\/)\./gu, "\u0001")
 export const matchesAny = (file: string, globs: readonly string[]): boolean =>
 	globs.some((glob) => path.posix.matchesGlob(plainDots(file), plainDots(glob)));
 
-/** The globs of each path filter in `cicd.yml`: a name with 12 spaces, then one quoted glob a line with 14. */
+/** The globs of each path filter in `cicd.yml`: a name with 12 spaces, then one quoted glob a line with 14.
+ * The kinds of change that a glob selects can stand before it. */
 export function filterLines(workflow: string): Record<string, string[]> {
 	const filters: Record<string, string[]> = {};
 	let globs: string[] | undefined;
@@ -33,7 +34,7 @@ export function filterLines(workflow: string): Record<string, string[]> {
 			filters[name] = globs;
 			continue;
 		}
-		const glob = /^ {14}- '(?<glob>[^']+)'$/u.exec(line)?.groups?.glob;
+		const glob = /^ {14}- (?:[a-z|]+: )?'(?<glob>[^']+)'$/u.exec(line)?.groups?.glob;
 		if (glob !== undefined) {
 			globs?.push(glob);
 		} else if (line.trim() !== "" && !/^ {12,}#/u.test(line)) {

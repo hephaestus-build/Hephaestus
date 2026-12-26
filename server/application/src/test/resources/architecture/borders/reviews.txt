@@ -1,6 +1,4 @@
 # debt: shrink-only
-Instance InstanceSettings x1
-Instance InstanceSettingsService x1
 Instance ResearchDatasetSource x2
 Instance ResearchRows x2
 Instance ResearchWindow x2
@@ -81,7 +79,7 @@ Practices practice_version database-reads x2
 Work commit_contributor reads x1
 Work git_commit reads x1
 Work item database-reads x3
-Work item reads x8
-Work item_event reads x3
+Work item reads x6
+Work item_event reads x1
 Work team_item database-reads x1
 Work team_item_version database-reads x1

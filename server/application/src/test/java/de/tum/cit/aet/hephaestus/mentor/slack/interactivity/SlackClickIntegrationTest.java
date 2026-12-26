@@ -37,12 +37,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -50,16 +50,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A signed click on a button of Hephaestus in Slack, from the address to the database. The clicks name no channel and
  * no view, so nothing is sent to Slack.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String SECRET = "test-signing-secret";
     private static final String TEAM = "TCLICK";
     private static final String PERSON = "UCLICKING";
     private static final String CHOSEN_AT = "1793000010.000100";
+
+    @Value("${hephaestus.integration.slack.signing-secret}")
+    private String signingSecret;
 
     @Autowired
     private WebTestClient http;
@@ -124,7 +121,8 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
         jdbc.update(
                 "UPDATE slack_participant_consent SET ingestion_opted_out = false WHERE workspace_id = ?", workspaceId);
 
-        assertThat(send(withdrawal, Instant.now().minusSeconds(5), SECRET)).isEqualTo(HttpStatus.OK);
+        assertThat(send(withdrawal, Instant.now().minusSeconds(5), signingSecret))
+                .isEqualTo(HttpStatus.OK);
 
         assertThat(withdrawn()).containsExactly(false);
         assertThat(rows()).hasSize(1);
@@ -233,7 +231,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private HttpStatusCode send(String click) {
-        return send(click, Instant.now(), SECRET);
+        return send(click, Instant.now(), signingSecret);
     }
 
     private HttpStatusCode send(String click, Instant signedAt, String secret) {

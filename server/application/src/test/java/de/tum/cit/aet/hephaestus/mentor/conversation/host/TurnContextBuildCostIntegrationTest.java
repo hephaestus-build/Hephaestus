@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -379,12 +379,14 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     private void feedback(Result bound, String destination, boolean delivered) {
         var id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES(?,?,?,?,?,?,?,'Keep each change focused.',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,?,'Keep each change focused.',?,?)",
                 id,
                 bound.getWorkspaceId(),
                 bound.getReviewId(),
                 bound.getItemId(),
+                bound.getItemId(),
+                bound.getWorkspaceId(),
                 bound.getDeveloperId(),
                 destination,
                 delivered ? "DELIVERED" : "READY",

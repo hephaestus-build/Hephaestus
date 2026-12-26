@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -15,12 +15,12 @@ import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultProofAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -75,9 +75,9 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final ClasspathSourceCatalogRegistry sources;
     private final Removals removals;
     private final PersonIdentityResolver people;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final ProblemRepository problems;
-    private final ProductItemRepository itemRows;
+    private final WorkItems itemRows;
     private final ResultWorkRefusals refusals;
 
     public HistoryCustody custody(ResultFacts result) {
@@ -281,13 +281,13 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Set<SourceKey> ownerOffered = new HashSet<>();
         private final Map<PartKey, Boolean> partlyWithheld = new HashMap<>();
         private final Map<Long, Boolean> partlyErased = new HashMap<>();
-        private final Map<Long, Optional<AccountDirectory.AccountView>> accounts = new HashMap<>();
+        private final Map<Long, Optional<People.AccountView>> accounts = new HashMap<>();
         private final Map<Long, Boolean> suppressedAccounts = new HashMap<>();
         private final Map<UUID, Boolean> suppressedJobs = new HashMap<>();
         private final Map<UUID, Boolean> erasedHistory = new HashMap<>();
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
-        private final Map<PersonKey, List<AccountDirectory.AccountView>> accountsElsewhere = new HashMap<>();
+        private final Map<PersonKey, List<People.AccountView>> accountsElsewhere = new HashMap<>();
         private final Map<UUID, HistoryCustody> receipts = new HashMap<>();
         // The sources that each practice version declares; empty when its definition cannot be read.
         private final Map<Long, Optional<Set<SourceKind>>> declaredSources = new HashMap<>();
@@ -492,7 +492,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         @Override
-        public Optional<AccountDirectory.AccountView> account(long accountId) {
+        public Optional<People.AccountView> account(long accountId) {
             return accounts.computeIfAbsent(accountId, ResultSourceAuthorization.this.accounts::find);
         }
 
@@ -646,7 +646,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         /** The person's other accounts in the same team at another address: only their AI choice counts here. */
-        List<AccountDirectory.AccountView> accountsAtOtherAddresses(PersonKey person) {
+        List<People.AccountView> accountsAtOtherAddresses(PersonKey person) {
             return accountsElsewhere.computeIfAbsent(
                     person,
                     key -> people

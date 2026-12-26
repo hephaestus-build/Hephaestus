@@ -107,16 +107,11 @@ de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java GITLAB x1
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java OUTLINE x1
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java SLACK x1
-de/tum/cit/aet/hephaestus/practices/PracticeFiles.java scm.pull_request x1
+de/tum/cit/aet/hephaestus/practices/version/PracticeFiles.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/mentor/adapter/CopiedIdentityMatch.java OUTLINE x1
 de/tum/cit/aet/hephaestus/mentor/feedback/CommandAnswers.java GITHUB x2 | moved from ReviewCommandListener: the provider's own word for the work and its name
-de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITHUB x3
-de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITLAB x2
-de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java scm.file x1
-de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java scm.issue x1
-de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java scm.pull_request x1
-de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java scm.pull_request_review x2
-de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java scm.repository x1
+de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITHUB x1
+de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITLAB x1
 de/tum/cit/aet/hephaestus/mentor/feedback/delivery/FeedbackSendService.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/mentor/feedback/thread/FeedbackThreadMeters.java GITHUB x1
 de/tum/cit/aet/hephaestus/mentor/feedback/thread/FeedbackThreadMeters.java GITLAB x1
@@ -125,11 +120,11 @@ de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.
 de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request_review x1
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.issue x1
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.pull_request x1
-de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.file x2
-de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.repository x2
+de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.file x2 | Work now locks the file inventory and checks its selection in place of ProductItemRepository in Reviews.
+de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.repository x2 | Work now resolves the repository and its active items in place of ProductItemRepository in Reviews.
 de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/reviews/review/ReviewScanStoreService.java scm.file x2
-de/tum/cit/aet/hephaestus/reviews/review/ReviewTimingRepository.java scm.pull_request x1
+de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.pull_request x1 | Work now identifies the merge event in place of ReviewTimingRepository in Reviews.
 de/tum/cit/aet/hephaestus/reviews/review/ReviewWriters.java scm.pull_request_review x1 | Moved from ReviewPlanner, which reads it here: the reviewer wrote a submitted review.
 de/tum/cit/aet/hephaestus/reviews/review/admission/ReviewOutputService.java scm.pull x1 | Admission must accept the checkout diff that the runner can read without a source declaration (ADR 0069).
 de/tum/cit/aet/hephaestus/reviews/review/admission/ReviewOutputService.java scm.repository x1 | Admission must accept the checkout tree that the runner can read without a source declaration (ADR 0069).

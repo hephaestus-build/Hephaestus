@@ -1656,8 +1656,10 @@ The cutover gate is in ADR 0121 § Update — 2026-11-26.
 
 #### Review history start
 
-The upgrade to the first release with `instance_settings.review_history_since` stores its own time there.
-A review reads no result, feedback or note of another review that was created before that time (`ReviewHistoryStart`).
+`review_history.since` holds the time of the upgrade that stopped reviews from reading the records of earlier reviews.
+A review reads no result, feedback or note of another review that was created before that time.
+If the table has no row, no review is too old to be read.
+Only a migration writes the row.
 
 Records of those reviews can name people whose words no capture copied.
 A review that reads such a record names its people again on its own receipt, and so does the next review.

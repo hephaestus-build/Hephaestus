@@ -13,12 +13,12 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.CreateWorkspaceLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolationException;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeRequestDTO;
-import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
-import de.tum.cit.aet.hephaestus.practices.dto.UpdatePracticeRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -299,12 +299,24 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void filteringByChangedKeyNarrowsToOneControl() {
         Workspace workspace = setupWorkspace("audit-filter");
         patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(workspace, Map.of("deliverToMerged", true));
+        patchPracticeReview(
+                workspace,
+                Map.of(
+                        "reviewScope",
+                        Map.of(
+                                "repositories",
+                                "ALL",
+                                "people",
+                                "SELECTED",
+                                "selectedRepositories",
+                                List.of(),
+                                "accountIds",
+                                List.of())));
 
         webTestClient
                 .get()
                 .uri(uri -> uri.path("/workspaces/{slug}/config-audit")
-                        .queryParam("changedKey", "deliverToMerged")
+                        .queryParam("changedKey", "reviewScope.personMode")
                         .build(workspace.getWorkspaceSlug()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
@@ -314,7 +326,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.content.length()")
                 .isEqualTo(1)
                 .jsonPath("$.content[0].changedKeys[0]")
-                .isEqualTo("deliverToMerged");
+                .isEqualTo("reviewScope.personMode");
     }
 
     @Test

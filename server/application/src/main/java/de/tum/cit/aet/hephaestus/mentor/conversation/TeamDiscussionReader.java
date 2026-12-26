@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamDiscussionRepository.MessageRow;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamDiscussionRepository.SourceRow;
 import de.tum.cit.aet.hephaestus.mentor.conversation.dto.TeamDiscussionDTO;
@@ -216,7 +216,7 @@ class TeamDiscussionReader {
         private final Map<UUID, ChoiceProblems.Evidence> problems;
         private final Set<UUID> readableGuidance;
         private final Set<Long> currentAuthors;
-        private final Map<Long, AccountDirectory.AccountView> views;
+        private final Map<Long, People.AccountView> views;
         private final Map<UUID, TeamQuestionAnswers.AnswerState> answerStates;
         private final Map<UUID, Content> visibleContent = new HashMap<>();
 
@@ -290,7 +290,7 @@ class TeamDiscussionReader {
                     .collect(Collectors.toCollection(HashSet::new));
         }
 
-        private AccountDirectory.@Nullable AccountView visibleAuthor(MessageRow row) {
+        private People.@Nullable AccountView visibleAuthor(MessageRow row) {
             var id = row.authorAccountId();
             if (row.redactedAt() != null || row.body() == null || id == null) return null;
             var view = views.get(id);

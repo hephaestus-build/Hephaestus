@@ -62,8 +62,6 @@ mentor.slack.retention	Work
 mentor.slack.sync	Work
 mentor.slack.thread	Work
 operations	Instance
-operations.settings.ReviewHistoryStartAdapter	Reviews
-operations.settings.spi.ReviewHistoryStart	Reviews
 platform	platform
 practices	Practices
 reviews	Reviews

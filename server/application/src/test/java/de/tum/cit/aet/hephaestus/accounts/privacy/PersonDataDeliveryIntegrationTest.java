@@ -7,6 +7,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -54,6 +56,9 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
     private PersonDataService personData;
 
     @Autowired
+    private PersonDataRegistry registry;
+
+    @Autowired
     private SlackMessageRepository slackMessages;
 
     @Autowired
@@ -89,7 +94,58 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .allSatisfy(store -> assertThat(store.propertyNames()).containsExactlyInAnyOrder("name", "state"));
 
         assertThat(deliveries(person)).extracting(PersonDataDeliveryDTO::id).containsExactly(request);
-        assertThat(download(person, request).path("stores").path("slack_message"))
+        var file = download(person, request);
+        assertThat(file.propertyNames())
+                .containsExactly("schemaVersion", "generatedAt", "deliveredAt", "scope", "stores");
+        assertThat(file.path("schemaVersion").asString()).isEqualTo("1.0");
+        assertThat(file.path("scope").propertyNames())
+                .containsExactly(
+                        "accountId",
+                        "identities",
+                        "userIds",
+                        "conversationIds",
+                        "outlineDocumentIds",
+                        "scmArtifactIds",
+                        "derivedJobIds",
+                        "names",
+                        "derivedResultIds");
+        var stores = file.path("stores");
+        assertThat(stores.propertyNames())
+                .containsExactlyElementsOf(registry.stores().stream()
+                        .map(PersonDataContributor::store)
+                        .toList());
+        assertThat(stores.path("account").path(0).propertyNames())
+                .containsExactlyInAnyOrder(
+                        "id",
+                        "display_name",
+                        "primary_email",
+                        "status",
+                        "public_activity_visible",
+                        "ai_choice",
+                        "ai_choice_at",
+                        "ai_choice_wording",
+                        "ai_personal_scope_at",
+                        "first_agreement_answered_at",
+                        "restore_notice_dismissed_at",
+                        "feedback_delivery_enabled",
+                        "created_at",
+                        "time_zone",
+                        "passkey_protection_enabled");
+        assertThat(stores.path("slack_message").path(0).propertyNames())
+                .containsExactlyInAnyOrder(
+                        "id",
+                        "workspace_id",
+                        "slack_team_id",
+                        "slack_channel_id",
+                        "slack_ts",
+                        "slack_thread_ts",
+                        "author_slack_user_id",
+                        "text",
+                        "edited_at",
+                        "deleted_at",
+                        "ingested_at",
+                        "author_account_id");
+        assertThat(stores.path("slack_message"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("text").asString()).isEqualTo("Text written in Slack"));
         downloadStatus(admin, request).isNotFound().expectBody(Void.class);
@@ -466,6 +522,28 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         downloadStatus(person, request).isNotFound().expectBody(Void.class);
         assertThat(auditDetails("PERSON_DATA_ERASURE_REQUESTED", request))
                 .containsExactly("{\"request\":\"" + request + "\"}");
+    }
+
+    @Test
+    void shouldWithholdAnOpenDeliveryWhenAnIdentityIsRestrictedForErasure() {
+        var user =
+                persistUser("delivery-restricted-" + ThreadLocalRandom.current().nextLong(1_000_000L));
+        long linked = accountId(user);
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", linked);
+        UUID request = preview(linked, List.of());
+        deliver(request).isOk().expectBody(Void.class);
+        var act = PersonActFixture.self(linked);
+        assertThat(delivery.render(request, act)).isPresent();
+
+        assertThat(jdbc.update("""
+                INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
+                SELECT gen_random_uuid(),provider_id,provider_user_key,provider_team_id,'ERASED'
+                  FROM identity WHERE account_id=?
+                """, linked)).isPositive();
+        assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, linked))
+                .isEqualTo("ACTIVE");
+        assertThat(delivery.render(request, act)).isEmpty();
+        assertThat(delivery.deliveries(act)).isEmpty();
     }
 
     @Test

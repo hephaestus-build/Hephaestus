@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -342,8 +342,10 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(claim(installer, HttpStatus.OK).outcome())
                 .isEqualTo(GitHubInstallationClaimDTO.Outcome.WAITING_FOR_DELETION);
 
-        assertThat(lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(
-                        workspaces.findById(deleted.getId()).orElseThrow(), Set.of(), null)))
+        assertThat(lifecycle.purgeWorkspace(
+                        WorkspaceContext.fromWorkspace(
+                                workspaces.findById(deleted.getId()).orElseThrow(), Set.of(), null),
+                        ownerOf(deleted)))
                 .isTrue();
         assertThat(listed(admin)).satisfies(freed -> {
             assertThat(freed.waitsFor()).isEqualTo(GitHubInstallationWait.APPROVAL);

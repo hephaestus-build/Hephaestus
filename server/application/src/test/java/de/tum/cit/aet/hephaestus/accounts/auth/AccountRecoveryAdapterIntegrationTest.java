@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.AuditAccounts;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AccountAuditExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
@@ -42,7 +42,7 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadOnlyTheSelectedAccountThroughTheRepositoryContracts(
-            @Autowired AuditAccounts actors, @Autowired AccountAuditExport audit, @Autowired AuthEventLogger logger) {
+            @Autowired AuditAccounts actors, @Autowired AuthEventRepository audit, @Autowired AuthEventLogger logger) {
         long owner = account("Export owner");
         long other = account("Other account");
         assertThat(logger.event(AuthEvent.EventType.LOGIN, AuthEvent.Result.SUCCESS)
@@ -58,7 +58,7 @@ class AccountRecoveryAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(identities).containsOnlyKeys(owner);
         assertThat(Objects.requireNonNull(identities.get(owner)).displayName()).isEqualTo("Export owner");
         assertThat(audit.portableEvents(owner, Instant.EPOCH))
-                .extracting(AccountAuditExport.Entry::eventType)
+                .extracting(AuthEventRepository.Entry::eventType)
                 .containsExactly("LOGIN");
     }
 

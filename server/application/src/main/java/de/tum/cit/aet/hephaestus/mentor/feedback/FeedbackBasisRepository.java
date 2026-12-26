@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
@@ -144,11 +144,11 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
             @Param("claimedAccountId") long claimedAccountId, @Param("unclaimedAccountId") long unclaimedAccountId);
 
     @Query(value = """
-        SELECT w.practice_delivery_status AS deliveryStatus,w.practice_rollout_revision AS rolloutRevision,
+        SELECT s.delivery_status AS deliveryStatus,s.pause_count AS pauseCount,
           w.review_scope_repositories AS repositoryScope,w.review_scope_people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
-          a.refuses_ai AS refusesAi,a.feedback_delivery_enabled AS deliveryEnabled,
-          w.practice_deliver_to_merged AS deliverToMerged
+          a.refuses_ai AS refusesAi,a.feedback_delivery_enabled AS deliveryEnabled
         FROM workspace w JOIN membership m ON m.workspace_id=w.id JOIN account_view a ON a.account_id=m.account_id
+          CROSS JOIN LATERAL public.workspace_feedback_sending(w.id) s
         WHERE w.id=:workspaceId AND a.account_id=:developerId
         """, nativeQuery = true)
     Optional<PolicyRow> policy(@Param("workspaceId") long workspaceId, @Param("developerId") long developerId);
@@ -156,7 +156,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     interface PolicyRow {
         PracticeDeliveryStatus getDeliveryStatus();
 
-        long getRolloutRevision();
+        long getPauseCount();
 
         ReviewScopeMode getRepositoryScope();
 
@@ -170,10 +170,6 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         boolean getRefusesAi();
 
         boolean getDeliveryEnabled();
-
-        /** The workspace's "Post feedback after merge" choice; null inherits the instance default. */
-        @Nullable
-        Boolean getDeliverToMerged();
     }
 
     /**

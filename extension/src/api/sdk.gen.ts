@@ -509,6 +509,9 @@ import type {
 	GetFeedbackModeRollupData,
 	GetFeedbackModeRollupErrors,
 	GetFeedbackModeRollupResponses,
+	GetFeedbackSettingsData,
+	GetFeedbackSettingsErrors,
+	GetFeedbackSettingsResponses,
 	GetFirstAgreementData,
 	GetFirstAgreementErrors,
 	GetFirstAgreementResponses,
@@ -1361,6 +1364,9 @@ import type {
 	UpdateFeaturesData,
 	UpdateFeaturesErrors,
 	UpdateFeaturesResponses,
+	UpdateFeedbackSettingsData,
+	UpdateFeedbackSettingsErrors,
+	UpdateFeedbackSettingsResponses,
 	UpdateGetStartedData,
 	UpdateGetStartedErrors,
 	UpdateGetStartedResponses,
@@ -8263,6 +8269,54 @@ export const updateFeatures = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/features",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Get whether the workspace sends feedback
+ */
+export const getFeedbackSettings = <ThrowOnError extends boolean = false>(
+	options: Options<GetFeedbackSettingsData, ThrowOnError>,
+): RequestResult<GetFeedbackSettingsResponses, GetFeedbackSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetFeedbackSettingsResponses,
+		GetFeedbackSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/feedback-settings",
+		...options,
+	});
+
+/**
+ * Pause or resume the sending of feedback in the workspace
+ */
+export const updateFeedbackSettings = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateFeedbackSettingsData, ThrowOnError>,
+): RequestResult<UpdateFeedbackSettingsResponses, UpdateFeedbackSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateFeedbackSettingsResponses,
+		UpdateFeedbackSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/feedback-settings",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

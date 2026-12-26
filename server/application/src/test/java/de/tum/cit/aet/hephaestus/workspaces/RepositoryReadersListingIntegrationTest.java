@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -472,8 +473,10 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(erasedElsewhere).isZero();
         assertThat(readers(monitor)).containsExactly(reader);
         assertThat(sameProvider.rows()).hasSize(1);
-        assertThat(readerStore().export(sameProvider, person(gitHub, reader))).hasSize(1);
-        assertThat(readerStore().export(sameProvider, person(gitLab, reader))).isEmpty();
+        assertThat(PersonDataBundles.records(readerStore(), sameProvider, person(gitHub, reader)))
+                .hasSize(1);
+        assertThat(PersonDataBundles.records(readerStore(), sameProvider, person(gitLab, reader)))
+                .isEmpty();
         assertThat(jdbc.queryForList("SELECT id FROM resource_reader WHERE reader_native_id = ?", Long.class, reader))
                 .isEmpty();
     }
@@ -488,7 +491,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var selection = readerStore().select(scope);
         listed(second, reader);
 
-        var exported = readerStore().export(selection, scope);
+        var exported = PersonDataBundles.records(readerStore(), selection, scope);
         assertThat(exported).hasSize(1);
         assertThat(exported.getFirst().path("workspace_id").asLong()).isEqualTo(scope(first));
         assertThat(readerStore().erase(selection, scope)).isEqualTo(2);

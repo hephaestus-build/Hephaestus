@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -61,7 +61,7 @@ class TeamQuestionService {
     private final ProjectTeams teams;
     private final WorkspaceLocks workspaceLocks;
     private final Removals removals;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final PrivacyJournal journal;
 
     /**
@@ -132,9 +132,7 @@ class TeamQuestionService {
             TeamPlaceRepository.MemberMessage message,
             long asker,
             TeamQuestionAnswers.@Nullable AnswerState answerState) {
-        var name = accounts.find(asker)
-                .map(AccountDirectory.AccountView::displayName)
-                .orElse(null);
+        var name = accounts.find(asker).map(People.AccountView::displayName).orElse(null);
         return new TeamEntryDTO(
                 message.id(),
                 message.seq(),

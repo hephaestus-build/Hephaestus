@@ -252,6 +252,7 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(review)
+                .itemKind(destination == FeedbackDestination.PRACTICE_PAGE ? null : "scm.pull_request")
                 .itemId(destination == FeedbackDestination.PRACTICE_PAGE ? null : itemId)
                 .developerId(developerId)
                 .destination(destination)

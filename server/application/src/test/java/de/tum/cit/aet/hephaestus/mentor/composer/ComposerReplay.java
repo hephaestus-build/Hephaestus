@@ -403,7 +403,7 @@ final class ComposerReplay {
                 Duration.ofMinutes(15),
                 Duration.ofHours(2));
         final PracticeReviewProperties properties =
-                new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10));
+                new PracticeReviewProperties(15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10));
         final ReviewJob job = RuntimeReviewTestData.job();
         final AgentRuns runs = mock(AgentRuns.class);
         final List<FeedbackPackage> accepted = new ArrayList<>();
@@ -465,7 +465,7 @@ final class ComposerReplay {
 
         /** Lets the job's run have {@code spent} attempts that spent a retry. */
         void spent(int spent) {
-            when(runs.requireFacts(job.run())).thenReturn(RuntimeJobTestData.facts(job, spent));
+            when(runs.facts(job.run())).thenReturn(Optional.of(RuntimeJobTestData.facts(job, spent)));
         }
 
         CompositionSessions sessions() {

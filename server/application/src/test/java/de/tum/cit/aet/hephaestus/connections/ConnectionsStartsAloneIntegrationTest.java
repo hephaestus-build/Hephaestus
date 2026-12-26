@@ -4,15 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
@@ -52,7 +43,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.CitedTeamVersions;
@@ -142,7 +132,6 @@ class ConnectionsStartsAloneIntegrationTest {
             MembershipSearch.class,
             NewWorkspaceBudgets.class,
             OperatorStatementQuery.class,
-            PublicActivityPolicy.class,
             RepositoryReadersProvider.Observations.class,
             ReviewRepositoryScope.class,
             TeamDecisionReferences.class,
@@ -151,18 +140,8 @@ class ConnectionsStartsAloneIntegrationTest {
             TeamWorkReads.class,
             WorkspaceAiAvailability.class);
 
-    private static final List<Class<?>> ASKED_BY_ACCOUNTS = List.of(
-            AccountCapturedWorkExport.class,
-            AccountConversationExport.class,
-            AccountFeedbackExport.class,
-            AccountMentoringPlanExport.class,
-            AccountPersonalContextExport.class,
-            AccountPersonalGoalExport.class,
-            AccountPrivateReviewExport.class,
-            AccountTeamMessageExport.class,
-            ErasureReplyRemovals.class,
-            NotificationPreferencesExportQuery.class,
-            ScmIdentityLookup.class);
+    private static final List<Class<?>> ASKED_BY_ACCOUNTS =
+            List.of(ErasureReplyRemovals.class, ScmIdentityLookup.class);
 
     /** The root package starts too: it holds the security of each request. */
     private static final List<Class<?>> ASKED_BY_THE_ROOT_PACKAGE = List.of(PublicUsageLink.class, WebAppRelease.class);

@@ -656,6 +656,23 @@ export const UNCANCELLED_PULL_REQUEST_RUNS: Record<string, string> = {
 		"A person starts each run, and a run spends model calls on a shared endpoint, so a later run waits for it instead of discarding what it spent.",
 };
 
+/**
+ * Whether `Build / Database migrations` runs one of its two sets of checks for `inputs`: the job must run, and
+ * its own selector must be true. The job runs for either set, so its condition alone does not tell which.
+ */
+export function databaseChecksRun(
+	build: Document,
+	selector: "RUN_DATABASE_TESTS" | "RUN_DRILLS",
+	event: string,
+	inputs: Record<string, unknown>,
+): boolean {
+	return (
+		jobRuns(build, "server-database", event, {}, false, inputs) &&
+		expandExpressions(build.getIn(["jobs", "server-database", "env", selector]), { inputs }) ===
+			"true"
+	);
+}
+
 /** A workflow value as the runner expands it: each `${{ }}` evaluated against `context`. */
 export function expandExpressions(value: unknown, context: Record<string, unknown>): string {
 	const dictionary: unknown = JSON.parse(JSON.stringify(context), data.reviver);
@@ -670,9 +687,17 @@ export function expandExpressions(value: unknown, context: Record<string, unknow
 /** The static workers that run a whole tier rather than an integration shard. */
 export const SERVER_TIERS = new Set(["unit", "architecture"]);
 
+const shardCount = committedShards();
+
+/** The names that GitHub lists for the numbered integration jobs of a full run. */
+export const numberedIntegrationJobs = Array.from(
+	{ length: shardCount },
+	(_, index) => `Server tests / Integration (${index + 1} of ${shardCount})`,
+);
+
 /** `review`, then the numbered shards that the committed integration test durations define. */
 export function integrationShards(): string[] {
-	return ["review", ...Array.from({ length: committedShards() }, (_, index) => `${index + 1}`)];
+	return ["review", ...Array.from({ length: shardCount }, (_, index) => `${index + 1}`)];
 }
 
 export function serverShards(workflow: Document, queue: boolean, migrationOnly = false): string[] {

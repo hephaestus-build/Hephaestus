@@ -6,8 +6,10 @@ import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { Minimatch } from "minimatch";
 import { isMap, isSeq, parseDocument } from "yaml";
 
+import { pathFilters } from "./check-affected.ts";
 import {
 	bashRunsRunnerSteps,
+	databaseChecksRun,
 	expandExpressions,
 	jobRuns,
 	jobsOf,
@@ -73,25 +75,21 @@ const filterStep = (() => {
 	assert.ok(isMap(step));
 	return step;
 })();
-const filters = parseDocument(String(filterStep.getIn(["with", "filters"]))).contents;
-assert.ok(isMap(filters));
 assert.equal(filterStep.getIn(["with", "predicate-quantifier"]), "some-with-excludes");
 
 function compile(pattern: string) {
 	return new Minimatch(pattern, { dot: true });
 }
 
-const MATCHERS = filters.items.map((item) => {
-	assert.ok(isSeq(item.value));
-	const patterns = item.value.items.map(String);
-	return {
-		name: String(item.key),
-		include: patterns.filter((pattern) => !pattern.startsWith("!")).map(compile),
-		exclude: patterns
-			.filter((pattern) => pattern.startsWith("!"))
-			.map((pattern) => compile(pattern.slice(1))),
-	};
-});
+const MATCHERS = Object.entries(
+	pathFilters(await readFile(".github/workflows/cicd.yml", "utf8")),
+).map(([name, patterns]) => ({
+	name,
+	include: patterns.filter((pattern) => !pattern.startsWith("!")).map(compile),
+	exclude: patterns
+		.filter((pattern) => pattern.startsWith("!"))
+		.map((pattern) => compile(pattern.slice(1))),
+}));
 
 function filterOutputs(paths: readonly string[]): Record<string, string> {
 	return Object.fromEntries(
@@ -606,8 +604,9 @@ for (const event of ["pull_request", "merge_group"]) {
 				{
 					package: result.packaged,
 					generatedApi: buildJob("server-api"),
-					databaseMigrations: buildJob("server-database"),
-					postgresDrills: buildJob("postgres-drill"),
+					databaseMigrations:
+						job("Build") && databaseChecksRun(build, "RUN_DATABASE_TESTS", event, inputs),
+					postgresDrills: job("Build") && databaseChecksRun(build, "RUN_DRILLS", event, inputs),
 					seededUpgrade: job("Database-upgrade"),
 					startup: job("Server-image"),
 					builtImages: result.built,

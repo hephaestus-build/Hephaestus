@@ -108,6 +108,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -191,6 +192,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private long workspaceId;
     private long repositoryId;
     private long monitorId;
+    /**
+     * Each test takes the next 20,000 native ids, because its rows stay. The range starts high to keep away from the ids
+     * of other tests, and below 2^31, because a {@code databaseId} of GitHub is a 32-bit integer.
+     */
+    private static final AtomicLong BASES = new AtomicLong(2_100_000_000L);
+
     private static long base;
     private String repositoryName = "";
 
@@ -220,8 +227,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
                 .getId());
-        // Native ids of this test alone: other tests share the github.com provider.
-        base = 1_000_000L + (unique.hashCode() & 0xfffffL) * 1_000L;
+        base = BASES.getAndAdd(20_000L);
         String name = "partial/" + unique;
         repositoryName = name;
         repositoryId = Objects.requireNonNull(jdbc.queryForObject("""

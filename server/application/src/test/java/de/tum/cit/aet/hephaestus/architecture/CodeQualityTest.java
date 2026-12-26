@@ -64,7 +64,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
     // Exact counts with the default methods, for published interfaces that are wide only because of them.
     private static final Map<String, Integer> PORT_METHODS = Map.of(
             "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 10);
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 9);
 
     // Exact counts: a contracted bean can only shrink.
     private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
@@ -94,9 +94,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // One ordered refusal chain: the first refusal wins. The chain needs about 17 separate facts.
                     // Grouping the approval and currentness reads into beans of their own would still leave it over.
                     "FeedbackGate",
-                    // One operation: it reads each allowlisted section of the export bundle from that section's own
-                    // source.
-                    "ExportBundleAssembler",
                     // The GitLab twin of GitHubDataSyncService: each repository sync step needs its own service.
                     "GitLabRepositorySync");
 
@@ -166,9 +163,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void methodsHaveLimitedParameters() {
             Set<String> allowedMethods = Set.of(
-                    // Activity writes carry the event identity and its context through the SPI.
+                    // Activity writes carry the event identity and its context.
                     "ActivityEventService.record",
-                    "ActivityRecorder.record",
                     // OAuth protocol endpoints bind each RFC 6749 parameter by its registered snake_case name.
                     "McpAuthorizationController.authorize",
                     "McpAuthorizationController.token");

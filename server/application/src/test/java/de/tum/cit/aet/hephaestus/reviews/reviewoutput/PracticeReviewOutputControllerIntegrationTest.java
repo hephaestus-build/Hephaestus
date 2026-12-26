@@ -347,9 +347,10 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     private void disagree(Result result, String explanation, Instant at) {
         var feedback = UUID.randomUUID();
         long ws = scenario.workspace().getId();
-        jdbc.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at) VALUES(:id,:ws,:review,:item,:developer,'PRACTICE_PAGE','DELIVERED',"
-                        + "'Private page text.',:at,:at)")
+        jdbc.sql(
+                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                                + "created_at,delivered_at) VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'PRACTICE_PAGE','DELIVERED',"
+                                + "'Private page text.',:at,:at)")
                 .param("id", feedback)
                 .param("ws", ws)
                 .param("review", result.getReviewId())

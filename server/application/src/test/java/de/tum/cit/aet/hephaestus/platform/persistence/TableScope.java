@@ -78,6 +78,7 @@ enum TableScope {
                         "provenance_signing_key",
                         "provider_event_step",
                         "provider_resource_operation",
+                        "public_activity_policy",
                         "pull_request_closing_issue",
                         "pull_request_requested_reviewers",
                         "pull_request_requested_team",
@@ -89,6 +90,7 @@ enum TableScope {
                         "repository",
                         "repository_collaborator",
                         "restore_barrier",
+                        "review_history",
                         "shedlock",
                         "system_secret",
                         "team",
@@ -121,6 +123,7 @@ enum TableScope {
                         "feedback_copy_location",
                         "feedback_decision",
                         "feedback_response",
+                        "feedback_settings",
                         "feedback_thread_resolution",
                         "item",
                         "item_event",
@@ -238,14 +241,8 @@ enum TableScope {
                         "slack_personal_context_grant",
                         "support_share");
             case INSTANCE_OR_WORKSPACE ->
-                Set.of(
-                        "agent_action",
-                        "agent_run",
-                        "agent_sandbox",
-                        "config_audit_event",
-                        "product_feedback",
-                        "provider_event");
-            case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("llm_usage_event");
+                Set.of("agent_action", "agent_sandbox", "config_audit_event", "product_feedback", "provider_event");
+            case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("agent_run", "llm_usage_event");
             case PERSON_OR_AUDIENCE ->
                 Set.of(
                         "mentor_attempt",

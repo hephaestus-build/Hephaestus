@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
@@ -38,7 +38,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     private MembershipRepository workspaceMembershipRepository;
 
     @Mock
-    private AccountDirectory accounts;
+    private People accounts;
 
     @Mock
     private WorkspaceSourceConnection sourceConnection;
@@ -140,8 +140,8 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         assertThat(newService().countWithoutActiveOwner()).isEqualTo(2);
     }
 
-    private static AccountDirectory.AccountView account(long id, Account.Status status) {
-        return new AccountDirectory.AccountView(id, status, "Account " + id, null, null, true);
+    private static People.AccountView account(long id, Account.Status status) {
+        return new People.AccountView(id, status, "Account " + id, null, null, true);
     }
 
     @Test

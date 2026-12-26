@@ -307,7 +307,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var selected = store.select(scope);
 
         var fixtureIds = List.of(entryId.toString(), releaseId.toString(), someoneElse.toString());
-        assertThat(store.export(selected, scope))
+        assertThat(PersonDataBundles.records(store, selected, scope))
                 .filteredOn(entry -> fixtureIds.contains(entry.path("entry_id").asString()))
                 .allSatisfy(entry -> assertThat(entry.has("refs")).isFalse())
                 .extracting(entry -> entry.path("entry_id").asString() + ":"
@@ -407,7 +407,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 earlierWithdrawal.toString(),
                 otherTeam.toString(),
                 choice.toString());
-        assertThat(store.export(store.select(scope), scope))
+        assertThat(PersonDataBundles.records(store, store.select(scope), scope))
                 .filteredOn(entry -> fixtureIds.contains(entry.path("entry_id").asString()))
                 .allSatisfy(entry -> assertThat(entry.has("refs")).isFalse())
                 .extracting(entry -> entry.path("entry_id").asString())

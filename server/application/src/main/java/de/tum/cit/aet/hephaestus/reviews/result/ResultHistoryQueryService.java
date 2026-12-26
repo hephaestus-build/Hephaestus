@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.ReviewHistoryStart;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -50,7 +49,6 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
     private final ResultCaptureTimes captureTimes;
     private final ResultHistoryRepository historyRows;
     private final AccountMembershipQuery memberships;
-    private final ReviewHistoryStart historyStart;
 
     @Override
     @Transactional(readOnly = true)
@@ -158,9 +156,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
     private Set<UUID> contextReviews(long workspaceId, UUID readerId, Collection<UUID> reviewIds) {
         var asked = Set.copyOf(reviewIds);
         if (asked.isEmpty()) return asked;
-        var since = historyStart.reviewHistoryStart();
-        if (since.equals(Instant.EPOCH)) return asked;
-        var context = new HashSet<>(reviews.findIdsCreatedSince(workspaceId, asked, since));
+        var context = new HashSet<>(reviews.findIdsReadAsContext(workspaceId, asked));
         if (asked.contains(readerId)) context.add(readerId);
         return context;
     }
