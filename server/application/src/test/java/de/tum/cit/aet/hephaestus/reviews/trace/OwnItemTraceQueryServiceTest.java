@@ -181,11 +181,11 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
         when(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(WORKSPACE, reviewId))
                 .thenReturn(rows);
         return new ReviewRefDTO(
-                reviewId, ReviewKind.ITEM, item, null, origin, ReviewStatus.COMPLETE, OCCURRED_AT, OCCURRED_AT);
+                reviewId, ReviewKind.ITEM, item, null, origin, ReviewStatus.COMPLETE, OCCURRED_AT, OCCURRED_AT, null);
     }
 
     private void givenProjection(ReviewRefDTO review, List<Result> visible, Set<UUID> permitted) {
-        when(reviews.ref(any(Review.class))).thenReturn(review);
+        when(reviews.ownRef(any(Review.class))).thenReturn(review);
         when(views.views(WORKSPACE, facts(visible))).thenReturn(List.of());
         when(presentation.lists(WORKSPACE, List.of(), permitted)).thenReturn(List.of());
     }

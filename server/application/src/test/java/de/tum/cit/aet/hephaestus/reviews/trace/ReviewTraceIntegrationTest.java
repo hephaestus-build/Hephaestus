@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
@@ -138,6 +140,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         respond(onPage, result, "DISAGREE");
         noteKeptBackAfterAReaction(onWork);
 
+        assertThat(before.path("content").path("feedbackAfterReview"))
+                .isEqualTo(json.readTree("{\"work\":\"FEEDBACK\"}"));
         assertThat(before.path("content").path("feedback").path("onPracticePage"))
                 .singleElement()
                 .satisfies(page -> assertThat(page.propertyNames()).containsExactlyInAnyOrder("id", "resultIds"));
@@ -249,17 +253,11 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         permit(result);
         feedback(result, "ON_WORK", "Words");
         var meters = new SimpleMeterRegistry();
-        var service = new ReviewTraceService(
-                reviews,
-                results,
-                resultRows,
-                evidence,
-                (workspace, content, ids) -> {
-                    throw new IllegalStateException("The feedback cannot be read");
-                },
-                teamContent,
-                json,
-                meters);
+        var unavailable = mock(FeedbackOfResults.class);
+        when(unavailable.forStaff(anyLong(), any(), anyCollection()))
+                .thenThrow(new IllegalStateException("The feedback cannot be read"));
+        var service =
+                new ReviewTraceService(reviews, results, resultRows, evidence, unavailable, teamContent, json, meters);
 
         var content = Objects.requireNonNull(service.forStaff(
                         result.getWorkspaceId(),

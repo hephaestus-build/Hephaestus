@@ -321,6 +321,7 @@ class McpListToolSizeTest {
                 practices,
                 null,
                 ReviewFeedbackCountsDTO.NONE,
+                null,
                 1,
                 0,
                 null,
