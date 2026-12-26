@@ -34,8 +34,9 @@ import org.springframework.stereotype.Component;
 /**
  * Handles the provider events in the inbox. A claim leases the oldest due event of a scope ({@link
  * ProviderEventStore#claim}), runs its handler under the handler timeout, and ends the lease: done, retried later, or a
- * failed event. {@link ProviderEventClaimers} claim on their own threads. Renewal stops when the handler ends, so a
- * stalled outcome write cannot keep the lease. The reaper takes back an expired lease.
+ * failed event. {@link ProviderEventClaimers} claim on their own threads. Renewal stops when the handler ends, so it
+ * does not extend the lease while an outcome write stalls. The reaper takes back an expired lease, but not while a
+ * transaction holds its row lock.
  *
  * <p>A handler that outlives the handler timeout is interrupted. One that stops within {@link #HANDLER_STOP_GRACE}
  * counts as a failed attempt. One that does not stop could keep writing beside the next event of its scope, so this

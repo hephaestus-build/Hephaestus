@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-If the database stalls when the server records the result of a webhook, another server can retry the event after its lease expires.
+If the database connection stalls before the server records the result of a webhook, the server tries the event again after some minutes. Before, the event could wait until a restart.

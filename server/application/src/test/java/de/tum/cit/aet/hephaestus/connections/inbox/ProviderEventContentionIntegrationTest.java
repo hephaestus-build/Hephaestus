@@ -3,8 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -49,6 +52,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.availability.AvailabilityChangeEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -376,7 +380,13 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 .when(delayed)
                 .complete(claimed.id(), claimed.leaseEpoch());
         var registry = new SimpleMeterRegistry();
-        var consumer = consumer(copyingHandler(target, unique), subject, registry, delayed, properties);
+        var consumer = consumer(
+                copyingHandler(target, unique),
+                subject,
+                registry,
+                delayed,
+                properties,
+                mock(ApplicationEventPublisher.class));
         var tick = new CompletableFuture<Void>();
         var handling = CompletableFuture.runAsync(() -> consumer.handle(claimed, tick::thenRun));
         try {
@@ -431,8 +441,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var registry = new SimpleMeterRegistry();
         var settings = shutdown
                 ? properties
-                : ProviderEventConsumerPropertiesFixture.withHandlerTimeout(Duration.ofSeconds(1));
-        var consumer = consumer(handler, subject, registry, store, settings);
+                : ProviderEventConsumerPropertiesFixture.withHandlerTimeout(Duration.ofSeconds(3));
+        var events = mock(ApplicationEventPublisher.class);
+        var consumer = consumer(handler, subject, registry, store, settings, events);
         var tick = new CompletableFuture<Void>();
         var handling = new FutureTask<>(() -> consumer.handle(claimed, tick::thenRun), true);
         Thread claimer = Thread.ofPlatform().start(handling);
@@ -456,6 +467,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 finish.countDown();
                 handling.get(20, TimeUnit.SECONDS);
             }
+            // Only a timeout restarts the server: a server that stops ends the handler with its process.
+            verify(events, times(shutdown ? 0 : 1)).publishEvent(isA(AvailabilityChangeEvent.class));
             assertThat(jdbc.queryForMap("SELECT state, attempt, failures FROM provider_event WHERE id=?", claimed.id()))
                     .containsEntry("state", "QUEUED")
                     .containsEntry("attempt", shutdown ? 0 : 1)
@@ -627,7 +640,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
 
     private ProviderEventConsumer consumer(
             ProviderEventHandler<?> handler, String subject, SimpleMeterRegistry registry) {
-        return consumer(handler, subject, registry, store, properties);
+        return consumer(handler, subject, registry, store, properties, mock(ApplicationEventPublisher.class));
     }
 
     private ProviderEventConsumer consumer(
@@ -635,7 +648,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
             String subject,
             SimpleMeterRegistry registry,
             ProviderEventStore store,
-            ProviderEventConsumerProperties properties) {
+            ProviderEventConsumerProperties properties,
+            ApplicationEventPublisher events) {
         var resolver = mock(ProviderEventHandlerResolver.class);
         when(resolver.dispatch(subject)).thenReturn(Optional.of(handler));
         when(resolver.claimableKeys()).thenAnswer(call -> this.resolver.claimableKeys());
@@ -650,7 +664,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 mock(ConnectionActivityRecorder.class),
                 new ProviderEventNotifications(null),
                 properties,
-                mock(ApplicationEventPublisher.class),
+                events,
                 clock);
     }
 }
