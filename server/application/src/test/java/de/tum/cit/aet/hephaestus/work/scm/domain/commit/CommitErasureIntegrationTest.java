@@ -421,12 +421,20 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(emailsOf(there)).containsOnly(OTHER);
     }
 
-    @Test
-    void shouldLeaveTheAddressOfAPersonWithAProfileAtAnotherRowOfTheProvider() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveTheAddressOfAPersonAtAnotherRowOfTheProvider(boolean onTheirProfile) {
         PersonScope person = scope(profile(provider, ERASED_NATIVE_ID));
         long unlinked = commit(repository, "a", Place.AUTHOR);
         suppress(person);
-        profile(alias(), ERASED_NATIVE_ID + 5);
+        long alias = alias();
+        if (onTheirProfile) profile(alias, ERASED_NATIVE_ID + 5);
+        else
+            jdbc.update(
+                    "UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?",
+                    user(alias, ERASED_NATIVE_ID + 5, "live"),
+                    " " + ERASED + " ",
+                    commit(repository(alias, 3), "b", null));
 
         emails.removeUnlinked(person);
 
