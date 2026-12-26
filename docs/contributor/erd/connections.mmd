@@ -57,6 +57,14 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
+    ConnectionPublicAddress {
+        BIGINT id PK
+        VARCHAR(512) public_address
+        TIMESTAMPTZ public_address_confirmed_at
+        BOOLEAN provider_changes_held "NOT NULL"
+        BIGINT version "NOT NULL"
+    }
+
     ConnectionWebhook {
         UUID id PK
         UUID registration_id FK,UK "NOT NULL"
