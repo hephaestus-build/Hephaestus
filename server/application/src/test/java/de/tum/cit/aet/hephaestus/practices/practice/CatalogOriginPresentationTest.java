@@ -56,7 +56,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         var defaults = mock(WorkspaceReviewDefaultsProvider.class);
         when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
-                        new PracticeDeletionTags(mock(PracticeRepository.class), defaults),
+                        new PracticeDeletionTags(mock(PracticeRepository.class), defaults, mock()),
                         catalog,
                         mock(PracticeReviewDigest.class),
                         mock(PracticeVersionService.class),
@@ -96,7 +96,7 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
         when(versions.view(version, null, null)).thenReturn(current);
         when(defaults.forWorkspace(10L)).thenReturn(WorkspaceReviewDefaults.UNSET);
         var dto = new CatalogOriginPresenter(
-                        new PracticeDeletionTags(mock(PracticeRepository.class), defaults),
+                        new PracticeDeletionTags(mock(PracticeRepository.class), defaults, mock()),
                         mock(CatalogService.class),
                         mock(PracticeReviewDigest.class),
                         versions,

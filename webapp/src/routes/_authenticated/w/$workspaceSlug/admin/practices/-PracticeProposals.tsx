@@ -25,9 +25,10 @@ import {
 } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-/** What putting a draft in use can change: it adds a practice, or a version of one. */
+/** Publishing, dismissing and deleting can change the tags of practices and groups. */
 const PRACTICE_READS = new Set([
 	"listPractices",
+	"listPracticeGroups",
 	"getPractice",
 	"getPracticeGuidance",
 	"listPracticeVersions",
@@ -104,14 +105,14 @@ export default function PracticeProposals({
 			dismissPracticeProposal({ path: { workspaceSlug, versionId }, throwOnError: true }),
 		onSuccess: async () => {
 			select(undefined);
-			await proposals.refetch();
+			await refreshPractices();
 			toast.success("Proposed change dismissed");
 		},
 		onError: async (problem) => {
 			toast.error("We could not dismiss the proposed change", {
 				description: problemDetailOf(problem),
 			});
-			await proposals.refetch();
+			await refreshPractices();
 		},
 	});
 	const remove = useMutation({
@@ -123,7 +124,7 @@ export default function PracticeProposals({
 			}),
 		onSuccess: async () => {
 			select(undefined);
-			await proposals.refetch();
+			await refreshPractices();
 			toast.success("Draft deleted");
 		},
 		onError: async (problem) => {
@@ -132,7 +133,7 @@ export default function PracticeProposals({
 			} else {
 				toast.error("We could not delete the draft", { description: problemDetailOf(problem) });
 			}
-			await proposals.refetch();
+			await refreshPractices();
 		},
 	});
 	return (

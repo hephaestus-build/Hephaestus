@@ -51,8 +51,9 @@ class RemovePracticeTool implements McpTool {
                                 + " If the practice changed, read it again before you decide whether to delete it."
                                 + " A finished trial counts as review history. Use set_practice_state to stop or resume"
                                 + " a practice with history. Use remove_practice_draft for a draft."
-                                + " Keep the definition from get_practice to create the practice again with create_practice,"
-                                + " or use adopt_catalog_practice for a catalog practice. Set its feedback mode and group again."),
+                                + " To create the practice again, keep the definition from get_practice. Pass it to create_practice,"
+                                + " then use try_practice and put_practice_in_use. For a catalog practice, use adopt_catalog_practice."
+                                + " Once the practice is in use, set its feedback mode and group."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
                 McpTools.Effect.REMOVES);

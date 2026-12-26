@@ -34,6 +34,12 @@ public interface TrialReviews {
     /** The trials of these versions, also after a trial's report expired. */
     List<TrialRun> runs(long workspaceId, Set<Long> versionIds);
 
+    /** The trials a draft deletion includes, ordered by review ID. */
+    List<TrialState> states(long workspaceId, Set<Long> practiceIds);
+
+    @NamedInterface(name = "review", propagate = false)
+    record TrialState(long practiceId, UUID reviewId, ReviewStatus status, ReviewPracticeStatus practiceStatus) {}
+
     /** Deletes the trials of a practice with everything that they hold, in the caller's transaction. */
     void deleteAll(long workspaceId, long practiceId);
 

@@ -461,11 +461,51 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepAPracticeInUseWithARunningTrial() {
+        String tag = practiceTag();
+        var trial = admissions.pending(
+                scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        assertThat(practiceTag()).isEqualTo(tag);
+        http.delete()
+                .uri(root() + "/practices/" + scenario.practice().getSlug())
+                .headers(h -> h.setBearerAuth(token()))
+                .header("If-Match", tag)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PRACTICE_HAS_REVIEW_HISTORY.uri().toString());
+        assertThat(practiceTag()).isEqualTo(tag);
+        assertThat(trialStatus(trial.review().getId())).isEqualTo("RUNNING");
+    }
+
+    private String trialStatus(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT status FROM review WHERE workspace_id = ? AND id = ?",
+                String.class,
+                scenario.workspace().getId(),
+                id));
+    }
+
+    private void refuseDraftDelete(String uri, String tag) {
+        http.delete()
+                .uri(uri)
+                .headers(h -> h.setBearerAuth(token()))
+                .header("If-Match", tag)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(412)
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldDeleteADraftWithItsTrials() {
         var draft = save("explain-the-change", folder("Explain why the change is needed."));
         var practice = draft(draft.slug());
         var trial = admissions.pending(
-                new Scenario(scenario.workspace(), scenario.account(), practice, scenario.item()),
+                new Scenario(
+                        scenario.workspace(), data.member(scenario.workspace().getId()), practice, scenario.item()),
                 Instant.now(),
                 null,
                 "item-version-" + UUID.randomUUID(),
@@ -479,20 +519,21 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(428)
                 .expectBody(Void.class);
+        refuseDraftDelete(uri, draft.etag());
+        assertThat(trialStatus(trial.review().getId())).isEqualTo("RUNNING");
+        String running = proposals().getFirst().etag();
         var changed = save(draft.slug(), folder("Explain why the change matters."));
-        http.delete()
-                .uri(uri)
-                .headers(h -> h.setBearerAuth(token()))
-                .header("If-Match", draft.etag())
-                .exchange()
-                .expectStatus()
-                .isEqualTo(412)
-                .expectBody(Void.class);
-        assertThat(jdbc.queryForList(
-                        "SELECT id FROM review WHERE id = ?", trial.review().getId()))
-                .hasSize(1);
+        refuseDraftDelete(uri, running);
+        assertThat(proposals().getFirst().etag()).isEqualTo(changed.etag());
+
+        // The trial belongs to another requester and an earlier version of this draft.
+        jdbc.update(
+                "UPDATE review SET status='CANCELLED', stop_reason='CANCELLED', completed_at=now() WHERE workspace_id=? AND id=?",
+                scenario.workspace().getId(),
+                trial.review().getId());
+        refuseDraftDelete(uri, changed.etag());
+        assertThat(trialStatus(trial.review().getId())).isEqualTo("CANCELLED");
         String tag = proposals().getFirst().etag();
-        assertThat(tag).isEqualTo(changed.etag());
         http.delete()
                 .uri(uri)
                 .headers(h -> h.setBearerAuth(token()))

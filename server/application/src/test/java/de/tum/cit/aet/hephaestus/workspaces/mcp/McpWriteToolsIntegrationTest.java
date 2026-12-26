@@ -624,6 +624,17 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON);
     }
 
+    private JsonNode assertOnlyTagChanged(JsonNode live) {
+        var current = structured(call(
+                writeToken, "get_practice", Map.of("slug", live.path("slug").asString())));
+        var tag = current.path("etag").asString();
+        assertThat(tag).isNotBlank().isNotEqualTo(live.path("etag").asString());
+        var expected = (ObjectNode) live.deepCopy();
+        expected.put("etag", tag);
+        assertThat(current).isEqualTo(expected);
+        return current;
+    }
+
     @Test
     void shouldSaveTheWholeCriteriaEditBesideTheCurrentVersion() {
         var live =
@@ -641,8 +652,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isNotEqualTo(live.path("expectedVersionId").asString());
         assertThat(structured(call(writeToken, "update_practice", args)).path("proposedVersionId"))
                 .isEqualTo(saved.path("proposedVersionId"));
-        assertThat(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-live"))))
-                .isEqualTo(live);
+        assertOnlyTagChanged(live);
         assertThat(jdbc.queryForObject(
                         "SELECT definition->>'criteria' FROM practice_version WHERE workspace_id=? AND id=? AND tried",
                         String.class,
@@ -665,8 +675,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                     "update_practice",
                     Map.of("slug", slug, "expectedVersionId", expected, "definition", edit)));
             assertThat(saved.path("proposedVersionId").asString()).isNotBlank().isNotEqualTo(expected);
-            assertThat(structured(call(writeToken, "get_practice", Map.of("slug", slug))))
-                    .isEqualTo(live);
+            live = assertOnlyTagChanged(live);
         }
         why.put("whyItMatters", DefinitionTestFixtures.definition().guidance().whyItMatters());
         why.put("whatGoodLooksLike", "The first sentence names the reason.");

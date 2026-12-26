@@ -205,7 +205,12 @@ public class CatalogOriginPresenter {
         boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         var current = currentViews(workspaceId, practices);
         var histories = tags.histories(
-                workspaceId, practices.stream().map(Practice::getId).toList());
+                workspaceId,
+                practices.stream().map(Practice::getId).toList(),
+                practices.stream()
+                        .filter(practice -> practice.getState() == PracticeState.DRAFT)
+                        .map(Practice::getId)
+                        .collect(Collectors.toSet()));
         return practices.stream()
                 .map(practice -> present(
                         practice,

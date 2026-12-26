@@ -57,6 +57,11 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
+    public List<TrialState> states(long workspaceId, Set<Long> practiceIds) {
+        return practiceIds.isEmpty() ? List.of() : reviews.findTrialStates(workspaceId, practiceIds);
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteAll(long workspaceId, long practiceId) {
         reviews.deleteTrialsOf(workspaceId, practiceId);

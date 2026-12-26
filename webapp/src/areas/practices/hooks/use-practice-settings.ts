@@ -1,15 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-	getFeedbackModeRollupQueryKey,
-	getPracticeSettingsQueryKey,
-	listPracticeGroupsQueryKey,
-	listPracticesQueryKey,
-} from "@/api/@tanstack/react-query.gen";
+import { getPracticeSettingsQueryKey } from "@/api/@tanstack/react-query.gen";
 import { updatePracticeSettings } from "@/api/sdk.gen";
 import type { PracticeSettings, UpdatePracticeSettingsData } from "@/api/types.gen";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
+
+import { refreshPracticeCatalog } from "./practice-catalog-cache";
 
 export function usePracticeSettingsMutation(workspaceSlug: string) {
 	const queryClient = useQueryClient();
@@ -54,15 +51,7 @@ export function usePracticeSettingsMutation(workspaceSlug: string) {
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
-			void queryClient.invalidateQueries({
-				queryKey: getFeedbackModeRollupQueryKey({ path: { workspaceSlug } }),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
-			});
+			void refreshPracticeCatalog(queryClient, workspaceSlug);
 		},
 	});
 }

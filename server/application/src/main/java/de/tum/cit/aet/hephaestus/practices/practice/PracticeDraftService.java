@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Saves practice folders to be tried, and lists, activates and deletes draft practices (ADR 0118 decision 7). A folder
+ * Saves practice folders to be tried, and lists and activates draft practices (ADR 0118 decision 7). A folder
  * whose slug the workspace lacks becomes a draft practice. A draft takes the folder as its next version. A practice in
  * use keeps its current version, and the folder becomes a version beside it to try.
  */
@@ -111,8 +111,11 @@ public class PracticeDraftService {
                 ctx.id(),
                 proposals.stream()
                         .map(PracticeVersionRepository.Proposal::getPracticeId)
-                        .distinct()
-                        .toList());
+                        .collect(Collectors.toSet()),
+                proposals.stream()
+                        .filter(row -> PracticeState.DRAFT.name().equals(row.getState()))
+                        .map(PracticeVersionRepository.Proposal::getPracticeId)
+                        .collect(Collectors.toSet()));
         var tried = tried(
                 ctx,
                 proposals.stream()

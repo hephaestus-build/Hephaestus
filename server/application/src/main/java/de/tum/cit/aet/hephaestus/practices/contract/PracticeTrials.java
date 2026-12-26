@@ -21,4 +21,7 @@ public interface PracticeTrials {
      * @param readerId the account that gets its own trial IDs
      */
     Map<Long, Tried> tried(long workspaceId, Set<Long> versionIds, long readerId);
+
+    /** A tag for all trials of each draft across versions and requesters. Drafts without trials are absent. */
+    Map<Long, String> trialTags(long workspaceId, Set<Long> practiceIds);
 }
