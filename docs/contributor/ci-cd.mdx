@@ -2237,7 +2237,8 @@ Locally, `vp run test:server:integration` runs `review` and each numbered shard 
 One JVM for the whole tier would cache more test contexts than its 4 GB heap holds.
 Each shard's reports move to `server/application/build/test-results/integrationTest-<shard>` and `build/reports/tests/integrationTest-<shard>`.
 The command runs every shard and then names the reports of each failed shard.
-With `HEPHAESTUS_INTEGRATION_SHARD` set or with a test selection (`--tests` or `-PcriteriaCases`), the command makes one Gradle run with the default report locations.
+With `HEPHAESTUS_INTEGRATION_SHARD` set or with a test selection (`--tests` or `-PcriteriaCases`), the command makes one Gradle run.
+A test selection always uses one test task with the default report locations.
 
 To reproduce a split job, use these steps.
 
