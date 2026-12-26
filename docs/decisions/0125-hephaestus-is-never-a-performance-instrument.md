@@ -1,15 +1,15 @@
 # ADR 0125: Hephaestus is never a performance instrument
 
 **Status:** Accepted
-**Amended by:** the [ADR 0164 amendment of 2026-12-05](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-05-a-private-disagreement-stays-private) replaces decision 3's 30-day correction-text clause. The [amendment of 2026-12-06](#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3) changes decision 3. The [ADR 0141 amendment of 2026-12-06](0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-06-an-authorized-export-runs-without-a-default-second-approval) changes decision 13. All are accepted (Felix 12-05 call).
+**Amended by:** the [ADR 0164 amendment of 2026-12-05](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-05-a-private-disagreement-stays-private) replaces decision 3's 30-day correction-text clause. The [amendment of 2026-12-06](#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3) changes decision 3. The [ADR 0141 amendment of 2026-12-06](0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-06-an-authorized-export-runs-without-a-default-second-approval) changes decision 13. All are accepted (Felix 12-05 call).
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md)
+**Supersedes:** [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md)
 
-**Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rules 1, 19 and 21. [ADR 0047](0047-the-practice-profile-has-one-reader.md), its View as user exception. [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), its smallest count.
+**Amends:** [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rules 1, 19 and 21. [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0047-the-practice-profile-has-one-reader.md), its View as user exception. [ADR 0051](0051-practices-across-the-workspace-counts-developers.md), its smallest count.
 
-**Amended by:** [ADR 0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) (it supersedes ADR 0164, and support reads no content), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow)
+**Amended by:** [ADR 0153](0153-a-public-page-shows-instance-reach-released-once-each-half-year.md), [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) (it supersedes ADR 0164, and support reads no content), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow)
 
 **Builds on:** ADR 0124 (proposed in #4866)
 
@@ -22,10 +22,10 @@ Hephaestus now keeps goals, lessons and a long conversation for each person.
 An employer path to any of it would turn the product into a monitoring tool.
 
 On main, three such paths exist.
-An instance admin reads a member's Practice profile and conversation through **View as user** ([ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) rule 16).
+An instance admin reads a member's Practice profile and conversation through **View as user** ([ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) rule 16).
 A workspace owner can turn on **Per-person results for admins**.
 Workspace admins read every observation with its work item ([ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rule 19).
-[ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md) left one question open: whether admins should still see work items.
+[ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md) left one question open: whether admins should still see work items.
 
 Under the EU AI Act, a system that evaluates the performance of workers is high-risk.
 The person who approves Hephaestus for a team still needs to see that it works.
@@ -101,12 +101,12 @@ Option 4.
 
 ### What this changes in other ADRs
 
-- [ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md) is superseded. Decision 6 keeps its mechanism and raises the threshold. Its open question gets the answer of decision 3: admins see work items only inside an approval or a correction.
+- [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md) is superseded. Decision 6 keeps its mechanism and raises the threshold. Its open question gets the answer of decision 3: admins see work items only inside an approval or a correction.
 - [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) rule 1 changes. Member-visible Activity no longer reads repositories that a member cannot read on the provider (decision 11).
 - ADR 0093 rule 19 changes. Admins no longer read the observations of the review and delivery pages, except inside an approval or a correction. Rule 21 goes, because no read-only user view exists.
-- [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) rule 16 keeps "Nobody acts as another account". The read-only user views go.
+- [ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md) rule 16 keeps "Nobody acts as another account". The read-only user views go.
 - ADR 0131 (proposed in #4862) supersedes ADR 0082. It keeps the conversation for its owner only, without View as user.
-- [ADR 0047](0047-the-practice-profile-has-one-reader.md) loses its View as user exception. The Practice profile has one reader with no exception.
+- [ADR 0047](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0047-the-practice-profile-has-one-reader.md) loses its View as user exception. The Practice profile has one reader with no exception.
 
 ## Consequences
 
@@ -144,10 +144,10 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 ## Already priced and declined
 
-- [ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md#considered-options) option 1: no threshold. Still declined.
-- [ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md#considered-options) option 2: a threshold of 5. ADR 0112 declined it because it hides most splits. This ADR now chooses it, for the reason in Consequences.
-- [ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md#considered-options) option 3: hiding cells until the hidden cells hold enough people. Still declined. It closes the subtraction but not the inference. Decision 6 keeps "all cells or only the total".
-- [ADR 0112](0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md#considered-options) option 5: noise or rounding. Still declined.
+- [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md#considered-options) option 1: no threshold. Still declined.
+- [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md#considered-options) option 2: a threshold of 5. ADR 0112 declined it because it hides most splits. This ADR now chooses it, for the reason in Consequences.
+- [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md#considered-options) option 3: hiding cells until the hidden cells hold enough people. Still declined. It closes the subtraction but not the inference. Decision 6 keeps "all cells or only the total".
+- [ADR 0112](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0112-practices-across-the-workspace-hides-counts-of-fewer-than-3.md#considered-options) option 5: noise or rounding. Still declined.
 - [ADR 0051](0051-practices-across-the-workspace-counts-developers.md#considered-options): a smallest count of 10. Still declined. Every staff-visible aggregate uses 5, the monthly practice outcome included. One floor gives one answer for a workspace of six.
 
 ## Update — 2026-11-24: decision 14 covers a public page
@@ -165,7 +165,7 @@ Option 3 stays declined: the page shows no use of Hephaestus by a person or a wo
 **Status of this amendment:** Accepted (Felix, 12-05 call): W3.4 and the target permissions for staff reads.
 
 This amendment changes decision 3 for validation and states the target permissions for staff reads.
-[ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md) governs private disagreement.
+[ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md) governs private disagreement.
 
 1. **Members and workspace admins stay the ordinary roles.** There is no reviewer roster and no required human-mentor role. Peers, coaches and leads already mentor informally.
 2. **Anyone with team access can inspect, disagree or flag,** as the reader rules of each record permit.
@@ -186,7 +186,7 @@ This amendment changes decision 3 for validation and states the target permissio
    - This replaces the **Approve first** bullet of decision 3 and its 14-day history.
    - Current code does not yet match this rule in every staff read. The cutover closes the difference, and the user-facing privacy text says the same as this rule.
      The staff routes of results, problems, feedback and item traces need an admin or owner membership.
-     Thus elevation does not read them through these routes ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-06-an-operator-is-not-a-default-reader), amendment of 2026-12-06).
+     Thus elevation does not read them through these routes ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md#amendment-of-2026-12-06-an-operator-is-not-a-default-reader), amendment of 2026-12-06).
 6. **Quality investigation stays inside existing access.** An authorized person searches across the reviews and evidence that they may read. Nobody gets a new read of private content for it.
 
 ## Update — 2026-12-12: practice review figures

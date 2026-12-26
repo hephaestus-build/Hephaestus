@@ -6,7 +6,7 @@
 
 **Amended by:** [ADR 0157](0157-the-mentor-core-keeps-what-the-person-saves-and-each-answer-shows-what-it-used.md) (help steps back only when the person accepts), [ADR 0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) (help before review, fading and the help mode)
 
-**Amends:** [ADR 0056](0056-one-practice-model-for-items-and-scans.md) (a practice version gains an identity and a comparability class)
+**Amends:** [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md) (a practice version gains an identity and a comparability class)
 
 **Builds on:** ADR 0124 (proposed in #4866, practices are the unit), [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (four outcomes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (a workspace keeps its practices in one repository)
 
@@ -14,7 +14,7 @@
 
 ## Context
 
-On main, each workspace has its own practice versions ([ADR 0056](0056-one-practice-model-for-items-and-scans.md), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)).
+On main, each workspace has its own practice versions ([ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md)).
 Two workspaces that adopt one catalog practice have two unrelated rows.
 Nothing says that they are the same practice, or that an edit changed what the practice judges.
 
@@ -73,7 +73,7 @@ Option 5.
 
 ### What this changes in other ADRs
 
-- [ADR 0056](0056-one-practice-model-for-items-and-scans.md) stays. Each practice version gains `identity_key` and `comparability_class`.
+- [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md) stays. Each practice version gains `identity_key` and `comparability_class`.
 - [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) stays. Growth reads its outcomes and adds no fifth outcome.
 - The practice file format documents the `identity` metadata when this ADR is accepted.
 

@@ -4,7 +4,7 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0073](0073-product-feedback-is-worked-on-in-github.md)
+**Supersedes:** [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md)
 
 **Amends:** [ADR 0079](0079-one-agent-system.md): the `action` sandbox kind and the `report_draft` run kind go, because a draft is an outbox action.
 
@@ -65,7 +65,7 @@ The [contributor page](../contributor/product-feedback.mdx) holds the design. Th
     [#4146](https://github.com/hephaestus-build/Hephaestus/pull/4146) deleted the unused `INCLUDED_IN_RELEASE` kind. 1.0 target: the duplicate email still says that Hephaestus follows the original issue. No pull request corrects that claim yet.
     Enforced by: `ProductFeedbackUpdateEmailIntegrationTest#shouldNotifyReporterWithoutCopyingReportTextWhenSubscribed`.
 13. **The operator works in the instance admin console only.** It shows destination health, **Pause**, **Needs action** with **Retry**, and the reports not on GitHub. An admin can send a saved report as a private issue, never a public one. **Pause** stops filing and `/publish`, but follow-up, withdrawal and cleanup go on.
-    Enforced by: `RecentSignInByDefaultArchTest`, `AuditByDefaultArchTest`, `ProductFeedbackTrustGatesIntegrationTest#shouldNeverPublishByAnAdminsAction` and `#shouldNeverHandAReportToAModelWhenItsAuthorWasNotTold`.
+    Enforced by: `RecentSignInByDefaultArchTest`, `AuditByDefaultArchTest` and `ProductFeedbackTrustGatesIntegrationTest#shouldNeverPublishByAnAdminsAction`.
 
 ## What changed, and why
 
@@ -111,22 +111,22 @@ Ledger row PF-1 is the production proof: one report filed on production from the
 
 Each line links the options section of ADR 0073.
 
-- [Option 1](0073-product-feedback-is-worked-on-in-github.md#considered-options): an admin inbox in Hephaestus.
-- [Option 2](0073-product-feedback-is-worked-on-in-github.md#considered-options): draft, preview, then publish.
-- [Option 3](0073-product-feedback-is-worked-on-in-github.md#considered-options): private first, with promotion by maintainers.
-- [Option 4](0073-product-feedback-is-worked-on-in-github.md#considered-options): public only.
-- [Option 6](0073-product-feedback-is-worked-on-in-github.md#considered-options): public by default with only an undo or a hold.
-- [Option 7](0073-product-feedback-is-worked-on-in-github.md#considered-options): ask on every report.
-- [Option 8](0073-product-feedback-is-worked-on-in-github.md#considered-options): a 10-minute hold with an email.
-- [Option 9](0073-product-feedback-is-worked-on-in-github.md#considered-options): the reporter's GitHub user token as the author.
-- [Option 10](0073-product-feedback-is-worked-on-in-github.md#considered-options): a comment on a matching issue.
-- [Option 11](0073-product-feedback-is-worked-on-in-github.md#considered-options): duplicates closed automatically.
-- [Option 12](0073-product-feedback-is-worked-on-in-github.md#considered-options): labels chosen by the model.
-- [Option 13](0073-product-feedback-is-worked-on-in-github.md#considered-options): ideas filed as GitHub Discussions.
-- [Option 14](0073-product-feedback-is-worked-on-in-github.md#considered-options): GitHub search plus a model rerank.
-- [Option 15](0073-product-feedback-is-worked-on-in-github.md#considered-options): a prefilled "new issue" link.
-- [Option 16](0073-product-feedback-is-worked-on-in-github.md#considered-options): webhooks for follow-up and `/publish`.
-- [Option 17](0073-product-feedback-is-worked-on-in-github.md#considered-options): a sandboxed draft, or the draft in the review queue.
-- [Option 18](0073-product-feedback-is-worked-on-in-github.md#considered-options): drafts billed to the workspace usage ledger.
-- [Option 19](0073-product-feedback-is-worked-on-in-github.md#considered-options): triage only on the receiving repository.
-- [ADR 0073 update 2026-11-09](0073-product-feedback-is-worked-on-in-github.md#update--2026-11-09-superseded-in-part-by-adr-0079): the draft as a run in an `action` sandbox.
+- [Option 1](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): an admin inbox in Hephaestus.
+- [Option 2](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): draft, preview, then publish.
+- [Option 3](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): private first, with promotion by maintainers.
+- [Option 4](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): public only.
+- [Option 6](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): public by default with only an undo or a hold.
+- [Option 7](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): ask on every report.
+- [Option 8](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): a 10-minute hold with an email.
+- [Option 9](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): the reporter's GitHub user token as the author.
+- [Option 10](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): a comment on a matching issue.
+- [Option 11](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): duplicates closed automatically.
+- [Option 12](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): labels chosen by the model.
+- [Option 13](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): ideas filed as GitHub Discussions.
+- [Option 14](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): GitHub search plus a model rerank.
+- [Option 15](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): a prefilled "new issue" link.
+- [Option 16](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): webhooks for follow-up and `/publish`.
+- [Option 17](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): a sandboxed draft, or the draft in the review queue.
+- [Option 18](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): drafts billed to the workspace usage ledger.
+- [Option 19](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#considered-options): triage only on the receiving repository.
+- [ADR 0073 update 2026-11-09](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md#update--2026-11-09-superseded-in-part-by-adr-0079): the draft as a run in an `action` sandbox.

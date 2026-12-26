@@ -8,7 +8,7 @@
 
 **Builds on:** [ADR 0079](0079-one-agent-system.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0075](0075-a-transaction-is-one-use-case-and-talks-to-nothing.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md)
 
-**Relates to:** [ADR 0073](0073-product-feedback-is-worked-on-in-github.md), [ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)
+**Relates to:** [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md), [ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)
 
 ## Context
 
@@ -54,8 +54,8 @@ Thus, the server must choose between a possible duplicate and a possible loss.
 8. **The emails at 1.0** are these `EmailKind` values:
    - Essential: `ACCOUNT_SECURITY_CHANGED` (a sign-in identity, instance admin access or passkeys changed) and `TEST_MESSAGE` (an instance admin proves the relay).
    - Optional: `PRODUCT_FEEDBACK` (to opted-in instance admins: a report not on GitHub, or a cleanup that waits). It carries no report text.
-   - Optional: `PRODUCT_FEEDBACK_UPDATE` (to the reporter, [ADR 0073](0073-product-feedback-is-worked-on-in-github.md) decision 11) and `WORKSPACE_ALERT` (a connection problem, to workspace admins).
-   - Optional: `MENTOR_DIGEST` (the weekly digest note for a developer whom Slack cannot reach, [ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)).
+   - Optional: `PRODUCT_FEEDBACK_UPDATE` (to the reporter, [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md) decision 11) and `WORKSPACE_ALERT` (a connection problem, to workspace admins).
+   - Optional: `MENTOR_DIGEST` (the weekly digest note for a developer whom Slack cannot reach, [ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)).
 
    1.0 target: `ACCOUNT_DELETION_SCHEDULED` and `AccountDeletionEmailListener` go, with their templates and their queued actions. Account deletion purges at once ([ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md)). No pull request delivers it yet.
    Not enforced. Review of a new `EmailKind` catches a new email. `EmailAdapter` refuses two notices for one kind at startup.
@@ -76,7 +76,7 @@ Thus, the server must choose between a possible duplicate and a possible loss.
 - **Email is at most once, not at least once** (ADR 0044 § Consequences). Email has no readback. A duplicate security notice or alert costs more trust than a rare lost one.
 - **One durable queue for each email** (rule 4). ADR 0044 needed the registry for durability. The outbox now gives it, so a second queue adds a second retry clock and a second alert.
 - **No survey email and no account-deletion email.** The 1.0 cutover removes the survey records. Account deletion has no cooldown, so no confirmation is owed ([ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md)).
-- **Product feedback updates start on.** ADR 0044 said "All optional categories start off." That rule is superseded for reporter updates only. [ADR 0073](0073-product-feedback-is-worked-on-in-github.md) decision 11 and [#3588](https://github.com/hephaestus-build/Hephaestus/pull/3588) decided that the reporter gets follow-up email.
+- **Product feedback updates start on.** ADR 0044 said "All optional categories start off." That rule is superseded for reporter updates only. [ADR 0073](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0073-product-feedback-is-worked-on-in-github.md) decision 11 and [#3588](https://github.com/hephaestus-build/Hephaestus/pull/3588) decided that the reporter gets follow-up email.
   A reporter update is a transactional email that the person asked for when they filed the report. It is not marketing.
   Each one carries a one-click way to turn it off (rule 10, RFC 8058). This is the reverse state of the default.
 

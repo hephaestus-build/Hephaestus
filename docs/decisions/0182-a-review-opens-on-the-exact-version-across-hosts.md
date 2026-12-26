@@ -5,7 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 **Accepted by:** Felix, 12-05 call (W4.2 and cross-context)
 
-**Builds on:** [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md), [ADR 0150](0150-an-outcome-renders-from-rows-as-an-item-card-or-a-citation-token.md) and [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md)
+**Builds on:** [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md), [ADR 0150](0150-an-outcome-renders-from-rows-as-an-item-card-or-a-citation-token.md) and [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md)
 
 **Relates to:** [ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md) decision 3, [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) and [ADR 0167](0167-a-project-has-one-reviews-workflow.md)
 
@@ -68,4 +68,4 @@ A supported host has a stable return address that can restore a location the cur
 
 - [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) gives the reader rule for each link.
 - [ADR 0150](0150-an-outcome-renders-from-rows-as-an-item-card-or-a-citation-token.md) gives the canonical record for the trace and item card.
-- [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) gives the grant boundary for editor hosts.
+- [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) gives the grant boundary for editor hosts.

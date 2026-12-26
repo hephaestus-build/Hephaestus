@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-07-27
 **Authors:** Felix T.J. Dietrich
-**Builds on:** [ADR 0026](0026-per-purpose-agent-bindings-and-llm-governance.md) (the money surfaces this was first written for)
+**Builds on:** [ADR 0026](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md) (the money surfaces this was first written for)
 
 ## Context
 

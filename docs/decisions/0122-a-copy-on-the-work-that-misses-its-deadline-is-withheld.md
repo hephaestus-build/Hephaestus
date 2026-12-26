@@ -7,11 +7,11 @@
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) decision 14. [ADR 0079](0079-one-agent-system.md) § Update — 2026-11-11: compose deadlines.
 
-**Builds on:** [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (custody and the commit rule), [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) (the composer and the typed commands)
+**Builds on:** [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (custody and the commit rule), [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) (the composer and the typed commands)
 
 **Relates to:**
 
-- [ADR 0029](0029-measurement-intervention-seam-and-channel-levels.md) (no measurement-text fallback)
+- [ADR 0029](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0029-measurement-intervention-seam-and-channel-levels.md) (no measurement-text fallback)
 - [ADR 0150](0150-an-outcome-renders-from-rows-as-an-item-card-or-a-citation-token.md) (the item card)
 - [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (the delivery key and the first-write transaction)
 - ADR 0139 (proposed in #4865: the contact policy)
@@ -24,7 +24,7 @@ The turn waits in its thread's inbox, and the model provider can be down.
 A copy that arrives hours late, or after a merge, describes work that the team already left.
 
 Main posts no fallback text.
-[ADR 0029](0029-measurement-intervention-seam-and-channel-levels.md) says: "There is no measurement-text fallback. Missing, invalid, or withheld composition produces no feedback."
+[ADR 0029](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0029-measurement-intervention-seam-and-channel-levels.md) says: "There is no measurement-text fallback. Missing, invalid, or withheld composition produces no feedback."
 ADR 0029 is superseded, but [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) keeps the rule. It lists "a fixed template" as already priced and declined.
 On a missing model, main withholds the copy as `NOT_COMPOSED` with no body, and makes no model call.
 
@@ -58,7 +58,7 @@ Option 4.
 4. **The sweep withholds a late copy.** At `deadline_at`, it settles every unstaged `PENDING` proposal as `WITHHELD` with `DEADLINE_PASSED`, in both modes. It also settles each Automatic `READY` proposal whose write did not start.
    - This also happens while the executor is stopped. Its actions end `CANCELLED`.
    - For an Automatic `READY` copy, the first-write transaction of [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) checks the predicate again. A queued send cannot post late.
-5. **Approve first keeps its own clock after staging.** Staging must happen before `deadline_at`. A staged Approve-first copy then expires after main's approval expiry of one day ([ADR 0069](0069-practices-run-when-ready-and-stay-current-by-their-sources.md)).
+5. **Approve first keeps its own clock after staging.** Staging must happen before `deadline_at`. A staged Approve-first copy then expires after main's approval expiry of one day ([ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md)).
 6. **No template and no late post.** Hephaestus posts no template comment, no "review failed" comment and no automatic late copy. The fixed renderer for graded work ([ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) decision 10) is a workspace mode, not a fallback.
 7. **The review stays Complete.** `DEADLINE_PASSED` is a delivery reason on the destination. Nothing is reported as missing evidence.
 8. **The withholding is always recorded. A message about it is optional.**

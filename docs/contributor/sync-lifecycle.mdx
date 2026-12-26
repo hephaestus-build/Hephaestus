@@ -4,7 +4,7 @@ description: How repository activity is ingested, backfilled and kept current.
 ---
 
 What each integration actually does at every phase of its life, from first connect to erasure.
-Companion to [ADR 0024](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0024-integration-sync-lifecycle-and-two-deletion-semantics.md),
+Companion to [ADR 0094](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md),
 which records *why* the two deletion semantics are separate.
 
 ## The cohesive principle
@@ -357,7 +357,7 @@ the per-parent reconciliation described above removes their mirror rows instead.
 There is no entity-level soft-delete filter.
 Each surface decides whether reads honor a tombstone or keep returning the row as a historical record.
 See
-[ADR 0024](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0024-integration-sync-lifecycle-and-two-deletion-semantics.md)
+[ADR 0094](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md)
 under *Which reads honor a drift tombstone*.
 
 ### Erasure is orphan-guarded

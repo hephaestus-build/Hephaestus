@@ -1,7 +1,4 @@
-/**
- * Prints the ADR index from the ADR files: each number, title and status. docs/decisions/README.md
- * § Index. The files are the index, so two pull requests that each add an ADR change no shared line.
- */
+/** Print the title and formal status of each record, including the records that describe future work. */
 import { readdir, readFile } from "node:fs/promises";
 
 export interface Decision {

@@ -6,9 +6,9 @@
 
 **Builds on:**
 
-- [ADR 0056](0056-one-practice-model-for-items-and-scans.md) (one practice model)
+- [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md) (one practice model)
 - [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (the review pipeline)
-- [ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) (the conversation)
+- [ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) (the conversation)
 - [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (Activity)
 
 **Relates to:**
@@ -21,7 +21,7 @@
 
 Hephaestus reviews work against the practices that a team values.
 It delivers feedback on the work, on the practice page and in conversation ([ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
-The conversation answers questions about that feedback ([ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)).
+The conversation answers questions about that feedback ([ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md)).
 
 The next decisions add goals, memory, check-ins, private checks and learning that travels with the person.
 Each of them needs one test: does it help a person apply a practice in real work?
@@ -99,7 +99,7 @@ Option 4.
 
 - The language guide (`docs/contributor/practice-feedback-language.mdx`) changes with this ADR. The row for Hephaestus removes "AI mentor" from its Avoid column. A new row names "AI mentor" as the product category. The row for Mentor stays.
 - "Developer" stays the term in practice feedback. "Person" becomes the term in the API and the schema elsewhere, because a domain other than software has no developers.
-- [ADR 0056](0056-one-practice-model-for-items-and-scans.md) stays. ADR 0130 (proposed in #4863) adds a portable identity to each practice.
+- [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md) stays. ADR 0130 (proposed in #4863) adds a portable identity to each practice.
 - [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) keeps its Activity sort. ADR 0125 (proposed in #4863) changes only who may read each Activity projection.
 
 ## Consequences

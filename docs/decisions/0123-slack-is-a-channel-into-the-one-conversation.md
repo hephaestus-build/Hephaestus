@@ -6,20 +6,20 @@
 
 **Amended by:** [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) for decisions 4–5 and the DM fallback. The [ADR 0132 amendment of 2026-12-05](0132-personal-records-are-written-by-the-persons-act-or-noted-from-their-own-words.md#amendment-of-2026-12-05-a-persons-own-records-and-mentoring-history-belong-to-the-account) (accepted, Felix 12-05 call) retires noted records, so decision 5 no longer lists them. The [amendment of 2026-12-06](#amendment-of-2026-12-06-slack-provided-content-leaves-when-slack-access-ends) (accepted by Felix on 2026-12-22, with a waiting time of 7 days) deletes Slack-provided content when Slack access ends.
 
-**Builds on:** [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (one route for each turn), [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) (the audience rule and shared threads), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (delivery keys and readback)
+**Builds on:** [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) (one route for each turn), [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) (the audience rule and shared threads), [ADR 0151](0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) (delivery keys and readback)
 
 **Relates to:** ADR 0132 (proposed in #4865: help settings, goals and noted records)
 
 ## Context
 
 On main, a person can ask Hephaestus in a Slack direct message.
-The question and its answer go into the person's one conversation ([ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decision 5).
+The question and its answer go into the person's one conversation ([ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decision 5).
 A Slack question gets its answer in Slack, and an app question never goes to Slack.
 A Slack reply is never posted twice (decision 6).
 One Slack team connects to one workspace.
 Main has no handler for a mention in a Slack channel.
 
-With [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md), Hephaestus also speaks first: results, check-ins and item cards.
+With [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md), Hephaestus also speaks first: results, check-ins and item cards.
 Some people live in Slack and want them there.
 A Slack workspace's owner can export direct messages, so Slack is a place that other people can read later.
 A Slack channel is read by everyone in it.
@@ -50,9 +50,9 @@ Option 4.
    - No entry typed in the app is copied to Slack.
    - A Slack edit of the person's message changes the entry's text and starts no new answer.
    - A Slack delete of the person's message redacts the entry and stops its turn.
-3. **The route is fixed when a turn is claimed.** Each turn has one route ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 8).
+3. **The route is fixed when a turn is claimed.** Each turn has one route ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 8).
    - A message pins the route of its surface: the app or the Slack direct message.
-   - A requested result follows the route where the person asked. A task kind can limit its result to the app ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 16).
+   - A requested result follows the route where the person asked. A task kind can limit its result to the app ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 16).
    - For other background input, the contact policy chooses the app or Slack at the claim.
    - The contact policy is the server rule that decides whether and where Hephaestus may reach a person now. ADR 0139 (proposed in #4865) decides it.
    - A Slack direct message that Hephaestus starts is an interruption. ADR 0139 (proposed in #4865) owns its rules.

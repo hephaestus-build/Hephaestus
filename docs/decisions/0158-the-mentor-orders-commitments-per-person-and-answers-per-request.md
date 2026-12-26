@@ -4,7 +4,7 @@
 **Date:** 2026-11-26
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md)
+**Supersedes:** [ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md)
 
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Interactive and proactive work, in place of ADR 0120
 
@@ -149,11 +149,11 @@ Not enforced. The mentor runtime's units add these checks beside the code, and t
 
 ## Already priced and declined
 
-- Separate message turns and event turns, with yield and requeue ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 1).
-- One queue for each input source, beside the conversation ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 2).
-- A heartbeat loop that looks for work ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 3).
-- Interrupt on every message ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 4).
-- Queue only, with no steering ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 5).
+- Separate message turns and event turns, with yield and requeue ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 1).
+- One queue for each input source, beside the conversation ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 2).
+- A heartbeat loop that looks for work ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 3).
+- Interrupt on every message ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 4).
+- Queue only, with no steering ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) option 5).
 
 ## Amendment of 2026-12-06: a shared-thread turn uses review references that fit its audience
 

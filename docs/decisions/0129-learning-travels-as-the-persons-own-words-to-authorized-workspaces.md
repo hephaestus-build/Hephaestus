@@ -4,6 +4,8 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The bundle schema exists. The full transfer between workspaces remains a design. See [#4973](https://github.com/hephaestus-build/Hephaestus/issues/4973) and [#4974](https://github.com/hephaestus-build/Hephaestus/issues/4974) (both closed).
+
 **Amended by:** the [amendment of 2026-12-05](#amendment-of-2026-12-05-disclose-processing-at-use-and-what-stays-when-access-ends). Felix accepted its AM-1 and C3 at the 12-05 call, and its decision 12 stays proposed.
 The [amendment of 2026-12-06](#amendment-of-2026-12-06-a-missing-origin-is-not-a-safeguard) is accepted: what decision 9 protects.
 

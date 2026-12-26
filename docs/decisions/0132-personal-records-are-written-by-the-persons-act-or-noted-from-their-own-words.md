@@ -14,7 +14,7 @@
 
 ## Context
 
-On main, the conversation ledger is the only memory ([ADR 0082](0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decision 9).
+On main, the conversation ledger is the only memory ([ADR 0082](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0082-a-developer-has-one-heph-conversation-and-its-ledger-is-hephs-memory.md) decision 9).
 Hephaestus writes no notes, and a summary is the only thing that outlives the 400-day retention.
 A person who says "short answers, command first" must say it again in every workspace, and after each compaction.
 A goal has no row, so nothing can follow up on it.

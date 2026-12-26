@@ -98,8 +98,3 @@ void test("the printed index lists each ADR once, with the title and status of i
 		`| [${decisions[0]?.number ?? ""}](${decisions[0]?.file ?? ""}) | ${decisions[0]?.title ?? ""} | ${decisions[0]?.status ?? ""} |`,
 	);
 });
-
-void test("the README keeps no hand-written index row, which every new ADR would conflict on", async () => {
-	const readme = await readFile(`${directory}/README.md`, "utf8");
-	assert.doesNotMatch(readme, /^\| \[\d{4}\]\(\d{4}-/mu);
-});

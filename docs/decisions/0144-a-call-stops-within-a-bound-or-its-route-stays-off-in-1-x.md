@@ -4,6 +4,8 @@
 **Date:** 2026-11-23
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The proposed access deadline applies to voice calls.
+
 **Builds on:** [ADR 0143](0143-voice-is-speech-to-speech-under-server-control-in-1-x.md) (speech-to-speech voice)
 
 **Relates to:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (one server role)

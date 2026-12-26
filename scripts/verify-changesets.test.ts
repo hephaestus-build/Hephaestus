@@ -376,7 +376,10 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	git("init", "--quiet", "--initial-branch=main");
 	git("config", "user.name", "Test");
 	git("config", "user.email", "test@example.invalid");
-	await write("MIGRATION.md", "# Migration\n");
+	const record = "docs/decisions/0001-example.md";
+	const migration = `See [ADR 0001](https://github.com/hephaestus-build/Hephaestus/blob/main/${record}).\n`;
+	await write(record, "# Example\n");
+	await write("MIGRATION.md", migration);
 	const changelog =
 		"## 1.0.0-rc.8\n\n- Read [Upgrade](https://docs.hephaestus.build/admin/kubernetes#upgrade).\n";
 	await write("CHANGELOG.md", changelog);
@@ -402,6 +405,14 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 		assert.match(problems(), expected);
 		git("reset", "--quiet", "--hard", "origin/main");
 	};
+
+	const pin = async (sha: string) => write("MIGRATION.md", migration.replace("/main/", `/${sha}/`));
+	await attempt(async () => pin("a".repeat(40)), /Do not edit MIGRATION\.md/u);
+	await pin(git("rev-parse", "origin/main"));
+	git("rm", "--quiet", record);
+	git("commit", "--quiet", "-am", "pin the record before removal");
+	assert.equal(problems(), "");
+	git("reset", "--quiet", "--hard", "origin/main");
 
 	// What #3787 hit in CI after its local checks passed: a deleted pending changeset ...
 	await attempt(() => {
@@ -483,7 +494,7 @@ void test("the release-note rules hold a branch to what CI requires, against ori
 	// A consumed changeset is released text, and the stable release's notes repeat it.
 	await attempt(
 		async () => write(".changeset/pre/released.md", released.replace("See", "Read")),
-		/Released changesets may change only their docs URLs: \.changeset\/pre\/released\.md/u,
+		/Released changesets may change only their docs URLs or pin the same decision to a commit: \.changeset\/pre\/released\.md/u,
 	);
 	// A consumed changeset is not this pull request's release note.
 	await attempt(async () => {

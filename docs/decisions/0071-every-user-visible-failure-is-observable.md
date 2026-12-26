@@ -4,7 +4,7 @@
 **Date:** 2026-10-31
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-quality-case-connects-a-report-to-a-fix) (accepted, Felix 12-05 call). [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) (no shared conversation).
-**Relates to:** [ADR 0005](0005-two-role-runtime-via-conditional-on-property.md) and [ADR 0008](0008-webhook-runtime-role.md) (runtime roles), [ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) (supported deployment).
+**Relates to:** [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md) and [ADR 0008](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0008-webhook-runtime-role.md) (runtime roles), [ADR 0058](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) (supported deployment).
 
 ## Context
 

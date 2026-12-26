@@ -4,7 +4,7 @@
 **Date:** 2026-11-24
 **Authors:** Felix T.J. Dietrich
 
-**Builds on:** [ADR 0145](0145-pi-runs-every-agent-loop-behind-the-pi-runtime-interface.md) (Pi runs every agent loop), [ADR 0089](0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md) (pinned installs), [ADR 0072](0072-few-dependencies-owned-slivers-kept-foundations.md) (owned slivers)
+**Builds on:** [ADR 0145](0145-pi-runs-every-agent-loop-behind-the-pi-runtime-interface.md) (Pi runs every agent loop), [ADR 0089](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md) (pinned installs), [ADR 0072](0072-few-dependencies-owned-slivers-kept-foundations.md) (owned slivers)
 
 **Relates to:** [ADR 0140](0140-privacy-facts-go-to-a-journal-and-a-restore-reapplies-them.md) (database restore)
 
@@ -63,7 +63,7 @@ Option 6.
 
 ### What this changes in other ADRs
 
-No ADR changes. This ADR states the Pi part of the pin rules of [ADR 0089](0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md).
+No ADR changes. This ADR states the Pi part of the pin rules of [ADR 0089](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md).
 
 ## Consequences
 

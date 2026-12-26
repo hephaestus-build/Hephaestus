@@ -4,7 +4,7 @@
 **Date:** 2026-12-03
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md)
+**Supersedes:** [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md)
 
 **Amends:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md)
 
@@ -163,10 +163,10 @@ Typing a code on the normal path then costs a step that adds no protection.
 
 ## Already priced and declined
 
-- A new kind of installed-client session: [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md), option 1.
-- The device authorization grant as a second flow of an authorization server: [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md), option 2.
-- A token that the member copies into the plugin: [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md), option 3.
-- A typed code first, on the normal path: [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md). It costs a typing step every hour and protects no better than the pick.
+- A new kind of installed-client session: [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md), option 1.
+- The device authorization grant as a second flow of an authorization server: [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md), option 2.
+- A token that the member copies into the plugin: [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md), option 3.
+- A typed code first, on the normal path: [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md). It costs a typing step every hour and protects no better than the pick.
 - A confirm button instead of the pick: a sent link gets approved without a comparison (see Sources).
 - Figma `currentUser` as the identity, Figma OAuth, or a new identity provider. Each adds a sign-in that is not the Hephaestus account (ADR 0088).
 - A credential in a URL. An address leaks through history, logs and referrers.
@@ -229,7 +229,7 @@ A host now holds a client session of ADR 0048, as the extension does.
     Another tab can sign in as another account after the page rendered, and the request then carries that account's cookie.
     The server compares the id with the signed-in account first. A mismatch answers `409` `account-changed`, counts no attempt and changes nothing.
 
-The option "A new kind of installed-client session", which [ADR 0166](0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) declined as option 1, is now chosen.
+The option "A new kind of installed-client session", which [ADR 0166](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0166-an-editor-host-acts-for-one-team-project-through-a-typed-code-pairing-and-a-team-grant.md) declined as option 1, is now chosen.
 Its cost was a second sign-in route for clients without a redirect. The pairing is that route, and it opens the same session store.
 
 ### Confirmation of this update

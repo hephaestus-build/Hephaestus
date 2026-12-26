@@ -5,7 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 **Accepted by:** the coordinator, on 2026-12-16, after review in [#6612](https://github.com/hephaestus-build/Hephaestus/pull/6612)
 
-**Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
+**Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
 **Amended by:** The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-reviews) (accepted, Felix 2026-12-07, voice): only current team members read team reviews.
 The [amendment of 2026-12-19](#amendment-of-2026-12-19-the-recurring-check-is-the-one-scheduler) (accepted, the coordinator): the recurring check is the one scheduler, and a review setup is a team's choice of practices.
@@ -108,7 +108,7 @@ Course staff support a team, so they read its work and feedback. Students are to
 - ADR 0165 decision 3: receiving-team authority also lets the staff role read.
 - ADR 0165 decision 7: decision 3 names the staff view: staff read what a member reads of the team.
 - [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 1, 3 and 4: staff read a team's space (decision 3). It is the team's space, not a per-person path. It is one more staff view that lists a team's observations, beside approvals and corrections. It does not expire. Decision 4's sweep of staff routes excludes the team routes of decision 3. A team observation is about the team's work and names no person.
-- [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md) decision 8 and its decision drivers: staff also read the words of a team's members, and Hephaestus's words to the team, in that team's space (decision 3). The team routes of decision 3 are a second exception to `StaffRoutesReturnNoPrivateContentTest`, beside the support share read. A person's private conversations keep that ADR's rule.
+- [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md) decision 8 and its decision drivers: staff also read the words of a team's members, and Hephaestus's words to the team, in that team's space (decision 3). The team routes of decision 3 are a second exception to `StaffRoutesReturnNoPrivateContentTest`, beside the support share read. A person's private conversations keep that ADR's rule.
 - ADR 0165, update of 2026-11-27, decision 12: decision 3 adds one exception for a person's own export. Since 2026-11-30, a new member reads the full history, and the composer has no cut at the latest join.
 - ADR 0165 decision 10: a setup can select practices for its item and for the members of the item.
 

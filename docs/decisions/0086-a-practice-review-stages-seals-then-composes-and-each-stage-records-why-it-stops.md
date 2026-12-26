@@ -6,9 +6,9 @@
 **Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-completed-review-can-stay-in-results) (accepted, Felix 12-05 call).
 **Amended by:** [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md), [ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md), [ADR 0137](0137-on-request-is-a-feedback-mode.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md)
 
-**Supersedes:** [ADR 0061](0061-review-seals-then-feedback-composes.md), [ADR 0062](0062-the-item-is-the-review-scope.md), [ADR 0063](0063-each-practice-is-staged-when-it-ends.md), [ADR 0069](0069-practices-run-when-ready-and-stay-current-by-their-sources.md)
+**Supersedes:** [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0061-review-seals-then-feedback-composes.md), [ADR 0062](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0062-the-item-is-the-review-scope.md), [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0063-each-practice-is-staged-when-it-ends.md), [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md)
 
-**Builds on:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0079](0079-one-agent-system.md), [ADR 0064](0064-one-evidence-contract-for-every-producer.md), [ADR 0070](0070-1-0-is-a-cutover-release.md)
+**Builds on:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0079](0079-one-agent-system.md), [ADR 0064](0064-one-evidence-contract-for-every-producer.md), [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
 **Relates to:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md)
 
@@ -119,23 +119,23 @@ Decision 16 is enforced for submitted reviews only. The prepared change adds `Fe
 
 ## Already priced and declined
 
-- [ADR 0061](0061-review-seals-then-feedback-composes.md#considered-options): composition in the measuring process, and composition as a job kind with its own Pod and attempts.
-- [ADR 0062](0062-the-item-is-the-review-scope.md#considered-options): one review for each event, and a state table for each item and practice.
-- [ADR 0063](0063-each-practice-is-staged-when-it-ends.md#considered-options): admit all at the end, write each result at once, and checkpoint inside a practice.
-- [ADR 0069 § Trigger model](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#trigger-model): a window held until CI settles, no window, and a CI cap timer.
-- [ADR 0069 § Trigger model](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#trigger-model): compose at a milestone, a plan table, and one review per practice.
-- [ADR 0069 § Trigger model](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#trigger-model): a merge into a running review.
-- [ADR 0069 § Prompt layout](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#prompt-layout): intent first, a tool schema per practice, and native Anthropic only.
-- [ADR 0069 § Caching](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#caching): automatic caching only, the 1-hour TTL, batch APIs, and a routing header.
-- [ADR 0069 § Feedback on the work](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#feedback-on-the-work): a summary with no memory, a fixed template, and a one-shot composer.
-- [ADR 0069 § Feedback on the work](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#feedback-on-the-work): a fact-checking second model, and provider writers in the composer.
-- [ADR 0069 § Quality](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#quality): a correctness self-critique, a confidence gate, and probation formulas.
-- [ADR 0069 § Source contract versions](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#source-contract-versions): several contract versions side by side.
-- [ADR 0069 § Removed rules](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#removed-rules): the living summary, the placement table, and the thread cap.
-- [ADR 0069 § Removed rules](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#removed-rules): the item budget and pause, and the write budget.
-- [ADR 0069 § Removed rules](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#removed-rules): a window per kind, the check run, a three-value draft setting, and the deadline switch.
-- [ADR 0069 § Removed rules](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#removed-rules): the interdiff resolve rule, and extra summary reasons.
-- [ADR 0074](0074-a-reviews-width-and-count-follow-the-provider.md#considered-options): a model check that selects practices before the sessions.
+- [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0061-review-seals-then-feedback-composes.md#considered-options): composition in the measuring process, and composition as a job kind with its own Pod and attempts.
+- [ADR 0062](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0062-the-item-is-the-review-scope.md#considered-options): one review for each event, and a state table for each item and practice.
+- [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0063-each-practice-is-staged-when-it-ends.md#considered-options): admit all at the end, write each result at once, and checkpoint inside a practice.
+- [ADR 0069 § Trigger model](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#trigger-model): a window held until CI settles, no window, and a CI cap timer.
+- [ADR 0069 § Trigger model](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#trigger-model): compose at a milestone, a plan table, and one review per practice.
+- [ADR 0069 § Trigger model](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#trigger-model): a merge into a running review.
+- [ADR 0069 § Prompt layout](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#prompt-layout): intent first, a tool schema per practice, and native Anthropic only.
+- [ADR 0069 § Caching](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#caching): automatic caching only, the 1-hour TTL, batch APIs, and a routing header.
+- [ADR 0069 § Feedback on the work](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#feedback-on-the-work): a summary with no memory, a fixed template, and a one-shot composer.
+- [ADR 0069 § Feedback on the work](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#feedback-on-the-work): a fact-checking second model, and provider writers in the composer.
+- [ADR 0069 § Quality](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#quality): a correctness self-critique, a confidence gate, and probation formulas.
+- [ADR 0069 § Source contract versions](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#source-contract-versions): several contract versions side by side.
+- [ADR 0069 § Removed rules](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#removed-rules): the living summary, the placement table, and the thread cap.
+- [ADR 0069 § Removed rules](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#removed-rules): the item budget and pause, and the write budget.
+- [ADR 0069 § Removed rules](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#removed-rules): a window per kind, the check run, a three-value draft setting, and the deadline switch.
+- [ADR 0069 § Removed rules](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#removed-rules): the interdiff resolve rule, and extra summary reasons.
+- [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md#considered-options): a model check that selects practices before the sessions.
 
 ## Update — 2026-11-14: `bash` reads undeclared sources, and this is accepted
 
@@ -158,7 +158,7 @@ This update accepts the gap for 1.0. It does not close it.
 - For each practice, freshness records the fingerprint of every captured source, whatever the practice declares.
   The section above says this: "Freshness does not narrow to declared sources".
   An undeclared read thus cannot keep a stale result current. The cost is extra staleness.
-  Enforced by: `DefaultReviewExecutionHandlerTest#shouldRecordEveryCapturedSourceFingerprintForEachPracticeWhateverItDeclares`.
+  The update of 2026-11-17 replaces this rule. `DefaultReviewExecutionHandlerTest#shouldCaptureOnlyTheDeclaredSourcesForAFirstAttemptWhosePracticesReadTheDiffButNotTheRepository` checks capture on the first attempt.
 - Admission refuses a result that cites or consulted an undeclared source, with `UNDECLARED_SOURCE_CITED`.
   So a result cannot rest on a source that its practice does not declare.
   Enforced by: `ReviewOutputServiceTest#shouldWithholdAResultThatConsultedASourceItsPracticeDoesNotDeclare` and `ReviewToDeliveryContractIntegrationTest#shouldWithholdAnUndeclaredSourceAndComposeOnlyTheValidSibling`.
@@ -341,7 +341,7 @@ Enforced by:
 
 This update ships the second part of decision 19: the server resolves a thread from problem lineage, and reopens it.
 Repeats by identity and the composer's view of lineage stay decided, not shipped.
-[ADR 0069](0069-practices-run-when-ready-and-stay-current-by-their-sources.md) keeps the rule: resolution is a server path, not a model tool.
+[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) keeps the rule: resolution is a server path, not a model tool.
 
 - **When.** The server decides after the seal commits the lineage rows, through the event publication registry.
   So a failed decision never undoes a result, and the registry delivers it again.
@@ -470,7 +470,7 @@ Enforced by:
 
 This update ships repeat detection by problem identity, from decision 19.
 The composer's view of lineage stays decided, not shipped.
-[ADR 0069 § No redundancy](0069-practices-run-when-ready-and-stay-current-by-their-sources.md#no-redundancy) keeps the rule: `check_package` finds repeats by identity, not by a model.
+[ADR 0069 § No redundancy](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#no-redundancy) keeps the rule: `check_package` finds repeats by identity, not by a model.
 
 - **The problem holds its identity.** The identity has one home: `problem.identity`.
   The seal records an identity for every problem that it writes, when the problem has one.

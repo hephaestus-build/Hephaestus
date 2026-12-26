@@ -54,7 +54,7 @@ controller.
 ## Practice model boundaries
 
 A practice Problem is distinct from HTTP ProblemDetail.
-[ADR 0056 § Decision](../docs/decisions/0056-one-practice-model-for-items-and-scans.md#decision) owns the module boundaries, person model and erasure order.
+[Module borders](../docs/contributor/system-design.mdx) and the [personal data map](../docs/admin/dsms/personal-data-map.mdx) cover module ownership and erasure.
 
 ## Null-safety
 

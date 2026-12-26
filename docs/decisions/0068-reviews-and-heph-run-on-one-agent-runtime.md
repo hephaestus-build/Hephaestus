@@ -8,27 +8,27 @@
 
 **Supersedes:**
 
-- [ADR 0057](0057-one-heph-conversation-per-developer.md) § The Hephaestus host and § Context folder and turn sandbox, for where Hephaestus's loop and tools run.
+- [ADR 0057](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0057-one-heph-conversation-per-developer.md) § The Hephaestus host and § Context folder and turn sandbox, for where Hephaestus's loop and tools run.
   The ledger, the conversation model, the context model and delivery stay.
-- [ADR 0009](0009-worker-runtime-substrate-wss-control-channel.md), for the WSS control channel between the worker and the server.
+- [ADR 0009](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0009-worker-runtime-substrate-wss-control-channel.md), for the WSS control channel between the worker and the server.
 
 **Amends:**
 
-- [ADR 0005](0005-two-role-runtime-via-conditional-on-property.md) and [ADR 0041](0041-compose-1x-kubernetes-2.md): one sandbox runtime for both kinds of agent work.
-- [ADR 0007](0007-sandbox-spi-shape.md): the sandbox backend starts Jobs only, and `HostSandbox` goes.
-- [ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) § Supported deployment.
+- [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md) and [ADR 0041](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0041-compose-1x-kubernetes-2.md): one sandbox runtime for both kinds of agent work.
+- [ADR 0007](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0007-sandbox-spi-shape.md): the sandbox backend starts Jobs only, and `HostSandbox` goes.
+- [ADR 0058](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) § Supported deployment.
   The sentence "Hephaestus does not build an appliance or an operator" becomes a decision with reasons and revisit triggers.
   The Docker sandbox driver goes before 1.0 ([decision D](#d-the-docker-sandbox-backend-goes-before-10), decided).
-- [ADR 0060](0060-the-kubernetes-floor-follows-upstream-support.md): sandbox nodes need user namespaces ([decision C](#c-user-namespaces-are-required)).
+- [ADR 0060](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0060-the-kubernetes-floor-follows-upstream-support.md): sandbox nodes need user namespaces ([decision C](#c-user-namespaces-are-required)).
 
 **Builds on:**
 
-- [ADR 0025](0025-agent-job-queue-on-postgresql.md): PostgreSQL is the queue and the only record of work.
+- [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0025-agent-job-queue-on-postgresql.md): PostgreSQL is the queue and the only record of work.
 - [ADR 0055](0055-practice-scripts-use-one-result-contract.md): the contract for the model calls of a practice script.
-- [ADR 0061](0061-review-seals-then-feedback-composes.md): composition is a worker step, not a sandbox.
+- [ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0061-review-seals-then-feedback-composes.md): composition is a worker step, not a sandbox.
 
 Each ADR above has a dated update block that points here.
-**Amended by:** [ADR 0074](0074-a-reviews-width-and-count-follow-the-provider.md), [ADR 0079](0079-one-agent-system.md)
+**Amended by:** [ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md), [ADR 0079](0079-one-agent-system.md)
 
 ## Context
 
@@ -42,10 +42,10 @@ Effort is not a criterion. Correctness, security, simplicity and fit on the refe
 | Part | Kind | Holds | Exists because |
 |---|---|---|---|
 | Server | Deployment, 1 replica | User sessions, the API, the NATS consumer, schedules, the turn lease reaper, the review zombie sweeper | The product |
-| Webhook | Deployment | The provider signature secrets. It publishes to NATS. | A push event cannot be redelivered ([ADR 0008](0008-webhook-runtime-role.md)) |
+| Webhook | Deployment | The provider signature secrets. It publishes to NATS. | A push event cannot be redelivered ([ADR 0008](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0008-webhook-runtime-role.md)) |
 | Worker | Deployment | A Role in the sandbox namespace, the provider keys, the Git mirrors, the gateway and the LLM proxy, and the attempt token issuer | Kubernetes authority does not sit beside user sessions |
 | Review sandbox | A Job for each attempt | The review's runner and its tools | One sandbox runs the whole review |
-| Hephaestus host | A bare Pod for each worker | The Hephaestus turns of its worker | The stateless loop of [ADR 0057](0057-one-heph-conversation-per-developer.md) |
+| Hephaestus host | A bare Pod for each worker | The Hephaestus turns of its worker | The stateless loop of [ADR 0057](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0057-one-heph-conversation-per-developer.md) |
 | Turn sandbox | Bare Pods with a stager container, a pool of 2 | Nothing. No network. The worker reaches it through `pods/exec`. | `read`, `bash` and `load_context` for Hephaestus |
 | Isolation probe | A Job with 2 Pods for each run | Nothing | It proves the NetworkPolicy and Pod Security Admission on the running cluster |
 
@@ -76,7 +76,7 @@ Today a review and a Hephaestus turn also have these differences:
 4. **PostgreSQL is the only truth for work.** Kubernetes holds bounded lifecycles only.
 5. **The install stays namespace-scoped,** and hot paths make few API writes. k3s keeps its datastore on the node's disk.
 6. **It fits one 16 GiB node by measured use, not by requests.** A person who waits for Hephaestus waits no longer than today.
-7. **A crash, an out-of-memory kill or a release costs as little work as possible.** A review runs a median of 10–16 minutes, and at most 3 hours. Each practice is staged when it ends, and the review seals once ([ADR 0063](0063-each-practice-is-staged-when-it-ends.md)). A lost attempt loses the practices that are not staged, and the seal.
+7. **A crash, an out-of-memory kill or a release costs as little work as possible.** A review runs a median of 10–16 minutes, and at most 3 hours. Each practice is staged when it ends, and the review seals once ([ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0063-each-practice-is-staged-when-it-ends.md)). A lost attempt loses the practices that are not staged, and the seal.
 
 ## Considered options
 
@@ -142,7 +142,7 @@ Within a workspace, it has Z's crash and deploy costs.
 ### An operator (rejected)
 
 An operator pays off when the Kubernetes API is the source of truth.
-Here PostgreSQL is, by design ([ADR 0025](0025-agent-job-queue-on-postgresql.md), [ADR 0062](0062-the-item-is-the-review-scope.md)).
+Here PostgreSQL is, by design ([ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0025-agent-job-queue-on-postgresql.md), [ADR 0062](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0062-the-item-is-the-review-scope.md)).
 Admission, fences, billing, erasure and SQL tenancy stay in the ledger.
 
 - A custom resource status would mirror the ledger through a sync with its own failure modes.
@@ -496,7 +496,7 @@ The second step starts a real Pod with `hostUsers: false`, so it decides on the 
 
 The Docker sandbox backend goes in one layer with its replacement. Local development then runs sandboxes on kind or k3d, and the live suites run on the CI k3s and kind clusters.
 That layer comes before the review's tools sidecar and the Hephaestus tools Pods, so the new Pod shapes are built once, for Kubernetes.
-This amends [ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) § Supported deployment, which kept the driver until a decision after 1.0.
+This amends [ADR 0058](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) § Supported deployment, which kept the driver until a decision after 1.0.
 
 The layer must meet these requirements:
 
@@ -711,7 +711,7 @@ Bad:
 - **More than 5 % of Hephaestus turns compact during the turn or reach 40 calls.** Then reconsider subagents for Hephaestus.
 - **Questions about public libraries go unanswered, measured.** Then add a context loader for external documentation.
 - **Sandboxes must run on clusters that the worker cannot reach.** Then a runner that pulls through the gateway, not an operator.
-- **The cluster becomes the record of work.** [ADR 0025](0025-agent-job-queue-on-postgresql.md) and [ADR 0062](0062-the-item-is-the-review-scope.md) keep PostgreSQL as the record.
+- **The cluster becomes the record of work.** [ADR 0025](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0025-agent-job-queue-on-postgresql.md) and [ADR 0062](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0062-the-item-is-the-review-scope.md) keep PostgreSQL as the record.
 - **agent-sandbox ships a namespaced mode and pull-only exec.**
 - **gVisor numbers exist.** Then decide the default RuntimeClass.
 
@@ -770,7 +770,7 @@ A draining flag and a `NOTIFY` channel would have no reader, so the layer adds n
 
 ## Update — 2026-11-02: a review Pod is wide and small
 
-[ADR 0074](0074-a-reviews-width-and-count-follow-the-provider.md) amends this ADR.
+[ADR 0074](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0074-a-reviews-width-and-count-follow-the-provider.md) amends this ADR.
 
 - § Fit by measured use: a review agent Pod requests 384 MiB, and it sets its own width. The table above records the earlier estimate.
 - [Decision G](#g-review-pod-admission-checks-quota-and-provider-demand): a live background waiter alone no longer blocks a claim.

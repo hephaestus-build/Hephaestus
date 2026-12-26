@@ -150,7 +150,7 @@ OWASP ASVS 5.0 10.1.2 requires values that "are securely bound to both the clien
   Without the cookie, the callback answers `browser_unconfirmed` and leaves the state for the browser that started the flow.
   The Slack cancellation, which consumes a state to return to its workspace, also needs the cookie.
   Each callback that carries a state clears the cookie.
-- The API and the callback share the instance host ([ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)), and the provider's redirect is a top-level navigation, so a `SameSite=Lax` cookie reaches the callback.
+- The API and the callback share the instance host ([ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)), and the provider's redirect is a top-level navigation, so a `SameSite=Lax` cookie reaches the callback.
 - No legitimate flow returns with a state in another browser.
   A GitHub installation that an organization owner approves arrives without a state and takes the setup path.
 

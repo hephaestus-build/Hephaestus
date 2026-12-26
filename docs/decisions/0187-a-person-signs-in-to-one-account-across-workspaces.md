@@ -4,9 +4,9 @@
 **Date:** 2026-12-15
 **Authors:** Hephaestus maintainers
 
-**Supersedes:** [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
+**Supersedes:** [ADR 0088](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
 
-**Builds on:** [ADR 0056](0056-one-practice-model-for-items-and-scans.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md)
+**Builds on:** [ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md)
 
 ## Context
 
@@ -49,7 +49,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
      [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) owns consent, grants and pairing.
 
    Enforced by: `AuthBeginControllerLinkTest#shouldRejectLoginModeWhenTheProviderIsLinkOnly`, `HephaestusAuthSuccessHandlerTest#linkOnlyProviderLoginRedirectsToAuthErrorWithoutCookie`, `LoginProviderServiceTest#deleteRefusesTheLastSignInProviderEvenWhenALinkOnlyProviderRemains` and `uq_login_provider_type_base_url`.
-   `OidcSignInIntegrationTest` and `LoginProviderServiceTest#shouldRefuseToChangeTheIssuerOfAnOidcProvider` cover OIDC.
+   `OidcSignInIntegrationTest` and `LoginProviderServiceTest#shouldRenameAnOidcProviderWithoutTouchingItsIssuer` cover OIDC.
    Enforced by: `LoginProviderClientRegistrationRepositoryTest#shouldOfferOnlyTheEnabledInstanceFigmaAppForSignIn` and
    `AccountProvisioningIntegrationTest#shouldRefuseAnUnknownFigmaSubjectWithoutCreatingAnything`, `#shouldRejectAWorkspaceAppCallbackEvenWithTheSameSubject` and `#shouldSignInTheLinkedAccountOnlyWhileTheInstanceAppIsEnabled`.
 
@@ -57,7 +57,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
    It publishes keys at `/.well-known/jwks.json` and has no OIDC discovery document of its own.
    Review the dependency lockfile for Keycloak and Spring Authorization Server.
 3. **The principal is the account.** The `sub` of a Hephaestus token is the account ID.
-   Roster sync can create an unclaimed account. Sign-in claims it through its exact identity ([ADR 0056](0056-one-practice-model-for-items-and-scans.md)).
+   Roster sync can create an unclaimed account. Sign-in claims it through its exact identity ([ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0056-one-practice-model-for-items-and-scans.md)).
    Enforced by: `OidcSignInIntegrationTest#shouldCreateOneAccountKeyedOnTheIssuerAndSubjectAndFindItOnTheNextSignIn`.
 4. **Only a provider identity resolves an account.** Each enabled `identity` key `(provider_id, provider_user_key, team_key)` is unique.
    Email and `email_verified` are contact data. A person must sign in recently and explicitly link each additional identity.
@@ -92,7 +92,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
    Enforced by: `ClientSessionIntegrationTest` and `HostClientSessionIntegrationTest`.
 10. **The signed-in app and API use the instance host.** The workspace address is `/w/<slug>` there.
     An optional workspace host redirects each `GET` or `HEAD` request to the instance host with HTTP 308. Other methods return HTTP 404.
-    This includes a redirect for `/`. [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#amendment-of-2026-11-30-only-a-read-moves-and-the-public-page-follows) reserves the signed-out public page for a later change.
+    This includes a redirect for `/`. [ADR 0155](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#amendment-of-2026-11-30-only-a-read-moves-and-the-public-page-follows) reserves the signed-out public page for a later change.
     Enforced by: `WebAppIntegrationTest#shouldGrantAHostUnderTheInstanceHostNoCrossOriginAccess`.
 11. **Membership belongs to the account.** `membership_pkey (account_id, workspace_id)` has a foreign key to `account`.
     A member needs no linked identity. Read the role from the database on each request.
@@ -159,11 +159,11 @@ Reconsider identity resolution if an upstream provider cannot supply a stable su
 
 ## Already priced and declined
 
-- [A smaller Keycloak deployment](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#considered-options) still needs a realm and a second user model.
-- [Spring Authorization Server](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#considered-options) adds endpoints and still needs a browser cookie.
-- [Spring Session JDBC with an opaque cookie](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#considered-options) requires a rewrite of the installed-client flow and session tests.
+- [A smaller Keycloak deployment](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#considered-options) still needs a realm and a second user model.
+- [Spring Authorization Server](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#considered-options) adds endpoints and still needs a browser cookie.
+- [Spring Session JDBC with an opaque cookie](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#considered-options) requires a rewrite of the installed-client flow and session tests.
 - [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md#considered-options) explains why Figma sign-in applies beyond pairing and why the code choice stays.
-- [ADR 0088's earlier decisions](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#already-priced-and-declined) record the other alternatives, including workspace sign-in, membership keyed on a code host user and impersonation.
+- [ADR 0088's earlier decisions](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#already-priced-and-declined) record the other alternatives, including workspace sign-in, membership keyed on a code host user and impersonation.
 
 ## Update — 2026-12-24: rule 10, a workspace has no host of its own
 

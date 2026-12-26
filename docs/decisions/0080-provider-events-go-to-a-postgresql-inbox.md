@@ -4,7 +4,7 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0066](0066-the-webhook-receiver-has-no-database.md), [ADR 0008](0008-webhook-runtime-role.md) and [ADR 0013](0013-no-jetstream-dlq-stream.md). Parts of [ADR 0005](0005-two-role-runtime-via-conditional-on-property.md) (the role list).
+**Supersedes:** [ADR 0066](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0066-the-webhook-receiver-has-no-database.md), [ADR 0008](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0008-webhook-runtime-role.md) and [ADR 0013](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0013-no-jetstream-dlq-stream.md). Parts of [ADR 0005](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0005-two-role-runtime-via-conditional-on-property.md) (the role list).
 
 **Amends:** [ADR 0079](0079-one-agent-system.md) § Runtime components (no webhook role, no NATS).
 
@@ -59,7 +59,7 @@ NATS cannot erase the content of one Slack channel or Outline document before th
 
 ### Timing
 
-The change lands before the 1.0 tag, in the cutover of [ADR 0070](0070-1-0-is-a-cutover-release.md).
+The change lands before the 1.0 tag, in the cutover of [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md).
 The receiver folds into the server only together with, or after, the server's move to several replicas with rolling updates and a disruption budget.
 Today the chart runs one server replica with `Recreate`, so a restart of a folded receiver would stop reception. The fold must not ship before that rollout.
 1.0 carries no compatibility for the old path. NATS and the webhook role are deleted, not kept behind a flag.

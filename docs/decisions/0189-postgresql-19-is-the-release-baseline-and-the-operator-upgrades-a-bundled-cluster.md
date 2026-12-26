@@ -3,11 +3,11 @@
 **Status:** Accepted
 **Date:** 2026-12-18
 **Authors:** Hephaestus maintainers
-**Supersedes:** [ADR 0038](0038-postgresql-18-release-baseline.md)
+**Supersedes:** [ADR 0038](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0038-postgresql-18-release-baseline.md)
 
 ## Context
 
-[ADR 0038](0038-postgresql-18-release-baseline.md) made PostgreSQL 18 the only supported major version.
+[ADR 0038](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0038-postgresql-18-release-baseline.md) made PostgreSQL 18 the only supported major version.
 PostgreSQL 19.0 was released on 2026-11-19.
 The [public contract](../admin/compatibility-policy.mdx#the-public-contract) makes the minimum PostgreSQL major version a runtime prerequisite.
 From 1.0.0, raising it is a breaking change. Thus, the minimum of 1.0.0 stays the minimum for every 1.x release.
@@ -135,7 +135,7 @@ The upgrade of the bundled cluster:
 
 ## Already priced and declined
 
-- A volume with the major in its name ([ADR 0038](0038-postgresql-18-release-baseline.md#decision)).
+- A volume with the major in its name ([ADR 0038](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0038-postgresql-18-release-baseline.md#decision)).
   A renamed volume can initialize an empty database and hide the existing cluster.
-- A new image on the old data directory ([ADR 0038](0038-postgresql-18-release-baseline.md#decision)).
+- A new image on the old data directory ([ADR 0038](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0038-postgresql-18-release-baseline.md#decision)).
   The server of the new major cannot read that directory.

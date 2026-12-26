@@ -4,7 +4,7 @@
 **Date:** 2026-11-13
 **Authors:** Hephaestus maintainers
 
-**Builds on:** [ADR 0043](0043-gradle-java-build.md) (Gradle owns the Java build), [ADR 0067](0067-the-server-image-builds-with-buildpacks-and-cds.md) (buildpacks and CDS), [ADR 0089](0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md) rule 10 (`.java-version` pins the JDK line)
+**Builds on:** [ADR 0043](0043-gradle-java-build.md) (Gradle owns the Java build), [ADR 0067](0067-the-server-image-builds-with-buildpacks-and-cds.md) (buildpacks and CDS), [ADR 0089](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0089-pinned-node-and-pnpm-install-the-repository-and-vite-plus-runs-every-command.md) rule 10 (`.java-version` pins the JDK line)
 
 ## Context
 

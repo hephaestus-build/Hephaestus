@@ -4,7 +4,7 @@
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 
-**Supersedes:** [ADR 0070](0070-1-0-is-a-cutover-release.md)
+**Supersedes:** [ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md)
 
 **Builds on:** [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md), [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md)
 
@@ -26,7 +26,7 @@ This ADR states the cutover at 1.0 as rules, and it holds the one list of breaki
 ## Decision drivers
 
 - 1.0.0 defines the public contract. Each shim that 1.0 ships becomes part of the 1.x promise.
-- The maintainers operate the only two known installations ([ADR 0070](0070-1-0-is-a-cutover-release.md#context)), so one outage costs little now and nothing later.
+- The maintainers operate the only two known installations ([ADR 0070](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#context)), so one outage costs little now and nothing later.
 - An operator reads one page to upgrade, and each step on it names its migration note.
 
 ## Considered options
@@ -40,10 +40,10 @@ This ADR states the cutover at 1.0 as rules, and it holds the one list of breaki
 
 1. **The upgrade into 1.0.0 is one stopped upgrade.** Every role of the previous release stops. Then 1.0.0 migrates and starts. No previous role runs beside a 1.0.0 role or on its schema.
    Enforced by: `scripts/k3s-platform.test.ts` ("the installer refuses release changes and uncertain release state before host changes") for one host. Not enforced for a pull-based host on a candidate: `isMajorCutover` sees no major change from rc.N to 1.0.0. Step 2 of the upgrade guide pauses the reconciler.
-2. **The minimum source is the rc.1 release (`1.0.0-rc.1`).** The precondition of `master.xml` admits three histories. They are an empty database, the 1.0 baseline, and the last change set of `1.0.0-rc.1`. It refuses every other history, and its message names the rc.1 release. An older installation first installs the rc.1 release with that release's guide ([Upgrade path](../admin/compatibility-policy.mdx#upgrade-path)).
-   Enforced by: `LiquibaseBaselineIntegrationTest#shouldRefuseWithoutChangesWhenADatabaseIsOlderThanRc1` and `#shouldRefuseAFalseIdentityOfTheLastRc1ChangeSet`.
-3. **A database on 1.0.0-rc.1 joins the baseline only with the same schema.** `BaselineSynchronization` compares the schema fingerprint with a new install of rc.1. If they match, it records the baseline without DDL. If they differ, or a later build ran, it refuses and writes nothing.
-   Enforced by: `LiquibaseBaselineIntegrationTest` (`shouldEndInTheSameSchemaWhenADatabaseOnRc1Upgrades`, `shouldRefuseWithoutChangesWhenASchemaOnRc1Drifted`, `shouldRefuseWithoutChangesWhenABuildLaterThanRc1RanOnTheDatabase`) and `SchemaFingerprintDatabaseTest#shouldPinTheSchemaThatTheBaselineBuilds`.
+2. **The upgrade floor is 1.0.0-rc.31.** An older installation must first upgrade to that release. See the [upgrade path](../admin/compatibility-policy.mdx#upgrade-path).
+   `LiquibaseBaselineIntegrationTest#shouldRefuseWithoutChangesWhenADatabaseIsOlderThanTheStartingSchema` checks that the refusal leaves the database unchanged.
+3. **An existing database must have the identity of the starting schema.** [ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) explains the change from the first baseline.
+   Enforced by: `LiquibaseBaselineIntegrationTest#shouldRefuseAFalseIdentityOfTheStartingSchema`.
 4. **Work in flight resumes from its row.** The lease reaper requeues a run that a stopped role held ([ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) decision 3). A Hephaestus turn is never answered late without the developer asking (F-15).
    1.0 target: on main, a turn whose holder stops goes back to the queue once (`TurnRunKind`, [#4072](https://github.com/hephaestus-build/Hephaestus/pull/4072)), against this rule. No pull request yet ends the stopped turn visibly.
 5. **Released history never changes.** `master.xml` holds one include of the baseline and one `includeAll` of `next/`. A future baseline needs a major release, an automated synchronization and an ADR.
@@ -97,7 +97,7 @@ The rows below are what 1.0.0 adds. "Main" is a note in `.migration/` on `main`.
 | The server serves the web app (ADR 0100) | Remove `webapp.*`. The web app image, the Gateway `/api` rewrite and `hephaestus.auth.api-base-path` go. | Stage 1 on main ([#4179](https://github.com/hephaestus-build/Hephaestus/pull/4179)): the Gateway `/api` rewrite and `hephaestus.auth.api-base-path` are gone. No pull request removes the web app image yet. |
 | No deletion cooldown | Remove `hephaestus.auth.delete-cooldown`. After a recent sign-in, an account is purged at once. | Decided, not shipped. No pull request delivers it yet. |
 | No `preview` chart profile | Remove `profiles/preview.yaml` from Helm commands. | Shipped. |
-| `/mentor` redirects and `mentor` identifiers | Rename every `mentor` name once, at 1.0, and drop the `/mentor` redirects ([ADR 0070 update](0070-1-0-is-a-cutover-release.md#update--2026-10-28-one-product-name-and-conversation-turns)). | The redirects are removed. The identifier rename is decided, not shipped. |
+| `/mentor` redirects and `mentor` identifiers | Rename every `mentor` name once, at 1.0, and drop the `/mentor` redirects ([ADR 0070 update](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#update--2026-10-28-one-product-name-and-conversation-turns)). | The redirects are removed. The identifier rename is decided, not shipped. |
 
 ## What changed and why
 
@@ -138,12 +138,12 @@ Rule 10 has no check. Review of each deletion pull request catches it.
 
 Each line links the section of ADR 0070 that priced the option.
 
-- [Rolling upgrades into 1.0](0070-1-0-is-a-cutover-release.md#considered-options).
-- [A manual `changeLogSyncToTag` without a schema check](0070-1-0-is-a-cutover-release.md#schema-step).
-- [SQL alone requeues the claimed reviews](0070-1-0-is-a-cutover-release.md#update--2026-10-28-lease-recovery-requeues-the-claimed-reviews). SQL cannot bill an attempt.
-- [Start with empty JetStream streams after a drain](0070-1-0-is-a-cutover-release.md#in-flight-work).
-- [The Docker sandbox driver after 1.0, and the Compose deletion after 1.0](0070-1-0-is-a-cutover-release.md#rules-this-upgrade-overrides-once).
-- From [decisions F-1 to F-18](0070-1-0-is-a-cutover-release.md#decisions-f-1-to-f-18-accepted-2026-10-28):
+- [Rolling upgrades into 1.0](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#considered-options).
+- [A manual `changeLogSyncToTag` without a schema check](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#schema-step).
+- [SQL alone requeues the claimed reviews](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#update--2026-10-28-lease-recovery-requeues-the-claimed-reviews). SQL cannot bill an attempt.
+- [Start with empty JetStream streams after a drain](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#in-flight-work).
+- [The Docker sandbox driver after 1.0, and the Compose deletion after 1.0](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#rules-this-upgrade-overrides-once).
+- From [decisions F-1 to F-18](https://github.com/hephaestus-build/Hephaestus/blob/ba0c7a3512ac1186e672b2d13d1f5766b6876f4d/docs/decisions/0070-1-0-is-a-cutover-release.md#decisions-f-1-to-f-18-accepted-2026-10-28):
   - F-1: convert or delete the version-0 practice history.
   - F-2: keep the legacy feedback link resolver.
   - F-3: a `release/0.95` hotfix branch.
@@ -233,5 +233,5 @@ Production runs 1.0.0-rc.31, so no installation that we know of starts below it.
 [ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) replaced the baseline of rule 2 and made one exception to rule 5.
 
 - **The precondition of `master.xml` admits two histories.** They are an empty database, and one that has the newest change set of 1.0.0-rc.31.
-  Enforced by: `LiquibaseBaselineIntegrationTest#shouldRefuseWithoutChangesWhenADatabaseIsOlderThanTheStartingSchema` and `#shouldRefuseAFalseIdentityOfTheStartingSchema`, which replace the two tests that rule 2 names.
+  Enforced by: `LiquibaseBaselineIntegrationTest#shouldRefuseWithoutChangesWhenADatabaseIsOlderThanTheStartingSchema` and `#shouldRefuseAFalseIdentityOfTheStartingSchema`.
 - **The second baseline came before 1.0.0, not in a major release.** From 1.0.0 on, rule 5 applies again without an exception.
