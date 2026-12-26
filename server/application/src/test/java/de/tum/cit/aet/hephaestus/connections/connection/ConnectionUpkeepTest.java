@@ -70,7 +70,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         lenient().when(outline.isConfigured()).thenReturn(true);
         lenient().when(registrar.check(anyLong(), any(), anyBoolean(), any())).thenReturn(Outcome.COMPLETE);
         lenient()
-                .when(registrar.check(anyLong(), any(), anyBoolean(), any(), anyBoolean()))
+                .when(registrar.checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean()))
                 .thenReturn(Outcome.COMPLETE);
         lenient().when(connections.findActiveWorkspaceIds(any())).thenReturn(List.of(1L, 2L, 3L));
         lenient().when(workspaces.isActive(anyLong())).thenReturn(true);
@@ -159,7 +159,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         upkeep.onActivated(new ConnectionLifecycleEvent.Activated(5L, 1L, IntegrationKind.GITLAB));
 
         verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any());
-        verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any(), anyBoolean());
+        verify(registrar, never()).checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean());
         verify(problems).reportRestoredAccess(5L, 1L);
     }
 
@@ -180,7 +180,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         upkeep.onCredentialsReplaced(replaced(null));
 
-        verify(registrar).check(eq(1L), eq(gitlab), eq(false), any(), eq(false));
+        verify(registrar).checkAfterNewCredential(eq(1L), eq(gitlab), eq(false), any(), eq(false));
         verify(registrar, never()).isDueAgain(anyLong(), eq(outline));
         verifyNoInteractions(problems);
     }
@@ -193,7 +193,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
 
         var order = inOrder(registrar, problems);
-        order.verify(registrar).check(eq(1L), eq(gitlab), eq(false), any(), eq(true));
+        order.verify(registrar).checkAfterNewCredential(eq(1L), eq(gitlab), eq(false), any(), eq(true));
         order.verify(problems).reportRestoredAccess(5L, 1L);
         verifyNoMoreInteractions(problems);
     }
@@ -222,8 +222,8 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         upkeep.onCredentialsReplaced(replaced(null));
 
-        verify(registrar).check(eq(1L), eq(gitlab), eq(true), any(), eq(false));
-        verify(registrar, times(1)).check(anyLong(), any(), anyBoolean(), any(), anyBoolean());
+        verify(registrar).checkAfterNewCredential(eq(1L), eq(gitlab), eq(true), any(), eq(false));
+        verify(registrar, times(1)).checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean());
     }
 
     /** The automatic renewal of a token stores a new credential too. */
@@ -232,7 +232,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         upkeep.onCredentialsReplaced(replaced(null));
 
         verify(tokens, never()).check(anyLong(), any());
-        verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any(), anyBoolean());
+        verify(registrar, never()).checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean());
     }
 
     @Test

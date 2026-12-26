@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
 	assertArchitectureInReview,
 	assertCoverage,
+	assertIntegrationParts,
 	parameterizedClasses,
 	testIdentities,
 } from "./verify-server-test-selection.ts";
@@ -43,6 +44,35 @@ void test("requires every integration shard to own a non-empty, disjoint part of
 	assert.throws(() => assertCoverage(integration, omitted, true), /omitted/u);
 	const overlapping = [providers, runtimeAndStartup, new Set(["Application#c", "Provider#a"])];
 	assert.throws(() => assertCoverage(integration, overlapping, true), /overlap/u);
+});
+
+void test("both review parts cover architecture, and even distinct methods of a class stay together", () => {
+	const review = "de.tum.cit.aet.hephaestus.architecture.Review#check";
+	const tier = new Set(["A#one", "A$Nested#two", review, "B#one", "C#two"]);
+	const first = new Set(["A#one", "A$Nested#two"]);
+	const second = new Set([review]);
+	const third = new Set(["B#one"]);
+	const fourth = new Set(["C#two"]);
+	assertIntegrationParts(tier, [first, second, third, fourth]);
+	assert.throws(() => assertIntegrationParts(tier, [first, second, third]), /omitted/u);
+	assert.throws(
+		() => assertIntegrationParts(tier, [first, second, third, first.union(fourth)]),
+		/overlap/u,
+	);
+	assert.throws(
+		() =>
+			assertIntegrationParts(tier, [
+				new Set(["A#one"]),
+				second,
+				third,
+				new Set(["A$Nested#two", "C#two"]),
+			]),
+		/overlap/u,
+	);
+	assert.throws(
+		() => assertIntegrationParts(tier, [first, third, second, fourth]),
+		/Review#check/u,
+	);
 });
 
 void test("a complete partition still fails when a runtime architecture check misses review", () => {

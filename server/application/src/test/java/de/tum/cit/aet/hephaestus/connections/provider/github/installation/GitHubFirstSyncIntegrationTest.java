@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -144,7 +144,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -222,7 +222,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         states.issue(attempting, IntegrationKind.GITHUB, accountId(admin));
         event("created", false);
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
         jdbc.update(
                 "UPDATE oauth_state_nonce SET issued_at = now() - make_interval(secs => ?) WHERE workspace_id = ?",
                 (double) stateProperties.ttl().plusMinutes(3).toSeconds(),
@@ -238,7 +239,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldConnectAndSyncOnceWhenAnInstallationThatWasCreatedSuspendedIsReleased() throws Exception {
         event("created", true);
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
 
         event("unsuspend", false);
 
@@ -456,8 +458,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connected() {
-        return installationConnections
-                .findWorkspaceId(installationId)
+        return recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaces::findById)
                 .orElseThrow()
                 .getId();

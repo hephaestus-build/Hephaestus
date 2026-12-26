@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { Fragment, type ReactNode, Suspense } from "react";
+import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 
 import type {
 	FeedbackCheck,
@@ -294,7 +295,12 @@ function ReviewStatusLine({ review }: { review: ReviewDetail }) {
 		<SheetStatusLine
 			status={
 				<ReviewStatusMark
-					def={shownReviewStatusDef(REVIEW_STATUS_DEFS, review.status, review.progress)}
+					def={shownReviewStatusDef(
+						REVIEW_STATUS_DEFS,
+						review.status,
+						review.progress,
+						review.feedbackAfterReview,
+					)}
 				/>
 			}
 			figure={statusFigure(review.progress, elapsed)}
@@ -459,6 +465,7 @@ function ReviewWhat({
 }) {
 	const origin = definitionFor(REVIEW_ORIGIN_DEFS, review.origin);
 	const event = review.startedBy;
+	const workFeedback = feedbackSentence(review.feedbackAfterReview, "work", nothingPosted);
 	return (
 		<ReviewFactGrid>
 			<ReviewFact label="Kind">{kindLabel(review)}</ReviewFact>
@@ -503,8 +510,8 @@ function ReviewWhat({
 						<span className="block">
 							<FeedbackCountLinks workspaceSlug={workspaceSlug} review={review} />
 						</span>
-						{nothingPosted !== undefined && (
-							<span className="block text-muted-foreground">{nothingPosted}</span>
+						{workFeedback !== undefined && (
+							<span className="block text-muted-foreground">{workFeedback}</span>
 						)}
 					</span>
 				</ReviewFact>
@@ -606,7 +613,12 @@ export function reviewHistory(review: ReviewDetail, trace?: ReviewTrace): SheetE
 			key: "ended",
 			utcDay,
 			at: review.completedAt,
-			title: definitionFor(REVIEW_STATUS_DEFS, review.status).label,
+			title: shownReviewStatusDef(
+				REVIEW_STATUS_DEFS,
+				review.status,
+				null,
+				review.feedbackAfterReview,
+			).label,
 			detail: (
 				<>
 					{elapsed !== undefined && <span className="block">{elapsed} after it was asked for</span>}

@@ -1,7 +1,6 @@
 import { PulseIcon } from "@primer/octicons-react";
 import { CrosshairIcon, PlayIcon } from "lucide-react";
 import type { ReactElement } from "react";
-import { definitionFor } from "@/components/common/status-def";
 
 import { cn } from "cn";
 
@@ -20,7 +19,10 @@ import { ActionButton } from "@/components/common/ActionButton";
 import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import { useNow } from "@/components/common/use-now";
 import { REVIEWS_OF_YOUR_WORK } from "@/components/practice-vocabulary/practice-profile-address";
-import { OWN_REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+import {
+	shownReviewStatusDef,
+	OWN_REVIEW_STATUS_DEFS,
+} from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
 import {
 	Empty,
@@ -306,7 +308,14 @@ function ReviewRow({
 					</span>
 				)}
 				<span className="flex min-w-0 flex-col items-start gap-1.5">
-					<ReviewStatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, review.status)} />
+					<ReviewStatusBadge
+						def={shownReviewStatusDef(
+							OWN_REVIEW_STATUS_DEFS,
+							review.status,
+							null,
+							review.feedbackAfterReview,
+						)}
+					/>
 					<time dateTime={at.toISOString()} className="font-semibold">
 						{formatTime(at)}
 					</time>

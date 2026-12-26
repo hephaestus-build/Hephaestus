@@ -6,8 +6,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -26,7 +26,7 @@ class PublicAddressServiceTest extends BaseUnitTest {
     private AccountIssuanceHolds accounts;
 
     @Mock
-    private AuthEventLogger audit;
+    private AuditLog audit;
 
     @Test
     void shouldRefuseADecisionWhoseActorIsNoLongerActiveBeforeItLocksTheSettings() {

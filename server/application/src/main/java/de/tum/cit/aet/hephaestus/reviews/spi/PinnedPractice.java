@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 
 public record PinnedPractice(
         long practiceId,

@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -67,7 +67,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private MembershipRoster roster;
 
     @Autowired
-    private ProductItemRepository items;
+    private ProductReferenceQuery references;
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
@@ -130,8 +130,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(unpublished.get(Long.toString(accountId(answered)))).isNull();
         assertThat(unpublished.get(Long.toString(accountId(unanswered)))).isNull();
 
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version, public_activity_allowed) VALUES"
-                + " (1,true,0,true) ON CONFLICT (id) DO UPDATE SET public_activity_allowed=true");
+        jdbc.update("INSERT INTO public_activity_policy (id, allowed, version) VALUES (1,true,0)"
+                + " ON CONFLICT (id) DO UPDATE SET allowed=true");
         workspace.setPublicActivityEnabled(true);
         workspaceRepository.saveAndFlush(workspace);
 
@@ -596,8 +596,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .ignoringFields("properties.requestId")
                 .isEqualTo(unknown);
         assertThat(listedMembers(workspace)).containsExactly(accountId(owner));
-        assertThat(items.memberAccountIds(workspace.getId(), List.of(contributorId, accountId(owner))))
-                .containsExactly(accountId(owner));
+        assertThat(references.developers(workspace.getId(), List.of(contributorId, accountId(owner))))
+                .containsOnlyKeys(accountId(owner));
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))
                 .hasValueSatisfying(row -> assertThat(row.isHidden()).isEqualTo(stillHidden));
     }
@@ -886,6 +886,42 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId(targetUser))
                 .orElseThrow();
         assertThat(updated.getRole()).isEqualTo(WorkspaceRole.ADMIN);
+    }
+
+    /** An instance admin manages every role below OWNER, and needs no membership for it. */
+    @Test
+    void shouldLetAnInstanceAdminWithoutAMembershipChangeAndRemoveAMember() {
+        Workspace workspace = createWorkspace(
+                "elevated-space", "Elevated space", "elevated", AccountType.ORG, persistUser("elevated-owner"));
+        User target = persistUser("elevated-target");
+        ensureMembership(workspace, target, WorkspaceRole.MEMBER);
+        long targetId = accountId(target);
+        String token = "mock-jwt-admin-"
+                + Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
+
+        webTestClient
+                .post()
+                .uri("/workspaces/{slug}/members/assign", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new AssignRoleRequestDTO(Long.toString(targetId), WorkspaceRole.ADMIN))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertThat(workspaceMembershipRepository.findStandingRole(workspace.getId(), targetId))
+                .contains(WorkspaceRole.ADMIN);
+
+        webTestClient
+                .delete()
+                .uri("/workspaces/{slug}/members/{accountId}", workspace.getWorkspaceSlug(), targetId)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertThat(workspaceMembershipRepository.findStandingRole(workspace.getId(), targetId))
+                .isEmpty();
     }
 
     @Test

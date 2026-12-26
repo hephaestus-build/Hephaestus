@@ -13,6 +13,8 @@ import org.jspecify.annotations.Nullable;
  *     {@code participants}, with each mirror user id and exact native identity, to find it when a person is erased
  * @param sourceKey the provider event's own identity; a second occasion of this name with the same key is the same
  *     event delivered again and records nothing
+ * @param providerTime when the provider dates the work that a sync found, which decides whether it is too late for a
+ *     review; null for work that did not come from a sync of its provider
  */
 public record ItemEventInput(
         long workspaceId,
@@ -25,7 +27,11 @@ public record ItemEventInput(
         @Nullable Long actorUserId,
         @Nullable Long requestedById,
         @Nullable String evidence,
-        @Nullable String sourceKey) {
+        @Nullable String sourceKey,
+        @Nullable ProviderTime providerTime) {
+    /** @param actedAt when the act happened at the provider, or null if the provider does not say */
+    public record ProviderTime(@Nullable Instant actedAt) {}
+
     /** The largest retained evidence, as UTF-8. A source does not retain a larger record and never truncates one. */
     public static final int MAX_EVIDENCE_BYTES = 1024 * 1024;
 
@@ -49,6 +55,7 @@ public record ItemEventInput(
                 foundBy,
                 actorUserId,
                 requestedById,
+                null,
                 null,
                 null);
     }
@@ -75,6 +82,7 @@ public record ItemEventInput(
                 actorUserId,
                 requestedById,
                 evidence,
+                null,
                 null);
     }
 
@@ -87,7 +95,19 @@ public record ItemEventInput(
             FoundBy foundBy,
             @Nullable Long actorUserId,
             @Nullable Long requestedById) {
-        this(workspaceId, itemId, name, itemVersion, null, occurredAt, foundBy, actorUserId, requestedById, null, null);
+        this(
+                workspaceId,
+                itemId,
+                name,
+                itemVersion,
+                null,
+                occurredAt,
+                foundBy,
+                actorUserId,
+                requestedById,
+                null,
+                null,
+                null);
     }
 
     public ItemEventInput {

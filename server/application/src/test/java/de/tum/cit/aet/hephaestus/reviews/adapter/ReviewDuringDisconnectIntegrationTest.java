@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -66,6 +67,9 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     private ReviewJobRepository jobRows;
 
     @Autowired
+    private AgentRuns agentRuns;
+
+    @Autowired
     private ReviewRuntimeRepository runtimeRows;
 
     @Autowired
@@ -92,7 +96,7 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         // The runtime answers from the rows, as in production.
         var rows = new ReviewRuntimeQueryAdapter(
-                jobRows, runtimeRows, mock(RunModelUsage.class), mock(ReviewTimingFactsQuery.class));
+                jobRows, runtimeRows, agentRuns, mock(RunModelUsage.class), mock(ReviewTimingFactsQuery.class));
         when(runtime.runtime(anyLong(), any()))
                 .thenAnswer(call -> rows.runtime(call.getArgument(0), call.getArgument(1)));
         when(runtime.activeJobIds(anyLong(), any()))

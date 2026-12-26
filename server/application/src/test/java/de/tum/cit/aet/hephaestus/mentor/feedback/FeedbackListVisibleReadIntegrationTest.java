@@ -249,8 +249,8 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     private UUID feedback(Result result, FeedbackDestination destination, @Nullable String body) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,:developer,:destination,'DELIVERED',:body,:at,:at)
+            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
+            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,:destination,'DELIVERED',:body,:at,:at)
             """)
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())

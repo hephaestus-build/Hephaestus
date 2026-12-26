@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -20,6 +21,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -43,6 +45,7 @@ public class ReviewJobCompletionService {
     private static final Duration PASS = Duration.ofMinutes(1);
 
     private final ReviewJobRepository jobs;
+    private final AgentRuns runs;
     private final ReviewWriteGuard writeGuard;
     private final ReviewJobAssignments assignments;
     private final ReviewJobOutputs outputs;
@@ -92,9 +95,9 @@ public class ReviewJobCompletionService {
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void cancel(ReviewCancellationRequested event) {
         var reason = ReviewJobCancellationReason.forEndedReview(event.reason());
-        for (var job : jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(event.reviewId(), event.workspaceId()))
-            if (job.getStatus() == ReviewJobStatus.QUEUED || job.getStatus() == ReviewJobStatus.RUNNING)
-                lifecycle.cancelIfActive(event.workspaceId(), job.getId(), reason);
+        jobs.findActiveId(
+                        event.reviewId(), event.workspaceId(), Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING))
+                .ifPresent(job -> lifecycle.cancelIfActive(event.workspaceId(), job, reason));
     }
 
     private void settle(ReviewJobRepository.CompletionCandidate candidate) {
@@ -230,7 +233,11 @@ public class ReviewJobCompletionService {
         reviews.complete(
                 job.getWorkspaceId(),
                 job.getReviewId(),
-                new ReviewCompletion(status, stop, clock.instant(), job.getAvailableAt()));
+                new ReviewCompletion(
+                        status,
+                        stop,
+                        clock.instant(),
+                        runs.requireFacts(job.run()).availableAt()));
     }
 
     /**

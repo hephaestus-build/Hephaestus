@@ -41,7 +41,7 @@ class EvidenceReceiptsErasureCheckTest extends BaseUnitTest {
                         throw new AssertionError(unexpected);
                     }
                 }
-                throw new QueryTimeoutException("identity_restriction read timed out");
+                throw new QueryTimeoutException("restriction read timed out");
             }
         };
         var receipts = new EvidenceReceipts(

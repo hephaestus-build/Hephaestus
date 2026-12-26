@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -115,15 +115,15 @@ import de.tum.cit.aet.hephaestus.platform.runtime.AgentRuntimeWithoutCluster;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -284,6 +284,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -520,7 +521,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private AccountDirectory accounts;
+    private People accounts;
 
     @Autowired
     private FeedbackProducerProperties producers;
@@ -808,7 +809,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var sealed = jobs.findById(jobId).orElseThrow();
             assertThat(resultIds(review)).hasSize(2);
             assertThat(sealed.getAdmissionAttempt()).isEqualTo(identity.attempt());
-            assertThat(sealed.spentAttempts()).isOne();
+            assertThat(RuntimeJobTestData.spent(jdbc, sealed)).isOne();
             if (stagedBefore)
                 assertThatThrownBy(() -> continuation.retainedInputs(sealed))
                         .isInstanceOfSatisfying(
@@ -1884,6 +1885,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .id(UUID.randomUUID())
                                     .workspaceId(review.workspaceId())
                                     .reviewId(earlier)
+                                    .itemKind(review.item().kind().value())
                                     .itemId(review.item().itemId())
                                     .developerId(review.developerId())
                                     .destination(destination)
@@ -2834,7 +2836,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Intake records an expired reference when its review has ended and opens nothing, and the control pass expires a
+     * Intake records an expired reference while its review runs and opens nothing. The control pass expires a
      * request whose deadline passed, with the work outcome not run.
      */
     @Test
@@ -2848,15 +2850,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "UPDATE mentor_event SET occurred_at = now() - interval '3 hours' WHERE review_id=?",
                     review.reviewId());
 
-            assertThat(placeAttempts.admit(place, 20))
-                    .as("it waits for the running review")
-                    .isZero();
-            assertThat(workPlaceEvents(review))
-                    .singleElement()
-                    .satisfies(event -> assertThat(event.get("disposition")).isEqualTo("PENDING"));
-
-            reviewEnded(review);
             assertThat(placeAttempts.admit(place, 20)).isOne();
+            assertThat(workPlaceRows(review, "mentor_request")).isEmpty();
+            reviewEnded(review);
+
+            assertThat(placeAttempts.admit(place, 20)).isZero();
+            assertThat(owner.queryForList(
+                            "SELECT reason FROM review_feedback WHERE workspace_id=? AND review_id=? AND audience='WORK'",
+                            String.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsExactly("NO_FEEDBACK");
 
             assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
                 assertThat(event.get("disposition")).isEqualTo("RECORDED");
@@ -3568,7 +3572,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             }
             reapLost(job);
             assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(jobs.findById(job.getId()).orElseThrow().spentAttempts()).isEqualTo(limit + 1);
+            assertThat(RuntimeJobTestData.spent(jdbc, jobs.findById(job.getId()).orElseThrow()))
+                    .isEqualTo(limit + 1);
             var last = claimAgain(job);
             reapLost(last);
             assertThat(jobs.findById(last.getId()).orElseThrow().getStatus())
@@ -3680,7 +3685,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             reapLost(job);
             var retry = jobs.findById(job.getId()).orElseThrow();
             assertThat(retry.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(retry.getAttempt()).isEqualTo(1);
+            assertThat(RuntimeJobTestData.nextAttempt(jdbc, retry)).isEqualTo(1);
             assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), job.getId()))
                     .singleElement()
                     .satisfies(staged -> assertThat(staged.attempt()).isZero());
@@ -3720,6 +3725,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .toString(),
                             // A second application context on a CI runner beside the test's own: bound its heap.
                             "-Xmx768m",
+                            // The lost server must find the attempt folder that this test made, or it rebuilds one.
+                            "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                             // It lives for seconds, too short for the optimizing compiler to pay off.
                             "-XX:TieredStopAtLevel=1",
                             "-cp",
@@ -3795,7 +3802,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
             var retry = jobs.findById(jobId).orElseThrow();
             assertThat(retry.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(retry.getAttempt()).isEqualTo(1);
+            assertThat(RuntimeJobTestData.nextAttempt(jdbc, retry)).isEqualTo(1);
             assertThat(RuntimeJobTestData.runState(jdbc, retry)).isEqualTo("QUEUED");
             assertThat(stagingStore.staged(review.workspaceId(), review.reviewId(), jobId))
                     .as("the next attempt starts with the practice already staged")
@@ -3871,6 +3878,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         var conversion = new ApplicationConversionService();
                         application.getEnvironment().setConversionService(conversion);
                         application.getBeanFactory().setConversionService(conversion);
+                        // The child stages one result and renews its lease. It never serves a request.
+                        application.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor());
                     })
                     .withInitializer(new ConfigDataApplicationContextInitializer())
                     .withInitializer(application -> configuration
@@ -3880,7 +3889,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .withPropertyValues(
                             "spring.profiles.active=test",
                             "spring.config.import=classpath:application-test.yml",
-                            "spring.main.lazy-initialization=false",
+                            "spring.data.jpa.repositories.bootstrap-mode=lazy",
                             "spring.liquibase.enabled=false",
                             "spring.datasource.url=" + System.getenv("LOST_SERVER_JDBC_URL"),
                             "spring.datasource.username=" + System.getenv("LOST_SERVER_JDBC_USER"),
@@ -4622,6 +4631,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var closing = new CompositionClosing(
                     compositionAdmissions,
                     agentRuns.capacity(),
+                    agentRuns,
                     meters,
                     mock(FeedbackRepair.class),
                     trace,
@@ -4968,7 +4978,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.reviewId()))
                     .isEqualTo(settled ? "COMPLETE" : "QUEUED");
-            assertThat(resumed.getAttempt()).isEqualTo(ended.getAttempt() + 1);
+            assertThat(RuntimeJobTestData.nextAttempt(jdbc, resumed)).isEqualTo(ended.getAttempt() + 1);
             assertThat(resumed.getOutput()).isEqualTo(originalReport);
             assertThat(resultIds(review)).containsExactlyElementsOf(sealedIds);
             var canCompose =
@@ -5013,7 +5023,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
                 var resumed = jobs.findById(ended.getId()).orElseThrow();
                 assertThat(resumed.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-                assertThat(resumed.getAttempt()).isEqualTo(ended.getAttempt() + 1);
+                assertThat(RuntimeJobTestData.nextAttempt(jdbc, resumed)).isEqualTo(ended.getAttempt() + 1);
             });
             assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), ended.getId()))
                     .as("the resumed composition reads the kept inputs")
@@ -5068,6 +5078,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             context.getBean(ReviewAssignmentStore.class),
                             context.getBean(FeedbackRepair.class),
                             capacity,
+                            agentRuns,
                             context.getBean(ReviewCompositionResume.class)));
 
             transactions.executeWithoutResult(
@@ -5174,13 +5185,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                         publication.getIdentifier().equals(publicationId)));
                         var resumed = jobs.findById(ended.getId()).orElseThrow();
                         assertThat(resumed.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-                        assertThat(resumed.getAttempt()).isEqualTo(ended.getAttempt() + 1);
+                        assertThat(RuntimeJobTestData.nextAttempt(jdbc, resumed))
+                                .isEqualTo(ended.getAttempt() + 1);
                         assertThat(jdbc.queryForList("SELECT id FROM event_publication WHERE id=?", publicationId))
                                 .isEmpty();
                     });
 
             // Releasing the held original dispatch delivers the same wake again; it cannot queue a second continuation.
-            assertThat(jobs.findById(ended.getId()).orElseThrow().getAttempt()).isEqualTo(ended.getAttempt() + 1);
+            assertThat(RuntimeJobTestData.nextAttempt(
+                            jdbc, jobs.findById(ended.getId()).orElseThrow()))
+                    .isEqualTo(ended.getAttempt() + 1);
         }
     }
 
@@ -5438,6 +5452,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .id(UUID.randomUUID())
                     .workspaceId(owner.workspace().getId())
                     .reviewId(ownerReview)
+                    .itemKind(indexed.getKind().value())
                     .itemId(indexed.getId())
                     .developerId(Objects.requireNonNull(owner.account().getId()))
                     .destination(FeedbackDestination.ON_WORK)
@@ -6119,6 +6134,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(review.workspaceId())
                 .reviewId(priorReview)
+                .itemKind(review.item().kind().value())
                 .itemId(review.item().itemId())
                 .developerId(review.developerId())
                 .destination(FeedbackDestination.CONVERSATION)
@@ -6211,6 +6227,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             UUID composing = composeRun(job);
             var claimed = claimAgain(job);
             var fence = RuntimeJobTestData.fence(jdbc, claimed);
+            int spent = RuntimeJobTestData.spent(jdbc, claimed);
             UUID jobId = job.getId();
 
             Boolean handedOn = transactions.execute(status -> {
@@ -6229,8 +6246,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.reviewId()))
                     .isEqualTo("QUEUED");
-            assertThat(retry.spentAttempts()).isEqualTo(claimed.spentAttempts() + 1);
-            assertThat(retry.getAttempt()).isEqualTo(claimed.getAttempt() + 1);
+            assertThat(RuntimeJobTestData.spent(jdbc, retry)).isEqualTo(spent + 1);
+            assertThat(retry.getAttempt())
+                    .as("a job that waits keeps its last attempt")
+                    .isEqualTo(claimed.getAttempt());
             var next = agentRuns
                     .find(new AgentRunRef(retry.getRunId(), review.workspaceId()))
                     .orElseThrow();
@@ -6275,7 +6294,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .as("the rolled-back continuation added no run")
                     .isEqualTo(subjectRuns);
             int ceiling = context.getBean(ReviewComposeRunKind.class).retries();
-            for (int spent = current.spentAttempts(); spent < ceiling; spent++) {
+            for (int spent = RuntimeJobTestData.spent(jdbc, current); spent < ceiling; spent++) {
                 UUID previous = current.getRunId();
                 int previousAttempt = current.getAttempt();
                 jdbc.update("UPDATE agent_run SET leased_until = now() - interval '1 second' WHERE id = ?", previous);
@@ -6289,8 +6308,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 review.workspaceId(),
                                 review.reviewId()))
                         .isEqualTo("QUEUED");
-                assertThat(queued.spentAttempts()).isEqualTo(spent + 1);
-                assertThat(queued.getAttempt()).isEqualTo(previousAttempt + 1);
+                assertThat(RuntimeJobTestData.spent(jdbc, queued)).isEqualTo(spent + 1);
+                assertThat(queued.getAttempt()).isEqualTo(previousAttempt);
                 var next = agentRuns
                         .find(new AgentRunRef(queued.getRunId(), review.workspaceId()))
                         .orElseThrow();
@@ -6361,6 +6380,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             composeRun(job);
             var current = claimAgain(job);
             UUID overdue = current.getRunId();
+            int spent = RuntimeJobTestData.spent(jdbc, current);
             double before = count(
                     AgentMetrics.AGENT_JOB_COMPOSITION_STOPPED, "cause", "deadline", "outcome", "overrun_continued");
             jdbc.update(
@@ -6374,7 +6394,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var continued = jobs.findById(job.getId()).orElseThrow();
             assertThat(continued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
             assertThat(continued.getRunId()).isNotEqualTo(overdue);
-            assertThat(continued.spentAttempts()).isEqualTo(current.spentAttempts() + 1);
+            assertThat(RuntimeJobTestData.spent(jdbc, continued)).isEqualTo(spent + 1);
             var next = agentRuns
                     .find(new AgentRunRef(continued.getRunId(), review.workspaceId()))
                     .orElseThrow();
@@ -6991,7 +7011,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private CompositionClosing closing() {
-        return new CompositionClosing(compositionAdmissions, agentRuns.capacity(), meters, repairs, toolTrace, plans());
+        return new CompositionClosing(
+                compositionAdmissions, agentRuns.capacity(), agentRuns, meters, repairs, toolTrace, plans());
     }
 
     private CompositionPlans plans() {

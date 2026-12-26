@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
-import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService.Refused;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateLimits;

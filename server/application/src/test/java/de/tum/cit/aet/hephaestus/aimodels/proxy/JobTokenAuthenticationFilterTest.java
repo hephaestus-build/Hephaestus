@@ -67,11 +67,15 @@ class JobTokenAuthenticationFilterTest extends BaseUnitTest {
         var ref = new AgentRunRef(jwt.runId(), job.getWorkspaceId());
         String subject = "review:" + job.getReviewId();
         var run = new AgentRunFacts(
+                jwt.runId(),
                 AgentRunKind.REVIEW,
                 AgentRunBand.BACKGROUND,
                 subject,
                 AgentRunState.LEASED,
                 jwt.epoch(),
+                0,
+                Instant.EPOCH,
+                null,
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH);

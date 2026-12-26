@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -26,6 +28,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
+import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup.CommentIds;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -54,6 +58,15 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
 
     @Autowired
     private DeliveredPullRequestCommentLookup lookup;
+
+    @Autowired
+    private DeliveredIssueCommentLookup issues;
+
+    @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private ItemOrigins origins;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -93,6 +106,47 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
     }
 
     @Test
+    void shouldFindOnlySummariesOfTheSameIssueAcrossWorkspacesEvenAfterRetraction() {
+        for (var scope : Set.of(workspace, elsewhere)) {
+            var parent =
+                    itemWriter.upsert(new ItemRegistration(scope.getId(), ScmItemEvents.REPOSITORY, 42L, null, null));
+            var item = itemWriter.upsert(
+                    new ItemRegistration(scope.getId(), ScmItemEvents.ISSUE, 44L, parent.itemId(), null));
+            var summary =
+                    RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
+            copy(summary, FeedbackCopyKind.SUMMARY, scope.getWorkspaceSlug(), null);
+            jdbc.update(
+                    "UPDATE feedback_copy SET state='RETRACTED' WHERE workspace_id=? AND feedback_id=?",
+                    scope.getId(),
+                    summary.getId());
+            copy(
+                    RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED),
+                    FeedbackCopyKind.LINE_NOTE,
+                    "inline",
+                    null);
+        }
+        var result = reads.measure(() -> issues.findForIssue(44L, ScmItemEvents.ISSUE));
+        assertThat(result.value())
+                .containsExactlyInAnyOrder(
+                        new DeliveredComment(workspace.getWorkspaceSlug(), null),
+                        new DeliveredComment(elsewhere.getWorkspaceSlug(), null));
+        assertThat(result.cost().statements()).isEqualTo(2);
+        assertThat(issues.findForIssue(45L, ScmItemEvents.ISSUE)).isEmpty();
+    }
+
+    @Test
+    void shouldReadTheToolOfRemovedWorkOnlyInItsOwnWorkspace() {
+        var work = pullRequest(ensureGitLabProvider(), 90_001L, 7);
+        var item = itemWriter.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, work.getId(), null, null));
+        jdbc.update("UPDATE item SET removed_at=now() WHERE workspace_id=? AND id=?", workspace.getId(), item.itemId());
+        assertThat(origins.origin(workspace.getId(), item.itemId()))
+                .isEqualTo(new ItemOrigins.Origin("scm.pull_request", "GITLAB"));
+        assertThat(origins.origin(elsewhere.getId(), item.itemId())).isNull();
+        assertThat(origins.origin(workspace.getId(), -1L)).isNull();
+    }
+
+    @Test
     void shouldReturnEveryRecordedGitLabNoteOnTheMergeRequestWhateverBecameOfItsFeedback() {
         IdentityProvider gitlab = ensureGitLabProvider();
         PullRequest work = pullRequest(gitlab, 91_001L, 7);
@@ -125,7 +179,10 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                 null);
         copy(save(elsewhere, work, FeedbackState.DELIVERED), FeedbackCopyKind.LINE_NOTE, "gid://gitlab/Note/209", null);
 
-        assertThat(lookup.findForPullRequest(workspace.getId(), work.getId(), ScmItemEvents.PULL_REQUEST))
+        var recorded = reads.measure(
+                () -> lookup.findForPullRequest(workspace.getId(), work.getId(), ScmItemEvents.PULL_REQUEST));
+        assertThat(recorded.cost().statements()).isEqualTo(3);
+        assertThat(recorded.value())
                 .isEqualTo(new CommentIds(Set.of(101L, 102L, 103L, 104L), Set.of(201L, 202L), Set.of()));
         assertThat(lookup.findForPullRequest(elsewhere.getId(), work.getId(), ScmItemEvents.PULL_REQUEST))
                 .isEqualTo(new CommentIds(Set.of(), Set.of(209L), Set.of()));

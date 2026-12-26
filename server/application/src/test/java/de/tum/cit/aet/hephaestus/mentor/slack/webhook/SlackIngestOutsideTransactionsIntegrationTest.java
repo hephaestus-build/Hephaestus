@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepo
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;

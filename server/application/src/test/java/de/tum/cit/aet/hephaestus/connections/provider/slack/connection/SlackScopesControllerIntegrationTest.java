@@ -31,14 +31,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackScopesControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String TOKEN = "xoxb-scopes-test";

@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
@@ -55,7 +57,30 @@ import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
+    FeedbackOfResults feedbackOfResults;
+
+    @Autowired
     FeedbackMarkListener feedbackMarks;
+
+    @Test
+    void shouldShowTheCommentThatWasPostedAfterTheMarkWasRemoved() {
+        var mark = mark(supportingResult.getId());
+        prepare(false);
+        long ws = workspace.getId();
+        var ids = List.of(reviewId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(Objects.requireNonNull(
+                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                        .work())
+                .isEqualTo(Outcome.NO_FEEDBACK);
+        remove(mark);
+        sender.send(ws, feedbackId);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(Objects.requireNonNull(
+                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                        .work())
+                .isEqualTo(Outcome.FEEDBACK);
+    }
 
     @Autowired
     FeedbackMarkRecovery recovery;

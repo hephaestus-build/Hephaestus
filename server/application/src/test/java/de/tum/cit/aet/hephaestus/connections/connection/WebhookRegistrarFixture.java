@@ -130,9 +130,13 @@ public final class WebhookRegistrarFixture {
         return registrar().check(ref.workspaceId(), setup, false, Duration.ZERO);
     }
 
+    public Outcome checkAfterNewCredential(WebhookSetup setup) {
+        return registrar().checkAfterNewCredential(ref.workspaceId(), setup, false, Duration.ZERO, false);
+    }
+
     /** The check after a new credential, before the sync that this credential starts. */
     public Outcome checkBeforeASync(WebhookSetup setup) {
-        return registrar().check(ref.workspaceId(), setup, false, Duration.ZERO, true);
+        return registrar().checkAfterNewCredential(ref.workspaceId(), setup, false, Duration.ZERO, true);
     }
 
     /** The check every 6 hours. */

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;

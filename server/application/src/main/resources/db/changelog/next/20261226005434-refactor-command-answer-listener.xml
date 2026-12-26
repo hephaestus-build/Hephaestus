@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798118100000-1" author="hephaestus">
+        <comment>The mentor now answers a comment that asked for a review, so an answer that waits goes to its class. All three events hold the same two fields.</comment>
+        <sql>
+            WITH pending AS (
+                SELECT workspace_id, review_id, account_id FROM public.mentor_event
+                WHERE kind = 'REVIEW_SEALED' AND disposition = 'PENDING'
+                UNION ALL
+                SELECT workspace_id, review_id, account_id FROM public.mentor_request
+                WHERE kind = 'REVIEW' AND state IN ('OPEN', 'RUNNING') AND work_outcome IS NULL
+            )
+            INSERT INTO public.review_feedback(id, workspace_id, review_id, audience, account_id, state)
+            SELECT gen_random_uuid(), r.workspace_id, r.id, a.audience, a.account_id, 'OPEN'
+            FROM pending p
+            JOIN public.review r ON r.id = p.review_id AND r.workspace_id = p.workspace_id
+            CROSS JOIN LATERAL (VALUES ('WORK', NULL::bigint), ('PERSON', p.account_id)) a(audience, account_id)
+            WHERE r.feedback_producer IN ('MENTOR', 'WORK_PLACE') AND r.checks->'commentAnswer' IS NOT NULL
+              AND (a.audience = 'WORK' OR (r.feedback_producer = 'MENTOR' AND a.account_id IS NOT NULL))
+              AND NOT EXISTS (SELECT FROM public.review_feedback f
+                              WHERE f.review_id = r.id AND f.workspace_id = r.workspace_id AND f.audience = 'WORK')
+            ON CONFLICT (review_id, audience, account_id) DO NOTHING
+        </sql>
+        <sql>
+            UPDATE public.review_feedback f SET reason = 'NO_FEEDBACK'
+            FROM public.review r
+            WHERE r.id = f.review_id AND r.workspace_id = f.workspace_id
+              AND f.audience = 'WORK' AND f.state = 'SILENT' AND f.reason = 'NOT_WRITTEN'
+              AND r.feedback_producer IN ('MENTOR', 'WORK_PLACE')
+              AND NOT EXISTS (
+                  SELECT FROM public.mentor_request m
+                  WHERE m.workspace_id = r.workspace_id AND m.review_id = r.id AND m.kind = 'REVIEW'
+                    AND m.work_outcome IN ('TEXT_INVALID', 'CHECK_REFUSED', 'ANSWER_INVALID', 'DIGEST_CONFLICT',
+                        'LIMIT_REACHED', 'TIMED_OUT', 'NO_CAPACITY', 'TOO_LONG', 'PROVIDER_UNAVAILABLE',
+                        'PROVIDER_REFUSED', 'TOO_LARGE', 'OUTPUT_LIMIT')
+                    AND (m.work_refusal IS NULL OR m.work_refusal NOT IN ('COPY_UNAVAILABLE', 'PLACE_GONE'))
+              )
+        </sql>
+        <sql>UPDATE public.event_publication SET event_type = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided', listener_id = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommandAnswers.on(de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided)' WHERE listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentRequestedReviewEnded)' OR listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentedReviewWorkSettled)'</sql>
+        <rollback>
+            <stop>Restore the backup from before the review command listener changed. The new event does not distinguish the two earlier listeners.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -380,8 +380,10 @@ const isOn = (name: string) => screen.getByRole("switch", { name }).getAttribute
 describe("the operator statement", () => {
 	it("saves the whole statement with the newest revision, whatever changed it, and keeps the edit", async () => {
 		const user = userEvent.setup();
-		// One settings row: its version is the revision that every read carries.
+		// The statement and silent mode are one settings row, whose version is the revision of both. The public activity
+		// choice has a revision of its own.
 		let version = 1;
+		let activityVersion = 1;
 		let silentMode: (revision: number) => JsonBodyType = engaged;
 		let allowed = false;
 		serve("get", SETTINGS, () => HttpResponse.json(silentMode(version)));
@@ -390,11 +392,13 @@ describe("the operator statement", () => {
 			version += 1;
 			return HttpResponse.json(off(version));
 		});
-		serve("get", ACTIVITY, () => HttpResponse.json(activityPolicy(allowed, `"${version}"`)));
-		serve("put", ACTIVITY, () => {
+		serve("get", ACTIVITY, () =>
+			HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`)),
+		);
+		const activityChanges = serve("put", ACTIVITY, () => {
 			allowed = true;
-			version += 1;
-			return HttpResponse.json(activityPolicy(allowed, `"${version}"`));
+			activityVersion += 1;
+			return HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`));
 		});
 		const saved = { name: "Example University", notEmployer: true };
 		const reads = serve("get", "*/admin/settings/operator", () =>
@@ -429,7 +433,7 @@ describe("the operator statement", () => {
 		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
 		await waitFor(() => expect(isOn(ACTIVITY_SWITCH)).toBe("true"));
 		await readsSettled(queryClient);
-		saves.answer = ok({ name: "Example University Lab", notEmployer: false, etag: '"5"' });
+		saves.answer = ok({ name: "Example University Lab", notEmployer: false, etag: '"4"' });
 		await save();
 		await screen.findByText(/Statement saved/u);
 
@@ -442,8 +446,9 @@ describe("the operator statement", () => {
 		expect(saves.requests.map(({ ifMatch, body }) => [ifMatch, body])).toStrictEqual([
 			['"1"', statement],
 			['"3"', statement],
-			['"4"', statement],
+			['"3"', statement],
 		]);
+		expect(activityChanges.requests.map(({ ifMatch }) => ifMatch)).toStrictEqual(['"1"']);
 	});
 });
 
@@ -463,7 +468,7 @@ describe("public activity pages", () => {
 		await user.click(
 			await screen.findByRole("switch", { name: ACTIVITY_SWITCH }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByText(/^The instance settings changed\. Check the current state/u);
+		await screen.findByText(/^The public activity setting changed\. Check the current state/u);
 		await readsSettled(queryClient);
 		expect(isOn(ACTIVITY_SWITCH)).toBe("false");
 

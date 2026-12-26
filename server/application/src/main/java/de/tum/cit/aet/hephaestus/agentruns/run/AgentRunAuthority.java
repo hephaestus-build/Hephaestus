@@ -139,7 +139,7 @@ public class AgentRunAuthority {
     /**
      * The refusal for the run's stamp at {@code boundary}; empty while its authority holds. A report draft is instance
      * work: it belongs to no workspace and no person, and carries no authority to recheck. An account stamp holds while
-     * the account that the run's owner names is active at the stamped generation. Every other run does work in a
+     * the account on the run is active at the stamped generation. Every other run does work in a
      * workspace, and its owner names that work.
      */
     private Optional<Refused> refusal(AgentRun run, AgentRunRef ref, AuthorityBoundary boundary) {
@@ -156,8 +156,8 @@ public class AgentRunAuthority {
             var cause = answer instanceof ServingAnswer.Ended(var reason) ? reason : null;
             return narrowed(answer).map(reason -> new Refused(new AuthorityRefusal(boundary, reason), cause));
         }
-        OptionalLong account = handler(run.getKind()).account(ref);
-        OptionalLong current = account.isPresent() ? accounts.active(account.getAsLong()) : OptionalLong.empty();
+        Long account = run.getAccountId();
+        OptionalLong current = account == null ? OptionalLong.empty() : accounts.active(account);
         if (current.isPresent() && current.getAsLong() == requested) return Optional.empty();
         return Optional.of(
                 new Refused(new AuthorityRefusal(boundary, AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED), null));

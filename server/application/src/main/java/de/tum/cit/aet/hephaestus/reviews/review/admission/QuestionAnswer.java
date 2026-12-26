@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -46,7 +47,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final RepositoryToMonitorRepository monitors = mock(RepositoryToMonitorRepository.class);
     final ReviewScopeRepositoryRepository targets = mock(ReviewScopeRepositoryRepository.class);
     final MonitoredRepositoryQuery indexed = mock(MonitoredRepositoryQuery.class);
-    final ProductItemRepository items = mock(ProductItemRepository.class);
+    final WorkItems items = mock(WorkItems.class);
     final ProductItemQuery productItems = mock(ProductItemQuery.class);
     final WorkspaceQueriesAdapter queries = new WorkspaceQueriesAdapter(
             mock(WorkspaceRepository.class), monitors, targets, mock(WorkspaceQueryService.class));

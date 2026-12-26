@@ -127,7 +127,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long second = projectId();
         Connection connection = gitLabConnection(workspace, Map.of(first, 11L, second, 12L));
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(gitlab.get(first)).isEmpty());
@@ -170,7 +170,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             return true;
         });
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         assertThat(gitlab.get(project)).isEmpty();
         assertThat(revokedBeforeTheWebhook).isEmpty();
@@ -190,7 +190,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long project = projectId();
         Connection connection = gitLabConnection(workspace, Map.of(project, 21L));
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         assertThat(gitlab.get(project)).as("the webhook is still at GitLab").containsKey(21L);
         // The removal that a listener claimed first can still be finishing its call.
@@ -217,7 +217,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             connections.saveAndFlush(reconnected);
         });
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         assertThat(state(workspace)).isEqualTo("PURGED");
         assertThat(jdbc.queryForObject(

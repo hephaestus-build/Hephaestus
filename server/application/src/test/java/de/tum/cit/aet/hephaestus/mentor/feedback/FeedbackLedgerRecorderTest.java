@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -37,7 +38,8 @@ class FeedbackLedgerRecorderTest {
                                 provenance,
                                 outcomes,
                                 mock(FeedbackCopiedIdentities.class),
-                                mock(ReviewFeedbackRecords.class))
+                                mock(ReviewFeedbackRecords.class),
+                                mock(ItemOrigins.class))
                         .record(row, List.of(), List.of(), null, NOBODY, Instant.EPOCH))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("basis constraint");
@@ -65,7 +67,8 @@ class FeedbackLedgerRecorderTest {
                         provenance,
                         outcomes,
                         mock(FeedbackCopiedIdentities.class),
-                        mock(ReviewFeedbackRecords.class))
+                        mock(ReviewFeedbackRecords.class),
+                        mock(ItemOrigins.class))
                 .record(row, List.of(), List.of(note), "model", NOBODY, Instant.EPOCH);
 
         assertThat(row.getProvenance()).isEqualTo("signed-summary");

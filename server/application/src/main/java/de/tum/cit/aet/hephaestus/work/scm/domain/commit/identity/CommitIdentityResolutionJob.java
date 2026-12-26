@@ -2,9 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -81,7 +82,7 @@ public class CommitIdentityResolutionJob {
     private final CommitIdentityResolutionProperties properties;
     private final List<CommitIdentityProvider> providers;
     private final RepositoryScopeProvider scopes;
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final MeterRegistry meterRegistry;
     private final AtomicLong pending;
     private final AtomicLong waitingForConnection;
@@ -95,7 +96,7 @@ public class CommitIdentityResolutionJob {
             CommitIdentityResolutionProperties properties,
             List<CommitIdentityProvider> providers,
             RepositoryScopeProvider scopes,
-            SourceConnections connections,
+            ActiveConnections connections,
             MeterRegistry meterRegistry) {
         this.resolutions = resolutions;
         this.pauses = pauses;
@@ -177,7 +178,7 @@ public class CommitIdentityResolutionJob {
 
     /** The repositories that no usable connection reads. Their emails wait, and they hold up no other repository. */
     private Set<Long> withoutConnection(List<? extends CommitRepositoryRow> queue, Map<Long, List<Long>> monitoring) {
-        Map<Long, Optional<SourceConnection>> usable = new HashMap<>();
+        Map<Long, Optional<ActiveConnection>> usable = new HashMap<>();
         var originById = origins.requireByIds(
                 queue.stream().map(CommitRepositoryRow::getProviderId).collect(Collectors.toSet()));
         return queue.stream()
@@ -346,18 +347,18 @@ public class CommitIdentityResolutionJob {
                 });
     }
 
-    private static boolean reads(SourceConnection connection, IdentityProviderLookup.Provider origin) {
+    private static boolean reads(ActiveConnection connection, IdentityProviderLookup.Provider origin) {
         return connection.kind() == IntegrationKind.of(origin.type())
                 && origin.serverUrl().equals(connection.serverUrl());
     }
 
     /** The connection of the scope, unless the provider refused its credential or paused its installation. */
-    private Optional<SourceConnection> usableConnection(long scopeId) {
+    private Optional<ActiveConnection> usableConnection(long scopeId) {
         try {
             return connections
                     .findForRequests(scopeId)
-                    .filter(connection -> !connection.health().credentialRefused()
-                            && !connection.health().providerSuspended())
+                    .filter(connection -> !connection.has(ConnectionProblemType.CREDENTIAL_REFUSED)
+                            && !connection.has(ConnectionProblemType.PROVIDER_SUSPENDED))
                     .filter(connection -> connection.authMode() == AuthMode.INSTALLATION_APP
                             || connections.hasToken(scopeId, connection.kind()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
@@ -368,7 +369,7 @@ public class CommitIdentityResolutionJob {
 
     private record RepositoryAccess(
             long scopeId,
-            SourceConnection connection,
+            ActiveConnection connection,
             CredentialGeneration generation,
             @Nullable Instant pausedUntil) {}
 

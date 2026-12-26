@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationRedactionSeed;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -21,8 +22,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Retained product custody keeps exact-person selection independent of runtime receipt lifetime. */
-final class CapturedPersonDataContributor implements PersonDataContributor, PersonConversationRedactionSeeds {
-    private final PersonDataContributor store;
+final class CapturedPersonDataContributor implements PersonDataCatalog.Store, PersonConversationRedactionSeeds {
+    private final PersonDataCatalog.Store store;
     private final PersonBindings bindings;
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -32,7 +33,7 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
             PersonBindings bindings,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper) {
-        this.store = store;
+        this.store = PersonDataCatalog.Store.class.cast(store);
         this.bindings = bindings;
         this.jdbc = jdbc;
         this.mapper = mapper;

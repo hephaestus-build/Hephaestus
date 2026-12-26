@@ -4,7 +4,7 @@
         allowedDependencies = {
             "accounts::access",
             "accounts::audited",
-            "accounts::auth-audit",
+            "accounts::config-audit-spi",
             "accounts::auth-spi",
             "accounts::current-account",
             "accounts::identity",
@@ -28,10 +28,10 @@
             "platform::time",
             "platform::web",
             "practices::contract",
+            "work::contract",
             "workspaces::context",
             "workspaces::event",
             "workspaces::operator-statement",
-            "workspaces::public-activity",
             "workspaces::spi",
             "workspaces::webapp-config",
         })

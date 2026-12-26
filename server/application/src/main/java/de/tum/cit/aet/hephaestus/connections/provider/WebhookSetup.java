@@ -32,6 +32,14 @@ public interface WebhookSetup {
      */
     Plan plan(Binding binding, boolean readBack);
 
+    /**
+     * The one webhook of the account that replaces the stored webhooks of its projects, or empty while the provider
+     * allows none. Connection asks this only after a new credential, because {@link #plan} keeps the stored ones.
+     */
+    default Optional<Plan.Change> inPlaceOfProjectWebhooks(Binding binding) {
+        return Optional.empty();
+    }
+
     /** Creates one webhook of a plan. After an exception, the webhook can exist, as after {@link Creation.Unknown}. */
     Creation create(Binding binding, NewWebhook webhook);
 

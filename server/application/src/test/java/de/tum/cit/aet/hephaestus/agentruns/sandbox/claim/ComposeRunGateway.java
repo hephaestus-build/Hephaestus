@@ -152,6 +152,7 @@ public final class ComposeRunGateway implements AutoCloseable {
         var closing = new CompositionClosing(
                 compositionAdmissions,
                 runs.capacity(),
+                runs,
                 context.getBean(MeterRegistry.class),
                 context.getBean(FeedbackRepair.class),
                 context.getBean(CompositionToolTrace.class),
@@ -176,7 +177,11 @@ public final class ComposeRunGateway implements AutoCloseable {
                 context.getBean(ProviderOutages.class),
                 runs,
                 new ReviewCompositionClaim(
-                        jobs, transactions, context.getBean(JsonMapper.class), context.getBean(ClusterLock.class)),
+                        jobs,
+                        runs,
+                        transactions,
+                        context.getBean(JsonMapper.class),
+                        context.getBean(ClusterLock.class)),
                 new SimpleMeterRegistry(),
                 Tracer.NOOP);
         var application = new SpringApplication(

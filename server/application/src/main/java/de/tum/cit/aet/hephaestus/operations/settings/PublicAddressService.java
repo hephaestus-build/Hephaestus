@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -18,8 +18,6 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Which public address the database belongs to, and whether provider changes are held. A confirmation and a hold lock
@@ -34,7 +32,7 @@ class PublicAddressService {
     private final InstanceSettingsRepository settings;
     private final PublicApiUrls urls;
     private final AccountIssuanceHolds accounts;
-    private final AuthEventLogger audit;
+    private final AuditLog audit;
     private final Clock clock;
 
     /** The settings row, or the fail-safe values that a first write starts from. Inserts no row. */
@@ -76,13 +74,8 @@ class PublicAddressService {
         row.setPublicAddressConfirmedAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
         row.setProviderChangesHeld(false);
         InstanceSettings saved = settings.saveAndFlush(row);
-        record(
-                AuthEvent.EventType.PUBLIC_ADDRESS_CONFIRMED,
-                JsonMapper.shared()
-                        .createObjectNode()
-                        .put("address", configured)
-                        .put("previousAddress", previousAddress)
-                        .put("previousState", previous.name()));
+        record(new AdminAction.PublicAddressConfirmed(
+                CurrentAccount.requireId(), configured, previousAddress, previous.name()));
         return saved;
     }
 
@@ -95,9 +88,7 @@ class PublicAddressService {
         ProviderChangesState previous = stateOf(row);
         row.setProviderChangesHeld(true);
         InstanceSettings saved = settings.saveAndFlush(row);
-        record(
-                AuthEvent.EventType.PROVIDER_CHANGES_HELD,
-                JsonMapper.shared().createObjectNode().put("previousState", previous.name()));
+        record(new AdminAction.ProviderChangesHeld(CurrentAccount.requireId(), previous.name()));
         return saved;
     }
 
@@ -140,11 +131,8 @@ class PublicAddressService {
         }
     }
 
-    private void record(AuthEvent.EventType type, ObjectNode details) {
-        if (!audit.event(type, AuthEvent.Result.SUCCESS)
-                .actingAccount(CurrentAccount.requireId())
-                .details(details.toString())
-                .recordNowInCurrentTransaction()) {
+    private void record(AdminAction action) {
+        if (!audit.adminAction(action)) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
         }

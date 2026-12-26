@@ -24,11 +24,11 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -449,6 +449,29 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(proof.forAttempt(
                         pending.review().getWorkspaceId() + 1, pending.review().getId(), pending.jobId(), 1))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldLeaveTheAssignmentToTheCurrentAttemptWhenAnEarlierAnswerArrives() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        long ws = pending.review().getWorkspaceId();
+        UUID review = pending.review().getId();
+        running(pending, 1);
+        var late = admissions.candidate(pending, ResultOutcome.NOT_MET);
+        running(pending, 2);
+        var before = memberStateAndReason(pending);
+
+        assertThatThrownBy(() -> store.admit(ws, review, pending.jobId(), 1, List.of(late)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(memberStateAndReason(pending)).isEqualTo(before);
+        assertThat(resultsOf(pending)).isZero();
+        var current =
+                store.admit(ws, review, pending.jobId(), 2, List.of(admissions.candidate(pending, ResultOutcome.MET)));
+        assertThat(current.resultIds()).hasSize(1);
+        assertThat(proof.forAttempt(ws, review, pending.jobId(), 1)).isEmpty();
+        assertThat(proof.forAttempt(ws, review, pending.jobId(), 2))
+                .extracting(row -> row.id())
+                .containsExactlyElementsOf(current.resultIds());
     }
 
     @Test
@@ -2387,6 +2410,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the occasion's own record\"}",
+                null,
                 null));
         started(occasion);
         String carried = ItemEventName.carried(scenario.item().getKind()).value();
@@ -2829,6 +2853,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the comment's record\"}",
+                null,
                 null));
 
         close(owing);
@@ -2909,6 +2934,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 null,
                 null,
                 "{\"retained\":\"the occasion's own record\"}",
+                null,
                 null)));
     }
 

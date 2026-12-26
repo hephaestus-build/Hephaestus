@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
@@ -60,7 +60,7 @@ public class ReviewBatchService {
     private final ItemDescriptorRegistry catalog;
     private final List<ItemLister> listers;
     private final Clock clock;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final ReviewService reviewService;
 
     public ReviewBatch require(long ws, UUID id) {

@@ -205,3 +205,13 @@ export const OpenInThePanel = meta.story({
 		await expect(row).toHaveAttribute("data-state", "open");
 	},
 });
+
+export const FeedbackNotWritten = meta.story({
+	args: { review: { ...completed, feedbackAfterReview: { work: "NOT_WRITTEN" } } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("button", { name: "Complete, feedback not written" }),
+		).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});

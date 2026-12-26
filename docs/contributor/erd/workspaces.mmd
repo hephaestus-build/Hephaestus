@@ -82,6 +82,12 @@ erDiagram
         TIMESTAMPTZ mapped_at "NOT NULL"
     }
 
+    PublicActivityPolicy {
+        BIGINT id PK
+        BOOLEAN allowed
+        BIGINT version "NOT NULL"
+    }
+
     RepositoryToMonitor {
         BIGINT id PK,UK
         TIMESTAMPTZ labels_synced_at

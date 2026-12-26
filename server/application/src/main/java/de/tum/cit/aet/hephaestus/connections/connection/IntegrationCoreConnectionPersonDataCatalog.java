@@ -18,13 +18,13 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"installation_account", "oauth_state_nonce", "connection_audit"})
-public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCatalog {
+public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final List<ProviderPersonLookup> people;
     private final IdentityProviderLookup providers;
     private final WorkspaceNamespaceErasure workspaces;
-    private final SourceConnections sources;
+    private final RecordedConnections sources;
     private final ConnectionQueries connections;
     private final ConnectionRepository settings;
     private final ErasedNamespaces namespaces;

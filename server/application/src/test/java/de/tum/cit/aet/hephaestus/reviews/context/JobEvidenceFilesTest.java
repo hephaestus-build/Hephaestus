@@ -256,7 +256,7 @@ class JobEvidenceFilesTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(running, ReviewJobStatus.RUNNING);
         var finished = job();
         ReviewJobFixtures.withStatus(finished, ReviewJobStatus.FAILED);
-        var unknown = job();
+        var unknown = RuntimeJobTestData.attempt(job(), 0);
         when(jobs.findByIdAndWorkspaceId(running.getId(), 1L)).thenReturn(Optional.of(running));
         when(jobs.findByIdAndWorkspaceId(finished.getId(), 1L)).thenReturn(Optional.of(finished));
         try (var active = PreparedJobInputsFixtures.prepare(
@@ -1204,8 +1204,13 @@ class JobEvidenceFilesTest extends BaseUnitTest {
         var files = new JobEvidenceFiles(
                 layout, jobs, clock, personCopies(), copies, captures(), mock(AttemptInputs.class));
         var earlier = files.bind(job.getId(), 0, IMAGE);
-        // Requeued: the successor attempt runs on this worker and holds the job's lease.
+        // Requeued: the job waits under the earlier attempt's number, and no attempt owns it.
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
+        earlier.accept(TRACED_UPLOAD);
+        assertThat(layout.jobsRoot()).doesNotExist();
+        // Then the successor attempt runs on this worker and holds the job's lease.
         RuntimeJobTestData.attempt(job, 1);
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         var successor = files.bind(job.getId(), 1, IMAGE);
         var notLaunched = files.bind(job.getId(), 5, IMAGE);
 

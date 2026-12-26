@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -43,7 +43,7 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
-    private final SourceConnections connections = mock(SourceConnections.class, CALLS_REAL_METHODS);
+    private final ActiveConnections connections = mock(ActiveConnections.class, CALLS_REAL_METHODS);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
     private final GitCredentials credentials = mock(GitCredentials.class);
     private ScmCaptureContext context;

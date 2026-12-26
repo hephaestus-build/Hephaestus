@@ -2,13 +2,12 @@ package de.tum.cit.aet.hephaestus.operations.research;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.ResearchQuestion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -30,7 +29,7 @@ class ResearchDisclosureRecorderTest extends BaseUnitTest {
     void shouldAuditTheConfiguredMinimumWhenItIsNotTheDefault() {
         var disclosures = mock(ResearchDisclosureRepository.class);
         var consent = mock(ResearchParticipationQuery.class);
-        var audit = mock(ResearchDisclosureAudit.class);
+        var audit = mock(AuditLog.class);
         var recorder = new ResearchDisclosureRecorder(
                 disclosures,
                 mock(ResearchDisclosureSubjectRepository.class),
@@ -53,8 +52,7 @@ class ResearchDisclosureRecorderTest extends BaseUnitTest {
         when(consent.currentQuestion()).thenReturn(Optional.of(question));
         when(consent.lockCurrentGrants(any())).thenReturn(grants);
         when(disclosures.save(any())).thenAnswer(call -> call.getArgument(0));
-        when(audit.recordRelease(anyLong(), anyLong(), any(), anyInt(), anyInt()))
-                .thenReturn(true);
+        when(audit.adminAction(any(AdminAction.DatasetReleased.class))).thenReturn(true);
         UUID dataset = UUID.randomUUID();
 
         var released = recorder.authorize(
@@ -72,6 +70,6 @@ class ResearchDisclosureRecorderTest extends BaseUnitTest {
                 NOW);
 
         assertThat(released.getId()).isEqualTo(dataset);
-        verify(audit).recordRelease(9L, 41L, dataset, ResearchDataset.VERSION, 21);
+        verify(audit).adminAction(new AdminAction.DatasetReleased(9L, 41L, dataset, ResearchDataset.VERSION, 21));
     }
 }

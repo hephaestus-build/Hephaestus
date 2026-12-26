@@ -178,7 +178,11 @@ void describe("ci-contract: tooling", () => {
 		const inputs = commandsOf(tasks["test:tooling"]).flatMap((command) => command.split(/\s+/u));
 		// The promises need a running server, so the browser jobs that have one run them.
 		const browser = readFileSync(".github/workflows/ci-browser-tests.yml", "utf8");
-		for (const promises of ["scripts/promises/*.test.ts", "scripts/promises/restarts/*.test.ts"]) {
+		for (const promises of [
+			"scripts/promises/*.test.ts",
+			"scripts/promises/alone/*.test.ts",
+			"scripts/promises/restarts/*.test.ts",
+		]) {
 			assert.match(
 				browser,
 				new RegExp(`^\\s+timeout .*node --test .*'${RegExp.escape(promises)}'$`, "mu"),

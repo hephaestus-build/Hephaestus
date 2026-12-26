@@ -58,6 +58,10 @@ public record ReviewSummaryDTO(
         ReviewResultCountsDTO results,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewFeedbackCountsDTO feedback,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        FeedbackAfterReviewDTO feedbackAfterReview,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int jobCount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int activeJobCount,
 

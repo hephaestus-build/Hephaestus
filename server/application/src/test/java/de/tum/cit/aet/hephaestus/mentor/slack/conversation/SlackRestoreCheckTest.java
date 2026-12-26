@@ -292,6 +292,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 mapper.valueToTree(payload),
                 null,
                 recipient,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                false);
     }
 }

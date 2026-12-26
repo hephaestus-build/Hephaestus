@@ -247,6 +247,7 @@ It answers with the change, with no change, or with a refusal and its reason.
 It also says who the last owner is.
 
 The caller loads the facts under its locks, asks, and stores the answer.
+The role of the acting person is one of these facts. `MembershipDecisions` reads it from the database under the workspace lock, not from `WorkspaceContext`.
 A service or a query does not compare a role, a role source or an end itself to decide a wish.
 A write that another transaction can overtake also names the row state that it expects in SQL.
 

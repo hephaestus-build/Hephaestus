@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -64,7 +64,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository identityProviders;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -170,8 +170,8 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         long installationId = installationId(event);
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
         handle(installations, event);
-        var workspace = installationConnections
-                .findWorkspaceId(installationId)
+        var workspace = recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
         workspace.suspend();
@@ -179,8 +179,8 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
 
         reconciler(installationId, true).ensureGitHubAppInstallations();
 
-        var both = installationConnections
-                .findWorkspaceId(installationId)
+        var both = recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
         assertThat(both.getSuspendedByProviderAt()).isNotNull();
@@ -189,8 +189,8 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         reconciler(installationId, false).ensureGitHubAppInstallations();
         handle(installations, event);
 
-        var paused = installationConnections
-                .findWorkspaceId(installationId)
+        var paused = recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
         assertThat(paused.getSuspendedByAdminAt()).isEqualTo(both.getSuspendedByAdminAt());
@@ -225,8 +225,8 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private Purged purgedWorkspace(long installationId) throws Exception {
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
         handle(installations, withInstallation("installation.created", installationId));
-        var created = installationConnections
-                .findWorkspaceId(installationId)
+        var created = recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
         long id = Objects.requireNonNull(created.getId());

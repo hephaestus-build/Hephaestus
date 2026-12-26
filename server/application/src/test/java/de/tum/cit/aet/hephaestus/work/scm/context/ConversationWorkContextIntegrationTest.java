@@ -64,6 +64,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -329,6 +330,29 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                 .path("issue");
         assertThat(gap.path("commentsStatus").asString()).isEqualTo("PARTIAL");
         assertThat(gap.path("commentsTotal").asInt()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2, true", "3, false"})
+    void shouldCountClosedSubIssuesOnlyWhenEveryChildOfTheIssueIsStored(int total, boolean known) {
+        var parent = issue(course, 14, student, "Work");
+        parent.setSubIssuesTotal(total);
+        issueRepository.saveAndFlush(parent);
+        for (int number : List.of(15, 16)) {
+            var child = issue(course, number, student, "Part");
+            child.setParentIssue(parent);
+            if (number == 15) child.setState(Issue.State.CLOSED);
+            issueRepository.saveAndFlush(child);
+        }
+
+        var subIssues = issueDetail
+                .inspect(workspace.getId(), accountId(student), parent.getId())
+                .path("issue")
+                .path("subIssues");
+
+        assertThat(subIssues.path("total").asInt()).isEqualTo(total);
+        assertThat(subIssues.has("completed")).isEqualTo(known);
+        if (known) assertThat(subIssues.path("completed").asInt()).isEqualTo(1);
     }
 
     @Test

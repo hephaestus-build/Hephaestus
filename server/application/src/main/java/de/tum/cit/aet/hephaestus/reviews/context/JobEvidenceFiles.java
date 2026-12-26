@@ -640,9 +640,10 @@ public class JobEvidenceFiles implements SandboxResultListener {
             var recorded = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId());
             if (recorded.isEmpty()) return;
             ReviewJob job = recorded.get();
-            if (!ResultAdmissionService.isAdmitted(job)
-                    || job.getAttempt() != identity.attempt()
-                    || !identity.runId().equals(job.getRunId())) return;
+            // The composition can have ended the job since; its own folder still goes with it.
+            boolean owned = job.isHeldBy(identity.runId(), identity.attempt())
+                    || job.endedUnder(identity.runId(), identity.attempt());
+            if (!owned || !ResultAdmissionService.isAdmitted(job)) return;
             Path root = directory(layout.jobsRoot(), job);
             sweep.discardAttempt(identity.workspaceId(), identity.jobId(), root);
         } catch (IOException | RuntimeException exception) {

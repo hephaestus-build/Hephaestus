@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
@@ -37,6 +39,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
     private final Removals removals;
     private final ReviewProducerPin producers;
     private final FeedbackOutcomes outcomes;
+    private final CommandAnswers answers;
 
     /**
      * The feedback rows of these drafts are stored, each in its own state. The caller holds the review. A person's
@@ -68,6 +71,8 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
     public void reviewEnded(End end) {
         long workspace = end.workspaceId();
         UUID review = end.reviewId();
+        // Also when every record is there already: feedback that was withheld during the review waits for its end.
+        answers.decidedOnWork(workspace, review);
         // None when the review never sealed.
         @Nullable
         FeedbackProducer producer = producers.pinned(workspace, review).orElse(null);
@@ -91,9 +96,6 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
         boolean writesOnWork = completed
                 && !personOnly
                 && (producer == FeedbackProducer.MENTOR || producer == FeedbackProducer.WORK_PLACE);
-        // The producer that writes with the review has finished, and a text that failed ends its review partial. So a
-        // practice that was not met and left no text is neither a failure nor a review with nothing to say.
-        boolean finished = end.status() == ReviewStatus.COMPLETE && producer == FeedbackProducer.LEGACY;
         boolean unavailable = false;
         for (long person : end.people()) {
             // An erased person, or an account that is gone, gets no record and does not stop the end of the review.
@@ -111,9 +113,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
                         person,
                         completed && producer == FeedbackProducer.WORK_PLACE
                                 ? SilenceReason.WORK_ONLY
-                                : finished && end.notMet().contains(person)
-                                        ? SilenceReason.NO_FEEDBACK
-                                        : silence(end, producer));
+                                : end.notMet().contains(person) ? unwritten(end, producer) : silence(end, producer));
         }
         // An erasure can take the request of the one person that this review's mentor writes for. Nothing else would
         // then end the record of the work.
@@ -128,6 +128,23 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
                     personOnly
                             ? SilenceReason.PERSON_ONLY
                             : writesOnWork ? SilenceReason.NO_FEEDBACK : silence(end, producer));
+    }
+
+    /** Why a person with a practice that was not met has no text from a producer that writes while the review runs. */
+    private static SilenceReason unwritten(End end, @Nullable FeedbackProducer producer) {
+        // The review ended before the writer confirmed anything, and a text for this person was due.
+        if (end.stopReason() == ReviewStopReason.COMPOSITION_UNCONFIRMED) return SilenceReason.NOT_WRITTEN;
+        // The writer finished, and a text that failed ends its review partial. So this is neither a failure nor a
+        // review with nothing to say.
+        if (end.status() == ReviewStatus.COMPLETE && producer == FeedbackProducer.LEGACY)
+            return SilenceReason.NO_FEEDBACK;
+        return silence(end, producer);
+    }
+
+    /** The answer is a queued reply. There is no record, because there is no review. */
+    @Override
+    public void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason) {
+        answers.notStarted(workspaceId, itemId, command, reason);
     }
 
     /**
@@ -149,8 +166,8 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
             // A setting, and the data of a person: neither is a failure, and nobody learns here which it was.
             case TEAM_AI_NOT_PERMITTED, STALE_ROLLOUT_REVISION, PERSON_ATTRIBUTION_UNKNOWN, PERSON_DATA_ERASED ->
                 SilenceReason.NO_FEEDBACK;
-            // The review did finish, but its text never came.
-            case COMPOSITION_UNCONFIRMED -> SilenceReason.NOT_WRITTEN;
+            // A lost writer leaves no record of whether a comment was due.
+            case COMPOSITION_UNCONFIRMED -> SilenceReason.NO_FEEDBACK;
             case TIMED_OUT,
                     EXECUTION_FAILED,
                     PREPARATION_FAILED,
@@ -182,6 +199,7 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
     @Override
     public void onWork(long workspaceId, UUID reviewId, SilenceReason reason) {
         silent(workspaceId, reviewId, ReviewFeedbackAudience.WORK, null, reason);
+        answers.decidedOnWork(workspaceId, reviewId);
     }
 
     @Override
@@ -242,8 +260,6 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
         boolean work = audience == ReviewFeedbackAudience.WORK;
         var shown = work ? reason.onWork() : reason;
         var recorded = write(workspaceId, reviewId, audience, accountId, ReviewFeedbackState.SILENT, shown.name());
-        // The work keeps the reason beside withheld feedback, and a failed text was already counted with its row.
-        if (work && shown == SilenceReason.NOT_WRITTEN && records.holdsFeedbackOnWork(workspaceId, reviewId)) return;
         count(work ? FeedbackDestination.ON_WORK : FeedbackDestination.PRACTICE_PAGE, shown, recorded);
     }
 

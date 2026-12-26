@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.util.List;
 import org.springframework.core.Ordered;
-import tools.jackson.databind.JsonNode;
 
 /**
- * Each store must implement all three operations. Selection contains stable row keys, not content.
- * Export and erasure use those keys and the original frozen scope for projection or redaction values.
- * Neither operation may resolve the subject again. A live-predicate store may additionally erase rows
- * matching the frozen scope at execution time; export always uses frozen row keys.
+ * Selection and erasure use stable row keys. An erasure uses the original frozen scope for redaction.
+ * A live store may additionally erase rows matching the frozen scope at execution time.
  * Contributors must be idempotent. Database writes and the step receipt commit together.
  *
  * <p>A step waits for a database lock within the session's {@code lock_timeout}: the erasure pass holds the
@@ -20,9 +17,6 @@ public interface PersonDataContributor extends Ordered {
     String store();
 
     PersonDataSelection select(PersonScope person);
-
-    /** Export the subject's data; affected proof about others contributes only cleanup ids and counts. */
-    List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope);
 
     /**
      * Erase the selection and return the count for the store's receipt. After a Resume, a store whose step already ran

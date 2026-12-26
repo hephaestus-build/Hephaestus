@@ -18,6 +18,7 @@ import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.Exceptions;
 
 /**
  * What one provider response means for the work that asked: the one classification of every provider's status, headers,
@@ -116,14 +117,21 @@ public sealed interface ProviderReply {
     }
 
     static <T extends Throwable> @Nullable T causeOf(Throwable failure, Class<T> type) {
-        // A bounded walk: a cause chain can loop.
-        Throwable cause = failure;
-        int depth = 0;
-        while (cause != null && depth++ < 16) {
-            if (type.isInstance(cause)) return type.cast(cause);
-            cause = cause.getCause();
+        return causeOf(failure, type, 16);
+    }
+
+    private static <T extends Throwable> @Nullable T causeOf(Throwable failure, Class<T> type, int remaining) {
+        // Bound each path because causes can loop and Reactor can nest joined failures.
+        if (remaining == 0) return null;
+        if (type.isInstance(failure)) return type.cast(failure);
+        if (Exceptions.isMultiple(failure)) {
+            for (Throwable member : Exceptions.unwrapMultiple(failure)) {
+                T match = causeOf(member, type, remaining - 1);
+                if (match != null) return match;
+            }
         }
-        return null;
+        Throwable cause = failure.getCause();
+        return cause == null ? null : causeOf(cause, type, remaining - 1);
     }
 
     /** An HTTP 403 can name a throttle only in its error body, with no GraphQL envelope. */

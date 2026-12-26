@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798241266479-1" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE agent_run
+                ADD COLUMN reap_failures integer NOT NULL DEFAULT 0,
+                ADD COLUMN reap_failed_at timestamptz,
+                ADD COLUMN reap_retry_at timestamptz,
+                ADD CONSTRAINT ck_agent_run_reap_retry CHECK (
+                    (reap_failures = 0 AND reap_failed_at IS NULL AND reap_retry_at IS NULL)
+                    OR (reap_failures > 0 AND state != 'ENDED' AND reap_failed_at IS NOT NULL AND reap_retry_at IS NOT NULL)
+                ) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE agent_run DROP COLUMN reap_failures, DROP COLUMN reap_failed_at, DROP COLUMN reap_retry_at;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798241266479-2" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE agent_run VALIDATE CONSTRAINT ck_agent_run_reap_retry;
+        </sql>
+        <!-- The first change set removes the constraint with its columns. -->
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

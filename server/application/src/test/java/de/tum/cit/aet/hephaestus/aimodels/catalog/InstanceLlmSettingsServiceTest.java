@@ -3,18 +3,16 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmSettingsAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.beans.factory.ObjectProvider;
 
 class InstanceLlmSettingsServiceTest extends BaseUnitTest {
 
@@ -22,20 +20,13 @@ class InstanceLlmSettingsServiceTest extends BaseUnitTest {
     private InstanceLlmSettingsRepository settingsRepository;
 
     @Mock
-    private ObjectProvider<LlmSettingsAudit> llmSettingsAuditProvider;
-
-    @Mock
-    private LlmSettingsAudit llmSettingsAudit;
+    private AuditLog llmSettingsAudit;
 
     private InstanceLlmSettingsService settingsService;
 
     @BeforeEach
     void setUp() {
-        settingsService = new InstanceLlmSettingsService(settingsRepository, llmSettingsAuditProvider);
-    }
-
-    private UpdateInstanceLlmSettingsRequestDTO request() {
-        return new UpdateInstanceLlmSettingsRequestDTO(null, false);
+        settingsService = new InstanceLlmSettingsService(settingsRepository, llmSettingsAudit);
     }
 
     @Nested
@@ -45,7 +36,6 @@ class InstanceLlmSettingsServiceTest extends BaseUnitTest {
         void updateAuditsThePersistedFlagNotTheRequestedOne() {
             InstanceLlmSettings existing = new InstanceLlmSettings();
             existing.setAllowWorkspaceConnections(true);
-            when(llmSettingsAuditProvider.getIfAvailable()).thenReturn(llmSettingsAudit);
             when(settingsRepository.findByIdForUpdate(InstanceLlmSettingsService.SINGLETON_ID))
                     .thenReturn(Optional.of(existing));
             when(settingsRepository.save(any(InstanceLlmSettings.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -58,26 +48,8 @@ class InstanceLlmSettingsServiceTest extends BaseUnitTest {
                     .as("a patch that omits the flag must leave it alone")
                     .isTrue();
 
-            ArgumentCaptor<Boolean> audited = ArgumentCaptor.forClass(Boolean.class);
-            verify(llmSettingsAudit).settingsChanged(audited.capture());
-            assertThat(audited.getValue())
-                    .as("the audit trail records the state the instance is now in")
-                    .isEqualTo(saved.isAllowWorkspaceConnections());
-        }
-
-        @Test
-        void updateSucceedsWithoutAuditingWhenThePortIsAbsent() {
-            // The worker/webhook shape: LlmSettingsAudit's sole impl is @ConditionalOnServerRole, so a
-            // role that still loads this (ungated) service must degrade to "no audit" rather than NPE.
-            when(llmSettingsAuditProvider.getIfAvailable()).thenReturn(null);
-            when(settingsRepository.findByIdForUpdate(InstanceLlmSettingsService.SINGLETON_ID))
-                    .thenReturn(Optional.of(new InstanceLlmSettings()));
-            when(settingsRepository.save(any(InstanceLlmSettings.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            InstanceLlmSettings result = settingsService.update(request());
-
-            assertThat(result.isAllowWorkspaceConnections()).isFalse();
-            verifyNoInteractions(llmSettingsAudit);
+            verify(llmSettingsAudit)
+                    .adminAction(new AdminAction.ModelSettingsChanged(saved.isAllowWorkspaceConnections()));
         }
     }
 }

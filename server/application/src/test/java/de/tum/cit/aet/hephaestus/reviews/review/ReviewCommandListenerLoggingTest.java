@@ -10,10 +10,10 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Arrays;
@@ -21,6 +21,8 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** A refused review command is logged by what refused it, never by the refusal's own text. */
 @Tag("unit")
@@ -73,10 +75,9 @@ class ReviewCommandListenerLoggingTest {
     private static List<ILoggingEvent> logged(ReviewRequestService requests) {
         ReviewCommandListener listener = new ReviewCommandListener(
                 requests,
-                mock(ReviewCommandReplies.class),
+                mock(ReviewEnded.class),
                 mock(ReviewRepository.class),
-                mock(ReviewItemRepository.class),
-                mock(ReviewFeedbackCounts.class));
+                new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
         Logger logger = (Logger) LoggerFactory.getLogger(ReviewCommandListener.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

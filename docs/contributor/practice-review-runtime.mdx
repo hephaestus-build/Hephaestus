@@ -29,7 +29,7 @@ A slow provider can thus take many attempts to finish a review.
 The practices of the review bound these attempts, because each one must end a new practice.
 An attempt that ends no practice spends a retry.
 
-`ReviewJob.spentAttempts()` subtracts all three, and every retry-budget check reads it.
+The run counts the attempts that spent a retry (`AgentRunFacts.spentAttempts`), and every retry-budget check reads that count.
 
 Admission locks the review before its job and assignment rows.
 Cancellation follows the same order and prevents later admission from publishing through the old attempt.
@@ -75,8 +75,10 @@ A retry runs under a new fence and reuses durable assignment state.
 Each review job points to one agent run (`agent_run`), which holds the job's lease.
 [Agent runs](./agent-runs.mdx) owns the run model: the claim, the epoch fence and the reaper.
 The sandbox that claims the run is the only writer of its lease, and its driver renews the lease while the run works.
-The job's attempt number is the run's claim epoch less one (`ReviewRunKind.attempt`).
-Every fenced write of the attempt names the run and the attempt.
+
+The number of an attempt is the epoch of its claim less one (`ReviewRunKind.attempt`). The claim stores it on the job.
+Every fenced write of the attempt names the attempt, and the run where the writer knows it.
+[Agent runs](./agent-runs.mdx#reviews) says when an attempt holds its job.
 
 `AgentRunReaper` takes back a run whose lease expired, on every server replica.
 `ReviewRunKind` moves the job in the same transaction, before the run is written.

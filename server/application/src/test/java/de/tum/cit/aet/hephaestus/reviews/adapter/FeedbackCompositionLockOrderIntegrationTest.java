@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -306,9 +306,10 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
     private void compose(OptOutRound round) {
         Result result = round.result();
         long developer = Objects.requireNonNull(round.scenario().account().getId());
-        sql.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','READY','Review this.',:at)")
+        sql.sql(
+                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                                + "created_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','READY','Review this.',:at)")
                 .param("id", round.feedback())
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
@@ -387,9 +388,10 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
         var on = onThread(scenario, ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE));
         Result result = data.result(on, ResultOutcome.NOT_MET, Instant.now());
         UUID feedback = UUID.randomUUID();
-        sql.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Review this.',:at,:at)")
+        sql.sql(
+                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                                + "created_at,delivered_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Review this.',:at,:at)")
                 .param("id", feedback)
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())

@@ -36,7 +36,8 @@ class FeedbackOutcomesTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
-    private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry, feedback, reviews);
+    private final CommandAnswers answers = mock(CommandAnswers.class);
+    private final FeedbackOutcomes outcomes = new FeedbackOutcomes(registry, feedback, reviews, answers);
 
     @Test
     void shouldObserveTheReviewsFirstDeliveryFromItsOccasionWhenItsFirstCopyIsPosted() {
@@ -319,10 +320,10 @@ class FeedbackOutcomesTest {
         outcomes.update(failed, FeedbackState.FAILED, null, null);
         outcomes.update(onPage, FeedbackState.WITHHELD, FeedbackStopReason.FEEDBACK_OFF, null);
 
-        verify(reviews).settledOnWork(1, prepared.getReviewId());
-        verify(reviews).settledOnWork(1, stopped.getReviewId());
-        verify(reviews, never()).settledOnWork(1, failed.getReviewId());
-        verify(reviews, never()).settledOnWork(1, onPage.getReviewId());
+        verify(answers).decidedOnWork(1, prepared.getReviewId());
+        verify(answers).decidedOnWork(1, stopped.getReviewId());
+        verify(answers, never()).decidedOnWork(1, failed.getReviewId());
+        verify(answers, never()).decidedOnWork(1, onPage.getReviewId());
     }
 
     @Test
@@ -334,8 +335,8 @@ class FeedbackOutcomesTest {
         outcomes.update(unmarked, FeedbackState.WITHHELD, FeedbackStopReason.WORK_COPY_OFF, null);
         outcomes.update(stillMarked, FeedbackState.WITHHELD, FeedbackStopReason.RESULT_MARKED_INCORRECT, null);
 
-        verify(reviews).settledOnWork(1, unmarked.getReviewId());
-        verify(reviews, never()).settledOnWork(1, stillMarked.getReviewId());
+        verify(answers).decidedOnWork(1, unmarked.getReviewId());
+        verify(answers, never()).decidedOnWork(1, stillMarked.getReviewId());
         assertThat(settled("withheld", "work_copy_off")).isZero();
     }
 

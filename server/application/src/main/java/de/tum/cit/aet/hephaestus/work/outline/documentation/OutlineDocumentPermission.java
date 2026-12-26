@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.outline.documentation;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -30,7 +30,7 @@ public class OutlineDocumentPermission {
     private final OutlineSources connections;
     private final GitProviderRegistry providers;
     private final PersonIdentityResolver identities;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final Removals removals;
     private final OutlineOriginPolicy origins;
 
@@ -39,7 +39,7 @@ public class OutlineDocumentPermission {
             OutlineSources connections,
             GitProviderRegistry providers,
             PersonIdentityResolver identities,
-            AccountDirectory accounts,
+            People accounts,
             Removals removals,
             OutlineOriginPolicy origins) {
         this.documents = documents;

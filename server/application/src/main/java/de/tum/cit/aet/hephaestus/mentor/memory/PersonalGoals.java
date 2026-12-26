@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
@@ -114,13 +113,13 @@ public class PersonalGoals {
 
     /** The export publisher already holds the owner and export source fence. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public AccountPersonalGoalExport.@Nullable Goal goalForExport(long accountId) {
+    public PersonalGoalExportAdapter.@Nullable Goal goalForExport(long accountId) {
         PersonalGoal goal = goals.findById(accountId).orElse(null);
         if (goal == null) return null;
         String words = goal.getWords();
         if (words == null) return null;
         Long workspace = goal.getWorkspaceId();
-        return new AccountPersonalGoalExport.Goal(
+        return new PersonalGoalExportAdapter.Goal(
                 words,
                 workspace == null
                         ? null

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewScopeSummaryDTO;
@@ -34,7 +35,7 @@ public class PracticeReviewCoverageService {
     static final int ESTIMATE_WINDOW_DAYS = 30;
     private final WorkspaceQueries workspaceQueries;
     private final WorkspaceCommands workspaceCommands;
-    private final ProductItemRepository items;
+    private final WorkItems items;
     private final MonitoredRepositoryQuery monitored;
     private final MembershipReviewSelection selections;
     private final ReviewRepositoryScope reviewRepositories;

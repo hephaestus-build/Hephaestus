@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmModelAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.aimodels.config.PersonalModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.platform.errors.ConfigAuditUnavailableException;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -30,9 +32,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * CRUD, pricing, and sharing for instance-owned LLM catalog models.
- *
- * <p>Audited on {@code auth_event} rather than {@code config_audit_event}: the config trail is
- * workspace-scoped and this catalog is global.
  */
 @Service
 @RequiredArgsConstructor
@@ -47,7 +46,7 @@ public class LlmModelService {
     private final WorkspaceSummaryQuery workspaceSummaries;
     private final WorkspaceModelAssignmentRepository modelAssignmentRepository;
     private final PersonalModelAssignmentRepository personalModelAssignments;
-    private final LlmModelAudit llmModelAudit;
+    private final AuditLog llmModelAudit;
     private final SystemSecrets secrets;
     private final ApplicationEventPublisher events;
 
@@ -131,7 +130,8 @@ public class LlmModelService {
             }
             throw new LlmModelSlugConflictException(connectionId, slug, e);
         }
-        llmModelAudit.modelCreated(saved.getId(), saved.getConnection().getId(), saved.getSlug());
+        llmModelAudit.adminAction(new AdminAction.ModelCreated(
+                saved.getId(), saved.getConnection().getId(), saved.getSlug()));
         return saved;
     }
 
@@ -163,7 +163,8 @@ public class LlmModelService {
         }
 
         LlmModel saved = modelRepository.saveAndFlush(model);
-        llmModelAudit.modelUpdated(saved.getId(), saved.getConnection().getId(), saved.getSlug());
+        llmModelAudit.adminAction(new AdminAction.ModelUpdated(
+                saved.getId(), saved.getConnection().getId(), saved.getSlug()));
         return saved;
     }
 
@@ -172,7 +173,8 @@ public class LlmModelService {
     public void recordCapability(Long id, String upstream, LlmProbeTarget target, LlmModelCapabilitiesDTO capability) {
         LlmModel model = storeCapability(id, upstream, target, capability);
         if (model != null)
-            llmModelAudit.modelUpdated(model.getId(), model.getConnection().getId(), model.getSlug());
+            llmModelAudit.adminAction(new AdminAction.ModelUpdated(
+                    model.getId(), model.getConnection().getId(), model.getSlug()));
     }
 
     /**
@@ -212,7 +214,8 @@ public class LlmModelService {
             throw LlmModelInUseException.ofWorkspaceAssignment(id);
         if (personalModelAssignments.existsByModelId(id)) throw LlmModelInUseException.ofPersonalSettings(id);
         modelRepository.delete(model);
-        llmModelAudit.modelDeleted(model.getId(), model.getConnection().getId(), model.getSlug());
+        llmModelAudit.adminAction(new AdminAction.ModelDeleted(
+                model.getId(), model.getConnection().getId(), model.getSlug()));
     }
 
     /**
@@ -249,7 +252,8 @@ public class LlmModelService {
         price.setEffectiveFrom(now);
 
         LlmModelPrice saved = priceRepository.save(price);
-        llmModelAudit.modelPriceChanged(modelId, saved.getPricingMode().name());
+        llmModelAudit.adminAction(new AdminAction.ModelPriceChanged(
+                modelId, saved.getPricingMode().name()));
         return saved;
     }
 
@@ -289,7 +293,10 @@ public class LlmModelService {
                 price.getNote());
         if (read != null) price.setPer1mCacheReadUsd(read);
         if (write != null) price.setPer1mCacheWriteUsd(write);
-        llmModelAudit.modelPriceCompleted(modelId, priceId, read != null, write != null);
+        if (!llmModelAudit.adminAction(
+                new AdminAction.ModelPriceCompleted(modelId, priceId, read != null, write != null))) {
+            throw new ConfigAuditUnavailableException("Could not record the model price repair.");
+        }
         events.publishEvent(new LlmModelPriceCompletedEvent(priceId));
         return price;
     }
@@ -352,7 +359,8 @@ public class LlmModelService {
         int workspaceCount = request.visibility() == ModelVisibility.GRANTED && request.workspaceIds() != null
                 ? new LinkedHashSet<>(request.workspaceIds()).size()
                 : 0;
-        llmModelAudit.modelSharingChanged(modelId, saved.getVisibility().name(), workspaceCount);
+        llmModelAudit.adminAction(new AdminAction.ModelSharingChanged(
+                modelId, saved.getVisibility().name(), workspaceCount));
         return saved;
     }
 

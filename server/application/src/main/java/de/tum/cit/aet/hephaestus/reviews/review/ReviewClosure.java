@@ -59,8 +59,6 @@ class ReviewClosure {
                 && memberships.existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(
                         workspace, id, List.of(ReviewItemState.JUDGED, ReviewItemState.REUSED)))
             events.publishEvent(new ReviewCompleted(id, workspace));
-        if (review.getChecks().has(Review.COMMENT_ANSWER))
-            events.publishEvent(new CommentRequestedReviewEnded(id, workspace));
         followUp.askIfOwed(review);
         // Last: it can take a person's write fence, which a send of feedback takes after the item that this end locked.
         tellEnded(review);

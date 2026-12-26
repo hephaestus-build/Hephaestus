@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.Receipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
@@ -63,7 +63,7 @@ class TeamSealCommitTest {
     private final TeamGuidanceReads guidance = mock(TeamGuidanceReads.class);
     private final FeedbackModeQuery feedbackModes = mock(FeedbackModeQuery.class);
     private final StoppedPractices stoppedPractices = mock(StoppedPractices.class);
-    private final ResultHolds holds = mock(ResultHolds.class);
+    private final Results holds = mock(Results.class);
     private final TeamGuidanceWrites writer = mock(TeamGuidanceWrites.class);
     private final TeamRedactionLock redaction = mock(TeamRedactionLock.class);
     private final TeamSealCommit commit = new TeamSealCommit(
@@ -74,11 +74,14 @@ class TeamSealCommitTest {
     private final UUID previous = UUID.randomUUID();
     private final UUID current = UUID.randomUUID();
     private final UUID earlier = UUID.randomUUID();
+    private final Map<UUID, Results.Held> held =
+            Map.of(current, new Results.Held.Stands(), earlier, new Results.Held.Stands());
     private final UUID requestId = UUID.randomUUID();
     private final MentorRequest request = mock(MentorRequest.class);
     private final MentorAttempt attempt = mock(MentorAttempt.class);
 
     TeamSealCommitTest() {
+        when(holds.holdForTeam(eq(WORKSPACE), eq(team), any(), any(), any())).thenReturn(held);
         when(feedbackModes.effectivePlaces(anyLong(), any())).thenAnswer(call -> {
             Collection<Long> practices = call.getArgument(1);
             return practices.stream()
@@ -149,7 +152,13 @@ class TeamSealCommitTest {
         when(writer.priorForTeam(WORKSPACE, team, PRACTICE))
                 .thenReturn(Optional.of(new TeamGuidanceWrites.Prior(UUID.randomUUID(), 4, 2, seen)));
         var sources = sources(version);
-        when(writer.revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 4, sources))
+        when(writer.revise(
+                        WORKSPACE,
+                        team,
+                        PRACTICE,
+                        "Plan a fallback route.",
+                        4,
+                        new TeamGuidanceWrites.HeldSources(sources, held)))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 5));
 
         var outcome = commit.writeGuidance(
@@ -157,9 +166,16 @@ class TeamSealCommitTest {
 
         assertThat(outcome).isEqualTo(ReviewOutcome.WRITTEN);
         var order = inOrder(holds, redaction, writer);
-        order.verify(holds).holdWithVersions(WORKSPACE, team, Set.of(version), Set.of(current, earlier), List.of());
+        order.verify(holds).holdForTeam(WORKSPACE, team, Set.of(version), Set.of(current, earlier), List.of());
         order.verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
-        order.verify(writer).revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 4, sources);
+        order.verify(writer)
+                .revise(
+                        WORKSPACE,
+                        team,
+                        PRACTICE,
+                        "Plan a fallback route.",
+                        4,
+                        new TeamGuidanceWrites.HeldSources(sources, held));
     }
 
     /**
@@ -176,7 +192,13 @@ class TeamSealCommitTest {
         when(writer.retire(WORKSPACE, team, 1, retire, 0))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
         var sources = sources();
-        when(writer.revise(WORKSPACE, team, 2, "Plan a fallback route.", 0, sources))
+        when(writer.revise(
+                        WORKSPACE,
+                        team,
+                        2,
+                        "Plan a fallback route.",
+                        0,
+                        new TeamGuidanceWrites.HeldSources(sources, held)))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 1));
 
         commit.writeGuidance(changing(
@@ -186,7 +208,14 @@ class TeamSealCommitTest {
         var order = inOrder(redaction, writer);
         order.verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
         order.verify(writer).retire(WORKSPACE, team, 1, retire, 0);
-        order.verify(writer).revise(WORKSPACE, team, 2, "Plan a fallback route.", 0, sources);
+        order.verify(writer)
+                .revise(
+                        WORKSPACE,
+                        team,
+                        2,
+                        "Plan a fallback route.",
+                        0,
+                        new TeamGuidanceWrites.HeldSources(sources, held));
         verify(redaction).share(TeamRedactionLock.Taker.TEAM_GUIDANCE_WRITER);
     }
 
@@ -224,7 +253,13 @@ class TeamSealCommitTest {
         when(writer.priorForTeam(WORKSPACE, team, PRACTICE))
                 .thenReturn(Optional.of(new TeamGuidanceWrites.Prior(UUID.randomUUID(), 7, 3, UUID.randomUUID())));
         var sources = sources();
-        when(writer.revise(WORKSPACE, team, PRACTICE, "Plan a fallback route.", 7, sources))
+        when(writer.revise(
+                        WORKSPACE,
+                        team,
+                        PRACTICE,
+                        "Plan a fallback route.",
+                        7,
+                        new TeamGuidanceWrites.HeldSources(sources, held)))
                 .thenReturn(new Receipt.Written(UUID.randomUUID(), UUID.randomUUID(), 8));
 
         assertThat(commit.writeGuidance(

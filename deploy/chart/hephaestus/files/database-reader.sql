@@ -278,7 +278,7 @@ DECLARE
         "agent_run": ["id", "workspace_id", "kind", "band", "concurrency_key", "state", "attempt", "lease_epoch",
             "leased_until", "available_at", "deadline", "stop_reason", "hold_reason", "start_within_seconds",
             "deferred_until", "created_at", "started_at", "ended_at"],
-        "review_job": ["id", "review_id", "workspace_id", "run_id", "handed_off_run_id", "trace_id", "status",
+        "review_job": ["id", "review_id", "workspace_id", "run_id", "attempt", "handed_off_run_id", "trace_id", "status",
             "processing_status", "cancellation_reason", "exit_code", "admission_attempt", "call_pool_id",
             "feedback_producer", "feedback_producer_reason", "submitted_at", "admitted_at", "started_at",
             "execution_started_at", "completed_at", "scan_call_until"],

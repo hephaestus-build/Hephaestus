@@ -51,7 +51,8 @@ class FeedbackRestoreCheckTest {
             JsonNodeFactory.instance.objectNode(),
             null,
             null,
-            Instant.EPOCH);
+            Instant.EPOCH,
+            false);
     private final FeedbackRestoreLookup lookup = mock(FeedbackRestoreLookup.class);
     private final DeliveryMarkers markers = workReader();
     private final DeliveryMarkers slackOnly = mock(DeliveryMarkers.class);
@@ -111,7 +112,8 @@ class FeedbackRestoreCheckTest {
                         .put("reconciles", UUID.randomUUID().toString()),
                 null,
                 null,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                false);
         // The planned line note is not expected: a reconciling check reads only the started summary.
         when(lookup.snapshot(WS, feedbackId, KEY, true, null))
                 .thenReturn(Optional.of(new FeedbackRestoreLookup.Snapshot(

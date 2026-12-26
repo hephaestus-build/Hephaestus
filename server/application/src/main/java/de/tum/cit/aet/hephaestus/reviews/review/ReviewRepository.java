@@ -8,19 +8,21 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import jakarta.persistence.LockModeType;
-import java.math.BigDecimal;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
 
@@ -68,10 +70,25 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
     Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** Those of the reviews that were created at {@code since} or later, without loading a review. */
-    @Query("SELECT r.id FROM Review r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.createdAt >= :since")
-    Set<UUID> findIdsCreatedSince(
-            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids, @Param("since") Instant since);
+    /**
+     * Those of the reviews whose results and feedback are context for a later review: the reviews created since the
+     * stored start of the review history, or all of them without a start. An earlier review can name people on its
+     * records whose words it did not copy, and a review that reads a record names its people again. So a later review
+     * reads none of them. Every other reader still finds them: an erasure, a withdrawal, a replacement, and the
+     * developer themselves.
+     *
+     * <p>Only an upgrade writes the start. Nothing else may write or delete that row: without it, reviews read the
+     * private records of the earlier reviews again.
+     *
+     * <p>The native query sees the pending changes of the named table. Without the hint it flushes the whole session of
+     * a caller that prepares feedback.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "review"))
+    @Query(
+            value = "SELECT r.id FROM review r WHERE r.workspace_id = :workspaceId AND r.id IN (:ids)"
+                    + " AND NOT EXISTS (SELECT 1 FROM review_history h WHERE r.created_at < h.since)",
+            nativeQuery = true)
+    Set<UUID> findIdsReadAsContext(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** Pins the first producer: the column is never written again, and the entity never writes it. */
     @Modifying
@@ -264,23 +281,16 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     void deleteTrialsOf(long workspaceId, long practiceId);
 
-    // A call counts its measured cost, or its upper bound while it has no price (agentruns.usage
-    // LlmUsageEventRepository.SPEND); a review with a call of neither has no known cost.
-    // A trial runs one practice, so its cost would pull the mean of a complete review down.
+    /**
+     * The reviews of this kind of item that completed since {@code since} and whose cost shows what a review costs. A
+     * trial runs one practice, so its cost would pull the mean of a complete review down.
+     */
     @Query(value = """
-        WITH costs AS (SELECT q.id,
-            sum(CASE WHEN u.cost_bound_usd IS NOT NULL AND (u.call_state='OPEN' OR u.pricing_state='UNPRICED')
-              THEN u.cost_bound_usd WHEN u.pricing_state<>'UNPRICED' THEN u.cost_usd END) AS cost,
-            bool_or(u.pricing_state='UNPRICED' AND u.cost_bound_usd IS NULL) AS unpriced
-          FROM review q JOIN item i ON i.id=q.item_id AND i.workspace_id=q.workspace_id
-          JOIN llm_usage_event u ON u.review_id=q.id AND u.workspace_id=q.workspace_id
-          WHERE q.workspace_id=:workspaceId AND i.kind=:itemKind AND q.origin<>'TRIAL'
-            AND q.status IN ('COMPLETE','PARTIAL')
-            AND q.completed_at>=:since GROUP BY q.id)
-        SELECT CASE WHEN bool_or(unpriced) THEN NULL ELSE avg(cost) END FROM costs
+        SELECT r.id FROM review r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
+        WHERE r.workspace_id = :workspaceId AND i.kind = :itemKind AND r.origin <> 'TRIAL'
+          AND r.status IN ('COMPLETE', 'PARTIAL') AND r.completed_at >= :since
         """, nativeQuery = true)
-    @Nullable
-    BigDecimal meanCostPerReviewUsd(long workspaceId, String itemKind, Instant since);
+    List<UUID> findCompletedSince(long workspaceId, String itemKind, Instant since);
 
     long countByWorkspaceIdAndOriginNotAndCreatedAtGreaterThanEqual(
             long workspaceId, ReviewOrigin origin, Instant since);

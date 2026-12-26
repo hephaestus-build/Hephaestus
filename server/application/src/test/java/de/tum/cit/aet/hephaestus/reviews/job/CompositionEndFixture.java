@@ -86,6 +86,7 @@ public final class CompositionEndFixture {
                 mock(ReviewAssignmentStore.class),
                 repairs,
                 capacity,
+                runs,
                 new ReviewCompositionResume(
                         receipts, jobs, mock(ReviewProducerPin.class), capacity, runs, reviewStart));
         var release = new CompositionInputsRelease(jobs, continuation);
@@ -98,6 +99,7 @@ public final class CompositionEndFixture {
         terminal = new ReviewJobTerminal(jobs, runs, continuation, events);
         outages = new ProviderOutages(reviewRuns, usage, capacity, meters);
 
+        when(runs.requireFacts(fence.run())).thenReturn(RuntimeJobTestData.facts(job, 0));
         when(jobs.findById(job.getId())).thenReturn(Optional.of(job));
         when(jobs.lockById(job.getId())).thenReturn(Optional.of(job));
         when(runs.end(eq(fence), any())).thenReturn(AgentRuns.EndOutcome.ENDED);
@@ -107,10 +109,11 @@ public final class CompositionEndFixture {
                     ReviewJobFixtures.withStatus(job, call.getArgument(1));
                     return 1;
                 });
-        when(jobs.failCompositionUnconfirmed(eq(job.getId()), eq(fence.runId()), eq(job.getAttempt()), any(), any()))
+        when(jobs.failCompositionUnconfirmed(
+                        eq(job.getId()), eq(fence.runId()), eq(job.getAttempt()), any(), any(), any()))
                 .thenAnswer(call -> {
                     ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
-                    job.dropReport(call.getArgument(4, RefusalOutcome.class));
+                    job.dropReport(call.getArgument(5, RefusalOutcome.class));
                     return 1;
                 });
         when(runs.continueAfter(eq(fence.run()), eq(fence.epoch()), eq(AgentRuns.Charge.SPEND), any(), any(), any()))

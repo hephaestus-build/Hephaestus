@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -54,8 +54,8 @@ import org.springframework.context.ApplicationEventPublisher;
 class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 42L;
-    private static final SourceConnection CONNECTION =
-            SourceConnectionFixtures.gitLab(7L, 99L, "https://gitlab.example.test");
+    private static final ActiveConnection CONNECTION =
+            ActiveConnectionFixtures.gitLab(7L, 99L, "https://gitlab.example.test");
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -85,7 +85,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     private ConversationContextLocks context;
 
     @Mock
-    private SourceConnections connections;
+    private RecordedConnections connections;
 
     @Mock
     private IdentityProviderLookup identityProviders;
@@ -117,7 +117,8 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     /** A workspace with an active connection whose monitors read the repositories 101, 102 and so on. */
     private Workspace workspaceWithMonitors(String... namesWithOwner) {
-        when(connections.findAll(WORKSPACE_ID)).thenReturn(List.of(CONNECTION));
+        when(connections.findAll(WORKSPACE_ID))
+                .thenReturn(List.of(ActiveConnectionFixtures.recorded(CONNECTION, ConnectionState.ACTIVE)));
         return monitoring(namesWithOwner);
     }
 
@@ -153,7 +154,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
 
     private void endConnection() {
         when(connections.find(WORKSPACE_ID, CONNECTION.connectionId()))
-                .thenReturn(Optional.of(SourceConnectionFixtures.withState(CONNECTION, ConnectionState.DISCONNECTED)));
+                .thenReturn(Optional.of(ActiveConnectionFixtures.recorded(CONNECTION, ConnectionState.DISCONNECTED)));
     }
 
     @Test

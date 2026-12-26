@@ -370,6 +370,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 throw new IllegalStateException("The held request " + lease.requestId() + " kept no work");
             }
             Objects.requireNonNull(rules).workKept(request, work);
+            endings.workKept(request, work.decision());
             return new CommitResult.WorkKept();
         }
         End end = first != null ? first : guarded != null ? guarded : End.of(outcome);

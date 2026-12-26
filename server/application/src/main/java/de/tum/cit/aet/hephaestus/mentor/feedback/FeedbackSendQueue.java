@@ -95,7 +95,7 @@ public class FeedbackSendQueue {
     @Transactional
     public void queue(Feedback row, FeedbackSendAction action, FeedbackSendState state) {
         if (state == FeedbackSendState.DONE) {
-            actions.cancelPendingWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
+            actions.withdrawWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
             return;
         }
         enqueue(row, posting(row, action), null);
@@ -218,7 +218,7 @@ public class FeedbackSendQueue {
         String outboxLane = action == FeedbackSendAction.RETRACT || action == FeedbackSendAction.READBACK
                 ? lane(feedbackId)
                 : target.map(value -> workLane(workspaceId, value)).orElseGet(() -> lane(feedbackId));
-        actions.cancelPendingWithKeyPrefix(workspaceId, ownerPrefix);
+        actions.withdrawWithKeyPrefix(workspaceId, ownerPrefix);
         var payload = mapper.createObjectNode().put("feedbackId", feedbackId.toString());
         if (onlyMarked) MarkRemovalScope.write(payload);
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);

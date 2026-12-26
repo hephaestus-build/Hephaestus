@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeReviewDigest;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRepository.ProblemStanding;
 import java.util.ArrayList;
 import java.util.Collection;

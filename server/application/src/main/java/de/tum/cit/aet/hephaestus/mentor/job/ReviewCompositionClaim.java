@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
@@ -28,13 +30,19 @@ import tools.jackson.databind.ObjectMapper;
 public class ReviewCompositionClaim {
     private static final String FIELD = "compositionClaim";
     private final ReviewJobRepository jobs;
+    private final AgentRuns runs;
     private final TransactionTemplate transactions;
     private final ObjectMapper mapper;
     private final ClusterLock locks;
 
     public ReviewCompositionClaim(
-            ReviewJobRepository jobs, TransactionTemplate transactions, ObjectMapper mapper, ClusterLock locks) {
+            ReviewJobRepository jobs,
+            AgentRuns runs,
+            TransactionTemplate transactions,
+            ObjectMapper mapper,
+            ClusterLock locks) {
         this.jobs = jobs;
+        this.runs = runs;
         this.transactions = transactions;
         this.mapper = mapper;
         this.locks = locks;
@@ -127,13 +135,16 @@ public class ReviewCompositionClaim {
         stored.put("runId", run.fence().runId().toString());
         stored.put("epoch", run.fence().epoch());
         stored.set("snapshot", mapper.valueToTree(snapshot));
-        Integer changed = transactions.execute(status -> jobs.saveCompositionClaim(
-                job.getId(),
-                run.fence().workspaceId(),
-                run.fence().runId(),
-                job.getAttempt(),
-                run.fence().epoch(),
-                mapper.writeValueAsString(stored)));
-        if (changed == null || changed != 1) throw new StaleRunException(run.fence());
+        transactions.executeWithoutResult(status -> {
+            int changed = jobs.saveCompositionClaim(
+                    job.getId(),
+                    run.fence().workspaceId(),
+                    run.fence().runId(),
+                    ReviewRunKind.attempt(run.fence().epoch()),
+                    mapper.writeValueAsString(stored));
+            if (changed != 1) throw new StaleRunException(run.fence());
+            // The job row first, then its run, as every writer of both takes them.
+            runs.requireCurrent(run.fence());
+        });
     }
 }

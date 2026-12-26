@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.granted;
 import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.sentToken;
 import static org.assertj.core.api.Assertions.assertThat;

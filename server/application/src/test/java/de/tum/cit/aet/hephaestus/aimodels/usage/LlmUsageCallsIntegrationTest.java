@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ServerAnswerFixture;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -40,7 +41,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -663,18 +663,20 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID call = UUID.randomUUID();
         jdbc.update(
                 """
-                INSERT INTO agent_run(id, workspace_id, holder, kind, band, concurrency_key, deadline,
+                INSERT INTO agent_run(id, workspace_id, account_id, holder, kind, band, concurrency_key, deadline,
                     state, started_at, lease_epoch, leased_until, authorization_stamp)
-                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour',
+                VALUES (?, ?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour',
                     'LEASED', now(), 3, now() + interval '1 minute', CAST(? AS jsonb))
                 """,
                 run,
                 workspaceId,
+                payer,
                 "place:" + UUID.randomUUID(),
                 personal ? "{\"account\":1}" : "{\"workspace\":1}");
         // The table owner seeds the attempt. The application role opens the call with no owner bound, as the proxy
         // does: row-level security hides the attempt from it, and the guard still finds the attempt's run.
-        UUID attempt = mentorAttempt(PostgreSQLTestContainer.ownerJdbc(), asker, reviewed, workspaceId, run);
+        UUID attempt = ServerAnswerFixture.mentorAttempt(
+                PostgreSQLTestContainer.ownerJdbc(), asker, reviewed, workspaceId, run);
         jdbc.update(
                 """
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt,
@@ -704,43 +706,13 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         if (personal) {
             assertThatThrownBy(
                             () -> jdbc.update("UPDATE llm_usage_event SET payer_account_id = NULL WHERE id = ?", call))
-                    .hasMessageContaining("ck_mentor_open_bounds");
+                    .hasMessageContaining("ck_llm_usage_personal_run_payer");
         }
         jdbc.update("UPDATE llm_usage_event SET call_state = 'ENDED' WHERE id = ?", call);
         assertThatThrownBy(() -> jdbc.update("UPDATE llm_usage_event SET lease_epoch = NULL WHERE id = ?", call))
                 .hasMessageContaining("ck_llm_usage_event_scope");
         jdbc.update("DELETE FROM agent_run WHERE id = ?", run);
         assertThat(row(call)).containsEntry("run_id", null).containsEntry("call_state", "ENDED");
-    }
-
-    /** A personal attempt of a review request that links {@code run}; it names a workspace when it works for one. */
-    private static UUID mentorAttempt(
-            JdbcTemplate owner, long account, long reviewed, @Nullable Long workspaceId, UUID run) {
-        Long item = owner.queryForObject(
-                """
-                INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'test.item', ?, now())
-                RETURNING id
-                """, Long.class, reviewed, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        UUID review = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,
-                    audience)
-                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL')
-                """, review, reviewed, item);
-        UUID request = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
-                    opened_at, deadline, owner_kind)
-                VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'RUNNING', now(), now() + interval '2 hours', 'PERSONAL')
-                """, request, account, UUID.randomUUID(), review, reviewed);
-        UUID attempt = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, workspace_id, run_id)
-                VALUES (?, ?, ?, 1, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '2 hours', now(), 'PERSONAL',
-                    ?, ?)
-                """, attempt, account, request, workspaceId, run);
-        return attempt;
     }
 
     /**

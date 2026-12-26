@@ -44,9 +44,7 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
             value = """
         SELECT r.id,r.origin,r.created_at AS createdAt,r.completed_at AS completedAt,
                r.status,
-               i.id AS itemId,i.kind,i.source_id AS sourceId,i.parent_id AS parentId,i.path,
-               CASE WHEN r.origin='EVENT' AND e.found_by IN ('WEBHOOK','SYNC') THEN e.occurred_at END AS eventAt,
-               COALESCE(r.origin='EVENT' AND e.name='scm.pull_request.merged',false) AS startedByMerge,
+               r.item_id AS itemId, r.event_id AS eventId,
                (SELECT MIN(c.posted_at) FROM feedback f JOIN feedback_copy c
                   ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
                 WHERE f.workspace_id=r.workspace_id AND f.review_id=r.id AND f.destination='ON_WORK'
@@ -56,8 +54,7 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
                   AND f.review_id=r.id AND f.destination='PRACTICE_PAGE'
                   AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstReadAt
-        FROM review r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id
-        LEFT JOIN item_event e ON e.id=r.event_id AND e.workspace_id=r.workspace_id AND e.item_id=r.item_id
+        FROM review r
         WHERE r.workspace_id=:workspaceId AND r.id IN (:ids) ORDER BY r.id::text
         """,
             nativeQuery = true)
@@ -89,21 +86,8 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
 
         long getItemId();
 
-        String getKind();
-
         @Nullable
-        Long getSourceId();
-
-        @Nullable
-        Long getParentId();
-
-        @Nullable
-        String getPath();
-
-        @Nullable
-        Instant getEventAt();
-
-        boolean getStartedByMerge();
+        UUID getEventId();
 
         @Nullable
         Instant getFirstPostedAt();

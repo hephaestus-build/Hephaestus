@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
@@ -32,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class ConversationSourceErasure implements ItemErasure {
     private static final ItemKind DOCUMENT = new ItemKind("docs.document");
+    private static final ItemKind THREAD = new ItemKind("chat.thread");
 
     private final ConversationBasis basis;
     private final ConversationRedaction redaction;
@@ -45,7 +45,7 @@ class ConversationSourceErasure implements ItemErasure {
         // A channel withdrawal already takes the answers that showed feedback through FeedbackErasure.
         // SlackChannelErasure applies its consent period and replay cutoff to the copying tool results, even
         // when no thread survives. Source ids alone cannot decide which of those answers to remove.
-        if (kind.equals(ThreadEvents.THREAD) && reason == Reason.REMOVED_HERE) return;
+        if (kind.equals(THREAD) && reason == Reason.REMOVED_HERE) return;
         // Refuse unknown sources so a new kind cannot silently keep its answers.
         if (!kind.equals(DOCUMENT))
             throw new IllegalArgumentException("Cannot find the answers that read an item of the kind " + kind.value());

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
@@ -39,7 +39,7 @@ public class WorkspaceLlmModelService {
     private final LlmModelPriceRepository instancePriceRepository;
     private final WorkspaceModelAssignmentRepository modelAssignmentRepository;
     private final InstanceLlmSettingsService instanceLlmSettingsService;
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
     private final SystemSecrets secrets;
 
     @Transactional(readOnly = true)

@@ -8,15 +8,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.Function;
+import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Takes back the runs whose lease expired, on the database clock, on every server replica at once. Each run is taken
  * back in its own transaction, together with its domain row, by a write that holds only while the lease is still
  * expired: of two replicas, one takes it back and the other changes nothing. One failing run cannot stop the runs
- * behind it. No leader, no registry: an expired lease is the whole fact.
+ * behind it. The row also tells every replica when to retry a failed handoff.
  */
 @Component
 @ConditionalOnServerRole
@@ -84,35 +81,71 @@ public class AgentRunReaper {
             fixedDelayString = "${hephaestus.agent.capacity.lease-renewal:25s}",
             initialDelayString = "${hephaestus.agent.capacity.lease-renewal:25s}")
     public void reap() {
-        for (AgentRunHandler handler : handlers.values()) {
-            String kind = handler.kind().name();
-            drain(skipped -> runs.findExpired(kind, skipped, timing.read()), row -> takeBack(handler, row));
-            drain(skipped -> runs.findOverdueQueued(kind, skipped, timing.read()), row -> endOverdue(handler, row));
+        try {
+            for (AgentRunHandler handler : handlers.values()) {
+                String kind = handler.kind().name();
+                drain(unwritten -> runs.findExpired(kind, unwritten, timing.read()), row -> takeBack(handler, row));
+                drain(
+                        unwritten -> runs.findOverdueQueued(kind, unwritten, timing.read()),
+                        row -> endOverdue(handler, row));
+            }
+        } catch (RuntimeException failure) {
+            meters.counter(AgentMetrics.AGENT_RUN_REAPER_FAILURE).increment();
+            throw failure;
         }
     }
 
-    /** Takes back one run after another; a run that fails is skipped until the next tick, and the rest go on. */
     private void drain(
-            Function<Set<UUID>, Optional<AgentRunRepository.ExpiredRow>> next,
+            IntFunction<Optional<AgentRunRepository.ExpiredRow>> next,
             Consumer<AgentRunRepository.ExpiredRow> takeBack) {
-        Set<UUID> failed = new HashSet<>();
+        int unwritten = 0;
         for (int i = 0; i < BATCH; i++) {
-            Optional<AgentRunRepository.ExpiredRow> row = next.apply(failed);
+            var row = next.apply(unwritten);
             if (row.isEmpty()) return;
             try {
                 takeBack.accept(row.get());
-            } catch (StaleRunException stale) {
-                // The conditional fence lost; the transaction rolled back every domain and successor write.
-                failed.add(row.get().getId());
-            } catch (RuntimeException e) {
-                failed.add(row.get().getId());
-                meters.counter(AgentMetrics.AGENT_RUN_REAPER_FAILURE).increment();
-                event(log.atWarn(), "agent.run.reaper.failed", row.get())
-                        .addKeyValue("error.type", e.getClass().getName())
-                        .setCause(e)
-                        .log("Run reaper failed on one run; it tries the run again next tick");
+            } catch (RuntimeException failure) {
+                try {
+                    retry(row.get(), failure);
+                } catch (RuntimeException writeFailure) {
+                    // The row is still at the front. If a peer takes it back, a displaced row waits one tick.
+                    unwritten++;
+                    writeFailure.addSuppressed(failure);
+                    failed(row.get(), writeFailure);
+                }
             }
         }
+    }
+
+    private void retry(AgentRunRepository.ExpiredRow row, RuntimeException failure) {
+        var scheduled = transactions.execute(status -> runs.retryReap(
+                row.getId(),
+                row.getWorkspaceId(),
+                row.getLeaseEpoch(),
+                row.getState(),
+                row.getReapFailures(),
+                timing.read()));
+        if (scheduled == null || scheduled.isEmpty()) {
+            if (!(failure instanceof StaleRunException)) failed(row, failure);
+            return;
+        }
+        var retry = scheduled.get();
+        meters.counter(AgentMetrics.AGENT_RUN_REAPER_FAILURE).increment();
+        event(retry.getPersistent() ? log.atError() : log.atWarn(), "agent.run.reaper.failed", row)
+                .addKeyValue("run.failed_at", retry.getFailedAt().getEpochSecond())
+                .addKeyValue("run.failures", row.getReapFailures() + 1)
+                .addKeyValue("run.retry_at", retry.getRetryAt())
+                .addKeyValue("error.type", failure.getClass().getName())
+                .setCause(failure)
+                .log("Run reaper could not take back the run and scheduled another try");
+    }
+
+    private void failed(AgentRunRepository.ExpiredRow row, RuntimeException failure) {
+        meters.counter(AgentMetrics.AGENT_RUN_REAPER_FAILURE).increment();
+        event(log.atWarn(), "agent.run.reaper.failed", row)
+                .addKeyValue("error.type", failure.getClass().getName())
+                .setCause(failure)
+                .log("Run reaper failed without scheduling another try");
     }
 
     private void takeBack(AgentRunHandler handler, AgentRunRepository.ExpiredRow row) {

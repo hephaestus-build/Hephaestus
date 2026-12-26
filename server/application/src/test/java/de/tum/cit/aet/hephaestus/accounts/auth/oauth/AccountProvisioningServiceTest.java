@@ -42,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -512,5 +513,76 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 .isInstanceOf(OAuth2AuthenticationException.class);
         verify(accountJitCreator, never()).create(any(), any());
         verify(identityRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "login, active, missing, accepted",
+        "same, active, missing, accepted",
+        "different, active, missing, identity_uncertain",
+        "login, unclaimed, missing, identity_uncertain",
+        "same, unclaimed, missing, identity_uncertain",
+        "login, active, malformed, accepted",
+        "different, active, malformed, identity_uncertain",
+        "login, active, 2026-06-01T00:05:00Z, accepted",
+        "login, active, 2026-06-01T00:05:00.000000001Z, identity_uncertain",
+        "same, active, 2026-06-01T00:05:01Z, identity_uncertain",
+        "different, active, 2026-06-01T00:05:00Z, conflict",
+        "login, unclaimed, 2026-05-01T00:00:00Z, accepted"
+    })
+    void shouldCheckProviderAccountAgeBeforeSigningInOrLinking(
+            String mode, String state, String creation, String expected) {
+        var owner = state.equals("active") ? new Account("Ada") : Account.unclaimed("Ada");
+        owner.setId(42L);
+        var stored = linkOn(owner);
+        stored.setId(17L);
+        stored.setLinkedAt(NOW);
+        when(identityRepository.findByExactKey(PROVIDER_ID, "sub-1", "")).thenReturn(List.of(stored));
+        if (state.equals("unclaimed") && expected.equals("accepted"))
+            when(people.claim(any())).thenReturn(42L);
+        var intent = switch (mode) {
+            case "same" -> AuthIntentCookie.Intent.link(42L, null);
+            case "different" -> AuthIntentCookie.Intent.link(99L, null);
+            default -> AuthIntentCookie.Intent.login(null, null);
+        };
+        var user = creation.equals("missing")
+                ? principal()
+                : new DefaultOAuth2User(
+                        List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                        Map.of("id", "sub-1", "created_at", creation),
+                        "id");
+        switch (expected) {
+            case "accepted" ->
+                assertThat(service.resolveOrProvision("github", "sub-1", user, intent)
+                                .account()
+                                .getId())
+                        .isEqualTo(42L);
+            case "conflict" ->
+                assertThatThrownBy(() -> service.resolveOrProvision("github", "sub-1", user, intent))
+                        .isInstanceOf(AccountLinkConflictException.class);
+            default ->
+                assertThatThrownBy(() -> service.resolveOrProvision("github", "sub-1", user, intent))
+                        .isInstanceOfSatisfying(
+                                OAuth2AuthenticationException.class,
+                                e -> assertThat(e.getError().getErrorCode()).isEqualTo(expected));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "BLOCKED, account_blocked",
+        "DELETED, identity_processing_suppressed",
+        "UNCLAIMED, identity_processing_suppressed",
+        "missing, identity_processing_suppressed"
+    })
+    void shouldUseTheLockedAccountStatusToRefuseSignIn(String status, String code) {
+        existingLink();
+        when(accountRepository.lockStatusForUpdate(9L))
+                .thenReturn(status.equals("missing") ? Optional.empty() : Optional.of(status));
+        assertThatThrownBy(() -> service.resolveOrProvision("github", "777", principal(), null))
+                .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        e -> assertThat(e.getError().getErrorCode()).isEqualTo(code));
+        verify(identityRepository, never()).touchLastLogin(any(), any());
     }
 }

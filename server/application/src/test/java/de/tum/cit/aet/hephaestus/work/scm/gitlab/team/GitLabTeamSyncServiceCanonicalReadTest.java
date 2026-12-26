@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.team;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,8 +12,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -106,7 +106,7 @@ class GitLabTeamSyncServiceCanonicalReadTest {
 
     @Test
     void shouldStoreThePathThatGitLabReportsForTheIdOfTheConnectedGroup() {
-        SourceConnection source = gitLab(7L, 42L, "https://gitlab.example.com");
+        ActiveConnection source = gitLab(7L, 42L, "https://gitlab.example.com");
         when(organizationLinks.connectedGroup(3L)).thenReturn(Optional.of(source));
         when(organizationLinks.storeGroupPath(3L, source.fencingToken(), "course/renamed"))
                 .thenReturn(true);
@@ -132,7 +132,8 @@ class GitLabTeamSyncServiceCanonicalReadTest {
     @Test
     void shouldKeepTheStoredPathWithoutAReadWhileGitLabRefusesTheToken() {
         when(organizationLinks.connectedGroup(3L))
-                .thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.example.com", new Health(true, false))));
+                .thenReturn(Optional.of(
+                        gitLab(7L, 42L, "https://gitlab.example.com", ConnectionProblemType.CREDENTIAL_REFUSED)));
 
         assertThat(service.refreshGroupPath(3L)).isFalse();
 

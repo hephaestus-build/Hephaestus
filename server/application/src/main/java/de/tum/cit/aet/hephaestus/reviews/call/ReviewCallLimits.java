@@ -119,8 +119,9 @@ class ReviewCallLimits implements AttemptCallLimits {
      * may pass it once.
      */
     private void requireWithinAttemptWork(ReviewJobCall job, CallAttempt attempt) {
-        // A row that moved to another attempt counts that attempt's calls; the lease refuses this one's.
-        if (job.attempt() != attempt.number()) return;
+        // This attempt no longer holds the job: the lease refuses its call.
+        UUID runId = attempt.runId();
+        if (runId == null || !job.isHeldBy(runId, attempt.number())) return;
         long practices = job.input().assignments().size();
         var used = usage.reviewAttemptWork(job.workspaceId(), job.id(), attempt.number());
         if (used.calls() >= WORK_MARGIN * practices * practiceReview.practiceModelCalls()

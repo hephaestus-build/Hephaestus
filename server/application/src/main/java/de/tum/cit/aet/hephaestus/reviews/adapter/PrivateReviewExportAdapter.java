@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportRepository.ObservationRow;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportRepository.P
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,20 +17,20 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** The export holds no observation of a version that ended, also before the job that deletes such results ran. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class PrivateReviewExportAdapter implements AccountPrivateReviewExport {
+public class PrivateReviewExportAdapter {
     private final PrivateReviewExportRepository reviews;
     private final ReviewRepository reviewed;
     private final ReviewContentStates contentStates;
     private final WorkspaceSummaryQuery workspaces;
     private final ReviewPracticeQueries practices;
 
-    @Override
     public List<Observation> observations(long accountId) {
         var rows = available(reviews.findObservations(accountId));
         var named = workspaces.findAllByIds(
@@ -85,5 +85,26 @@ class PrivateReviewExportAdapter implements AccountPrivateReviewExport {
                 if (name != null) names.put(version.id(), name);
             }
         return names;
+    }
+
+    /**
+     * One observation, oldest first. It is about the captured work, and names no person.
+     *
+     * @param versionId the captured version that the review read, as the export's captured work names it
+     * @param problems what each problem of the observation says
+     */
+    public record Observation(
+            String workspace,
+            UUID reviewId,
+            @Nullable String versionId,
+            String practice,
+            String outcome,
+            @Nullable String summary,
+            @Nullable String explanation,
+            List<String> problems,
+            Instant recordedAt) {
+        public Observation {
+            problems = List.copyOf(problems);
+        }
     }
 }

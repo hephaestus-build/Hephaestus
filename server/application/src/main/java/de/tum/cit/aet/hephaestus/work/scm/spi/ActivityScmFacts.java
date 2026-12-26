@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The SCM mirror rows that activity records and shows. Activity rows reference mirrored users and repositories, and
@@ -24,20 +23,4 @@ public interface ActivityScmFacts {
     Optional<User> member(long workspaceId, String login, long providerId);
 
     List<Team> organizationTeams(long organizationId);
-
-    /**
-     * Who resolved a review thread, who opened its pull request, and in which repository; empty when the mirror has no
-     * such thread.
-     */
-    Optional<ThreadFacts> reviewThread(long threadId);
-
-    /**
-     * @param repositoryId {@code null} when the thread's pull request or its repository is missing
-     * @param resolvedById {@code null} when the mirror does not know who resolved the thread
-     * @param pullRequestAuthorId {@code null} when the pull request or its author is missing
-     */
-    record ThreadFacts(
-            @Nullable Long repositoryId,
-            @Nullable Long resolvedById,
-            @Nullable Long pullRequestAuthorId) {}
 }

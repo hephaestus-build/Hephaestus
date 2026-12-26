@@ -364,6 +364,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
                     .reviewId(reviewId)
+                    .itemKind("scm.pull_request")
                     .itemId(itemId)
                     .developerId(developerId)
                     .destination(
@@ -531,6 +532,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
                     .reviewId(reviewId)
+                    .itemKind("scm.pull_request")
                     .itemId(itemId)
                     .developerId(developerId)
                     .destination(index % 2 == 0 ? FeedbackDestination.PRACTICE_PAGE : FeedbackDestination.CONVERSATION)
@@ -1609,6 +1611,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(destination)

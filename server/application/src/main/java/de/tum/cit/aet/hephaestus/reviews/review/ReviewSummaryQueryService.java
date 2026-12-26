@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVer
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeScriptRunDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScriptQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -77,6 +79,7 @@ public class ReviewSummaryQueryService {
     private final ReviewProgressService progressService;
     private final ReviewReferences pageReferences;
     private final ReviewFeedbackCounts feedbackCounts;
+    private final FeedbackOfResults decisions;
 
     public Review require(long ws, UUID id) {
         return reviews.findByIdAndWorkspaceId(id, ws)
@@ -116,21 +119,38 @@ public class ReviewSummaryQueryService {
         return reviews.countMatching(workspaceId, filter, accountId, pageReferences.teamContent(workspaceId));
     }
 
-    public ReviewRefDTO ref(Review review) {
-        return ref(review, item(review));
+    /** The caller admitted the review on the reader's own practice page. */
+    public ReviewRefDTO ownRef(Review review) {
+        return ref(
+                review,
+                item(review),
+                decisions(review.getWorkspaceId(), List.of(review), true).get(review.getId()));
+    }
+
+    private Map<UUID, FeedbackAfterReviewDTO> decisions(long workspaceId, Collection<Review> page, boolean own) {
+        var ids = page.stream()
+                .filter(TeamAudience::shown)
+                .filter(review -> review.getKind() == ReviewKind.ITEM
+                        && review.getOrigin() != ReviewOrigin.TRIAL
+                        && review.getStatus().isTerminal())
+                .map(Review::getId)
+                .toList();
+        return decisions.afterReviews(workspaceId, ids, own);
     }
 
     /** Each review's reference, keyed by review id, with the reviewed work of all of them read at once. */
-    public Map<UUID, ReviewRefDTO> refs(long workspaceId, Collection<Review> reviews) {
+    public Map<UUID, ReviewRefDTO> refs(long workspaceId, Collection<Review> reviews, boolean own) {
+        var outcomes = decisions(workspaceId, reviews, own);
         var items = pageReferences.items(
                 workspaceId, reviews.stream().map(Review::getItemId).distinct().toList());
         Map<UUID, ReviewRefDTO> refs = new LinkedHashMap<>();
-        reviews.forEach(review ->
-                refs.put(review.getId(), ref(review, Objects.requireNonNull(items.get(review.getItemId())))));
+        reviews.forEach(review -> refs.put(
+                review.getId(),
+                ref(review, Objects.requireNonNull(items.get(review.getItemId())), outcomes.get(review.getId()))));
         return refs;
     }
 
-    private static ReviewRefDTO ref(Review review, ItemRefDTO item) {
+    private static ReviewRefDTO ref(Review review, ItemRefDTO item, @Nullable FeedbackAfterReviewDTO outcome) {
         return new ReviewRefDTO(
                 review.getId(),
                 review.getKind(),
@@ -139,7 +159,8 @@ public class ReviewSummaryQueryService {
                 review.getOrigin(),
                 review.getStatus(),
                 review.getCreatedAt(),
-                review.getCompletedAt());
+                review.getCompletedAt(),
+                outcome);
     }
 
     public ReviewDTO view(long ws, UUID id) {
@@ -223,6 +244,7 @@ public class ReviewSummaryQueryService {
                             shown ? practices : List.of(),
                             shown ? reads.resultCounts(review, null) : null,
                             feedback,
+                            shown ? reads.outcomes.get(review.getId()) : null,
                             Math.toIntExact(jobs.values().stream()
                                     .mapToLong(Long::longValue)
                                     .sum()),
@@ -277,6 +299,7 @@ public class ReviewSummaryQueryService {
 
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
         final Map<UUID, ReviewFeedbackCountsDTO> feedback;
+        final Map<UUID, FeedbackAfterReviewDTO> outcomes;
         final ReviewReferences.PageRefs refs;
         final Map<UUID, ReviewProgressDTO> progress;
         /** The setup of each review that a setup started; a deleted setup is not here, and its reviews keep none. */
@@ -331,6 +354,7 @@ public class ReviewSummaryQueryService {
             if (!scans.isEmpty())
                 reviews.scanResultCounts(ws, scans, teams, ended).forEach(this::addResults);
             // The member routes show the feedback states that a developer can see.
+            outcomes = decisions(ws, page, false);
             feedback = feedbackCounts.byReview(ws, ids, content == null ? TeamContent.NONE : content, onMemberRoutes);
             refs = pageReferences.read(ws, page, content);
             var setupIds = page.stream()
@@ -480,6 +504,7 @@ public class ReviewSummaryQueryService {
                 s.practices(),
                 s.results(),
                 s.feedback(),
+                s.feedbackAfterReview(),
                 s.jobCount(),
                 s.activeJobCount(),
                 s.model(),

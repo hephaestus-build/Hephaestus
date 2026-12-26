@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The switch of the public usage page and its withdrawals (ADR 0153 decisions 13 to 16). Each change and its audit
@@ -37,7 +36,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
 
     private final InstanceSettingsRepository settings;
     private final AccountIssuanceHolds accounts;
-    private final Optional<AuthEventLogger> audit;
+    private final AuditLog audit;
     private final boolean configuredDefault;
 
     private volatile boolean lastKnownAllowed;
@@ -45,7 +44,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     PublicUsagePolicyService(
             InstanceSettingsRepository settings,
             AccountIssuanceHolds accounts,
-            Optional<AuthEventLogger> audit,
+            AuditLog audit,
             @Value("${hephaestus.public-usage.enabled:false}") boolean configuredDefault) {
         this.settings = settings;
         this.accounts = accounts;
@@ -102,9 +101,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
         var row = lockedRow();
         row.setPublicUsageAllowed(allowed);
         settings.saveAndFlush(row);
-        record(
-                AuthEvent.EventType.PUBLIC_USAGE_CHANGED,
-                JsonMapper.shared().createObjectNode().put("allowed", allowed).toString());
+        record(new AdminAction.PublicUsageChanged(CurrentAccount.requireId(), allowed));
         return read(Optional.of(row));
     }
 
@@ -117,13 +114,8 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
         if (!row.getPublicUsageWithdrawn().contains(entry)) {
             row.getPublicUsageWithdrawn().add(entry);
             settings.saveAndFlush(row);
-            record(
-                    AuthEvent.EventType.PUBLIC_USAGE_WITHDRAWN,
-                    JsonMapper.shared()
-                            .createObjectNode()
-                            .put("period", period.key())
-                            .put("figure", figure == null ? null : figure.name())
-                            .toString());
+            record(new AdminAction.PublicUsageWithdrawn(
+                    CurrentAccount.requireId(), period.key(), figure == null ? null : figure.name()));
         }
         return read(Optional.of(row));
     }
@@ -156,15 +148,9 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     }
 
     /** Stages the audit event in this transaction; a change that cannot be audited does not commit. */
-    private void record(AuthEvent.EventType type, String details) {
-        audit.ifPresent(logger -> {
-            boolean staged = logger.event(type, AuthEvent.Result.SUCCESS)
-                    .actingAccount(CurrentAccount.requireId())
-                    .details(details)
-                    .recordInCurrentTransaction();
-            if (!staged) {
-                throw new IllegalStateException("The audit event of a public usage change could not be recorded");
-            }
-        });
+    private void record(AdminAction action) {
+        if (!audit.adminAction(action)) {
+            throw new IllegalStateException("The audit event of a public usage change could not be recorded");
+        }
     }
 }

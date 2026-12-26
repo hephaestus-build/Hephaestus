@@ -97,6 +97,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
                 .reviewId(result.getReviewId())
+                .itemKind(scenario.item().getKind().value())
                 .itemId(scenario.item().getId())
                 .developerId(developerId)
                 .destination(FeedbackDestination.PRACTICE_PAGE)

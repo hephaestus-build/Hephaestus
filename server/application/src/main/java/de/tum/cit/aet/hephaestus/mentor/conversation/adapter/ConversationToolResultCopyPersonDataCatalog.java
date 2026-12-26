@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)
-public class ConversationToolResultCopyPersonDataCatalog implements PersonDataCatalog {
+public class ConversationToolResultCopyPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ConversationRedaction redaction;

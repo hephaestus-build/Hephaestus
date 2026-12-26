@@ -4,7 +4,6 @@ Mentor ConversationEntryService x1
 Mentor ConversationService x1
 Mentor MentorWorkspaceErasure x1
 Mentor Producer x1
-Mentor SlackChannelLocks x1
 Mentor SlackChannelMessageHandler x1
 Mentor SlackIngestService x3
 Mentor SlackMessageService x6

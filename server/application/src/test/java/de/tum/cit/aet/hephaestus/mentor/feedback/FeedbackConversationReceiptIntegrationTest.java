@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -606,7 +607,7 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                 .findFirst()
                 .orElseThrow();
 
-        var exported = copiesStep.export(copiesStep.select(person), person);
+        var exported = PersonDataBundles.records(copiesStep, copiesStep.select(person), person);
 
         assertThat(exported.toString())
                 .as("the delivered receipt is in the person export")

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import java.util.List;
 
 public interface ConversationPracticeQuery {

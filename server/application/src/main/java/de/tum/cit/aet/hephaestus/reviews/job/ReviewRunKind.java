@@ -154,12 +154,10 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         return ReviewAttemptNumber.ofEpoch(epoch);
     }
 
-    /**
-     * The job's attempt number in SQL, over its run {@code r}: the attempt that runs or ran last, or, while the run
-     * waits, the number its next claim takes.
-     */
-    public static final String ATTEMPT_OF_RUN =
-            "(CASE WHEN r.state = 'QUEUED' THEN r.lease_epoch ELSE r.lease_epoch - 1 END)";
+    /** How many attempts of the job spent a retry, as its run counts them. */
+    private int spentAttempts(ReviewJob job) {
+        return runs.requireFacts(job.run()).spentAttempts();
+    }
 
     /**
      * Whether an admitted attempt goes on to the run that composes its feedback. A trial never composes (ADR 0118), and
@@ -213,11 +211,11 @@ public class ReviewRunKind implements WorkspaceRunHandler {
     @Override
     public LossOutcome lost(AgentRunFence lost) {
         ReviewJob job = jobs.lockByRun(lost.runId(), lost.workspaceId())
-                .filter(found -> holds(found, lost))
+                .filter(found -> found.isHeldBy(lost))
                 .orElse(null);
         if (job == null) return new Requeue();
         // The lost lease spends one retry, which the run counts once the reaper writes it.
-        int spent = job.spentAttempts() + 1;
+        int spent = spentAttempts(job) + 1;
         if (!ResultAdmissionService.isAdmitted(job)
                 && spent > capacity.reviewRetries() + (assignments.hasStaged(job) ? 1 : 0)) {
             jobs.transitionStatusOwnedBy(
@@ -279,11 +277,11 @@ public class ReviewRunKind implements WorkspaceRunHandler {
                     job.getId(),
                     ReviewJobStatus.FAILED,
                     now,
-                    RunnerEnd.retriesExhausted(job),
+                    RunnerEnd.retriesExhausted(job, spentAttempts(job)),
                     Set.of(ReviewJobStatus.QUEUED));
             return;
         }
-        if (!queued && (job.getStatus() != ReviewJobStatus.RUNNING || job.getAttempt() != attempt(lastEpoch))) return;
+        if (!queued && !job.isHeldBy(run.id(), attempt(lastEpoch))) return;
 
         if (ResultAdmissionService.isAdmitted(job) && !composes(job)) {
             // Its seal was its last step: nothing was due after it, so no destination stays unconfirmed.
@@ -298,7 +296,12 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         if (ResultAdmissionService.isAdmitted(job)) {
             // Its results stay. Settlement closes the review as partial: nothing confirms each destination's decision.
             jobs.failCompositionUnconfirmed(
-                    job.getId(), run.id(), job.getAttempt(), now, RefusalOutcome.COMPOSITION_UNCONFIRMED);
+                    job.getId(),
+                    run.id(),
+                    job.getAttempt(),
+                    job.getStatus(),
+                    now,
+                    RefusalOutcome.COMPOSITION_UNCONFIRMED);
             // Counted and logged once the reaper's take-back commits; a run that another replica took back rolls this
             // back.
             var counter = compositionUnconfirmed(reason);
@@ -333,10 +336,10 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         receipts.holdCopyAdmission();
         jobs.lockParentOfJob(jobId);
         ReviewJob job = jobs.lockById(jobId).orElse(null);
-        if (job == null || !holds(job, fence)) return false;
+        if (job == null || !job.isHeldBy(fence)) return false;
         if (jobs.requeueRunning(jobId, fence.runId(), attempt(fence.epoch())) == 0) return false;
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
-        Duration wait = charge == AgentRuns.Charge.SPEND ? AgentRuns.backoff(job.spentAttempts() + 1) : delay;
+        Duration wait = charge == AgentRuns.Charge.SPEND ? AgentRuns.backoff(spentAttempts(job) + 1) : delay;
         if (!runs.requeue(fence, charge, wait, hold))
             throw new IllegalStateException("The attempt's run moved under its lock");
         return true;
@@ -356,7 +359,7 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         receipts.holdCopyAdmission();
         jobs.lockParentOfJob(jobId);
         ReviewJob job = jobs.lockById(jobId).orElse(null);
-        if (job == null || !holds(job, fence)) return Optional.empty();
+        if (job == null || !job.isHeldBy(fence)) return Optional.empty();
         if (!job.isLegacyProducer())
             throw new IllegalStateException("A review whose producer is not LEGACY never composes");
         if (runs.end(fence, AgentRunStopReason.HANDED_OFF) != AgentRuns.EndOutcome.ENDED) return Optional.empty();
@@ -380,11 +383,11 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         receipts.holdCopyAdmission();
         jobs.lockParentOfJob(jobId);
         var job = jobs.lockById(jobId).orElse(null);
-        if (job == null || !holds(job, fence) || !ResultAdmissionService.isAdmitted(job)) return false;
+        if (job == null || !job.isHeldBy(fence) || !ResultAdmissionService.isAdmitted(job)) return false;
         if (runs.end(fence, AgentRunStopReason.FAILED) != AgentRuns.EndOutcome.ENDED) return false;
         var ended = fence.run();
         var wait =
-                charge == AgentRuns.Charge.SPEND || delay == null ? AgentRuns.backoff(job.spentAttempts() + 1) : delay;
+                charge == AgentRuns.Charge.SPEND || delay == null ? AgentRuns.backoff(spentAttempts(job) + 1) : delay;
         var next = runs.continueAfter(ended, fence.epoch(), charge, wait, null, ReviewCompositionBasis.RETENTION);
         if (jobs.queueOnNextRun(jobId, fence.runId(), job.getAttempt(), next.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock");
@@ -404,9 +407,14 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         receipts.holdCopyAdmission();
         jobs.lockParentOfJob(jobId);
         var job = jobs.lockById(jobId).orElse(null);
-        if (job == null || !holds(job, fence) || !ResultAdmissionService.isAdmitted(job)) return false;
+        if (job == null || !job.isHeldBy(fence) || !ResultAdmissionService.isAdmitted(job)) return false;
         if (jobs.failCompositionUnconfirmed(
-                        jobId, fence.runId(), job.getAttempt(), Instant.now(), RefusalOutcome.PROVIDER_UNAVAILABLE)
+                        jobId,
+                        fence.runId(),
+                        job.getAttempt(),
+                        ReviewJobStatus.RUNNING,
+                        Instant.now(),
+                        RefusalOutcome.PROVIDER_UNAVAILABLE)
                 == 0) return false;
         repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.PROVIDER.name());
         ReviewJobTerminal.endRun(runs, fence, ReviewJobStatus.FAILED);
@@ -420,9 +428,9 @@ public class ReviewRunKind implements WorkspaceRunHandler {
     public LossOutcome continueExpiredComposition(AgentRunFence fence) {
         var job = jobs.lockByRun(fence.runId(), fence.workspaceId()).orElse(null);
         // A stale reaper may find no domain after the winner relinked it. Let the run CAS decide that race first.
-        var delay = job == null ? Duration.ZERO : AgentRuns.backoff(job.spentAttempts() + 1);
+        var delay = job == null ? Duration.ZERO : AgentRuns.backoff(spentAttempts(job) + 1);
         var next = runs.continueExpired(fence, delay, null, ReviewCompositionBasis.RETENTION);
-        if (job == null || !holds(job, fence))
+        if (job == null || !job.isHeldBy(fence))
             throw new IllegalStateException("The expired composition's domain does not hold its run");
         if (jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), next.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock");
@@ -440,9 +448,9 @@ public class ReviewRunKind implements WorkspaceRunHandler {
     @Transactional(propagation = Propagation.MANDATORY)
     public LossOutcome continueOverdueComposition(AgentRunFence fence) {
         var job = jobs.lockByRun(fence.runId(), fence.workspaceId()).orElse(null);
-        if (job == null || !holds(job, fence) || !ResultAdmissionService.isAdmitted(job)) return new End();
+        if (job == null || !job.isHeldBy(fence) || !ResultAdmissionService.isAdmitted(job)) return new End();
         var next = runs.continueOverdue(
-                fence, AgentRuns.backoff(job.spentAttempts() + 1), null, ReviewCompositionBasis.RETENTION);
+                fence, AgentRuns.backoff(spentAttempts(job) + 1), null, ReviewCompositionBasis.RETENTION);
         if (jobs.queueOnNextRun(job.getId(), fence.runId(), job.getAttempt(), next.id()) == 0)
             throw new IllegalStateException("The attempt's job moved under its lock");
         reviewStart.requeue(job.getWorkspaceId(), job.getReviewId());
@@ -492,20 +500,13 @@ public class ReviewRunKind implements WorkspaceRunHandler {
                 lease.leasedAt().plus(properties.compositionTimeout()).plus(COMPOSITION_CLOSE_WINDOW));
     }
 
-    /** Whether the claim of {@code fence} still runs the job. */
-    static boolean holds(ReviewJob job, AgentRunFence fence) {
-        return job.getStatus() == ReviewJobStatus.RUNNING
-                && job.getRunId().equals(fence.runId())
-                && job.getAttempt() == attempt(fence.epoch());
-    }
-
     /**
      * Whether a running job that is not admitted may spend one more retry: one more than the limit for a review with
      * staged results, whose next attempt only seals and withholds them.
      */
     boolean mayRetry(ReviewJob job) {
         if (ResultAdmissionService.isAdmitted(job)) return false;
-        return job.spentAttempts() < capacity.reviewRetries() + (assignments.hasStaged(job) ? 1 : 0);
+        return spentAttempts(job) < capacity.reviewRetries() + (assignments.hasStaged(job) ? 1 : 0);
     }
 
     /**
@@ -515,8 +516,9 @@ public class ReviewRunKind implements WorkspaceRunHandler {
      */
     boolean retriesExhausted(ReviewJob job, boolean staged) {
         int limit = capacity.reviewRetries();
+        int spent = spentAttempts(job);
         return ResultAdmissionService.isAdmitted(job)
-                ? job.spentAttempts() >= limit + WITHHOLD_ATTEMPTS
-                : job.spentAttempts() > limit + (staged ? 1 : 0);
+                ? spent >= limit + WITHHOLD_ATTEMPTS
+                : spent > limit + (staged ? 1 : 0);
     }
 }

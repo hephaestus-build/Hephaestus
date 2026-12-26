@@ -99,7 +99,7 @@ public class CompositionController {
             var finished = EnumSet.noneOf(FeedbackDestination.class);
             finished.addAll(request.finished());
             var deadline = notAfter(composing);
-            boolean last = closing.lastAttempt(composing.job());
+            boolean last = closing.lastAttempt(composing.identity());
             return sessions.next(composing.job(), composing.identity(), finished)
                     .map(next -> switch (next) {
                         case CompositionSessions.Session session -> {

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
@@ -57,6 +58,7 @@ public class IssueDetailSource implements ContentSource {
     private final ScmConversationWorkQuery work;
     private final ConversationContextQueryRepository queryRepository;
     private final IssueCommentRepository commentRepository;
+    private final IssueRepository issueRepository;
     private final ObjectMapper objectMapper;
 
     /** The on-demand key of one issue's detail, published as the {@code resource} of its rows. */
@@ -222,6 +224,10 @@ public class IssueDetailSource implements ContentSource {
         Integer subIssuesCompleted = issue.getSubIssuesCompleted();
         if (subIssuesCompleted != null) {
             subIssues.put("completed", subIssuesCompleted);
+        } else if (subIssuesTotal != null) {
+            // The stored children give the count only if none of them is missing.
+            var children = issueRepository.countChildrenByParentIssueId(issue.getId(), Issue.State.CLOSED);
+            if (children.getTotal() == subIssuesTotal) subIssues.put("completed", children.getCompleted());
         }
         putRelatedList(
                 subIssues,

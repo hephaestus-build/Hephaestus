@@ -67,8 +67,9 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
         var capacity = mock(AgentCapacityProperties.class);
         lenient().when(capacity.reviewRetries()).thenReturn(5);
         when(runs.capacity()).thenReturn(capacity);
+        lenient().when(runs.requireFacts(job.run())).thenReturn(RuntimeJobTestData.facts(job, 0));
         when(jobs.lockParentForQueuedClaim(job.getRunId())).thenReturn(Optional.of(job.getReviewId()));
-        when(jobs.lockQueuedByRun(job.getRunId(), job.getWorkspaceId())).thenReturn(Optional.of(job));
+        when(jobs.lockQueuedByRun(fence)).thenReturn(Optional.of(job));
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         when(policy.permitsReview(eq(job), any())).thenReturn(true);
         lenient().when(policy.route(eq(job), any())).thenReturn(Optional.of(mock(ModelRoute.class)));

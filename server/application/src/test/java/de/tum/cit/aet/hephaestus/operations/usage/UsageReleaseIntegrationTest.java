@@ -91,12 +91,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     private void reviewed(Scenario developer, Instant at) {
         var result = data.result(developer, ResultOutcome.MET, at);
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED','Fixture feedback',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Fixture feedback',?,?)",
                 UUID.randomUUID(),
                 developer.workspace().getId(),
                 result.getReviewId(),
                 developer.item().getId(),
+                developer.item().getId(),
+                developer.workspace().getId(),
                 developer.account().getId(),
                 Timestamp.from(at),
                 Timestamp.from(at));
@@ -531,12 +533,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         var delivered = Instant.parse("2026-04-01T00:30:00Z");
         var result = data.result(developer, ResultOutcome.MET, review, recorded);
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED','Fixture feedback',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Fixture feedback',?,?)",
                 UUID.randomUUID(),
                 developer.workspace().getId(),
                 result.getReviewId(),
                 developer.item().getId(),
+                developer.item().getId(),
+                developer.workspace().getId(),
                 developer.account().getId(),
                 Timestamp.from(recorded),
                 Timestamp.from(delivered));

@@ -30,6 +30,9 @@ interface Shot {
 	name: string;
 	route: string;
 	role: WorkspaceMembership["role"];
+	instanceAdmin?: boolean;
+	viewport?: typeof VIEWPORT;
+	prepare?: (page: Page) => Promise<void>;
 	ready: (page: Page) => Locator;
 	/** What the image must show when it is below the first screen; the capture scrolls it to the middle of the window. */
 	inView?: (page: Page) => Locator;
@@ -49,6 +52,40 @@ const shots: Shot[] = [
 		route: `/w/${WORKSPACE}/admin/integrations`,
 		role: "ADMIN",
 		ready: (page) => page.getByRole("heading", { name: "Integrations" }),
+	},
+	{
+		page: "practices",
+		name: "setup",
+		route: `/w/${WORKSPACE}/admin/practices`,
+		role: "ADMIN",
+		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
+	},
+	{
+		page: "practices",
+		name: "drafts",
+		route: `/w/${WORKSPACE}/admin/practices`,
+		role: "ADMIN",
+		prepare: async (page) => {
+			await page.getByRole("button", { name: "Review drafts" }).click();
+		},
+		ready: (page) => page.getByRole("button", { name: "Review version 1" }),
+	},
+	{
+		page: "practices",
+		name: "updates",
+		// The comparison table needs room for all three versions and the choice.
+		viewport: { width: 1440, height: 900 },
+		route: `/w/${WORKSPACE}/admin/practices/releases`,
+		role: "ADMIN",
+		ready: (page) => page.getByText("Describe what changed and why", { exact: true }).first(),
+	},
+	{
+		page: "practice-catalog",
+		name: "overview",
+		route: "/admin/catalog",
+		role: "ADMIN",
+		instanceAdmin: true,
+		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
 	},
 	{
 		page: "practice-profile",
@@ -107,7 +144,7 @@ async function open(
 ) {
 	const context = await browser.newContext({
 		baseURL: BASE_URL,
-		viewport: VIEWPORT,
+		viewport: shot.viewport ?? VIEWPORT,
 		colorScheme,
 		reducedMotion: "reduce",
 		locale: "en-US",
@@ -124,7 +161,7 @@ async function open(
 	await context.route(`${API}/**`, async (route) => {
 		const request = route.request();
 		const response = await getResponse(
-			handlers(shot.role),
+			handlers(shot.role, shot.instanceAdmin),
 			// A screen only reads, so a request carries no body.
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);
@@ -167,7 +204,7 @@ async function captureWebp(page: Page): Promise<Buffer> {
 		format: "webp",
 		quality: 80,
 		// Twice the pixels, so the text stays sharp when the docs column scales the image down.
-		clip: { ...scroll, ...VIEWPORT, scale: 2 },
+		clip: { ...scroll, ...(page.viewportSize() ?? VIEWPORT), scale: 2 },
 	});
 	return Buffer.from(data, "base64");
 }
@@ -179,6 +216,7 @@ for (const shot of shots) {
 				const unanswered = new Set<string>();
 				const page = await open(browser, shot, colorScheme, unanswered);
 				await page.goto(shot.route);
+				await shot.prepare?.(page);
 				await expect(shot.ready(page)).toBeVisible();
 				await scrollToSubject(page, shot);
 				await settled(page);

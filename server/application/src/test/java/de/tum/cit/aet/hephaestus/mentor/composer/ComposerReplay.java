@@ -405,18 +405,19 @@ final class ComposerReplay {
         final PracticeReviewProperties properties =
                 new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10));
         final ReviewJob job = RuntimeReviewTestData.job();
+        final AgentRuns runs = mock(AgentRuns.class);
         final List<FeedbackPackage> accepted = new ArrayList<>();
         final List<String> reviewStops = new ArrayList<>();
         final CompositionToolTrace trace = CompositionTraces.inMemory();
-        final ReviewAttemptCustody custody = new ReviewAttemptCustody(mock(AgentRuns.class));
+        final ReviewAttemptCustody custody = new ReviewAttemptCustody(runs);
         private final Basis basis;
 
         Server(Basis basis) {
             this.basis = basis;
-            RuntimeJobTestData.spent(RuntimeJobTestData.attempt(job, 0), 0);
             job.setAdmissionAttempt(0);
             job.setAdmissionDigest("a".repeat(64));
             job.setRunId(RUN);
+            spent(0);
             when(runModels.read(job.getConfigSnapshot()))
                     .thenReturn(new FrozenRunModel(
                             job.getConfigSnapshot(),
@@ -462,6 +463,11 @@ final class ComposerReplay {
             when(continuation.retained(job)).thenReturn(new ReviewAttemptCustody.Retained("b".repeat(64), inputs));
         }
 
+        /** Lets the job's run have {@code spent} attempts that spent a retry. */
+        void spent(int spent) {
+            when(runs.facts(job.run())).thenReturn(Optional.of(RuntimeJobTestData.facts(job, spent)));
+        }
+
         CompositionSessions sessions() {
             return new CompositionSessions(
                     compositionAdmissions, properties, MAPPER, repairs, trace, plans(), runModels, Duration.ZERO);
@@ -472,7 +478,7 @@ final class ComposerReplay {
         }
 
         CompositionClosing closing(MeterRegistry meters) {
-            return new CompositionClosing(compositionAdmissions, capacity, meters, repairs, trace, plans());
+            return new CompositionClosing(compositionAdmissions, capacity, runs, meters, repairs, trace, plans());
         }
 
         private CompositionPlans plans() {

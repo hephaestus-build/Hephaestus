@@ -42,6 +42,7 @@ const RUNNING = {
 	at: minutesBefore(1),
 	item: pullRequest(12),
 	status: "RUNNING" as const,
+	feedbackAfterReview: null,
 	progress: null,
 };
 

@@ -128,8 +128,8 @@ public final class TeamReviewRows {
         UUID id = UUID.randomUUID();
         var at = Timestamp.from(basis.getRecordedAt());
         jdbc.sql(
-                        "INSERT INTO feedback(id, workspace_id, review_id, item_id, person_account_id, destination, state,"
-                                + " stop_reason, body, checks, created_at, delivered_at) VALUES (:id, :ws, :review, :item,"
+                        "INSERT INTO feedback(id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state,"
+                                + " stop_reason, body, checks, created_at, delivered_at) VALUES (:id, :ws, :review, :item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),"
                                 + " :developer, :destination, :state, :reason, 'Recorded feedback', '{}'::jsonb, :at, :delivered)")
                 .param("id", id)
                 .param("ws", basis.getWorkspaceId())

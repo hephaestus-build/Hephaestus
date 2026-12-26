@@ -195,6 +195,7 @@ A refused move keeps the row as it was. The sweepers count it, log the report ID
 
 An expired lease returns work to its previous waiting state with backoff.
 An expired or ambiguous GitHub attempt requires reconciliation before a new write or cleanup step.
+After a possible create, no later attempt of that action creates again.
 The server allows up to three automatic retries before **Needs action** requires **Retry**.
 Every report not on GitHub stays saved in the console.
 
@@ -297,6 +298,9 @@ It checks the exact app identity, marker, and frozen payload hash.
 An incomplete lookup, conflict, failed lookup, or live attempt is unknown, never absent.
 An unknown result blocks another write. A matching issue is adopted instead of created again.
 
+After a write that GitHub did not confirm, a complete lookup without a match is unknown too, because GitHub can list a new issue late.
+The later attempts only look. After the last one, the report is `STOPPED`, and an admin's **Retry** looks once more before it files again.
+
 An atomic pace reservation allows one filing at a time per instance, at least ten seconds apart and at most 30 per hour.
 Public filing also has a five-per-account daily cap.
 Before queueing a report, submission allows ordinary accounts five accepted reports per UTC day across all workspaces and the instance endpoint.
@@ -352,7 +356,15 @@ Promotion requires reporter permission and a valid redacted draft.
 It overrides confidence only. The draft must remain an actionable, coherent `ISSUE`.
 It never overrides consent, security, the risk latch, or abuse.
 
-It creates a public issue with its own durable attempt marker, then closes the private issue with the public link.
+It creates a public issue with its own durable attempt marker. The filing takes the public issue at once.
+Then the command comments the public link on the private issue and closes it.
+If GitHub refuses the comment or the close, the report stays published, and `product_feedback_promotions_total{outcome="follow_up_refused"}` counts it.
+**Make private** before that comment depends on the write mark of the command:
+
+- Without a mark, the command ends. The earlier private issue then stays open without a comment.
+- With a mark, **Make private** is refused until the command ends.
+
+If GitHub refuses the create, the command ends after one attempt, and a later `/publish` can ask again.
 It adds no private backlink to the public issue.
 The no-draft fallback text cannot be promoted.
 
@@ -362,6 +374,7 @@ Public comments from another actor, state changes, and duplicate closure can pro
 Private comments do not. Duplicate closure moves follow-up to the original issue.
 
 **Pause** keeps new and unfiled reports saved for instance admins and holds publication commands until resume.
+A command whose report is already public still finishes, so that **Make private** can follow.
 It leaves follow-up, withdrawal, and erasure cleanup active.
 An in-flight write finishes or reconciles under the normal rules.
 
@@ -376,6 +389,15 @@ It cancels held reports, moves public issues to private, replaces issue text, an
 Issue deletion and revision removal require maintainer action.
 After 30 days, incomplete cleanup becomes **Needs action**, with an admin email if email delivery is set up.
 Its locator stays until the steps finish or an admin confirms manual completion.
+
+The filing keeps only the private issue of the last publication.
+Before the scrub of that issue writes, it finds the private issues of the earlier publications by the markers in their bodies.
+It starts from the report's marker and derives the marker of each next issue from the issue before it.
+Then it keeps one record for each issue, in one transaction.
+
+If a complete read finds no issue for a marker, the search ends and a maintainer gets a step with that marker.
+No read can then find the issues after it, because each marker derives from the issue before.
+The search reads only the repository of the last private issue.
 
 ## Routing evaluation
 

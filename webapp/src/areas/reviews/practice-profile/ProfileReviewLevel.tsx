@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 
 import type { GroupRef, ItemRef, ProfileReviewDetail, ResultList } from "@/api/types.gen";
 import { ReviewOrdinalTag, ReviewOriginTag } from "@/areas/reviews/practice-trace/review-tags";
@@ -23,6 +23,7 @@ import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLi
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import {
 	isActiveReview,
+	shownReviewStatusDef,
 	OWN_REVIEW_STATUS_DEFS,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
@@ -189,6 +190,8 @@ function ReviewHead({ path, detail, positionOnWork, totalOnWork }: ReviewHeadPro
 	const today = new Date(useNow());
 	const review = detail?.review;
 	const item = review?.item;
+	const work = feedbackSentence(review?.feedbackAfterReview, "work");
+	const personal = feedbackSentence(review?.feedbackAfterReview, "personal");
 	const at = review?.completedAt ?? review?.createdAt;
 	const ItemIcon = reviewedWorkIcon(item?.kind, item?.provider ?? undefined);
 	// The provider's own number, as it writes it ("#19", "!19" for a GitLab merge request), after the
@@ -247,12 +250,23 @@ function ReviewHead({ path, detail, positionOnWork, totalOnWork }: ReviewHeadPro
 						</time>
 					</span>
 				)}
-				{review && <ReviewStatusBadge def={definitionFor(OWN_REVIEW_STATUS_DEFS, review.status)} />}
+				{review && (
+					<ReviewStatusBadge
+						def={shownReviewStatusDef(
+							OWN_REVIEW_STATUS_DEFS,
+							review.status,
+							null,
+							review.feedbackAfterReview,
+						)}
+					/>
+				)}
 				{review !== undefined && review.origin !== "EVENT" && (
 					<ReviewOriginTag origin={review.origin} />
 				)}
 				<ReviewOrdinalTag position={positionOnWork} total={totalOnWork} />
 			</div>
+			{work !== undefined && <p className="text-sm">{work}</p>}
+			{personal !== undefined && <p className="text-sm">{personal}</p>}
 		</div>
 	);
 }

@@ -14,6 +14,7 @@ import { useNow } from "@/components/common/use-now";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
+	COMPLETED_WITHOUT_TEXT,
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 	reviewProgressWords,
@@ -74,7 +75,12 @@ export function ReviewSummaryRow({ review, open = false, request }: ReviewSummar
 			}
 		>
 			<RecordTimeCell
-				status={shownReviewStatusDef(REVIEW_STATUS_DEFS, review.status, review.progress)}
+				status={shownReviewStatusDef(
+					REVIEW_STATUS_DEFS,
+					review.status,
+					review.progress,
+					review.feedbackAfterReview,
+				)}
 				at={review.createdAt}
 				statusTooltip={false}
 				utcDay={utcDay}
@@ -89,9 +95,17 @@ export function ReviewSummaryRow({ review, open = false, request }: ReviewSummar
 	);
 }
 
-export function reviewMarkers(review: Pick<ReviewSummary, "status">): StatusDef[] {
-	return review.status === "FAILED" || review.status === "PARTIAL"
-		? [definitionFor(REVIEW_STATUS_DEFS, review.status)]
+export function reviewMarkers(
+	review: Pick<ReviewSummary, "status" | "feedbackAfterReview">,
+): StatusDef[] {
+	const def = shownReviewStatusDef(
+		REVIEW_STATUS_DEFS,
+		review.status,
+		null,
+		review.feedbackAfterReview,
+	);
+	return review.status === "FAILED" || review.status === "PARTIAL" || def === COMPLETED_WITHOUT_TEXT
+		? [def]
 		: [];
 }
 

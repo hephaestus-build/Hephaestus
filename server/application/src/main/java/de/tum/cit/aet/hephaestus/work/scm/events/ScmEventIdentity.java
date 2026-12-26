@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.events;
 
 import java.time.Instant;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The identity of one provider event on an item: its source key. The occasion and the activity entry of an event share
- * it, and the webhook, a late or repeated delivery and the sync derive the same key for the same change. Thus each of
- * them records the change once (sync-lifecycle.mdx § A redelivered or older payload changes nothing).
+ * The identity of one provider event on an item: its source key. The webhook, a late or repeated delivery and the sync
+ * derive the same key for the same change. Thus the occasion of the event is recorded once (sync-lifecycle.mdx § A
+ * redelivered or older payload changes nothing).
  */
 public final class ScmEventIdentity {
 
@@ -41,16 +40,8 @@ public final class ScmEventIdentity {
     }
 
     /**
-     * An edit of a comment: the moment the provider dates it and what it says. Two edits in one second are two edits;
-     * a redelivery of one is the same edit.
-     */
-    public static @Nullable String edit(long itemId, @Nullable Instant at, @Nullable String body) {
-        return at == null ? null : itemId + ":edited:" + at + ":" + Integer.toHexString(Objects.hashCode(body));
-    }
-
-    /**
-     * The identity of {@code event}. A close, a merge, an edit, a dismissal or a resolution is identified by what the
-     * event stores, which every path stores alike; any other event carries the identity its producer gave it, or none.
+     * The identity of {@code event}. A close or a merge is identified by the moment that the event stores,
+     * which every path stores alike; any other event carries the identity its producer gave it, or none.
      */
     public static @Nullable String of(ScmDomainEvent.ContextualEvent event) {
         return switch (event) {
@@ -71,23 +62,6 @@ public final class ScmEventIdentity {
                                 closed.pullRequest().closedAt());
             case ScmDomainEvent.IssueClosed closed ->
                 transition(closed.issue().id(), "closed", closed.issue().closedAt());
-            case ScmDomainEvent.CommentUpdated updated ->
-                edit(
-                        updated.comment().id(),
-                        updated.comment().updatedAt(),
-                        updated.comment().body());
-            case ScmDomainEvent.ReviewCommentEdited edited ->
-                edit(
-                        edited.comment().id(),
-                        edited.comment().updatedAt(),
-                        edited.comment().body());
-            // A dismissal is the moment the review stores for it. GitLab reuses one review per approver, so a second
-            // withdrawal of a renewed approval is a second dismissal.
-            case ScmDomainEvent.ReviewDismissed dismissed ->
-                transition(
-                        dismissed.review().id(), "dismissed", dismissed.review().updatedAt());
-            case ScmDomainEvent.ReviewThreadResolved resolved ->
-                transition(resolved.thread().id(), "resolved", resolved.thread().resolvedAt());
             default -> event.context().sourceKey();
         };
     }

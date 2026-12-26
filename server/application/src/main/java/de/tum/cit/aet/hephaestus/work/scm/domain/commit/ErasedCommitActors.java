@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import java.util.Collection;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -30,6 +32,25 @@ public class ErasedCommitActors {
         if (!noAccount || email == null) return false;
         Long providerId = commits.providerIdOfCommit(commitId);
         return providerId != null && erasure.erasedAddress(providerId, email);
+    }
+
+    /**
+     * Those of the accounts that are erased. Each account is held until the caller's transaction ends, so an erasure that
+     * starts later waits for it and then finds what the transaction stored. Call it before the first commit is locked.
+     */
+    public Set<Long> holdAndFindErased(long providerId, Collection<Long> accounts) {
+        removals.holdBeforeAdmission(accounts.stream()
+                .sorted()
+                .map(account -> new PersonIdentity(providerId, account.toString(), null))
+                .toList());
+        return accounts.stream()
+                .filter(account -> erasure.erased(providerId, account))
+                .collect(Collectors.toSet());
+    }
+
+    /** Whether an email for which the provider names no account is an erased person's: {@link CommitErasure#erasedAddress}. */
+    public boolean erasedAddress(long providerId, String email) {
+        return erasure.erasedAddress(providerId, email);
     }
 
     /** Removes the erased actors that the provider named from the commit, in the caller's transaction. */

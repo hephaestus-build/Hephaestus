@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class LoginProviderQueryAdapter implements LoginProviderQuery {
     private final LoginProviderService providers;
+    private final LoginProviderRepository storedProviders;
 
     @Override
     @Transactional(readOnly = true)
@@ -23,5 +24,11 @@ class LoginProviderQueryAdapter implements LoginProviderQuery {
                         provider.getType().name(),
                         provider.getBaseUrl()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasStoredProvider() {
+        return storedProviders.count() > 0;
     }
 }

@@ -17,17 +17,4 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
             value = "SELECT account_id FROM membership WHERE workspace_id = :workspaceId AND NOT never_joined",
             nativeQuery = true)
     List<Long> members(long workspaceId);
-
-    /** The kind of each item that a result or a piece of feedback is about. */
-    @Query(value = """
-        SELECT i.id AS id, i.kind AS kind FROM item i
-         WHERE i.workspace_id = :workspaceId AND i.id = ANY(CAST(:itemIds AS bigint[]))
-        """, nativeQuery = true)
-    List<ItemRow> items(long workspaceId, Long[] itemIds);
-
-    interface ItemRow {
-        long getId();
-
-        String getKind();
-    }
 }

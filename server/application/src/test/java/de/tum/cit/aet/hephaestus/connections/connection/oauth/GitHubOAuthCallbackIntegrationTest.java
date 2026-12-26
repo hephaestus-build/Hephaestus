@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -87,7 +87,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     private GitHubAppUserAuthorizationClient userAuthorization;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -266,7 +266,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(refused.getOrganizationId()).isNull();
         assertThat(refused.getAccountLogin()).isEqualTo(target.getAccountLogin());
         assertThat(recordedWorkspace()).isEmpty();
-        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaceRepository::findById))
+        assertThat(recordedConnections
+                        .findInstallationWorkspaceId(installationId)
+                        .flatMap(workspaceRepository::findById))
                 .map(Workspace::getId)
                 .contains(holder.getId());
     }
@@ -471,14 +473,18 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace disconnected = workspaceOwnedBy(accountHolder("former"), "Former");
         connectInstallation(disconnected, ConnectionState.DISCONNECTED);
 
-        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaceRepository::findById))
+        assertThat(recordedConnections
+                        .findInstallationWorkspaceId(installationId)
+                        .flatMap(workspaceRepository::findById))
                 .map(Workspace::getId)
                 .contains(disconnected.getId());
 
         Workspace holder = workspaceOwnedBy(accountHolder("current"), "Current");
         connectInstallation(holder, ConnectionState.ACTIVE);
 
-        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaceRepository::findById))
+        assertThat(recordedConnections
+                        .findInstallationWorkspaceId(installationId)
+                        .flatMap(workspaceRepository::findById))
                 .map(Workspace::getId)
                 .contains(holder.getId());
     }
@@ -509,6 +515,8 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     /** The sessions that wait for {@code holder}, also behind another one that waits for it. */
     private @Nullable Integer sessionsWaitingFor(@Nullable Integer holder) {
+        // The statistics view keeps the sessions of its first read in a transaction, and the waiter can open a new one.
+        jdbc.execute("SELECT pg_stat_clear_snapshot()");
         return jdbc.queryForObject("""
                 WITH direct AS (SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))
                 SELECT count(*) FROM pg_stat_activity

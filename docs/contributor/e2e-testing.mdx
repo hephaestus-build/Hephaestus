@@ -157,14 +157,17 @@ The drill uses two stand-ins in the pod network, and it runs the product's own p
 ## Promises
 
 `scripts/promises/` proves from outside what Hephaestus promises to the people who use it.
-Except for `state.ts`, it knows only HTTP: the API, and one stand-in for GitLab and the model provider.
+Except for `state.ts`, it reaches the server only through the API, the webhooks and one stand-in.
+The stand-in answers for GitLab, Slack, the model provider and the mail server.
+The test in `restarts/` also starts and stops the server.
 Thus, a test stays valid when a module of the server is written again.
 
 | File         | What it holds                                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `*.test.ts`  | One promise each, or two that need the same requests. A test makes its own workspace, its own people, and a marker for each secret, so all promises run at the same time.          |
+| `alone/*.test.ts` | Promises about a switch of the whole instance. They run after all others, one at a time, and turn the switch back. |
 | `routes.ts`  | Asks, as one person, every `GET` route of `server/openapi.yaml` whose required parameters the test can fill. The test prints the routes that it did not ask, and the ones that gave no reader an answer. It also sends one operation with two values, and compares the answers.                                |
-| `stand-in.ts` | Answers as GitLab and as a model provider, and keeps each request that the server sends.                                                       |
+| `stand-in.ts` | Answers as GitLab, as Slack and as a model provider, and keeps each request that the server sends. `slack-stand-in.ts` holds the answers of Slack, and `mailbox.ts` takes the emails.  |
 | `api-description.ts` | Reads the operations and their inputs from `server/openapi.yaml`, and makes a well-formed request for each.                             |
 | `reviewed-workspace.ts` | Makes a workspace with people, a merge request and its finished review. It also makes a board with its private review. Each private text in it has a marker. |
 | `every-record.ts` | Adds one record of each other kind to that workspace.                                                                                       |
@@ -238,6 +241,15 @@ The owner saves a model key and a GitLab token before, and no answer to anybody 
 GitLab gets no comment from them, but it gets the comment of a third workspace.
 The test does not cover Silent Mode, which is one setting for the instance and would stop the other tests.
 
+`Silent Mode stops everything` turns Silent Mode on while a comment is on its way to GitLab.
+The developer then asks Hephaestus to remove an earlier comment, somebody writes to Hephaestus in Slack, and an admin sends a test email.
+No comment, email or Slack message arrives at the stand-in, and the earlier comment stays. After the end of Silent Mode, the earlier comment goes. A new message in Slack gets its answer, and a new email arrives.
+
+`After a restore, no comment is there twice` puts the rows of a workspace back to the moment before its comment went out.
+An instance admin then holds all sends, and the server asks GitLab for the comment.
+Until GitLab answers, no email and no answer in Slack leaves. After that, the answer in Slack arrives, and the comment is there once.
+The test does not cover the recovery command itself, and no send whose effect is missing at the provider.
+
 `The export has everything` and `Deleted means gone` put a marker into a question, a goal, a report, a review result and its feedback.
 They also put one into a board that the developer captured for themselves, and one into the result of its review.
 
@@ -291,9 +303,10 @@ That no later model request holds the question needs a model. The `turn-removal`
 To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
 Set `HEPHAESTUS_MCP_ENABLED` to `true`.
 Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
-Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`.
+Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET` and `SPRING_MAIL_PORT`.
+Turn Slack and email on for the server with the other `SLACK_*`, `SPRING_MAIL_*` and `HEPHAESTUS_EMAIL_FROM` values of the job.
 
-Set the `PG*` variables for the database, then run the command of the job.
+Set the `PG*` variables for the database, then run the two commands of the job.
 For the test in `restarts/`, use the command and the variables of its job. It also needs Docker and the `java` command.
 Use a throwaway server: the setup releases Silent Mode for the instance.
 

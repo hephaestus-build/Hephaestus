@@ -85,7 +85,7 @@ class ReviewComposeSandboxKindTest {
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     private final ClusterLock locks = mock(ClusterLock.class);
     private final ReviewCompositionClaim gateway =
-            new ReviewCompositionClaim(jobs, new TransactionTemplate(transactionManager), mapper, locks);
+            new ReviewCompositionClaim(jobs, runs, new TransactionTemplate(transactionManager), mapper, locks);
     private final ReviewComposeSandboxKind kind = replica(custody);
 
     private ReviewComposeSandboxKind replica(ReviewAttemptCustody localCustody) {
@@ -134,10 +134,10 @@ class ReviewComposeSandboxKindTest {
         when(locks.call(anyString(), any(), any()))
                 .thenAnswer(call ->
                         Optional.of(call.<Supplier<Object>>getArgument(2).get()));
-        when(jobs.saveCompositionClaim(any(), anyLong(), any(), anyInt(), anyInt(), anyString()))
+        when(jobs.saveCompositionClaim(any(), anyLong(), any(), anyInt(), anyString()))
                 .thenAnswer(call -> {
                     var capture = mapper.createObjectNode();
-                    capture.set("compositionClaim", mapper.readTree(call.<String>getArgument(5)));
+                    capture.set("compositionClaim", mapper.readTree(call.<String>getArgument(4)));
                     composing.job().setCapture(capture);
                     return 1;
                 });

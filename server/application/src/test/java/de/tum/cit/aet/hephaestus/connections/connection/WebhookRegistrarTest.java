@@ -111,6 +111,67 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.released).extracting(ProviderResource::resourceId).containsExactly("account-1");
     }
 
+    @Test
+    void shouldAnnounceTheEndOfAGapWhenTheAccountWebhookReplacesAProjectWebhookThatDidNotDeliver() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        Hook delivers = connection.held.projectHooks().getFirst();
+        tool.inPlaceOfProjects = new Plan.Change(
+                UUID.randomUUID(), Target.GROUP, List.of(webhook(null)), Set.of(delivers.id()), Set.of(), Map.of());
+
+        assertThat(connection.checkAfterNewCredential(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held.single()).isPresent();
+        assertThat(connection.restored).isEqualTo(1);
+    }
+
+    @Test
+    void shouldAnnounceNoEndOfAGapWhenTheAccountWebhookReplacesProjectWebhooksBeforeASync() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        tool.inPlaceOfProjects = Plan.Change.of(Target.GROUP, webhook(null));
+
+        assertThat(connection.checkBeforeASync(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held.single()).isPresent();
+        assertThat(connection.restored).isZero();
+    }
+
+    @Test
+    void shouldTryTheAccountWebhookOnceMoreWhenTheConnectionChangedDuringItsCreation() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        tool.inPlaceOfProjects = Plan.Change.of(Target.GROUP, webhook(null));
+        tool.answer = webhook -> {
+            if (tool.created.size() == 1) connection.credentialsGeneration++;
+            return created(webhook);
+        };
+
+        assertThat(connection.checkAfterNewCredential(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held.single()).isPresent();
+        assertThat(tool.created).hasSize(2);
+        assertThat(connection.released).hasSize(4);
+    }
+
+    @Test
+    void shouldKeepTheProjectWebhooksWhenTheConnectionChangesDuringEachCreation() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        WebhookSet before = connection.held;
+        tool.inPlaceOfProjects = Plan.Change.of(Target.GROUP, webhook(null));
+        tool.plan = Plan.Change.nothing(Target.PROJECT);
+        tool.answer = webhook -> {
+            connection.credentialsGeneration++;
+            return created(webhook);
+        };
+
+        assertThat(connection.checkAfterNewCredential(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.held).isEqualTo(before);
+        assertThat(tool.created).hasSize(2);
+        assertThat(connection.released)
+                .hasSize(2)
+                .noneMatch(removed ->
+                        before.hooks().stream().anyMatch(hook -> hook.nativeId().equals(removed.resourceId())));
+    }
+
     /** A fault of Hephaestus after the request leaves the same question as a missing answer: does the webhook exist? */
     @Test
     void shouldLeaveTheRecordOpenWhenTheToolFailsInAnUnexpectedWay() {
@@ -589,6 +650,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     private static final class Tool implements WebhookSetup {
         private @Nullable Plan plan;
+        private Plan.@Nullable Change inPlaceOfProjects;
         private Answer answer = WebhookRegistrarTest::created;
         private Runnable beforePlan = () -> {};
         private boolean current = true;
@@ -618,6 +680,11 @@ class WebhookRegistrarTest extends BaseUnitTest {
             beforePlan.run();
             if (plan == null) throw new IllegalStateException("no answer");
             return plan;
+        }
+
+        @Override
+        public Optional<Plan.Change> inPlaceOfProjectWebhooks(Binding binding) {
+            return Optional.ofNullable(inPlaceOfProjects);
         }
 
         @Override

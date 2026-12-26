@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
@@ -37,7 +39,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitHubConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
+    private final RecordedConnections recorded;
     private final GitHubCalls gitHub;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
@@ -46,7 +49,8 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final Clock clock;
 
     public GitHubConnectionSyncStateProvider(
-            SourceConnections sources,
+            ActiveConnections sources,
+            RecordedConnections recorded,
             GitHubCalls gitHub,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
@@ -54,6 +58,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
             ScmResourceCountReader countReader,
             Clock clock) {
         this.sources = sources;
+        this.recorded = recorded;
         this.gitHub = gitHub;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
@@ -70,16 +75,17 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        var connection = sources.find(workspaceId, connectionId);
         // GitHub registers the webhook with the installation. A person can register one for a token connection, and
         // Hephaestus does not hear of it.
-        Boolean webhookRegistered = connection
+        Boolean webhookRegistered = recorded.find(workspaceId, connectionId)
                         .filter(source -> source.authMode() == AuthMode.INSTALLATION_APP)
                         .isPresent()
                 ? Boolean.TRUE
                 : null;
-        boolean vendorHealthDegraded =
-                connection.filter(source -> source.health().providerSuspended()).isPresent();
+        boolean vendorHealthDegraded = sources.findActive(workspaceId)
+                .filter(source -> source.connectionId() == connectionId)
+                .filter(source -> source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+                .isPresent();
 
         return new ConnectionSyncDetails(
                 webhookRegistered,

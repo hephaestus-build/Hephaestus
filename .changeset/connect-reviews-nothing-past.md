@@ -1,0 +1,5 @@
+---
+"hephaestus": patch
+---
+
+A sync of a GitHub or GitLab repository no longer treats old pull requests and issues as if they were opened, closed or merged at the time of the sync. The first sync, the import of older work and each later sync now start no review of work that is older than 6 hours, with one exception on GitLab. A sync still reviews recent work whose webhook was missed. The time of a push or an edit is the last update of the work, so an older missed push on a pull request that was updated today can still get a review. Work that the provider gives no time for, such as an approval of an open GitLab merge request, counts as old. The exception is a new or removed sub-issue link on GitLab. GitLab reports it only through a sync and gives no time for it, so it can still start a review of the parent issue, also for an old link that the first sync or an import finds. The limit is the one for late webhooks, `hephaestus.connections.inbox.retry.transient-window`. To review older work, use **Review past work**.

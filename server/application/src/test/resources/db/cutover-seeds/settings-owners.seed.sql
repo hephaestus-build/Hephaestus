@@ -1,0 +1,21 @@
+-- The instance settings of the previous release: public activity is refused, and the review history has its start. The
+-- conversion gives each value the table of its owner. A release from before the start of the review history has no
+-- column for it, and its upgrade sets the start itself when the database has a review.
+DO $$
+BEGIN
+    IF to_regclass('public.public_activity_policy') IS NOT NULL THEN
+        -- A release that already has the tables writes the rows itself.
+        INSERT INTO public_activity_policy (id, allowed, version) VALUES (1, FALSE, 7)
+        ON CONFLICT (id) DO UPDATE SET allowed = EXCLUDED.allowed, version = EXCLUDED.version;
+        INSERT INTO review_history (id, since) VALUES (1, '2026-12-21 08:15:30.123456+00')
+        ON CONFLICT (id) DO UPDATE SET since = EXCLUDED.since;
+        RETURN;
+    END IF;
+    INSERT INTO instance_settings (id, public_activity_allowed, version) VALUES (1, FALSE, 7)
+    ON CONFLICT (id) DO UPDATE SET public_activity_allowed = EXCLUDED.public_activity_allowed, version = EXCLUDED.version;
+    IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'instance_settings'
+               AND column_name = 'review_history_since') THEN
+        UPDATE instance_settings SET review_history_since = '2026-12-21 08:15:30.123456+00';
+    END IF;
+END
+$$;

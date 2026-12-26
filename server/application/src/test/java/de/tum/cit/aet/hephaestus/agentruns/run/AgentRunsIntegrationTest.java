@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agentruns.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -388,7 +389,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadServerRunsWithoutOfferingThemToAnySandbox() {
         String place = "place:" + UUID.randomUUID();
-        var answer = personalAnswer(place);
+        var answer = personalAnswer(inserted("INSERT INTO account(display_name) VALUES ('Asker') RETURNING id"), place);
         var feedback = new AgentRunRef(UUID.randomUUID(), workspace);
         String review = "review:" + UUID.randomUUID();
         jdbc.update("""
@@ -426,9 +427,10 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseASecondLeaseInTheSamePersonalPlace() {
         String place = "place:" + UUID.randomUUID();
-        var first = personalAnswer(place);
-        var second = personalAnswer(place);
-        var another = personalAnswer("place:" + UUID.randomUUID());
+        long account = inserted("INSERT INTO account(display_name) VALUES ('Asker') RETURNING id");
+        var first = personalAnswer(account, place);
+        var second = personalAnswer(account, place);
+        var another = personalAnswer(account, "place:" + UUID.randomUUID());
         String lease = """
                 UPDATE agent_run SET state = 'LEASED', lease_epoch = 1, started_at = now(),
                     leased_until = now() + interval '1 minute' WHERE id = ?
@@ -440,12 +442,12 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         assertThat(state(second.id())).isEqualTo("QUEUED");
     }
 
-    private AgentRunRef personalAnswer(String place) {
+    private AgentRunRef personalAnswer(long account, String place) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO agent_run(id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
-                VALUES (?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":7}')
-                """, id, place);
+                INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
+                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":7}')
+                """, id, account, place);
         return new AgentRunRef(id, AgentRunRef.INSTANCE_SCOPE);
     }
 
@@ -885,7 +887,12 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
             }
         };
 
+        var meters = new SimpleMeterRegistry();
+        var sampler = new AgentRunSampler(repository, meters, timing);
+        var firstFailure =
+                meters.get(AgentMetrics.AGENT_RUN_REAPER_FIRST_FAILURE).gauge();
         try (var logs = new LogCapture(AgentRunReaper.class)) {
+            reaper(handler).reap();
             reaper(handler).reap();
 
             assertThat(logs.events("agent.run.reaper.failed"))
@@ -893,11 +900,133 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
                     .satisfies(fields -> assertThat(fields)
                             .containsEntry("run.id", failing.runId().toString())
                             .containsEntry("subject.key", "review:failing")
+                            .containsEntry("run.failures", "1")
+                            .containsKeys("run.failed_at", "run.retry_at")
                             .containsEntry("error.type", IllegalStateException.class.getName()));
+            assertThat(logs.messagesAtLeast(Level.ERROR)).isEmpty();
         }
-        assertThat(state(failing.runId())).as("tried again next tick").isEqualTo("LEASED");
+        assertThat(state(failing.runId())).isEqualTo("LEASED");
         assertThat(state(behind.runId())).isEqualTo("QUEUED");
         assertThat(handler.requeued).contains(behind.fence()).doesNotContain(failing.fence());
+        sampler.sample();
+        assertThat(firstFailure.value()).isPositive();
+
+        // A second replica that read the same expired lease before the rollback cannot count it twice.
+        transactions.executeWithoutResult(tx -> assertThat(
+                        repository.retryReap(failing.runId(), workspace, failing.epoch(), "LEASED", 0, timing.read()))
+                .isEmpty());
+        assertThat(retryDelay(failing.runId())).isBetween(20L, 30L);
+        jdbc.update("""
+                UPDATE agent_run SET reap_retry_at = now(), reap_failed_at = now() - interval '1 hour'
+                 WHERE id = ?
+                """, failing.runId());
+        try (var logs = new LogCapture(AgentRunReaper.class)) {
+            reaper(handler).reap();
+
+            assertThat(logs.messagesAtLeast(Level.ERROR)).hasSize(1);
+            assertThat(logs.events("agent.run.reaper.failed"))
+                    .singleElement()
+                    .satisfies(fields -> assertThat(fields).containsEntry("run.failures", "2"));
+        }
+        assertThat(retryDelay(failing.runId())).isBetween(50L, 60L);
+        assertThat(attempt(failing.runId())).isZero();
+
+        var repaired = new RecordingHandler(0);
+        reaper(repaired).reap();
+        assertThat(state(failing.runId())).isEqualTo("LEASED");
+        jdbc.update("UPDATE agent_run SET reap_retry_at = now() WHERE id = ?", failing.runId());
+        reaper(repaired).reap();
+        assertThat(state(failing.runId())).isEqualTo("ENDED");
+        assertThat(stopReason(failing.runId())).isEqualTo("ATTEMPTS_EXHAUSTED");
+        sampler.sample();
+        assertThat(firstFailure.value()).isZero();
+    }
+
+    private long retryDelay(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT floor(extract(epoch FROM reap_retry_at - now())) FROM agent_run WHERE id = ?", Long.class, id));
+    }
+
+    @Test
+    void shouldRetryAStaleFenceWhenTheSameClaimIsStillExpired() {
+        enqueue(workspace, AgentRunBand.BATCH, "review:still-expired");
+        var lease = claim().orElseThrow();
+        expire(lease.runId());
+        var handler = new RecordingHandler(5) {
+            @Override
+            public LossOutcome lost(AgentRunFence fence) {
+                throw new StaleRunException(fence);
+            }
+        };
+        try (var logs = new LogCapture(AgentRunReaper.class)) {
+            reaper(handler).reap();
+            reaper(handler).reap();
+            assertThat(logs.events("agent.run.reaper.failed"))
+                    .singleElement()
+                    .satisfies(fields -> assertThat(fields)
+                            .containsEntry("run.id", lease.runId().toString())
+                            .containsEntry("error.type", StaleRunException.class.getName())
+                            .containsKey("run.retry_at"));
+        }
+        assertThat(retryDelay(lease.runId())).isPositive();
+    }
+
+    @Test
+    void shouldContinueWhenEvenTheRetryWriteFails() {
+        enqueue(workspace, AgentRunBand.BATCH, "review:unwritable");
+        enqueue(workspace, AgentRunBand.BATCH, "review:behind");
+        var first = claim().orElseThrow();
+        var second = claim().orElseThrow();
+        // Force the retry UPDATE itself to fail with integer overflow, after the owner rolled back.
+        jdbc.update("""
+                UPDATE agent_run SET leased_until = now() - interval '2 seconds', reap_failures = 2147483647,
+                       reap_failed_at = now(), reap_retry_at = now() WHERE id = ?
+                """, first.runId());
+        expire(second.runId());
+        var handler = new RecordingHandler(5) {
+            @Override
+            public LossOutcome lost(AgentRunFence fence) {
+                if (fence.equals(first.fence())) throw new IllegalStateException("Owner refused the handoff");
+                return super.lost(fence);
+            }
+        };
+        try (var logs = new LogCapture(AgentRunReaper.class)) {
+            reaper(handler).reap();
+            assertThat(logs.events("agent.run.reaper.failed"))
+                    .singleElement()
+                    .satisfies(fields -> assertThat(fields)
+                            .containsEntry("run.id", first.runId().toString())
+                            .doesNotContainKey("run.retry_at"));
+        }
+        assertThat(state(second.runId())).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void shouldPauseOnlyTheOverdueRunThatFailedAndCapItsWait() {
+        var waiting = enqueueWithin(workspace, "review:late", Duration.ofSeconds(1));
+        var behind = enqueueWithin(workspace, "review:also-late", Duration.ofSeconds(1));
+        jdbc.update(
+                "UPDATE agent_run SET available_at = now() - interval '2 seconds' WHERE id IN (?, ?)",
+                waiting.id(),
+                behind.id());
+        var broken = new RecordingHandler(5) {
+            @Override
+            public void ended(AgentRunRef run, int lastEpoch, AgentRunStopReason reason) {
+                if (run.equals(waiting)) throw new IllegalStateException("Cannot end this job");
+                super.ended(run, lastEpoch, reason);
+            }
+        };
+        reaper(broken).reap();
+        assertThat(stopReason(behind.id())).isEqualTo("NOT_STARTED");
+        var repaired = new RecordingHandler(5);
+        reaper(repaired).reap();
+        assertThat(state(waiting.id())).isEqualTo("QUEUED");
+        jdbc.update("UPDATE agent_run SET reap_retry_at = now(), reap_failures = 100 WHERE id = ?", waiting.id());
+        reaper(broken).reap();
+        assertThat(retryDelay(waiting.id())).isBetween(890L, 900L);
+        jdbc.update("UPDATE agent_run SET reap_retry_at = now() WHERE id = ?", waiting.id());
+        reaper(repaired).reap();
+        assertThat(stopReason(waiting.id())).isEqualTo("NOT_STARTED");
     }
 
     @Test

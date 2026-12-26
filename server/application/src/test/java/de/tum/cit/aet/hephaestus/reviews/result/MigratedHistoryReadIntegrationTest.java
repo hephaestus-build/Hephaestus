@@ -240,12 +240,14 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(identity);
         var feedbackId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at,checks) "
-                        + "VALUES (?,?,?,?,?,'PRACTICE_PAGE','DELIVERED','Legacy feedback',now(),now(),'{}')",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at,checks) "
+                        + "VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','DELIVERED','Legacy feedback',now(),now(),'{}')",
                 feedbackId,
                 scenario.workspace().getId(),
                 result.getReviewId(),
                 scenario.item().getId(),
+                scenario.item().getId(),
+                scenario.workspace().getId(),
                 scenario.account().getId());
         jdbc.update(
                 "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
@@ -845,13 +847,15 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         jdbc.update(
                 """
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(?,?,?,?,?,'ON_WORK','DELIVERED','Visible feedback.',now(),now())
+            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
+            VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED','Visible feedback.',now(),now())
             """,
                 id,
                 scenario.workspace().getId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                scenario.workspace().getId(),
                 result.getDeveloperId());
         jdbc.update("""
             INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
@@ -872,12 +876,14 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
         var feedbackId = UUID.randomUUID();
         String body = "Private feedback sentinel";
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at,checks) "
-                        + "VALUES (?,?,?,?,?,?,'DELIVERED',?,now(),now(),'{}')",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at,checks) "
+                        + "VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,'DELIVERED',?,now(),now(),'{}')",
                 feedbackId,
                 scenario.workspace().getId(),
                 result.getReviewId(),
                 scenario.item().getId(),
+                scenario.item().getId(),
+                scenario.workspace().getId(),
                 scenario.account().getId(),
                 destination.name(),
                 body);

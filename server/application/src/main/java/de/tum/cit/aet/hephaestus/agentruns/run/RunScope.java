@@ -15,8 +15,7 @@ public sealed interface RunScope permits RunScope.Workspace, RunScope.Account {
     }
 
     /**
-     * A person's work outside any workspace. Its run has no workspace and carries the account generation that the
-     * owner's admission read. The run does not store the account: the owner names it ({@link AgentRunHandler#account}).
+     * A person's work outside any workspace. Its run keeps the account and its generation at admission.
      */
     @NamedInterface(name = "runs", propagate = false)
     record Account(long accountId, long accountGeneration) implements RunScope {

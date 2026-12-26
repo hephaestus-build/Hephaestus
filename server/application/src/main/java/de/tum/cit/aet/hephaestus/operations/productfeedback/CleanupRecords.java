@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -112,6 +113,31 @@ public class CleanupRecords {
                     new ProductFeedbackCleanup(publicRepository, null, null, marker, null, true, since, now),
                     Duration.ZERO);
         }
+    }
+
+    /**
+     * Keeps the record of a private issue that the report had before a later publication. An issue that a record already
+     * names gets no second record.
+     */
+    void keepEarlierIssue(
+            ProductFeedbackIssues.Repository repository,
+            UUID marker,
+            ProductFeedbackIssues.Issue issue,
+            Instant since,
+            Instant erasedAt) {
+        var record = new ProductFeedbackCleanup(
+                repository.fullName(),
+                repository.id(),
+                repository.installationId(),
+                marker,
+                issue.number(),
+                false,
+                since,
+                erasedAt);
+        record.setIssueNodeId(issue.nodeId());
+        if (cleanups.existsByRepositoryIdAndIssueNumberAndIdNot(repository.id(), issue.number(), record.getId()))
+            return;
+        keep(record, Duration.ZERO);
     }
 
     /** A promotion's marker, and the report's earlier one, which a promotion before this release used. */

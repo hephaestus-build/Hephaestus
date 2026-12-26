@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { minimatch } from "minimatch";
 import { isMap, isSeq, visit } from "yaml";
+import { pathFilters } from "./check-affected.ts";
 import {
 	type Completion,
 	escapeRegExp,
@@ -228,12 +229,7 @@ void describe("ci-contract: server", () => {
 	void test("migration PRs select database checks without promoting every shard", async () => {
 		const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
-		const filters = asRecord(
-			parseDocument(
-				String(step(caller, ["jobs", "detect-changes"], "dorny/paths-filter").get("filters")),
-			).toJSON(),
-			"filters",
-		);
+		const filters = pathFilters(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const migrate = "server/application/src/main/resources/db/changelog/next/migration.xml";
 		const source = "server/application/src/main/java/Application.java";
 		// files, event, ci:full, release candidate, migration-only, queue tier, database checks
@@ -305,8 +301,7 @@ void describe("ci-contract: server", () => {
 		] as const) {
 			const label = JSON.stringify({ files, event, full, candidate });
 			const selected = Object.fromEntries(
-				Object.entries(filters).map(([key, value]) => {
-					const patterns = asArray(value, key).map((pattern) => asString(pattern, "path pattern"));
+				Object.entries(filters).map(([key, patterns]) => {
 					const matches = files.some(
 						(file) =>
 							patterns
