@@ -856,7 +856,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
-                .isBadRequest();
+                .isBadRequest()
+                .expectBody(Void.class);
     }
 
     @ParameterizedTest
