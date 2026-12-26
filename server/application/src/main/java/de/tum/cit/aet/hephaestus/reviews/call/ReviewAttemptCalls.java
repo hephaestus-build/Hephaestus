@@ -173,9 +173,9 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
     }
 
     /**
-     * Holds what the answer rests on until the request has left, so an erasure, a leave, a pause or a new AI choice comes
-     * before the send and refuses it, or after it. It waits for none of these writers. It can wait for a write of the
-     * run's own row, such as a renewed lease.
+     * Holds what the answer rests on until the request has left, so an erasure, a pause, and a leave or a new AI choice
+     * of a person whom the review is about come before the send and refuse it, or after it. It waits for none of these
+     * writers. Before it holds anything, it can wait for a write of the run's own row, such as a renewed lease.
      */
     @Override
     public Sent send(CallAttempt attempt, ModelTarget model, Runnable send) {
@@ -184,6 +184,10 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
         var left = new AtomicBoolean();
         try {
             return sends.execute(status -> {
+                // First, because only this lock can wait: the send then waits while it holds nothing, and every read
+                // comes after the wait.
+                runs.requireCurrent(
+                        new AgentRunFence(run, attempt.workspaceId(), ReviewRunKind.epoch(attempt.number())));
                 switch (permission.askHeld(new AgentRunRef(run, attempt.workspaceId()))) {
                     case Never _ -> {
                         return Sent.ENDED;
@@ -199,8 +203,6 @@ class ReviewAttemptCalls implements GatewayAttempts, AttemptCallScope, AttemptCa
                                 || writerRefusesAi(job)) return Sent.ENDED;
                     }
                 }
-                runs.requireCurrent(
-                        new AgentRunFence(run, attempt.workspaceId(), ReviewRunKind.epoch(attempt.number())));
                 left.set(true);
                 send.run();
                 return Sent.SENT;

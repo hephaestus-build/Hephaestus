@@ -264,9 +264,10 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).
   It waits for none of these rows. If another transaction changes one of them, the fence rolls back.
   The send tries again a few times, each time in a new transaction, and then ends as a normal retry.
-- **The copy fence and the workspace, account and membership rows, by a review.** The send of a model call takes the copy fence, the review, its job and then these rows, all in share mode (`ReviewPermission.askHeld`).
+- **The copy fence and the workspace, account and membership rows, by a review.** The send of a model call first takes its run's row in share mode. It can wait there for a write of that row, such as a renewed lease, and it holds nothing else then.
+  It then takes the copy fence, the review, its job and these rows, all in share mode (`ReviewPermission.askHeld`).
   It waits for none of them. If another transaction holds one, the call gets `503` with `Retry-After: 1` (`CONTEXT_BUSY`), and the runtime calls again.
-  It then compares the run, and it can wait there for a write of that row, such as a renewed lease. Its transaction ends after two seconds.
+  Two seconds after the start of the transaction, a statement fails, and the call also gets that answer.
   The claim of a review asks without a lock first (`ReviewPermission.askBeforeClaim`), and takes these rows only immediately before the start.
   If a row is busy then, the run goes back to the queue and spends no retry.
   A claim that ends a review takes none of these rows, because the end of a review waits for the write fence of its person.

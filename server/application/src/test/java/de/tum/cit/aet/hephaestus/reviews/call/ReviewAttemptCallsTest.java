@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -132,6 +133,8 @@ class ReviewAttemptCallsTest extends BaseUnitTest {
     void shouldAskAgainWhenACheckFailedBeforeTheRequestLeft() {
         doThrow(new CannotAcquireLockException("timeout")).when(runs).requireCurrent(any());
         assertThat(send()).as("a lock").isEqualTo(Sent.BUSY);
+        verifyNoInteractions(permission);
+        doNothing().when(runs).requireCurrent(any());
 
         when(permission.askHeld(run))
                 .thenThrow(new ReviewMemberAiPolicy.TeamAiRuleUnreadable(new IllegalStateException("unread")));

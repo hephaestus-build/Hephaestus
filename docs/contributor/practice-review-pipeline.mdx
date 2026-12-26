@@ -206,7 +206,8 @@ If the review was already cancelled, or its cancellation was requested, it keeps
 A review with one other person, or with an assignment that names nobody, runs.
 
 `ReviewPermission` is the one rule that says whether a review may start and go on. The claim, each recheck at a boundary and each model call ask it.
-While the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
+The claim first acts on an AI choice or a team AI rule that refuses the review.
+Otherwise, while the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
 
 A composition that is claimed only to withhold calls no model. An AI choice or the team AI rule does not end its steps, so each open destination gets its recorded reason. Every other refusal ends it.
 

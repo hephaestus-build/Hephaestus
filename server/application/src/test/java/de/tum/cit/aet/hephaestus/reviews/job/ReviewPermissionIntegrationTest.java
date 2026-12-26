@@ -69,6 +69,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.ResourceHolderSupport;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -464,6 +466,9 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         var job = jobs.findByRunIdAndWorkspaceId(run.id(), workspace).orElseThrow();
         var slow = mock(ReviewPermission.class);
         when(slow.askHeld(run)).thenAnswer(_ -> {
+            var held = (ResourceHolderSupport) Objects.requireNonNull(
+                    TransactionSynchronizationManager.getResource(context.getBean(EntityManagerFactory.class)));
+            assertThat(held.getTimeToLiveInMillis()).as("the limit of a send").isLessThanOrEqualTo(2000);
             var answer = permission.askHeld(run);
             entities.unwrap(SessionImplementor.class).getJdbcCoordinator().setTransactionTimeOut(0);
             return answer;
