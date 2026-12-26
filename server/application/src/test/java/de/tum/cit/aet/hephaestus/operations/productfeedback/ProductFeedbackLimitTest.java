@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -42,13 +45,19 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
     private static final Repository PRIVATE = new Repository(2, "R_priv", "org/private", 9, true);
     private static final Instant SINCE = Instant.parse("2026-12-01T10:00:00Z");
 
+    private static final IssuePlace PRIVATE_ISSUE =
+            IssuePlace.in(PRIVATE, SINCE).at(new ProductFeedbackIssues.Issue(4, "I_4", ""));
+    private static final IssuePlace PUBLIC_ISSUE =
+            IssuePlace.in(PUBLIC, SINCE).at(new ProductFeedbackIssues.Issue(7, "I_7", ""));
+
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final UUID reportId = UUID.randomUUID();
     private final ProductFeedbackIssues issues = mock(ProductFeedbackIssues.class);
     private final ProductFeedbackIssueUpdates updates = mock(ProductFeedbackIssueUpdates.class);
     private final DestinationSettings destinations = mock(DestinationSettings.class);
     private final ProductFeedbackFilingRepository filings = mock(ProductFeedbackFilingRepository.class);
-    private final ProductFeedbackCleanupRepository cleanups = mock(ProductFeedbackCleanupRepository.class);
+    private final InMemoryIssueActions actions = new InMemoryIssueActions();
+    private final ReportIssues reports = new ReportIssues(actions, actions, destinations, mapper);
     private final TransactionTemplate transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
     private final AtomicInteger writes = new AtomicInteger();
     private final ProductFeedbackIssues.Limited limited = new ProductFeedbackIssues.Limited(
@@ -62,12 +71,10 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
     @Test
     void shouldPassOnALimitBeforeItFilesAReport() {
         when(issues.issueTypes(PUBLIC)).thenThrow(limited);
-        var payload = new FileIssueAdapter.Payload(
+        var file = new FileIssueAdapter.File(
                 reportId, 1, PUBLIC, SINCE, new FileIssueAdapter.IssueText("title", "body", "Bug"));
-        var adapter = new FileIssueAdapter(issues, mock(FilingService.class), destinations, mapper);
 
-        assertThatThrownBy(() -> adapter.execute(attempt(ActionKind.FILE_ISSUE, payload, false)))
-                .isSameAs(limited);
+        assertThatThrownBy(() -> adapter().execute(attempt(file, null, false))).isSameAs(limited);
 
         assertThat(writes).hasValue(0);
     }
@@ -76,18 +83,17 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
     void shouldFileAgainAfterALimitOnTheCreate() {
         when(issues.issueTypes(PUBLIC)).thenReturn(List.of("Bug"));
         when(issues.create(PUBLIC, "title", "body", "Bug")).thenThrow(limited);
-        var payload = new FileIssueAdapter.Payload(
+        var file = new FileIssueAdapter.File(
                 reportId, 1, PUBLIC, SINCE, new FileIssueAdapter.IssueText("title", "body", "Bug"));
-        var adapter = new FileIssueAdapter(issues, mock(FilingService.class), destinations, mapper);
 
-        assertWritesAfterTheLimit(adapter.execute(attempt(ActionKind.FILE_ISSUE, payload, false)));
+        assertWritesAfterTheLimit(adapter().execute(attempt(file, null, false)));
     }
 
     @Test
     void shouldPassOnALimitBeforeItMovesAnIssue() {
         when(issues.findByMarker(any(), anyString(), any())).thenThrow(limited);
 
-        assertThatThrownBy(() -> transfers().execute(attempt(ActionKind.TRANSFER_ISSUE, move(), true)))
+        assertThatThrownBy(() -> adapter().execute(attempt(move(), PUBLIC_ISSUE, true)))
                 .isSameAs(limited);
 
         assertThat(writes).hasValue(0);
@@ -97,44 +103,26 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
     void shouldMoveAgainAfterALimitOnTheMove() {
         when(updates.transfer(any(), any())).thenThrow(limited);
 
-        assertWritesAfterTheLimit(transfers().execute(attempt(ActionKind.TRANSFER_ISSUE, move(), false)));
+        assertWritesAfterTheLimit(adapter().execute(attempt(move(), PUBLIC_ISSUE, false)));
     }
 
     @Test
     void shouldPassOnALimitThatStopsTheRemovalOfAText() {
-        var row = new ProductFeedbackCleanup(
-                PRIVATE.fullName(), PRIVATE.id(), PRIVATE.installationId(), reportId, 7L, false, SINCE, Instant.now());
-        row.setIssueNodeId("I_7");
-        when(cleanups.findById(row.getId())).thenReturn(Optional.of(row));
         doThrow(limited).when(updates).edit(any(), anyLong(), anyString(), anyString());
-        var service = new CleanupService(
-                cleanups,
-                mock(CleanupRecords.class),
-                destinations,
-                issues,
-                updates,
-                transactions,
-                mock(ProductFeedbackMeters.class),
-                mock(ApplicationEventPublisher.class),
-                mock(AuditLog.class),
-                Clock.systemUTC());
 
-        assertThatThrownBy(() -> service.clean(attempt(ActionKind.CLEANUP_ISSUE, "", false), row.getId()))
+        assertThatThrownBy(
+                        () -> adapter().execute(attempt(new FileIssueAdapter.Remove(reportId), PRIVATE_ISSUE, false)))
                 .isSameAs(limited);
 
-        assertThat(row.getManualSince()).isNull();
+        assertThat(writes).hasValue(1);
     }
 
     @Test
     void shouldPassOnALimitBeforeItPublishesAReport() {
-        var filing = privateIssueToPublish();
-        filing.setPromotionRepository(PUBLIC.fullName());
-        filing.setPromotionRepositoryId(PUBLIC.id());
-        filing.setPromotionRepositoryNodeId(PUBLIC.nodeId());
-        filing.setPromotionInstallationId(PUBLIC.installationId());
+        privateIssueToPublish();
         when(issues.findByMarker(any(), anyString(), any())).thenThrow(limited);
 
-        assertThatThrownBy(() -> follow().publish(attempt(ActionKind.PUBLISH_REPORT, "", false), reportId))
+        assertThatThrownBy(() -> adapter().execute(attempt(publish(), IssuePlace.in(PUBLIC, SINCE), false)))
                 .isSameAs(limited);
 
         assertThat(writes).hasValue(0);
@@ -145,7 +133,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
         privateIssueToPublish();
         when(updates.states(any())).thenThrow(limited);
 
-        assertWritesAfterTheLimit(follow().publish(attempt(ActionKind.PUBLISH_REPORT, "", false), reportId));
+        assertWritesAfterTheLimit(adapter().execute(attempt(publish(), null, false)));
     }
 
     private void assertWritesAfterTheLimit(ActionResult result) {
@@ -158,67 +146,78 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
     }
 
     /** A private issue with a {@code /publish} that is refused, since the report has no current consent. */
-    private ProductFeedbackFiling privateIssueToPublish() {
+    private void privateIssueToPublish() {
         var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
         filing.setRepository(PRIVATE.fullName());
         filing.setRepositoryId(PRIVATE.id());
         filing.setRepositoryNodeId(PRIVATE.nodeId());
         filing.setInstallationId(PRIVATE.installationId());
-        filing.setIssueNumber(4L);
-        filing.setIssueNodeId("I_4");
         filing.setPublishRequestedBy("maintainer");
         filing.setPublishRequestedAt(SINCE);
         when(filings.findById(reportId)).thenReturn(Optional.of(filing));
         when(filings.lock(reportId)).thenReturn(Optional.of(filing));
-        return filing;
+        actions.add(
+                reportId,
+                ReportIssues.key(reportId),
+                Wanted.PRESENT,
+                ActionState.DONE,
+                reports.stored(PRIVATE_ISSUE),
+                SINCE);
     }
 
-    private FollowService follow() {
-        return new FollowService(
+    private FileIssueAdapter.Publish publish() {
+        return new FileIssueAdapter.Publish(reportId, SINCE);
+    }
+
+    private FileIssueAdapter.Move move() {
+        return new FileIssueAdapter.Move(reportId, PRIVATE, SINCE);
+    }
+
+    private FileIssueAdapter adapter() {
+        var follow = new FollowService(
                 filings,
                 mock(ProductFeedbackRepository.class),
                 destinations,
                 issues,
                 updates,
                 mock(RoutingService.class),
-                mock(ProductFeedbackConsentRepository.class),
                 mock(ApplicationEventPublisher.class),
                 transactions,
                 mock(ProductFeedbackMeters.class),
                 mock(FileIssueQueue.class),
+                reports,
                 Clock.systemUTC());
-    }
-
-    private TransferIssueAdapter.Payload move() {
-        return new TransferIssueAdapter.Payload(
-                reportId, 5, reportId.toString(), SINCE, PRIVATE, 7, "I_7", "https://github.com/a/b/issues/7", SINCE);
-    }
-
-    private TransferIssueAdapter transfers() {
-        return new TransferIssueAdapter(
+        var removal = new IssueRemoval(
+                actions,
+                reports,
+                destinations,
                 issues,
                 updates,
-                filings,
-                mock(ProductFeedbackRepository.class),
+                mock(ProductFeedbackMeters.class),
                 mock(ApplicationEventPublisher.class),
-                mapper,
+                mock(AuditLog.class),
                 Clock.systemUTC());
+        return new FileIssueAdapter(
+                issues, updates, mock(FilingService.class), follow, removal, reports, destinations, mapper);
     }
 
     /** @param lookFirst an earlier attempt may have written, so this one reads before it writes */
-    private ActionAttempt attempt(ActionKind kind, Object payload, boolean lookFirst) {
+    private ActionAttempt attempt(FileIssueAdapter.Wish wish, @Nullable IssuePlace place, boolean lookFirst) {
         return new ActionAttempt(
                 UUID.randomUUID(),
                 null,
-                kind,
+                ActionKind.FILE_ISSUE,
+                ReportIssues.key(
+                        wish instanceof FileIssueAdapter.Publish
+                                ? IssueRenderer.promotionMarker(reportId, "I_4")
+                                : reportId),
                 "key",
-                "key",
-                mapper.valueToTree(payload),
+                FileIssueAdapter.payload(mapper, wish),
                 1,
                 1,
                 false,
                 lookFirst,
-                null,
+                place == null ? null : reports.stored(place),
                 proof -> {
                     writes.incrementAndGet();
                     return true;

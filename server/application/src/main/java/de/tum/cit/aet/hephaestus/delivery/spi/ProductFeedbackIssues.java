@@ -35,11 +35,20 @@ public interface ProductFeedbackIssues {
      * The tracker could not tell whether a write was applied: a timeout, a dropped connection or a 5xx after sending. Also
      * an answer after which a new attempt can succeed, such as an access token that ended early.
      */
-    final class Unknown extends RuntimeException {
+    class Unknown extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
         public Unknown(String message, @Nullable Throwable cause) {
             super(message, cause);
+        }
+    }
+
+    /** More than one of the app's issues carries the marker, so the marker names none of them. */
+    final class Ambiguous extends Unknown {
+        private static final long serialVersionUID = 1L;
+
+        public Ambiguous(String message) {
+            super(message, null);
         }
     }
 
@@ -92,7 +101,8 @@ public interface ProductFeedbackIssues {
 
     /**
      * Finds the app's own issue whose body carries {@code marker}, among issues of any state updated since
-     * {@code since}, reading every page. Empty only after a complete read; an incomplete read throws {@link Unknown}.
+     * {@code since}, reading every page. Empty only after a complete read; an incomplete read throws {@link Unknown},
+     * and a second issue with the marker {@link Ambiguous}.
      */
     Optional<Issue> findByMarker(Repository repository, String marker, Instant since);
 }

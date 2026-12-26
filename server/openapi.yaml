@@ -24608,9 +24608,6 @@ components:
       - MENTOR_EFFECT
       - SLACK_JOIN
       - SLACK_CONSENT
-      - PUBLISH_REPORT
-      - CLEANUP_ISSUE
-      - TRANSFER_ISSUE
     ActivityAction:
       type: object
       description: How often one kind of activity happened on a piece of work

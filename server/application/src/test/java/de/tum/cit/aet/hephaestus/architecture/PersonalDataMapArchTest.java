@@ -128,8 +128,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "commit_identity_resolution",
             // A connection id, credential generation and deadline. No credential value or person.
             "provider_credential_pause",
-            // GitHub locators left after a product feedback erasure: repository, installation, a random marker.
-            "product_feedback_cleanup",
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",

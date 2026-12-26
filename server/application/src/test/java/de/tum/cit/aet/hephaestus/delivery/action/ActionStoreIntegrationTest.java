@@ -709,7 +709,15 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     /** Somebody waits for the end of a removal, so no delete starts after its last time, also not a second one. */
     @Test
     void shouldStartNoWriteOfARemovalAfterItsLastTime() {
-        UUID id = lostLease(ActionKind.CLEANUP_ISSUE, Instant.now().plusSeconds(3600), true, 3);
+        var removal = store.start(
+                        removingIssue("lost:" + UUID.randomUUID(), Instant.now().plusSeconds(3600)), LEASE)
+                .orElseThrow();
+        UUID id = removal.id();
+        assertThat(store.beginWrite(removal, MARGIN, () -> true, () -> true)).isTrue();
+        expireLease(id);
+        assertThat(row(id).get("expires_at"))
+                .as("only a removal keeps its last time")
+                .isNotNull();
         var again = claimOwn(List.of(id)).getFirst();
         assertThat(store.beginWrite(again, MARGIN, () -> true, () -> true)).isTrue();
         jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", id);
@@ -725,13 +733,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A lost lease whose write may have started reads back however late, since the first write cleared the expiry, or
-     * ends uncertain when it cannot. Only a removal keeps its expiry.
+     * ends uncertain when it cannot.
      */
     @ParameterizedTest
     @EnumSource(ActionKind.class)
     void shouldReadBackALostLeaseWhoseWriteMayHaveStarted(ActionKind kind) {
         UUID id = lostLease(kind, Instant.now().plusSeconds(3600), true, 3);
-        assertThat(row(id).get("expires_at") == null).isEqualTo(kind.wanted() == Wanted.PRESENT);
+        assertThat(row(id)).containsEntry("expires_at", null);
 
         if (kind.atMostOnce()) {
             assertThat(claimOwn(List.of(id))).isEmpty();
@@ -1101,8 +1109,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseANewRevisionOfAKindThatDoesNotLookFirst() {
         String key = "once:" + UUID.randomUUID();
 
-        assertThatThrownBy(() -> revisions.enqueueAgain(fileIssue(key, 3), Duration.ZERO, Set.of(ActionState.FAILED)))
-                .hasMessage("FILE_ISSUE actions are wanted once");
+        assertThatThrownBy(() ->
+                        revisions.enqueueAgain(request(key, key, null, 3), Duration.ZERO, Set.of(ActionState.FAILED)))
+                .hasMessage("EMAIL actions are wanted once");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE idempotency_key = ?", Long.class, key))
                 .isZero();
     }
@@ -1662,6 +1671,22 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 key,
                 JsonNodeFactory.instance.objectNode().put("n", n),
                 new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH)));
+    }
+
+    private static ActionRequest removingIssue(String key, Instant expires) {
+        return new ActionRequest(
+                ActionKind.FILE_ISSUE,
+                null,
+                key,
+                key,
+                "v0:" + key,
+                JsonNodeFactory.instance.objectNode().put("n", 1),
+                null,
+                3,
+                expires,
+                null,
+                RestoreScope.NotNeeded.INSTANCE,
+                Wanted.GONE);
     }
 
     private static ActionRequest fileIssue(String key, int maxAttempts) {

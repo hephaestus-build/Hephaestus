@@ -16,26 +16,28 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.DrillSummary;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** GitHub keeps the writes made after the backup. The restored outbox must account for each before sending again. */
@@ -69,7 +72,19 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private RestoreChecks checks;
 
     @Autowired
-    private AgentActions actions;
+    private FileIssueQueue queue;
+
+    @Autowired
+    private IssueActions actions;
+
+    @Autowired
+    private ReportIssues reportIssues;
+
+    @Autowired
+    private IssueRemoval removal;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private ActionExecutor executor;
@@ -90,9 +105,6 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private ProductFeedbackFilingRepository filings;
 
     @Autowired
-    private ProductFeedbackCleanupRepository cleanups;
-
-    @Autowired
     private ProductFeedbackConsentRepository consents;
 
     @Autowired
@@ -105,12 +117,15 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private FollowService follow;
 
     private final Instant since = Instant.now().minusSeconds(600).truncatedTo(ChronoUnit.SECONDS);
-    private final UUID cleanupId = UUID.randomUUID();
-    private @Nullable UUID reportId;
+    /** The reports whose actions the test removes again. */
+    private final Set<UUID> created = new HashSet<>();
+
+    private IssueRows rows;
     private Optional<ProductFeedbackDestination> previousDestination = Optional.empty();
 
     @BeforeEach
     void configureGitHub() {
+        rows = new IssueRows(jdbc, actions, reportIssues, transactions);
         previousDestination = destinations.findById(ProductFeedbackDestination.SINGLETON);
         var destination = new ProductFeedbackDestination();
         destination.setPublicRepository(PUBLIC.fullName());
@@ -128,8 +143,8 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
                  WHERE ended_at IS NULL AND restore_barrier_at = (SELECT held_since FROM restore_barrier WHERE id = 1)
                 """);
         jdbc.update("DELETE FROM restore_barrier");
-        cleanups.deleteById(cleanupId);
-        if (reportId != null) reports.deleteById(reportId);
+        rows.delete(created);
+        reports.deleteAllById(created);
         previousDestination.ifPresentOrElse(
                 destinations::save, () -> destinations.deleteById(ProductFeedbackDestination.SINGLETON));
     }
@@ -152,19 +167,18 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         var report = report();
         publishedOnGitHub(report);
         var filing = filing(report, PRIVATE, FilingState.FILED);
-        link(filing, PRIVATE_ISSUE);
         Instant requested = since.plusSeconds(60);
         filing.setPublishRequestedBy("maintainer");
         filing.setPublishRequestedAt(requested);
         filings.save(filing);
-        assertThat(saved(report).getPromotionRepositoryId()).isNull();
+        filed(report, PRIVATE, PRIVATE_ISSUE);
+        transactions.executeWithoutResult(status ->
+                queue.publish(report.getId(), PRIVATE_ISSUE.nodeId(), requested, report.getAccountId(), since));
+        String publication = ReportIssues.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId()));
 
-        UUID id = restore(
-                PublishReportAdapter.request(mapper, report.getId(), requested, report.getAccountId(), since),
-                "ADMITTED",
-                "LOCATED");
+        UUID id = restore(rows.id(publication), "ADMITTED", "LOCATED");
 
-        assertThat(saved(report).getPromotionRepositoryId()).isEqualTo(PUBLIC.id());
+        assertThat(rows.place(rows.get(report.getId(), id)).repositoryId()).isEqualTo(PUBLIC.id());
         finishPublish(id, report);
     }
 
@@ -172,21 +186,13 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     void shouldFindTheTransferWhenTheTargetAlreadyHoldsTheIssue() {
         var report = report();
         onGitHub(PRIVATE, report.getId(), PRIVATE_ISSUE);
-        var filing = filing(report, PUBLIC, FilingState.FILED);
-        link(filing, PUBLIC_ISSUE);
-        filings.save(filing);
-        var move = new TransferIssueAdapter.Payload(
-                report.getId(),
-                report.getAccountId(),
-                filing.issueMarker().toString(),
-                since.plusSeconds(60),
-                PRIVATE,
-                PUBLIC_ISSUE.number(),
-                PUBLIC_ISSUE.nodeId(),
-                PUBLIC_ISSUE.url(),
-                since);
+        filings.save(filing(report, PUBLIC, FilingState.FILED));
+        filed(report, PUBLIC, PUBLIC_ISSUE);
+        String key = ReportIssues.key(report.getId());
+        transactions.executeWithoutResult(status -> queue.move(
+                key, new FileIssueAdapter.Move(report.getId(), PRIVATE, since), report.getAccountId(), since));
 
-        UUID id = restore(TransferIssueAdapter.request(mapper, move), "DONE", "FOUND");
+        UUID id = restore(rows.id(key), "DONE", "FOUND");
 
         assertThat(executor.runNow(id)).isEmpty();
         assertPrivate(report);
@@ -199,24 +205,19 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         UUID marker = UUID.randomUUID();
         onGitHub(PRIVATE, marker, PRIVATE_ISSUE);
 
-        UUID id = restore(cleanup(marker, PUBLIC, PUBLIC_ISSUE), "ADMITTED", "LOCATED");
+        UUID id = restore(removalOf(marker, IssuePlace.in(PUBLIC, since).at(PUBLIC_ISSUE)), "ADMITTED", "LOCATED");
 
-        var located = cleanups.findById(cleanupId).orElseThrow();
-        assertThat(located.getRepositoryId()).isEqualTo(PRIVATE.id());
-        assertThat(located.getIssueNumber()).isEqualTo(PRIVATE_ISSUE.number());
-        assertThat(located.getIssueNodeId()).isEqualTo(PRIVATE_ISSUE.nodeId());
-        assertThat(located.isPublicIssue()).isFalse();
-        assertThat(located.getManualSince()).isNull();
+        var located = rows.place(rows.get(marker, id));
+        assertThat(located.repositoryId()).isEqualTo(PRIVATE.id());
+        assertThat(located.issue()).isEqualTo(PRIVATE_ISSUE);
+        assertThat(located.publicIssue()).isFalse();
+        assertThat(removal.needsAction()).noneMatch(step -> step.id().equals(id));
         runOnce(id);
-        var target = new Repository(PRIVATE.id(), "", PRIVATE.fullName(), PRIVATE.installationId(), true);
-        verify(updates).edit(target, PRIVATE_ISSUE.number(), CleanupService.ERASED, CleanupService.ERASED + ".");
-        verify(updates).close(target, PRIVATE_ISSUE.number(), "not_planned");
+        verify(updates).edit(PRIVATE, PRIVATE_ISSUE.number(), IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
+        verify(updates).close(PRIVATE, PRIVATE_ISSUE.number(), "not_planned");
         verifyNoMoreInteractions(updates);
         noCreate();
-        assertThat(cleanups.findByIdAndManualSinceNotNull(cleanupId)
-                        .orElseThrow()
-                        .getManualStep())
-                .isEqualTo(ProductFeedbackCleanup.ManualStep.EDIT_HISTORY);
+        assertThat(step(id).step()).isEqualTo(ManualStep.EDIT_HISTORY);
     }
 
     @Test
@@ -251,10 +252,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         ScheduledLocks.free(jdbc, FollowService.class, "followDue");
         follow.followDue();
 
-        UUID id = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
-                UUID.class,
-                FileIssueAdapter.lane(report.getId())));
+        UUID id = rows.id(ReportIssues.key(IssueRenderer.promotionMarker(report.getId(), PRIVATE_ISSUE.nodeId())));
         assertThat(action(id)).containsEntry("restore_outcome", "PENDING");
         assertThat(executor.runNow(id)).isEmpty();
         checks.runDue();
@@ -267,25 +265,24 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     void shouldLiftAndLeaveAnUnfinishedStepWhenTheScrubLostTheNumberAndMarker() {
         UUID marker = UUID.randomUUID();
 
-        UUID id = restore(cleanup(marker, PRIVATE, null), "UNCERTAIN", "UNPROVEN");
+        UUID id = restore(removalOf(marker, IssuePlace.in(PRIVATE, since)), "UNCERTAIN", "UNPROVEN");
 
         verify(issues).findByMarker(any(), eq(marker.toString()), eq(since));
         assertThat(action(id))
                 .containsEntry("stop_reason", "RESTORE_UNPROVEN")
                 .containsEntry("restore_reason", "MARKER_REMOVED");
-        var step = cleanups.findByIdAndManualSinceNotNull(cleanupId).orElseThrow();
-        assertThat(step.getManualStep()).isEqualTo(ProductFeedbackCleanup.ManualStep.UNFINISHED);
-        assertThat(step.getIssueNumber()).isNull();
-        assertThat(step.getMarker()).isEqualTo(marker);
-        assertThat(step.getRepository()).isEqualTo(PRIVATE.fullName());
+        var step = step(id);
+        assertThat(step.step()).isEqualTo(ManualStep.UNFINISHED);
+        assertThat(step.issueNumber()).isNull();
+        assertThat(step.marker()).isEqualTo(IssueRenderer.markerText(marker));
+        assertThat(step.repository()).isEqualTo(PRIVATE.fullName());
         assertThat(executor.runNow(id)).isEmpty();
         noCreate();
         verifyNoInteractions(updates);
     }
 
     /** The barrier covers the whole instance. Set aside earlier tests' live rows as RestoreReconcileTest does. */
-    private UUID restore(ActionRequest request, String state, String outcome) {
-        UUID id = actions.enqueue(request);
+    private UUID restore(UUID id, String state, String outcome) {
         ActionTestSupport.raiseBarrier(context, context.getBean(FileIssueAdapter.class));
         jdbc.update("""
                 UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL
@@ -327,7 +324,9 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
     private void finishPublish(UUID id, ProductFeedback report) {
         runOnce(id);
         var filing = assertFiled(report, PUBLIC, PUBLIC_ISSUE);
-        assertThat(filing.getPredecessorIssueNodeId()).isEqualTo(PRIVATE_ISSUE.nodeId());
+        assertThat(rows.of(report.getId()))
+                .extracting(action -> rows.place(action).node())
+                .containsExactly(PRIVATE_ISSUE.nodeId(), PUBLIC_ISSUE.nodeId());
         assertThat(filing.getPublishRequestedBy()).isNull();
         noCreate();
         verify(updates, atLeastOnce()).states(anyList());
@@ -361,7 +360,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
     private ProductFeedbackFiling filing(ProductFeedback report, Repository repository, FilingState state) {
         reports.saveAndFlush(report);
-        reportId = report.getId();
+        created.add(report.getId());
         // Follow-up queues a fresh command using the creation time from the restored report.
         jdbc.update("UPDATE product_feedback SET created_at = ? WHERE id = ?", Timestamp.from(since), report.getId());
         var consent = consents.save(new ProductFeedbackConsent(report.getAccountId(), true, false, 1, since));
@@ -394,36 +393,35 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         return filing;
     }
 
-    private static void link(ProductFeedbackFiling filing, ProductFeedbackIssues.Issue issue) {
-        filing.setIssueNumber(issue.number());
-        filing.setIssueNodeId(issue.nodeId());
-        filing.setIssueUrl(issue.url());
-        filing.setIssueOpen(true);
+    private void filed(ProductFeedback report, Repository repository, ProductFeedbackIssues.Issue issue) {
+        rows.filed(
+                report.getId(),
+                ReportIssues.key(report.getId()),
+                IssuePlace.in(repository, since).at(issue),
+                report.getAccountId());
     }
 
-    private ActionRequest file(ProductFeedback report, Repository repository) {
+    /** Queues the report's first issue and answers its action. */
+    private UUID file(ProductFeedback report, Repository repository) {
         var filing = filings.save(filing(report, repository, FilingState.FILING));
         var text = new FileIssueAdapter.IssueText(
                 report.getMessage(), "<!-- " + IssueRenderer.markerText(report.getId()) + " -->", null);
-        var payload = new FileIssueAdapter.Payload(report.getId(), filing.getAttempt(), repository, since, text);
-        return FileIssueAdapter.request(mapper, payload, report.getAccountId(), since);
+        var file = new FileIssueAdapter.File(report.getId(), filing.getAttempt(), repository, since, text);
+        transactions.executeWithoutResult(status -> queue.enqueue(file, report.getAccountId(), since));
+        return rows.id(ReportIssues.key(report.getId()));
     }
 
-    private ActionRequest cleanup(UUID marker, Repository repository, ProductFeedbackIssues.@Nullable Issue issue) {
-        var record = new ProductFeedbackCleanup(
-                repository.fullName(),
-                repository.id(),
-                repository.installationId(),
-                marker,
-                issue == null ? null : issue.number(),
-                !repository.isPrivate(),
-                since,
-                Instant.now());
-        record.setId(cleanupId);
-        if (issue != null) record.setIssueNodeId(issue.nodeId());
-        cleanups.save(record);
-        return CleanupIssueAdapter.request(
-                mapper, cleanupId, record.getCreatedAt().plus(CleanupService.MANUAL_AFTER));
+    /** The removal of an erased report's issue. The report's id is the marker. */
+    private UUID removalOf(UUID report, IssuePlace place) {
+        created.add(report);
+        return rows.removal(report, report, place);
+    }
+
+    private ProductFeedbackCleanupActionDTO step(UUID id) {
+        return removal.needsAction().stream()
+                .filter(step -> step.id().equals(id))
+                .findFirst()
+                .orElseThrow();
     }
 
     private ProductFeedbackFiling saved(ProductFeedback report) {
@@ -442,9 +440,10 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         assertThat(filing.getState()).isEqualTo(FilingState.FILED);
         assertThat(filing.getRoute()).isEqualTo(repository.isPrivate() ? FilingRoute.PRIVATE : FilingRoute.PUBLIC);
         assertThat(filing.getRepositoryId()).isEqualTo(repository.id());
-        assertThat(filing.getIssueNumber()).isEqualTo(issue.number());
-        assertThat(filing.getIssueNodeId()).isEqualTo(issue.nodeId());
-        assertThat(filing.getIssueUrl()).isEqualTo(issue.url());
+        assertThat(reportIssues.current(report.getId()))
+                .get()
+                .extracting(IssuePlace::issue)
+                .isEqualTo(issue);
         return filing;
     }
 }

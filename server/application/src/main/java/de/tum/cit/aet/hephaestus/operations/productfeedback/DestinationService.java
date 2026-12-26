@@ -39,7 +39,7 @@ class DestinationService {
     private final ProductFeedbackDestinationRepository repository;
     private final DestinationSettings settings;
     private final ProductFeedbackFilingRepository filings;
-    private final ProductFeedbackCleanupRepository cleanups;
+    private final ReportIssues reports;
     private final ProductFeedbackIssues issues;
     private final TransactionTemplate transactions;
     private final AuditLog audit;
@@ -52,7 +52,7 @@ class DestinationService {
             ProductFeedbackDestinationRepository repository,
             DestinationSettings settings,
             ProductFeedbackFilingRepository filings,
-            ProductFeedbackCleanupRepository cleanups,
+            ReportIssues reports,
             ProductFeedbackIssues issues,
             TransactionTemplate transactions,
             AuditLog audit,
@@ -66,7 +66,7 @@ class DestinationService {
         this.repository = repository;
         this.settings = settings;
         this.filings = filings;
-        this.cleanups = cleanups;
+        this.reports = reports;
         this.issues = issues;
         this.transactions = transactions;
         this.audit = audit;
@@ -95,7 +95,7 @@ class DestinationService {
                 destination.getPrivateRepository() == null || destination.isPaused()
                         ? 0
                         : filings.countSavedForAdmins(),
-                filings.countByState(FilingState.STOPPED) + cleanups.countByManualSinceNotNull(),
+                filings.countByState(FilingState.STOPPED) + reports.countSteps(),
                 filings.lastFiledAt().orElse(null),
                 filings.oldestWaiting(true)
                         .map(ProductFeedbackFiling::getCreatedAt)
@@ -301,12 +301,12 @@ class DestinationService {
      */
     private void refuseRemovingPrivate() {
         long publicIssues = filings.countByStateAndRoute(FilingState.FILED, FilingRoute.PUBLIC);
-        long erased = cleanups.countByManualSinceIsNullAndPublicIssueTrue();
+        long erased = reports.countPublicRemovals();
         List<String> needs = new ArrayList<>();
         if (publicIssues > 0)
             needs.add(count(publicIssues, "public issue", "public issues") + " can still be made private");
         if (erased > 0)
-            // A record can also name a publication that may not exist; only its scrub can tell.
+            // A removal can also name a publication that may not exist; only its scrub can tell.
             needs.add(count(erased, "erasure cleanup", "erasure cleanups")
                     + " can still find a public issue to move there");
         if (!needs.isEmpty())

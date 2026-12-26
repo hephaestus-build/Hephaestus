@@ -194,6 +194,21 @@ de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.maintenanceBarri
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.maxLiveAttempts(java.util.Collection)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.oldestPendingCheckSeconds()
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.pause(java.util.UUID, long, de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository$Pause)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.addRemoval(java.util.UUID, java.lang.String, java.lang.String, de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository$Removal)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.announce(int)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.countSteps()
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.delete(java.util.Collection)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.finishStep(java.util.UUID)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.keepCheckedPlace(java.util.UUID, java.lang.String)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.keepPlace(java.util.UUID, long, java.lang.String)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.lock(java.util.Collection, java.lang.Long)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.ofReports(java.util.Collection)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.placesOfRunningRemovals()
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.remove(java.util.UUID, de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository$Removal, long)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.replace(java.util.UUID, java.lang.String, long)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.reportOf(java.util.UUID)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.steps(int)
+de.tum.cit.aet.hephaestus.delivery.action.IssueActionRepository.stepsAmong(java.util.Collection)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.claim(int, long, java.util.Collection, java.lang.String)
@@ -681,15 +696,14 @@ de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduleRepository.findD
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler
 de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseJob
 de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseStore
-de.tum.cit.aet.hephaestus.operations.productfeedback.CleanupService
 de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService
 de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces()
 de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.refreshSnapshot()
 de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackService
 de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService
 de.tum.cit.aet.hephaestus.operations.productfeedback.FollowService
+de.tum.cit.aet.hephaestus.operations.productfeedback.IssueRemoval
 de.tum.cit.aet.hephaestus.operations.productfeedback.MyReportsService
-de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackCleanupRepository
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackConsentRepository
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackDestinationRepository
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository

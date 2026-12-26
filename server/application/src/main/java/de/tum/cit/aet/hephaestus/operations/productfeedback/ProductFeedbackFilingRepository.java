@@ -69,7 +69,7 @@ interface ProductFeedbackFilingRepository extends JpaRepository<ProductFeedbackF
     /** Filed issues whose follow-up is due, oldest first. A closed issue stays followed, so a reopen is seen. */
     @Query(value = """
                     SELECT * FROM product_feedback_filing
-                    WHERE state = 'FILED' AND issue_node_id IS NOT NULL
+                    WHERE state = 'FILED'
                       AND (followed_at IS NULL
                            OR (route = 'PRIVATE' AND followed_at < :privateBefore)
                            OR (route = 'PUBLIC' AND followed_at < :publicBefore))

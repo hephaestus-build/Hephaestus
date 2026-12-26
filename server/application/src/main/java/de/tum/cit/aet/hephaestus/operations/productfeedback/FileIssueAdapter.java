@@ -7,97 +7,124 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Files one product-feedback issue on GitHub ({@link ActionKind#FILE_ISSUE}). Each issue body carries the report's id
- * as its marker, so an attempt after one that may have reached GitHub looks for that issue. While it finds none, it
- * writes nothing: a complete read can still miss an issue that GitHub just created. So a report does not become two
- * issues, and one whose issue does not show up waits for an admin.
+ * Writes one GitHub issue of a product-feedback report ({@link ActionKind#FILE_ISSUE}, {@link ReportIssues}). What the
+ * action wants of the issue now is its {@link Wish}: file it, publish the report as it, move it to the private
+ * repository, or remove what it shows.
+ *
+ * <p>Each issue body carries the marker that the action's key holds, so an attempt after one that may have reached
+ * GitHub looks for the issue. While it finds none, it creates nothing: a complete read can still miss an issue that
+ * GitHub just created. So a report does not become two issues, and one whose issue does not show up waits for an admin.
  */
 @Component
 @ConditionalOnServerRole
-class FileIssueAdapter implements ActionAdapter {
-
-    private static final String KEY_PREFIX = "file_issue:";
+@RequiredArgsConstructor
+class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
+    private static final String WISH = "wish";
+    private static final String BODY = "body";
 
     /** How long a GitHub write waits before it asks again whether Silent Mode still holds it. */
     static final Duration HELD_WAIT = Duration.ofMinutes(5);
 
+    /** What an action wants of its issue. The payload names it, and holds its data. */
+    sealed interface Wish {
+        UUID feedbackId();
+    }
+
     /**
-     * One hand-over of a report.
+     * One hand-over of a report's first issue.
      *
-     * @param generation the report's hand-over; an end of an older one changes nothing
+     * @param generation the report's hand-over; only the newest one may create
      * @param since the earliest time an issue of this report can have been created
-     * @param issue what to file; {@code null} only looks for an earlier generation's issue
+     * @param issue what to file; {@code null} only looks for the issue of an earlier hand-over
      */
-    record Payload(
+    record File(
             UUID feedbackId,
             int generation,
             ProductFeedbackIssues.Repository repository,
             Instant since,
-            @Nullable IssueText issue) {}
+            @Nullable IssueText issue)
+            implements Wish {}
 
     record IssueText(String title, String body, @Nullable String type) {}
 
+    /** A maintainer's {@code /publish} of a private issue, which {@link FollowService#publish} carries out. */
+    record Publish(UUID feedbackId, Instant requestedAt) implements Wish {}
+
     /**
-     * The issue as {@code readback_ref}.
+     * The reporter's move of a public issue to the private repository.
      *
-     * @param movedTo the private repository that the issue moved to before a restore check found it; null when it is in
-     *     the repository it was filed in
+     * @param since a time before the issue's last update there, so a read by its marker finds it
      */
-    record Ref(long number, String nodeId, String url, ProductFeedbackIssues.@Nullable Repository movedTo) {}
+    record Move(UUID feedbackId, ProductFeedbackIssues.Repository to, Instant since) implements Wish {}
+
+    /** The removal of an erased report's issue, which {@link IssueRemoval#remove} carries out. */
+    record Remove(UUID feedbackId) implements Wish {}
+
+    private enum Kind {
+        FILE(File.class),
+        PUBLISH(Publish.class),
+        MOVE(Move.class),
+        REMOVE(Remove.class);
+
+        private final Class<? extends Wish> type;
+
+        Kind(Class<? extends Wish> type) {
+            this.type = type;
+        }
+
+        static Kind of(Wish wish) {
+            return switch (wish) {
+                case File file -> FILE;
+                case Publish publish -> PUBLISH;
+                case Move move -> MOVE;
+                case Remove remove -> REMOVE;
+            };
+        }
+    }
+
+    /** Where a restore check found the issue, for an attempt after the lift. */
+    record FoundPlace(IssuePlace place) implements RestoreFollowUp.Data {}
 
     private final ProductFeedbackIssues issues;
+    private final ProductFeedbackIssueUpdates updates;
     private final FilingService filing;
+    private final FollowService follow;
+    private final IssueRemoval removal;
+    private final ReportIssues reports;
     private final DestinationSettings destinations;
     private final ObjectMapper mapper;
 
-    FileIssueAdapter(
-            ProductFeedbackIssues issues, FilingService filing, DestinationSettings destinations, ObjectMapper mapper) {
-        this.issues = issues;
-        this.filing = filing;
-        this.destinations = destinations;
-        this.mapper = mapper;
+    static JsonNode payload(ObjectMapper mapper, Wish wish) {
+        return mapper.createObjectNode().put(WISH, Kind.of(wish).name()).set(BODY, mapper.valueToTree(wish));
     }
 
-    /** The lane of every GitHub write about one report. */
-    static String lane(UUID feedbackId) {
-        return KEY_PREFIX + feedbackId;
-    }
-
-    /** The action of one hand-over. Hand-overs of one report run in order, in one lane. */
-    static ActionRequest request(
-            ObjectMapper mapper, Payload payload, @Nullable Long accountId, Instant reportCreatedAt) {
-        return ActionRequest.keyedByIdempotency(
-                ActionKind.FILE_ISSUE,
-                null,
-                lane(payload.feedbackId()),
-                KEY_PREFIX + payload.feedbackId() + ":" + payload.generation(),
-                mapper.valueToTree(payload),
-                new ActionRequest.Options(
-                        accountId,
-                        FilingService.MAX_ATTEMPTS,
-                        null,
-                        null,
-                        new RestoreScope.SourceTime(reportCreatedAt)));
+    private Wish wish(JsonNode payload) {
+        return mapper.treeToValue(
+                payload.path(BODY), Kind.valueOf(payload.path(WISH).asString()).type);
     }
 
     @Override
@@ -107,17 +134,25 @@ class FileIssueAdapter implements ActionAdapter {
 
     @Override
     public ActionVariants variants() {
-        return ActionVariants.one(Payload.class);
+        return ActionVariants.tagged(
+                WISH,
+                BODY,
+                Map.of(
+                        Kind.FILE.name(), File.class,
+                        Kind.PUBLISH.name(), Publish.class,
+                        Kind.MOVE.name(), Move.class,
+                        Kind.REMOVE.name(), Remove.class));
     }
 
     /**
      * A filed issue is public or carries a mention only by the reporter's choice, so the create asks for it. A
-     * withdrawn action routes a report that still waits for it again ({@link FilingService#ended}).
+     * withdrawn action routes a report that still waits for it again ({@link FilingService#ended}). {@link
+     * FollowService#publish} passes its own check to the write that makes the report public, and a refused report still
+     * gets the comment that says so. The reporter asked for a move or a removal, and nothing takes that back.
      */
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
-        var handOver = mapper.treeToValue(payload, Payload.class);
-        return filing.mayFile(handOver.feedbackId(), handOver.generation());
+        return !(wish(payload) instanceof File file) || filing.mayFile(file.feedbackId(), file.generation());
     }
 
     /** Product feedback belongs to the instance, not to a workspace. */
@@ -128,50 +163,105 @@ class FileIssueAdapter implements ActionAdapter {
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
-        Payload payload = mapper.treeToValue(attempt.payload(), Payload.class);
+        return switch (wish(attempt.payload())) {
+            case File file -> file(attempt, file);
+            case Publish publish -> follow.publish(attempt, publish);
+            case Move move -> move(attempt, move);
+            case Remove remove -> removal.remove(attempt, remove.feedbackId());
+        };
+    }
+
+    private ActionResult file(ActionAttempt attempt, File file) {
         boolean fenced = false;
         try {
-            IssueText issue = payload.issue();
-            // An action from before 1.0 can have lost its mark, so a later attempt also looks. Only the mark decides
-            // that nothing is created.
-            if (issue == null || attempt.writeStarted() || attempt.lookFirst() || attempt.attempt() > 1) {
-                Optional<ProductFeedbackIssues.Issue> found = issues.findByMarker(
-                        payload.repository(), payload.feedbackId().toString(), payload.since());
-                if (found.isPresent()) return done(found.get());
+            var repository = file.repository();
+            var place = IssuePlace.in(repository, file.since());
+            IssueText issue = file.issue();
+            if (issue == null || mustLook(attempt)) {
+                Optional<ProductFeedbackIssues.Issue> found =
+                        issues.findByMarker(repository, file.feedbackId().toString(), file.since());
+                if (found.isPresent()) return done(place.at(found.get()));
                 if (issue == null) return new ActionResult.Cancelled(ActionStopReason.ABSENT);
                 if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
             }
-            ProductFeedbackIssues.Repository repository = payload.repository();
             if (repository.isPrivate() && !issues.isPrivate(repository).orElse(false)) {
                 return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
             }
             String type = issue.type();
             if (type != null && !issues.issueTypes(repository).contains(type)) type = null;
-            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+            if (!attempt.fence().beginWrite(() -> reports.keep(attempt, place))) return new ActionResult.Abandoned();
             fenced = true;
-            return done(issues.create(repository, issue.title(), issue.body(), type));
-        } catch (ProductFeedbackIssues.Refused refused) {
-            return new ActionResult.Failed(ActionStopReason.REJECTED);
-        } catch (ProductFeedbackIssues.Held held) {
-            return new ActionResult.NotWritten(HELD_WAIT);
-        } catch (ProductFeedbackIssues.Limited limited) {
-            // The executor waits until the limit ends. Before a write that spends no attempt.
-            if (!fenced) throw limited;
-            return new ActionResult.NotWritten(ActionExecutor.waitAfter(limited, attempt.attempt()));
-        } catch (RuntimeException unclear) {
-            // GitHub may hold the issue: the next attempt looks for it by its marker and does not write again.
-            return fenced || attempt.writeStarted()
-                    ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
-                    : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
+            return done(place.at(issues.create(repository, issue.title(), issue.body(), type)));
+        } catch (RuntimeException failed) {
+            return afterFailure(attempt, fenced, failed);
         }
     }
 
-    private ActionResult done(ProductFeedbackIssues.Issue issue) {
-        return new ActionResult.Done(ref(issue, null));
+    private ActionResult move(ActionAttempt attempt, Move move) {
+        boolean fenced = false;
+        try {
+            var place = Objects.requireNonNull(reports.place(attempt.readbackRef()), "A moved issue has a place");
+            if (!place.publicIssue()) return done(place);
+            // An earlier attempt or an earlier request may have moved it: the issue keeps its marker in the private
+            // repository. A move of one issue cannot make a second one, so it is sent again when the read finds none.
+            var moved = findMoved(attempt.idempotencyKey(), move);
+            if (moved.isPresent()) return done(moved.get());
+            if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
+            fenced = true;
+            return done(IssuePlace.in(move.to(), place.since()).at(updates.transfer(place.issue(), move.to())));
+        } catch (RuntimeException failed) {
+            return afterFailure(attempt, fenced, failed);
+        }
     }
 
-    private String ref(ProductFeedbackIssues.Issue issue, ProductFeedbackIssues.@Nullable Repository movedTo) {
-        return mapper.writeValueAsString(new Ref(issue.number(), issue.nodeId(), issue.url(), movedTo));
+    private Optional<IssuePlace> findMoved(String key, Move move) {
+        return issues.findByMarker(move.to(), ReportIssues.marker(key).toString(), move.since())
+                .map(IssuePlace.in(move.to(), move.since())::at);
+    }
+
+    /**
+     * Whether an earlier create may have reached GitHub. An action from before 1.0 can have lost its mark, so a later
+     * attempt also looks. Only the mark decides that nothing is written.
+     */
+    private static boolean mustLook(ActionAttempt attempt) {
+        return attempt.writeStarted() || attempt.lookFirst() || attempt.attempt() > 1;
+    }
+
+    /** What an attempt with one write says when GitHub did not answer it with an issue. */
+    private static ActionResult afterFailure(ActionAttempt attempt, boolean fenced, RuntimeException failed) {
+        return switch (failed) {
+            // GitHub also refuses a move when an earlier one already took the issue away, and a refused look says
+            // nothing about the earlier write. So with a mark the next attempt looks again.
+            case ProductFeedbackIssues.Refused refused ->
+                attempt.writeStarted()
+                        ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
+                        : new ActionResult.Failed(ActionStopReason.REJECTED);
+            case ProductFeedbackIssues.Held held -> new ActionResult.NotWritten(HELD_WAIT);
+            case ProductFeedbackIssues.Limited limited -> {
+                // The executor waits until the limit ends. Before a write that spends no attempt.
+                if (!fenced) throw limited;
+                yield new ActionResult.NotWritten(ActionExecutor.waitAfter(limited, attempt.attempt()));
+            }
+            // GitHub may hold the write: the next attempt looks for the issue by its marker and does not write again.
+            default ->
+                fenced || attempt.writeStarted()
+                        ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))
+                        : new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
+        };
+    }
+
+    private ActionResult done(IssuePlace place) {
+        return new ActionResult.Done(reports.stored(place));
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        return switch (wish(check.payload())) {
+            case File file -> checkFile(check, file);
+            case Publish publish -> follow.checkPublish(check, publish);
+            case Move move -> checkMove(check, move);
+            case Remove remove -> removal.check(check, remove.feedbackId());
+        };
     }
 
     /**
@@ -181,54 +271,83 @@ class FileIssueAdapter implements ActionAdapter {
      * promoted report's private issue stays where it was filed, closed, so the first read finds it, and the filing
      * records that private issue. The follow-up then reads the {@code /publish} on it again, and {@link
      * FollowService#publish} finds the public issue by its promotion marker before it writes, so it records that issue
-     * and creates none. That repair needs the filing, the {@code /publish} comment and a reachable public destination.
-     * A report that is erased first, as a replayed erasure is, leaves its public issue with no cleanup record and no
-     * maintainer step: {@code docs/contributor/outbox.mdx} names that limit.
+     * and creates none. When the report is erased first, the removal of the private issue leads to the public one
+     * ({@link ReportIssues#addSuccessors}).
      *
      * <p>A read that finds nothing proves the issue absent only when no attempt before the restore started a create.
      */
-    @Override
-    public CheckResult check(ActionCheck check) {
-        Payload payload = mapper.treeToValue(check.payload(), Payload.class);
-        String marker = payload.feedbackId().toString();
-        var filed = issues.findByMarker(payload.repository(), marker, payload.since());
-        if (filed.isPresent()) return new CheckResult.Found(ref(filed.get(), null));
+    private CheckResult checkFile(ActionCheck check, File file) {
+        String marker = file.feedbackId().toString();
+        var filed = issues.findByMarker(file.repository(), marker, file.since());
+        if (filed.isPresent())
+            return found(IssuePlace.in(file.repository(), file.since()).at(filed.get()));
         var destination = destinations.current();
-        if (payload.repository().isPrivate() || destination.getPrivateRepository() == null) return nothingFound(check);
+        if (file.repository().isPrivate() || destination.getPrivateRepository() == null) return nothingFound(check);
         // The app cannot reach the repository that may hold the moved issue, so its absence is not proved.
         var moved = destination.reachPrivateRepository(issues).orElse(null);
         if (moved == null) return new CheckResult.Unknown();
-        return issues.findByMarker(moved, marker, payload.since())
-                .<CheckResult>map(issue -> new CheckResult.Found(ref(issue, moved)))
+        return issues.findByMarker(moved, marker, file.since())
+                .map(issue -> found(IssuePlace.in(moved, file.since()).at(issue)))
                 .orElseGet(() -> nothingFound(check));
     }
 
-    /** What a complete read without the marker says about an action that writes on GitHub once. */
-    static CheckResult nothingFound(ActionCheck check) {
+    /**
+     * Reads back a move that a restore left live: the issue keeps its marker in the private repository. When the read
+     * finds none, the attempt after the lift sends the move, also after a possible write. A publication from before 1.0
+     * can carry the marker that all publications of the report shared. A copy with that marker can be this issue or an
+     * earlier one, so it proves nothing.
+     */
+    private CheckResult checkMove(ActionCheck check, Move move) {
+        var moved = findMoved(check.idempotencyKey(), move);
+        if (moved.isPresent()) return found(moved.get());
+        String shared = IssueRenderer.earlierPromotionMarker(move.feedbackId()).toString();
+        return !ReportIssues.marker(check.idempotencyKey()).equals(move.feedbackId())
+                        && issues.findByMarker(move.to(), shared, move.since()).isPresent()
+                ? new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name())
+                : new CheckResult.Absent();
+    }
+
+    private CheckResult found(IssuePlace place) {
+        return new CheckResult.Found(reports.stored(place));
+    }
+
+    /** What a complete read without the marker says about a hand-over, which creates once. */
+    private static CheckResult nothingFound(ActionCheck check) {
         return check.mayHaveWritten()
                 ? new CheckResult.Unprovable(ActionStopReason.WRITE_UNCONFIRMED.name())
                 : new CheckResult.Absent();
     }
 
     @Override
-    public void holdOwner(ActionRef action) {
-        filing.hold(reportOf(action.idempotencyKey()));
+    public void apply(ActionCheck check, RestoreFollowUp.Data data) {
+        var place = ((FoundPlace) data).place();
+        reports.keep(check, place);
+        if (wish(check.payload()) instanceof Remove remove) reports.addSuccessors(remove.feedbackId(), place);
     }
 
-    /** The key is {@code file_issue:<report>:<generation>}, as {@link #request} writes it. */
+    /** Locks the report's filing, before the outbox locks its action to end it. An erased report has none. */
+    @Override
+    public void holdOwner(ActionRef action) {
+        reports.reportOf(action.id()).ifPresent(filing::hold);
+    }
+
+    /**
+     * Records the end in the report's filing. The end of the first issue's filing, a publication and a move differ in
+     * what the filing waits for, because an ended action no longer has its payload.
+     */
     @Override
     public void ended(ActionEnded ended) {
-        String key = ended.idempotencyKey().substring(KEY_PREFIX.length());
-        int split = key.lastIndexOf(':');
-        String ref = ended.readbackRef();
-        filing.ended(
-                reportOf(ended.idempotencyKey()),
-                Integer.parseInt(key.substring(split + 1)),
-                ended,
-                ended.state() == ActionState.DONE && ref != null ? mapper.readValue(ref, Ref.class) : null);
-    }
-
-    private static UUID reportOf(String key) {
-        return UUID.fromString(key.substring(KEY_PREFIX.length(), key.lastIndexOf(':')));
+        if (ended.wanted() == Wanted.GONE) {
+            removal.ended(ended);
+            return;
+        }
+        UUID report = reports.reportOf(ended.id()).orElseThrow();
+        var place = ended.state() == ActionState.DONE ? reports.place(ended.readbackRef()) : null;
+        boolean first = ReportIssues.marker(ended.idempotencyKey()).equals(report);
+        if (first && filing.ended(report, ended, place)) return;
+        // A move ends with a private place. A publication that turned out to be made private does too, and its command
+        // goes on with that issue.
+        if (place != null && !place.publicIssue()) filing.madePrivate(report, place);
+        else follow.publishEnded(report);
     }
 }

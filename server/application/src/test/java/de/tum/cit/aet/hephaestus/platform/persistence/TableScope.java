@@ -73,7 +73,6 @@ enum TableScope {
                         "privacy_journal",
                         "privacy_journal_backup_horizon",
                         "privacy_journal_prune_floor",
-                        "product_feedback_cleanup",
                         "product_feedback_destination",
                         "product_feedback_filing",
                         "provenance_signing_key",

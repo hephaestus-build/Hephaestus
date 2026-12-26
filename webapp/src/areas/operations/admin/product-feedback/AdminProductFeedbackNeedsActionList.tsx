@@ -188,8 +188,8 @@ function CleanupRow({
 		task = (
 			<>
 				The app removed the text of {issue ?? cleanup.repository} and closed it, but its edit
-				history still shows the erased text. Delete the issue, or delete each earlier revision of
-				it.
+				history still shows the erased text, and its timeline the earlier title. Delete the issue.
+				If you only delete its earlier revisions, the title stays in the timeline.
 			</>
 		);
 	} else if (issue === undefined) {
