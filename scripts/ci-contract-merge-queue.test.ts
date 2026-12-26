@@ -398,13 +398,19 @@ void describe("ci-contract: merge-queue", () => {
 			);
 		}
 		assert.equal(evaluateTierOutput(recorded, "merge_group", {}), "false");
-		assert.deepEqual(guarded.toSorted(), [
-			"extension-e2e",
-			"postgres-drill",
-			"server-database",
-			...Array.from({ length: committedShards() }, (_, index) => `server-integration-${index + 1}`),
-			"webapp-e2e",
-		]);
+		assert.deepEqual(
+			guarded.toSorted(),
+			[
+				"extension-e2e",
+				"postgres-drill",
+				"server-database",
+				...Array.from(
+					{ length: committedShards() },
+					(_, index) => `server-integration-${index + 1}`,
+				),
+				"webapp-e2e",
+			].toSorted(),
+		);
 		// A pull request packages for the browser suites only when it runs them.
 		assert.match(
 			String(orchestrator.getIn(["jobs", "server-package", "if"])),

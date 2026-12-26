@@ -58,7 +58,7 @@ Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp t
 Server package
 Server test classes
 Build / Generated API, Database migrations, PostgreSQL drills
-Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 7) … Integration (7 of 7)
+Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 11) … Integration (11 of 11)
 Browser tests / Webapp, Extension
 Images / linux/amd64, linux/arm64, Tag unchanged images
 Image publication / Scan, Manifest
@@ -2246,7 +2246,13 @@ Each split job also checks that both parts report results and that no class appe
 The XML reports are in the `part1` and `part2` directories of the shard artifact.
 
 The CI matrix lists `review` and each numbered shard, and `scripts/ci-contract*.test.ts` pins the matrix to the file.
-To change the number of shards, change `shards` in the file and the three matrices.
+To change the number of shards, change `shards` in the file.
+Then make the same change in three workflows:
+
+- `ci-tests.yml` has one job for each numbered shard, and `INTEGRATION_COUNT`. Each job name contains the number.
+- `ci-profile.yml` and `ci-server-clean-reference.yml` each have a matrix.
+
+The contract tests fail until all these places agree. Gradle, the gate and the reports read the number from the file.
 
 Locally, `vp run test:server:integration` runs `review` and each numbered shard of the file one after another, each in a test JVM of its own.
 One JVM for the whole tier would cache more test contexts than its 4 GB heap holds.

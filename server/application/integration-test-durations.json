@@ -1,5 +1,5 @@
 {
-	"shards": 7,
+	"shards": 11,
 	"recordedAt": "2026-12-26T04:47:16.000Z",
 	"seconds": {
 		"de.tum.cit.aet.hephaestus.accounts.AccountControllerIntegrationTest": 0.8,

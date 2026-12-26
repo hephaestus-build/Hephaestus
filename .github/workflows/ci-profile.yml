@@ -37,6 +37,10 @@ jobs:
           - shard: "5"
           - shard: "6"
           - shard: "7"
+          - shard: "8"
+          - shard: "9"
+          - shard: "10"
+          - shard: "11"
     permissions:
       contents: read
       actions: read
