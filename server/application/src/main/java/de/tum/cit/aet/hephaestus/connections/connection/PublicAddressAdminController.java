@@ -39,6 +39,20 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Instance Settings")
 @RequireInstanceAdmin
 @RequiredArgsConstructor
+@ApiResponse(
+        responseCode = "401",
+        description = "Sign in to continue",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an instance admin, or a change needs a recent sign-in",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
 public class PublicAddressAdminController {
     private final PublicAddressService addresses;
 
@@ -70,6 +84,10 @@ public class PublicAddressAdminController {
     @Operation(
             operationId = "adminGetPublicAddress",
             summary = "Get the public address of this server and whether provider changes are stopped")
+    @ApiResponse(
+            responseCode = "200",
+            description = "OK",
+            content = @Content(schema = @Schema(implementation = PublicAddressDTO.class)))
     public ResponseEntity<PublicAddressDTO> get() {
         return response(addresses.current());
     }
@@ -86,6 +104,13 @@ public class PublicAddressAdminController {
             responseCode = "200",
             description = "Address confirmed",
             content = @Content(schema = @Schema(implementation = PublicAddressDTO.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "The request or the revision is not valid",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
             description = "This server is configured with another address than the one named",

@@ -4038,6 +4038,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/PublicAddress"
           description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Sign in to continue
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or a change needs a\
+            \ recent sign-in"
         "4XX":
           content:
             application/problem+json:
@@ -4078,6 +4091,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/PublicAddress"
           description: Address confirmed
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The request or the revision is not valid
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Sign in to continue
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or a change needs a\
+            \ recent sign-in"
         "409":
           content:
             application/problem+json:
@@ -4130,6 +4162,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/PublicAddress"
           description: Provider changes are held
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Sign in to continue
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or a change needs a\
+            \ recent sign-in"
         "4XX":
           content:
             application/problem+json:

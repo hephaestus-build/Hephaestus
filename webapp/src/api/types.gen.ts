@@ -16027,6 +16027,14 @@ export type AdminGetPublicAddressData = {
 
 export type AdminGetPublicAddressErrors = {
 	/**
+	 * Sign in to continue
+	 */
+	401: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or a change needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -16063,6 +16071,18 @@ export type AdminConfirmPublicAddressData = {
 };
 
 export type AdminConfirmPublicAddressErrors = {
+	/**
+	 * The request or the revision is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * Sign in to continue
+	 */
+	401: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or a change needs a recent sign-in
+	 */
+	403: ProblemDetail;
 	/**
 	 * This server is configured with another address than the one named
 	 */
@@ -16110,6 +16130,14 @@ export type AdminHoldProviderChangesData = {
 };
 
 export type AdminHoldProviderChangesErrors = {
+	/**
+	 * Sign in to continue
+	 */
+	401: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or a change needs a recent sign-in
+	 */
+	403: ProblemDetail;
 	/**
 	 * The audit trail is unavailable, and nothing changed
 	 */
