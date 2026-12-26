@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
@@ -123,6 +124,9 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private ReviewJobRepository jobRows;
 
     @Autowired
+    private AgentRuns agentRuns;
+
+    @Autowired
     private ReviewRuntimeRepository runtimeRows;
 
     @Autowired
@@ -179,7 +183,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         // The runtime answers from the rows, as in production.
         var rows = new ReviewRuntimeQueryAdapter(
-                jobRows, runtimeRows, mock(RunModelUsage.class), mock(ReviewTimingFactsQuery.class));
+                jobRows, runtimeRows, agentRuns, mock(RunModelUsage.class), mock(ReviewTimingFactsQuery.class));
         when(runtime.runtime(anyLong(), any()))
                 .thenAnswer(call -> rows.runtime(call.getArgument(0), call.getArgument(1)));
         when(runtime.activeJobIds(anyLong(), any()))

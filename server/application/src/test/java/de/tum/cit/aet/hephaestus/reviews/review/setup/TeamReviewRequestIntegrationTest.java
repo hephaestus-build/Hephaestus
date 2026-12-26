@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -644,8 +645,9 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
             queue.enqueue(snapshot, item, assignments.executable(workspace(), review, item));
         });
 
-        var job = jobs.findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(review, workspace())
-                .getFirst();
+        var job = jobs.findById(
+                        RuntimeJobTestData.jobsOf(jdbc, workspace(), review).getFirst())
+                .orElseThrow();
         Optional<ModelRoute> bound = transactions.execute(status -> aiPolicy.route(job));
         assertThat(Objects.requireNonNull(bound))
                 .isPresent()

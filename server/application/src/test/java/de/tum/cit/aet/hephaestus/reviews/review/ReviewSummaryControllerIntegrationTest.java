@@ -563,7 +563,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldGiveStaffTheSameAnswersWhetherOrNotAPersonsSettingStoppedTheReview() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
         var job = data.job(result);
-        jdbc.sql("UPDATE review_job SET status='CANCELLED', run_id=:run WHERE id=:id")
+        jdbc.sql("UPDATE review_job SET status='CANCELLED', run_id=:run, attempt=1 WHERE id=:id")
                 .param(
                         "run",
                         RuntimeJobTestData.insertRun(
