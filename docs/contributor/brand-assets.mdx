@@ -112,10 +112,10 @@ That job pins the operating-system version because browser rasterization also di
 If a local run changes only those images without an intended change, restore them.
 Do not commit that difference.
 
-The README images capture the landing-page export stories, not only the figure.
-The docs home page uses the `feedback-scene` WebP. It shows the added test and the follow-up feedback.
-The GitHub README uses the `landing-hero` PNG. It shows the pull request and the first note from Hephaestus.
-Changes to those stories, their component tree, or the shared theme also require regenerating the assets.
+The landing page, docs home and README show the same example conversation about a deadline.
+The exporter captures the `ReadmeExport` story once per theme.
+It writes `landing-hero` as WebP for the docs and PNG for GitHub.
+Regenerate the assets when the story, its components or the shared theme change.
 
 An icon that must be opaque, such as an app icon or a profile picture, shows the figure on white.
 It keeps the figure clear of the corners, because the platform can crop the icon to a circle.
@@ -153,9 +153,9 @@ In Storybook, open **brand/Assets** to check the source pictures, icons, lockups
 On the About page, use **Pause flame animation** and **Resume flame animation** to control the figure.
 With reduced motion or without WebGL, the page shows the still picture and hides the control.
 
-The share images use the [product headline](./practice-feedback-language.mdx#tagline-and-lead).
+The share images use the [product headline and tagline](./practice-feedback-language.mdx#tagline-and-lead).
 If you change their words, update the image descriptions in `webapp/index.html` and `docs/src/layouts/layout.astro`.
-The extension image and the welcome screen describe what the extension shows on GitHub and GitLab.
+The extension image names GitHub and GitLab. The welcome screen explains how to request a review there.
 
 Hephaestus has one accent, ember, the color of the figure.
 `webapp/src/styles/theme-tokens.css` holds it in two steps, each with a light and a dark value:

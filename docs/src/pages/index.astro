@@ -1,6 +1,6 @@
 ---
-import feedbackSceneDark from "@images/readme/feedback-scene-dark.webp";
-import feedbackSceneLight from "@images/readme/feedback-scene-light.webp";
+import conversationDark from "@images/readme/landing-hero-dark.webp";
+import conversationLight from "@images/readme/landing-hero-light.webp";
 import Footer from "@/components/footer.astro";
 import { Home } from "@/components/home";
 import Layout from "@/layouts/layout.astro";
@@ -12,10 +12,11 @@ const guides = [
 	{
 		title: "User guide",
 		audience: "You use Hephaestus",
-		description: "What the feedback is, where it reaches you, and how to talk it through.",
+		description: "Set a goal, start a conversation and learn from your work.",
 		to: "/user/overview",
 		links: [
 			{ label: "Getting started", to: "/user/getting-started" },
+			{ label: "Our work", to: "/user/our-work" },
 			{ label: "Practice profile", to: "/user/practice-profile" },
 			{ label: "Activity", to: "/user/activity" },
 			{ label: "Practice feedback", to: "/user/ai-code-review" },
@@ -47,43 +48,42 @@ const guides = [
 	},
 ];
 
-/** The six product features, named the same way in the webapp and these docs. */
 const features = [
+	{
+		title: "Your Goal",
+		description:
+			"Choose what to get better at. You decide which workspace can use your goal in private answers in the app.",
+		cta: { label: "Set a goal", to: "/user/our-work#your-goal" },
+	},
+	{
+		title: "Ask Hephaestus",
+		description:
+			"Practice a conversation or weigh two options. Come back after the meeting and talk through what happened.",
+		cta: { label: "Start a conversation", to: "/user/ask-hephaestus" },
+	},
+	{
+		title: "Mentoring Plans",
+		description:
+			"If your workspace publishes a plan for you, see your next milestone and adjust the date to fit your work.",
+		cta: { label: "Your Mentoring Plans", to: "/user/your-mentoring-plans" },
+	},
 	{
 		title: "Your Team’s Practices",
 		description:
-			"Start from the catalog or write your own. Each practice describes what good work looks like, such as writing clear issues or testing a change.",
+			"A practice is a way of working your team agrees on, such as testing a change. Choose practices from the catalog or write your own.",
 		cta: { label: "Practice catalog", to: "/admin/practice-catalog" },
 	},
 	{
 		title: "Feedback on Your Work",
 		description:
-			"Feedback can appear on your Practice profile, in a conversation, or as a copy on your pull request or merge request. A workspace admin decides whether copies post on the work. By default, no copy posts after the work is merged or closed.",
-		cta: { label: "Practice feedback", to: "/user/ai-code-review" },
+			"See what Hephaestus noticed in a change and check the evidence. Ask why, suggest another explanation or request a new review after you make a change.",
+		cta: { label: "See an example of feedback", to: "/user/practice-feedback-example" },
 	},
 	{
 		title: "Practice Profile",
 		description:
 			"When your workspace reviews practices, your Practice profile shows recurring feedback and what is going well in your reviewed work.",
 		cta: { label: "Practice profile", to: "/user/practice-profile" },
-	},
-	{
-		title: "Ask Hephaestus",
-		description:
-			"Ask why, ask for an example, or disagree, in the web app or, when your workspace uses Slack, in a direct message.",
-		cta: { label: "Ask Hephaestus", to: "/user/ask-hephaestus" },
-	},
-	{
-		title: "Built for Growth",
-		description:
-			"You decide what to do with each piece of feedback: fix the work, ask why, or disagree.",
-		cta: { label: "Respond to feedback", to: "/user/practice-profile#respond-to-feedback" },
-	},
-	{
-		title: "Connected Services",
-		description:
-			"Connect GitHub or GitLab for repository work. Add Slack for conversations and team channels, or Outline for team documents. Each member chooses which AI may answer their questions: In-house, Cloud, or No AI. Hephaestus does not review the work of a member who chose No AI.",
-		cta: { label: "Install with Helm", to: "/admin/kubernetes" },
 	},
 ];
 ---
@@ -97,26 +97,16 @@ const features = [
 					<h1 class="mb-5 text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
 						Your personal AI mentor.
 					</h1>
+					<p class="mb-2 text-xl font-medium">Hephaestus gets to know you and helps you grow.</p>
 					<p class="text-fd-muted-foreground mb-8 text-lg">
-						<strong class="text-fd-foreground font-medium">
-							Get better at the work you already do.
-						</strong>{" "}
-						Hephaestus reads your pull requests and issues, and it can tell you what matters, why,
-						and what to try next. It checks your work against practices: ways of working that your
-						team agrees on, such as writing clear issues or testing a change. Feedback is about your
-						work, without scores, grades or ranks. AI writes it and can make mistakes, so check it
-						against the evidence it cites.{" "}
-						<a class="text-fd-primary" href={`${base}user/privacy#who-can-see-what`}>
-							See who can see what
-						</a>
-						.
+						Set a goal, talk through a decision, or practice a difficult conversation.
 					</p>
 					<div class="flex flex-wrap gap-3">
 						<a
 							class="bg-fd-primary text-fd-primary-foreground rounded-lg px-4 py-2.5 font-medium"
-							href={`${base}user/practice-feedback-example`}
+							href={`${base}user/ask-hephaestus#try-something-out`}
 						>
-							See an example
+							What can I ask?
 						</a>
 						<a
 							class="border-fd-border rounded-lg border px-4 py-2.5 font-medium"
@@ -125,28 +115,39 @@ const features = [
 							Read the user guide
 						</a>
 					</div>
+					<p class="text-fd-muted-foreground mt-8 max-w-prose text-sm">
+						You choose which AI can answer your questions. AI can make mistakes. Check its answers
+						against your work. Feedback comes without scores, grades or ranks.{" "}
+						<a class="text-fd-primary" href={`${base}user/privacy#who-can-see-what`}>
+							See who can see what
+						</a>
+					</p>
 				</div>
-				<figure>
+				<figure class="mx-auto w-full max-w-xl">
 					<img
 						class="h-auto w-full dark:hidden"
-						src={feedbackSceneLight.src}
-						width={feedbackSceneLight.width}
-						height={feedbackSceneLight.height}
-						alt="Illustration: you add a test for a discounted cart total, and Hephaestus checks the revised work and confirms that the new test covers the case from the bug report."
+						src={conversationLight.src}
+						width={conversationLight.width}
+						height={conversationLight.height}
+						alt="You practice pushing back on a deadline. You offer charts today and filters on Friday. Hephaestus asks how you would find out what the customer needs for the demo."
 					/>
 					<img
 						class="hidden h-auto w-full dark:block"
-						src={feedbackSceneDark.src}
-						width={feedbackSceneDark.width}
-						height={feedbackSceneDark.height}
-						alt="Illustration: you add a test for a discounted cart total, and Hephaestus checks the revised work and confirms that the new test covers the case from the bug report."
+						src={conversationDark.src}
+						width={conversationDark.width}
+						height={conversationDark.height}
+						alt="You practice pushing back on a deadline. You offer charts today and filters on Friday. Hephaestus asks how you would find out what the customer needs for the demo."
 					/>
 				</figure>
 			</header>
 			<section class="mx-auto max-w-(--fd-layout-width) px-4 py-10">
 				<h2 class="mb-1 text-2xl font-semibold">Pick the guide that matches your role</h2>
 				<p class="text-fd-muted-foreground mb-6">
-					Every page says who it is for in its first line.
+					You can also{" "}
+					<a class="text-fd-primary" href={`${base}user/integrations#what-connects-to-a-workspace`}>
+						see which services connect to a workspace
+					</a>
+					.
 				</p>
 				<div class="grid gap-4 md:grid-cols-3">
 					{guides.map((guide) => (

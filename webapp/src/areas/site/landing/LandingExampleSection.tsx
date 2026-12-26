@@ -1,14 +1,16 @@
+import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import {
 	ArrowRight,
 	GitCommitHorizontal,
 	History,
-	ScanSearch,
+	MessagesSquare,
 	Signpost,
 	Users,
 } from "lucide-react";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { DocLink } from "@/components/common/DocLink";
+import { InlineLink } from "@/components/common/InlineLink";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Card } from "@/components/ui/card";
 import type { DocKey } from "@/lib/doc-targets";
@@ -16,24 +18,24 @@ import styles from "./LandingIllustration.module.css";
 
 const POINTS = [
 	{
-		Icon: Users,
-		title: "It knows what your team values.",
-		body: "A practice is a way of working your team agrees on, such as writing issues someone can act on or testing a change. Your team picks them, and Hephaestus checks your work against those.",
-	},
-	{
-		Icon: ScanSearch,
-		title: "It shows you why.",
-		body: "Each piece of feedback points to the lines or the place it looked, so you can check it.",
-	},
-	{
 		Icon: Signpost,
-		title: "You decide.",
-		body: "Fix the work, ask why, or disagree. No scores, grades or ranks.",
+		title: "Choose your goal.",
+		body: "Tell Hephaestus what you want to get better at. You choose one workspace where it can use your goal in private answers in the app.",
+	},
+	{
+		Icon: MessagesSquare,
+		title: "Come back to a conversation.",
+		body: "After the demo, tell Hephaestus how it went. Ask what you could try next time.",
+	},
+	{
+		Icon: Users,
+		title: "Learn from your team.",
+		body: "A practice is a way of working your team agrees on, such as testing a change. Hephaestus can show you where you followed a practice and where you missed it.",
 	},
 	{
 		Icon: History,
-		title: "It remembers.",
-		body: "Your Practice profile keeps what keeps coming up, and what is going well.",
+		title: "Look back at your progress.",
+		body: "Your Practice profile shows what keeps coming up and what you’re doing well.",
 	},
 ];
 
@@ -48,7 +50,8 @@ const OTHER_READERS = [
 	{ ask: "Teaching a course?", link: "Use Hephaestus in a course", doc: "useInACourse" },
 	{ ask: "Running it for a team?", link: "What you need", doc: "teamRequirements" },
 ] satisfies { ask: string; link: string; doc: DocKey }[];
-export function LandingRevisionIllustration({ className }: { className?: string }) {
+
+function LandingRevisionIllustration({ className }: { className?: string }) {
 	const MetIcon = OUTCOME_DEFS.MET.icon;
 	return (
 		<figure className={className}>
@@ -114,17 +117,11 @@ export function LandingExampleSection() {
 			<div className="mx-auto flex w-full max-w-6xl flex-col px-4 md:px-6">
 				<h2
 					id="landing-example-heading"
-					className="max-w-3xl type-display text-3xl text-balance sm:text-5xl"
+					className="mb-8 type-display text-3xl text-balance sm:text-5xl"
 				>
-					Fix the work, ask why, or disagree.
+					How Hephaestus gets to know you
 				</h2>
-				<p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
-					The feedback is yours to act on. When you change the work, Hephaestus can look again.
-				</p>
-
-				<LandingRevisionIllustration className="mt-10" />
-
-				<ul className="mt-16 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+				<ul className="mb-16 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
 					{POINTS.map(({ Icon, title, body }) => (
 						<li key={title} className="flex flex-col gap-2">
 							<Icon className="size-7 text-highlight" aria-hidden="true" />
@@ -133,6 +130,16 @@ export function LandingExampleSection() {
 						</li>
 					))}
 				</ul>
+				<h2 className="max-w-3xl type-display text-3xl text-balance sm:text-5xl">
+					Learn from a change you made.
+				</h2>
+				<p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
+					You fixed a rounding error in a shopping cart. Hephaestus noticed that no test covers the
+					discount from the bug report. You add one and ask Hephaestus to check again.{" "}
+					<InlineLink render={<Link to="/example" />}>See an example of feedback</InlineLink>
+				</p>
+
+				<LandingRevisionIllustration className="mt-10" />
 
 				<ul className="mt-12 flex flex-col gap-2 text-base">
 					{OTHER_READERS.map(({ ask, link, doc }) => (

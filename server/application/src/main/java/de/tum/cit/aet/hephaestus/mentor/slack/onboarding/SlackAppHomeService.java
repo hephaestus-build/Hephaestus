@@ -225,7 +225,7 @@ public class SlackAppHomeService {
         if (state.refusal().isPresent()) {
             return state.refusal().get().userMessage();
         }
-        return "*Get better at the work you already do.* Hephaestus is an AI mentor that helps you grow in the engineering practices your team values. In the Messages tab, ask about your team's practices and ways of working. Ask in the app about your own work and feedback.";
+        return "*Your personal AI mentor.* Hephaestus gets to know you and helps you grow. In the Messages tab, ask about your team's practices and ways of working. Ask in the app about your own work and feedback.";
     }
 
     private static String stateIcon(boolean ok) {

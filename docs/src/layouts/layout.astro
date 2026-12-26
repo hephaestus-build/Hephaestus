@@ -17,8 +17,7 @@ interface Props {
 const { title, description = DESCRIPTION, canonical, markdown } = Astro.props;
 const base = BASE;
 const socialImage = `${SITE_URL}${base}img/hephaestus-social-card.png`;
-const socialAlt =
-	"Hephaestus, your personal AI mentor. Get evidence-backed feedback on pull requests and issues. Ask what to try next.";
+const socialAlt = "Your personal AI mentor. Hephaestus gets to know you and helps you grow.";
 // Earlier releases let a reader set the shared theme cookie from this site. This site ends it, so that
 // a reader who never opens the web app stops sending it too.
 const siteHost = new URL(SITE_URL).hostname;

@@ -46,13 +46,13 @@ export const Phone = meta.story({
 		const signIn = header.getByRole("button", { name: "Sign in" });
 		await expect(header.queryByRole("link", { name: /Code on GitHub/u })).toBeNull();
 		const hero = within(canvas.getByRole("region", { name: "Your personal AI mentor." }));
-		await expect(hero.getAllByText("Illustration · example work and feedback")).toHaveLength(1);
+		await expect(hero.getAllByText("Example conversation")).toHaveLength(1);
 		for (const element of [
 			canvas.getByRole("heading", { level: 1 }),
-			canvas.getByRole("link", { name: "See an example of feedback" }),
+			canvas.getByRole("link", { name: /^What can I ask/u }),
 			canvas.getByRole("link", { name: /^Run it yourself/u }),
 			signIn,
-			canvas.getByText("No test covers a discounted total."),
+			canvas.getByText(/I say yes too quickly/u),
 		]) {
 			await expect(element.getBoundingClientRect().bottom).toBeLessThanOrEqual(667);
 		}
@@ -82,7 +82,7 @@ export const KeyboardPath = meta.story({
 			header.getByRole("link", { name: /^Code on GitHub/u }),
 			header.getByRole("button", { name: "Change theme" }),
 			header.getByRole("button", { name: "Sign in" }),
-			canvas.getByRole("link", { name: "See an example of feedback" }),
+			canvas.getByRole("link", { name: /^What can I ask/u }),
 			canvas.getByRole("link", { name: /^Run it yourself/u }),
 		];
 		for (const link of links) {

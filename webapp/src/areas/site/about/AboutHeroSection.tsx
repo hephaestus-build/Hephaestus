@@ -38,11 +38,10 @@ export function AboutHeroSection() {
 				</div>
 			</div>
 			<p className="max-w-3xl text-lg leading-relaxed text-pretty text-muted-foreground">
-				Developers grow by doing real work and getting feedback from people who know the craft:
-				senior developers, reviewers, teachers and team leads. Hephaestus gives you feedback
-				alongside them, on the practices your team chose, such as writing clear issues or testing a
-				change. When a review finds a problem it can point to in your work, it can suggest a next
-				step. You can ask about the feedback in a conversation, and you decide what to do with it.
+				Hephaestus gets to know you and helps you grow. Tell it what you want to get better at.
+				Before a meeting, you can practice what to say. Afterwards, come back to the conversation
+				and talk through what happened. Hephaestus can also draw on your recent project work to help
+				you decide what to try next.
 			</p>
 		</section>
 	);

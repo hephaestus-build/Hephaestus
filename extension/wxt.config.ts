@@ -68,7 +68,7 @@ export default defineConfig({
 		return {
 			name: "Hephaestus",
 			description:
-				"See what Hephaestus found on the pull request, merge request or issue you are viewing.",
+				"Bring your AI mentor to GitHub and GitLab. Request a review and find the comments Hephaestus left for you.",
 			// WXT derives the numeric `version` that Chrome requires from `version_name`, and drops the name when they are equal.
 			version_name: development ? `${rootPackage.version}-${mode}` : rootPackage.version,
 			// Chrome 130 serves `use_dynamic_url` resources through `runtime.getURL`.

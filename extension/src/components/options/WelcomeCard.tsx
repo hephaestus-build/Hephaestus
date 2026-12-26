@@ -56,12 +56,12 @@ export function WelcomeCard({
 			<div className="flex flex-col gap-3">
 				<HephaestusMark size={48} />
 				<h2 id={titleId} className="type-display text-2xl">
-					See your review beside your work
+					Bring your AI mentor to GitHub and GitLab
 				</h2>
 				<p className="max-w-prose text-base text-muted-foreground">
-					On GitHub and GitLab, open a pull request, merge request or issue. Below its description,
-					you can see when Hephaestus last reviewed the work and follow links to the comments it
-					posted for you. AI writes the review and can make mistakes, so check it against your work.
+					Ask Hephaestus to review your pull request, merge request or issue. Open the comments it
+					posted for you, then talk through the suggestions in the Hephaestus app. AI writes the
+					review and can make mistakes, so check it against your work.
 				</p>
 			</div>
 			<div className="flex flex-col gap-2">

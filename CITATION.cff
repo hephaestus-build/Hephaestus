@@ -3,11 +3,11 @@ message: If you use Hephaestus in your research, cite it as shown below.
 type: software
 title: Hephaestus
 abstract: >-
-  Hephaestus is an open-source AI mentor that helps software developers grow in the engineering
-  practices their team values. It reads pull requests, merge requests, issues and reviews, and
-  checks them against the practices that the team chose. If a review finds a problem it can
-  support, Hephaestus can show the evidence and suggest a next step. Developers can ask about
-  the feedback in a conversation.
+  Hephaestus is an open-source AI mentor for learning through real project work.
+  Software developers can set personal goals, discuss decisions, rehearse conversations
+  and reflect on their work over time. Teams can publish Mentoring Plans with milestones.
+  Hephaestus also checks work against practices the team chose and can give feedback
+  that cites evidence from the project.
 authors:
   - name: Hephaestus contributors
     website: https://github.com/hephaestus-build/Hephaestus/graphs/contributors

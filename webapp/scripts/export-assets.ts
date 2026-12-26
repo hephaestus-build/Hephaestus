@@ -51,34 +51,7 @@ const ICON_GROUND = "#ffffff";
 // On this synthetic HTTP origin, MSW uses its in-page fallback for service workers.
 const STORYBOOK_ORIGIN = "http://storybook.invalid";
 
-interface ReadmeCapture {
-	name: string;
-	storyId: string;
-	selector: string;
-	viewportWidth: number;
-	expectedWidth: number;
-	/** WebP for an image only the docs site shows; the GitHub README keeps PNG. */
-	format: "png" | "webp";
-}
-
-const readmeCaptures: ReadmeCapture[] = [
-	{
-		name: "landing-hero",
-		storyId: "site-landing-landingherosection--readme-export",
-		selector: '[data-readme-export="landing-hero"]',
-		viewportWidth: 1440,
-		expectedWidth: 1280,
-		format: "png",
-	},
-	{
-		name: "feedback-scene",
-		storyId: "site-landing-landingexamplesection--scene-export",
-		selector: '[data-readme-export="feedback-scene"]',
-		viewportWidth: 1024,
-		expectedWidth: 896,
-		format: "webp",
-	},
-];
+const storyId = "site-landing-landingherosection--readme-export";
 
 /**
  * Every output renders into a private staging directory first, and reaches the working tree only once
@@ -201,13 +174,13 @@ async function render(): Promise<void> {
 						h1 { font-size: 94px; line-height: 1; margin: 42px 0 }
 						span { position: relative; white-space: nowrap }
 						svg { position: absolute; width: 96%; height: .2em; left: 0; bottom: -.1em; color: var(--highlight) }
-						p { max-width: 580px; font-size: 26px; line-height: 1.4; text-wrap: pretty }
+						p { font-size: 34px; line-height: 1.35 }
 					</style>
 					<main>
 						<section>
 							<div class="name">Hephaestus</div>
 							<h1>Your personal<br><span>AI mentor.<svg viewBox="0 0 200 12" preserveAspectRatio="none"><path d="M3 8 C40 3 90 2 130 4 S185 7 197 4" stroke="currentColor" fill="none" stroke-width="5" stroke-linecap="round"/></svg></span></h1>
-							<p>Get evidence-backed feedback on pull requests and issues. Ask what to try next.</p>
+							<p>Hephaestus gets to know you<br>and helps you grow.</p>
 						</section>
 						<img src="${cardFigure}" alt="">
 					</main>`,
@@ -403,14 +376,14 @@ async function exportExtensionAssets(page: Page, large: string, small: string): 
 		`<style>${ARTWORK}
 			main { padding: 0 8px 0 28px; justify-content: space-between; background: var(--background) }
 			.name { font-size: 21px }
-			h1 { margin: 24px 0 18px; font-size: 29px; line-height: 1.08 }
+			h1 { margin: 24px 0 18px; font-size: 32px; line-height: 1.08 }
 			p { font-size: 16px; font-weight: 550 }
 		</style>
 		<main>
 			<section>
 				<div class="name">Hephaestus</div>
-				<h1>See your review<br>beside your work</h1>
-				<p>GitHub and GitLab</p>
+				<h1>Your personal<br>AI mentor.</h1>
+				<p>On GitHub and GitLab</p>
 			</section>
 			<img src="${figure}" alt="">
 		</main>`,
@@ -433,22 +406,19 @@ function buildStorybook(): string {
 	return directory;
 }
 
-/** Refuse a Storybook without the captured stories, before a capture waits for one of them. */
-async function requireCapturedStories(directory: string): Promise<void> {
+async function requireCapturedStory(directory: string): Promise<void> {
 	const index: unknown = JSON.parse(await readFile(path.join(directory, "index.json"), "utf8"));
 	const entries =
 		index !== null && typeof index === "object" && "entries" in index ? index.entries : undefined;
-	for (const { storyId } of readmeCaptures) {
-		if (entries === null || typeof entries !== "object" || !Object.hasOwn(entries, storyId)) {
-			throw new Error(`Story ${storyId} is not in the Storybook index. Was it renamed?`);
-		}
+	if (entries === null || typeof entries !== "object" || !Object.hasOwn(entries, storyId)) {
+		throw new Error(`Story ${storyId} is not in the Storybook index. Was it renamed?`);
 	}
 }
 
 async function captureReadmeImage(
 	page: Page,
 	storybookDirectory: string,
-	capture: ReadmeCapture,
+
 	theme: "light" | "dark",
 ): Promise<void> {
 	const globals = encodeURIComponent(`theme:${theme}`);
@@ -467,13 +437,13 @@ async function captureReadmeImage(
 		await route.fulfill({ path: filename });
 	});
 	await page.goto(
-		`${STORYBOOK_ORIGIN}/iframe.html?id=${capture.storyId}&viewMode=story&globals=${globals}`,
+		`${STORYBOOK_ORIGIN}/iframe.html?id=${storyId}&viewMode=story&globals=${globals}`,
 	);
 	// The story mounts after the preview shell loads, so its surface comes first. Then its fonts and
 	// eager images: a story has no data to wait for. One bound covers both, so a font that never loads
 	// cannot hold the export. Synchronous: Playwright stops polling at the first promise a predicate
 	// returns.
-	const surface = page.locator(capture.selector);
+	const surface = page.locator('[data-readme-export="landing-hero"]');
 	await surface.waitFor({ state: "visible" });
 	await page.waitForFunction(
 		() =>
@@ -487,17 +457,15 @@ async function captureReadmeImage(
 			"*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",
 	});
 	const bounds = await surface.boundingBox();
-	if (!bounds || Math.round(bounds.width) !== capture.expectedWidth) {
+	if (!bounds || Math.round(bounds.width) !== 576) {
 		throw new Error(
-			`${capture.name} export width was ${bounds?.width ?? "missing"}px; expected ${capture.expectedWidth}px.`,
+			`Landing illustration width was ${bounds?.width ?? "missing"}px. Expected 576px.`,
 		);
 	}
-	const target = path.resolve(readmeImageDirectory, `${capture.name}-${theme}.${capture.format}`);
+	const target = path.resolve(readmeImageDirectory, `landing-hero-${theme}`);
 	const png = await surface.screenshot();
-	await writeFile(
-		await output(target),
-		capture.format === "png" ? png : await encodeWebp(page, png),
-	);
+	await writeFile(await output(`${target}.png`), png);
+	await writeFile(await output(`${target}.webp`), await encodeWebp(page, png));
 }
 
 /**
@@ -527,20 +495,18 @@ async function encodeWebp(page: Page, png: Buffer): Promise<Buffer> {
 async function exportReadmeImages(activeBrowser: Browser): Promise<void> {
 	const directory =
 		values.storybook === undefined ? buildStorybook() : path.resolve(values.storybook);
-	await requireCapturedStories(directory);
-	for (const capture of readmeCaptures) {
-		for (const theme of ["light", "dark"] as const) {
-			const page = await activeBrowser.newPage({
-				viewport: { width: capture.viewportWidth, height: 800 },
-				deviceScaleFactor: 2,
-				colorScheme: theme,
-				reducedMotion: "reduce",
-			});
-			try {
-				await captureReadmeImage(page, directory, capture, theme);
-			} finally {
-				await page.close();
-			}
+	await requireCapturedStory(directory);
+	for (const theme of ["light", "dark"] as const) {
+		const page = await activeBrowser.newPage({
+			viewport: { width: 1440, height: 800 },
+			deviceScaleFactor: 2,
+			colorScheme: theme,
+			reducedMotion: "reduce",
+		});
+		try {
+			await captureReadmeImage(page, directory, theme);
+		} finally {
+			await page.close();
 		}
 	}
 }
