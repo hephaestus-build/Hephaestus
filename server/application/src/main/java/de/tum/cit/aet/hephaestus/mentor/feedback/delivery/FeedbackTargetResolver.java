@@ -2,18 +2,18 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @ConditionalOnServerRole
 public class FeedbackTargetResolver {
-    private final FeedbackBasisRepository basis;
+    private final WorkItems work;
     private final FeedbackReviews reviews;
     private final ItemSourceRegistry sources;
     private final Evidence evidence;
@@ -51,17 +51,17 @@ public class FeedbackTargetResolver {
 
     private FeedbackTarget resolve(Feedback feedback, boolean existing) {
         long itemId = Objects.requireNonNull(feedback.getItemId());
-        var rows = basis.findItems(feedback.getWorkspaceId(), List.of(itemId));
-        if (rows.size() != 1 || rows.getFirst().getRemovedAt() != null)
+        var rows = work.items(feedback.getWorkspaceId(), Set.of(itemId));
+        if (rows.size() != 1 || rows.getFirst().removedAt() != null)
             throw new TargetUnavailable(FeedbackStopReason.ITEM_GONE);
         var row = rows.getFirst();
         var item = new ItemRef(
                 feedback.getWorkspaceId(),
                 itemId,
-                new ItemKind(row.getKind()),
-                row.getSourceId(),
-                row.getParentId(),
-                row.getPath());
+                new ItemKind(row.kind()),
+                row.sourceId(),
+                row.parentId(),
+                row.path());
         var review = reviews.target(feedback.getWorkspaceId(), feedback.getReviewId())
                 .orElseThrow();
         var version = new ItemVersion(Objects.requireNonNull(review.itemVersion()), review.baseVersion());
