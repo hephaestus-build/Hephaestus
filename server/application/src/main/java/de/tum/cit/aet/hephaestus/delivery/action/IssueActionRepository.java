@@ -22,7 +22,7 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
              a.state AS state,
              ((a.readback_ref IS NOT NULL AND (a.seen <> 'NOTHING'
                  OR (a.ended_at IS NULL AND a.write_started_at IS NOT NULL)))
-               OR COALESCE(a.restore_outcome = 'PENDING', false)) AS "mayExist",
+               OR COALESCE(a.restore_outcome IN ('PENDING', 'LOCATED'), false)) AS "mayExist",
              a.stop_reason AS reason, a.readback_ref AS place, a.created_at AS "createdAt", a.ended_at AS "endedAt"
             """;
 
@@ -99,8 +99,9 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
     void keepCheckedPlace(@Param("id") UUID id, @Param("place") String place);
 
     /**
-     * The wait after the lease lets a request that already left arrive before the removal looks. A row that waits for
-     * its restore check counts as possibly written, because the backup can predate the mark.
+     * The wait after the lease lets a request that already left arrive before the removal looks. A live action can wait
+     * for that already ({@link #replace}), so its next attempt does not come sooner. A row that waits for its restore
+     * check counts as possibly written, because the backup can predate the mark, and so does one that the check found.
      */
     @WorkspaceAgnostic("Turns one instance-owned issue action into its removal by its id")
     @Modifying
@@ -109,11 +110,13 @@ interface IssueActionRepository extends Repository<AgentAction, UUID> {
                SET state = 'ADMITTED', wanted = 'GONE', wanted_revision = wanted_revision + 1, lane_key = :#{#r.lane()},
                    payload = CAST(:#{#r.payload()} AS jsonb), subject_account_id = NULL, native_recipient = NULL,
                    seen = CASE WHEN (ended_at IS NULL AND write_started_at IS NOT NULL)
-                                 OR COALESCE(restore_outcome = 'PENDING', false) THEN 'UNKNOWN' ELSE seen END,
+                                 OR COALESCE(restore_outcome IN ('PENDING', 'LOCATED'), false)
+                               THEN 'UNKNOWN' ELSE seen END,
                    readback_ref = COALESCE(readback_ref, :#{#r.place()}), attempts = 0,
                    max_attempts = :#{#r.maxAttempts()},
-                   next_attempt_at = CASE WHEN leased_until IS NULL THEN clock_timestamp()
-                     ELSE GREATEST(leased_until, clock_timestamp()) + make_interval(secs => :grace) END,
+                   next_attempt_at = GREATEST(CASE WHEN ended_at IS NULL THEN next_attempt_at END,
+                     CASE WHEN leased_until IS NULL THEN clock_timestamp()
+                       ELSE GREATEST(leased_until, clock_timestamp()) + make_interval(secs => :grace) END),
                    expires_at = clock_timestamp() + make_interval(secs => :#{#r.within()}), created_at = clock_timestamp(),
                    updated_at = clock_timestamp(), ended_at = NULL, stop_reason = NULL, write_started_at = NULL,
                    leased_until = NULL, restore_barrier_at = NULL, restore_outcome = NULL, restore_reason = NULL,

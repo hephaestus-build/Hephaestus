@@ -24,8 +24,7 @@ public interface IssueRemovals {
 
     /**
      * Adds the removal of an issue of which only the marker is known. A complete search that finds nothing ends it, with
-     * or without a step for an instance admin. A key
-     * that has an action keeps it.
+     * or without a step for an instance admin. A key that has an action keeps it.
      */
     void addRemoval(String key, String lane, JsonNode payload, String place, Duration within);
 

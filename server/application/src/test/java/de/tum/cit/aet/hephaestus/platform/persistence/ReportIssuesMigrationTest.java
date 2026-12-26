@@ -139,14 +139,26 @@ class ReportIssuesMigrationTest {
                 "More than one issue or waiting action of a report has the key issue:" + publication(REPORT, "I_16"));
 
         filing(database, REPORT, privateIssue(16));
-        publish(database, 1769936400000L, "\"state\": \"EXECUTING\", \"write_started_at\": \"2026-02-01T10:00:00Z\"");
-        assertStops(database, "An issue that can exist names no repository: issue:" + publication(REPORT, "I_16"));
-
-        filing(database, REPORT, privateIssue(16));
         action(database, """
                 {"kind": "TRANSFER_ISSUE", "lane_key": "file_issue:%1$s", "state": "ADMITTED",
                  "idempotency_key": "transfer_issue:%1$s:I_99:1769936400000", "payload": {"nodeId": "I_99"}}""".formatted(REPORT));
         assertStops(database, "A waiting action belongs to no issue of its report: transfer_issue:" + REPORT);
+    }
+
+    /** An admin removed the public repository, and the server stopped while it commented the refusal of a command. */
+    @Test
+    void shouldKeepAPublicationWhoseRefusalStartedItsComment() throws Exception {
+        var database = before();
+        publicRepository(database, null);
+        filing(database, REPORT, privateIssue(16));
+        publish(database, 1769936400000L, "\"state\": \"EXECUTING\", \"write_started_at\": \"2026-02-01T10:00:00Z\"");
+
+        upgrade(database);
+
+        assertThat(PracticeMigrationFixture.column(database, ISSUES))
+                .containsExactlyInAnyOrder(
+                        "issue:%1$s %1$s PRESENT DONE PRESENT upgrade/private#16".formatted(REPORT),
+                        "issue:%s %s PRESENT EXECUTING UNKNOWN PUBLISH".formatted(publication(REPORT, "I_16"), REPORT));
     }
 
     /** The upgrade stops with this message and changes no row. The rows then make room for the next case. */
@@ -253,6 +265,8 @@ class ReportIssuesMigrationTest {
                 "state": "ADMITTED", "seen": "NOTHING\"""");
         issue(database, "removing", """
                 "state": "ADMITTED", "seen": "UNKNOWN", "wanted": "GONE", "readback_ref": "{}\"""");
+        issue(database, "filed", """
+                "state": "DONE", "stop_reason": "COMPLETED", "seen": "PRESENT", "readback_ref": "{}\"""");
         String wish = """
                 state = 'ADMITTED', leased_until = NULL, write_started_at = NULL, attempts = 0, wanted_revision = 2,
                 payload = '{"wish": "MOVE"}', next_attempt_at = now() + interval '2 years'""";
@@ -267,6 +281,10 @@ class ReportIssuesMigrationTest {
                 new Refusal("waiting", unsafe, wish + ", seen = 'UNKNOWN'"),
                 new Refusal("removing", unsafe, wish),
                 new Refusal(
+                        "filed",
+                        "this ended action takes no new revision",
+                        wish + ", ended_at = NULL, stop_reason = NULL, readback_ref = NULL"),
+                new Refusal(
                         "waiting",
                         "an action payload changes only to erase role-notice identities",
                         wish.replace("wanted_revision = 2", "updated_at = now()")))) {
@@ -278,6 +296,7 @@ class ReportIssuesMigrationTest {
 
         change(database, "running", wish);
         change(database, "waiting", wish);
+        change(database, "filed", wish + ", ended_at = NULL, stop_reason = NULL");
     }
 
     private static void change(TestDatabase database, String key, String change) {

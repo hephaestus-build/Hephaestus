@@ -44,6 +44,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -115,6 +117,9 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
     @Autowired
     private FollowService follow;
+
+    @Autowired
+    private FeedbackAccountErasureAdapter erasure;
 
     private final Instant since = Instant.now().minusSeconds(600).truncatedTo(ChronoUnit.SECONDS);
     /** The reports whose actions the test removes again. */
@@ -281,14 +286,71 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
         verifyNoInteractions(updates);
     }
 
+    /** The recovery erases the person again before it raises the barrier, so no action is marked yet. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldScrubTheIssueOfAnErasedReportThatTheBackupHeldBeforeItWasFiled(boolean firstAttemptKnown) {
+        var report = report();
+        UUID filing = file(report, PRIVATE);
+        if (!firstAttemptKnown)
+            jdbc.update(
+                    "UPDATE product_feedback_filing SET first_attempt_at = NULL WHERE feedback_id = ?", report.getId());
+        privateIssueOnGitHub(report);
+
+        erasure.eraseAccount(report.getAccountId());
+
+        UUID search = rows.id(ReportIssues.key(report.getId()));
+        assertThat(search).isNotEqualTo(filing);
+        restore(search, "ADMITTED", "LOCATED");
+        runOnce(search);
+        assertScrubbed(search);
+    }
+
+    /** A stopped check leaves the action without a place, and its report waits for an admin. */
+    @Test
+    void shouldScrubTheIssueOfAReportThatIsErasedAfterAnAdminStoppedItsCheck() {
+        var report = report();
+        UUID filing = file(report, PRIVATE);
+        privateIssueOnGitHub(report);
+        Instant heldSince = hold(filing);
+        assertThat(checks.stop(new RestoreChecks.StopPlan(heldSince, List.of(filing)))
+                        .stopped())
+                .isEqualTo(1);
+        assertThat(saved(report).getState()).isEqualTo(FilingState.STOPPED);
+
+        erasure.eraseAccount(report.getAccountId());
+
+        UUID search = rows.id(ReportIssues.key(report.getId()));
+        runOnce(search);
+        assertScrubbed(search);
+    }
+
+    /** The search for an issue whose first attempt is not known starts at another time than the first attempt. */
+    private void privateIssueOnGitHub(ProductFeedback report) {
+        when(issues.findByMarker(eq(PRIVATE), eq(report.getId().toString()), any()))
+                .thenReturn(Optional.of(PRIVATE_ISSUE));
+    }
+
+    private void assertScrubbed(UUID removed) {
+        verify(updates).edit(PRIVATE, PRIVATE_ISSUE.number(), IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
+        verify(updates).close(PRIVATE, PRIVATE_ISSUE.number(), "not_planned");
+        noCreate();
+        assertThat(step(removed).step()).isEqualTo(ManualStep.EDIT_HISTORY);
+    }
+
     /** The barrier covers the whole instance. Set aside earlier tests' live rows as RestoreReconcileTest does. */
-    private UUID restore(UUID id, String state, String outcome) {
-        ActionTestSupport.raiseBarrier(context, context.getBean(FileIssueAdapter.class));
+    private Instant hold(UUID id) {
+        Instant heldSince = ActionTestSupport.raiseBarrier(context, context.getBean(FileIssueAdapter.class));
         jdbc.update("""
                 UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL
                  WHERE restore_outcome = 'PENDING' AND id <> ?
                 """, id);
         assertThat(action(id)).containsEntry("restore_outcome", "PENDING");
+        return heldSince;
+    }
+
+    private UUID restore(UUID id, String state, String outcome) {
+        hold(id);
         checks.runDue();
         assertThat(action(id))
                 .containsEntry("state", state)

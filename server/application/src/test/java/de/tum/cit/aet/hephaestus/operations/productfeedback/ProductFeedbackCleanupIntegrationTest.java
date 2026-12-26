@@ -68,6 +68,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -892,6 +893,26 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 .containsExactlyInAnyOrder(12L, 302L);
         verify(updates).edit(PRIVATE_REPOSITORY, 12L, IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
         verify(updates).edit(PRIVATE_REPOSITORY, 302L, IssueRemoval.ERASED, IssueRemoval.ERASED + ".");
+    }
+
+    /** Only a restored backup can hide an issue behind this state, so an erasure looks for one. */
+    @ParameterizedTest
+    @EnumSource(
+            value = FilingState.class,
+            names = {"FILING", "STOPPED"})
+    void shouldLeaveNoStepWhenAnErasedReportWasNeverFiled(FilingState state) {
+        Account reporter = account(Account.AppRole.USER);
+        UUID report = report(reporter, null, FilingRoute.PRIVATE, PRIVATE_REPOSITORY);
+        state(report, state);
+        bothDestinations();
+
+        erasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
+        sweep();
+
+        verify(issues).findByMarker(eq(PRIVATE_REPOSITORY), eq(report.toString()), any());
+        assertThat(rows.running(report)).isEmpty();
+        assertThat(steps(report)).isEmpty();
+        verifyNoInteractions(updates);
     }
 
     /** A removal whose report and filing are gone, which this test removes again. The report's id is the marker. */

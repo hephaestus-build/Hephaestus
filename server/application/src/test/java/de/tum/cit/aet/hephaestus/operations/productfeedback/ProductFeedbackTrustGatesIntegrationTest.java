@@ -1897,12 +1897,13 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         target.fileDue();
 
         feedbackErasure.eraseAccount(Objects.requireNonNull(reporter.getId()));
-        assertThat(rows.of(id))
-                .as("nothing was written, so nothing is left to remove")
-                .isEmpty();
         ActionTestSupport.drain(executor, jdbc);
 
         verify(issues, never()).create(any(), anyString(), anyString(), any());
+        assertThat(rows.of(id)).singleElement().satisfies(search -> {
+            assertThat(search.wanted()).isEqualTo(Wanted.GONE);
+            assertThat(search.reason()).as("nothing is left for an admin").isEqualTo(ActionStopReason.ABSENT);
+        });
     }
 
     /** A private report that filing takes next. */

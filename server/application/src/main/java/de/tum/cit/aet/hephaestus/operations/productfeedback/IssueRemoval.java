@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
@@ -95,8 +96,11 @@ class IssueRemoval {
                         return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
                     if (attempt.lookFirst()) return new ActionResult.Retry(ActionExecutor.backoff(attempt.attempt()));
                     // A public issue here is a publication that most reports never had. A private one is the report's
-                    // first issue. It existed, and without its marker nobody knows where it is, so an admin looks.
-                    return carrier == null && !place.publicIssue()
+                    // first issue. If the report has a later one, the first one existed, and without its marker nobody
+                    // knows where it is, so an admin looks.
+                    return carrier == null
+                                    && !place.publicIssue()
+                                    && knownToOthers(search, other -> other.number() != null)
                             ? new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE)
                             : new ActionResult.Cancelled(ActionStopReason.ABSENT);
                 }
@@ -105,7 +109,7 @@ class IssueRemoval {
                     place = found;
                 }
             }
-            if (attempt.attempt() == 1) endSearchForThis(attempt.idempotencyKey(), report, place);
+            if (attempt.attempt() == 1) endSearchForThis(search, place);
             var target = place.publicIssue() && place.node() != null
                     ? destinations
                             .current()
@@ -199,15 +203,19 @@ class IssueRemoval {
     }
 
     /**
-     * The scrub removes the marker that the search for the first issue reads. When this issue has that marker, the search
-     * has its answer. Only the first attempt looks, so a read that fails does not hold the scrub back.
+     * The scrub of an issue with an unknown marker removes the marker that the search for the first issue reads. When this
+     * issue has that marker, the search has its answer. Only the first attempt looks, so a read that fails does not hold
+     * the scrub back.
      */
-    private void endSearchForThis(String key, UUID report, IssuePlace place) {
-        reports.firstIssueSearch(report, key)
-                .filter(waiting -> byMarker(place.home(), report, place)
+    private void endSearchForThis(Search search, IssuePlace place) {
+        if (!search.marker().equals(search.report())) return;
+        reports.others(search.report(), search.actionId()).stream()
+                .filter(action -> action.key().equals(ReportIssues.key(search.report())) && action.endedAt() == null)
+                .findFirst()
+                .filter(waiting -> byMarker(place.home(), search.report(), place)
                         .filter(first -> Objects.equals(first.number(), place.number()))
                         .isPresent())
-                .ifPresent(reports::forget);
+                .ifPresent(waiting -> reports.forget(waiting.id()));
     }
 
     /** The copy in the private destination of a public issue without a number, since a move to private keeps the marker. */
@@ -236,7 +244,14 @@ class IssueRemoval {
     }
 
     private boolean isFree(Search search, IssuePlace found) {
-        return !reports.ownedByAnother(search.report(), search.actionId(), found);
+        return !knownToOthers(search, place -> place.sameIssue(found));
+    }
+
+    /** Whether another action of the report keeps such a place. */
+    private boolean knownToOthers(Search search, Predicate<IssuePlace> which) {
+        return reports.others(search.report(), search.actionId()).stream()
+                .map(action -> reports.place(action.place()))
+                .anyMatch(place -> place != null && which.test(place));
     }
 
     /** The copy that a move put in the private destination. An issue that another action has is never this copy. */

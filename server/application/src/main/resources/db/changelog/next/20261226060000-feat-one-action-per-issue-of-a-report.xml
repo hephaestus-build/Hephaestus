@@ -314,8 +314,9 @@ BEGIN
  IF broken IS NOT NULL THEN
   RAISE EXCEPTION 'More than one issue or waiting action of a report has the key %.', broken;
  END IF;
+ -- Without a public repository, the mark of a publication is from the comment that refuses the command.
  SELECT key INTO broken FROM public.issue_conversion_new
-  WHERE (seen <> 'NOTHING' OR wanted = 'GONE')
+  WHERE (seen <> 'NOTHING' OR wanted = 'GONE') AND NOT (place IS NULL AND COALESCE(payload ->> 'wish' = 'PUBLISH', false))
     AND (place IS NULL OR place::jsonb ->> 'repository' IS NULL
       OR (place::jsonb ? 'number' AND NOT (place::jsonb ? 'repositoryId' AND place::jsonb ? 'installationId'))) LIMIT 1;
  IF broken IS NOT NULL THEN
@@ -407,7 +408,7 @@ BEGIN
      AND starts_with(NEW.lane_key, OLD.lane_key || ':')
      AND NEW.readback_ref IS NOT NULL AND NEW.readback_ref = COALESCE(OLD.readback_ref, NEW.readback_ref)
      AND NEW.seen <> 'NOTHING' AND NEW.seen = (CASE WHEN (OLD.ended_at IS NULL AND OLD.write_started_at IS NOT NULL)
-       OR COALESCE(OLD.restore_outcome = 'PENDING', false) THEN 'UNKNOWN' ELSE OLD.seen END)
+       OR COALESCE(OLD.restore_outcome IN ('PENDING','LOCATED'), false) THEN 'UNKNOWN' ELSE OLD.seen END)
      AND NEW.next_attempt_at >= COALESCE(OLD.leased_until, NEW.next_attempt_at) THEN
    RETURN NEW;
   END IF;
@@ -426,7 +427,7 @@ BEGIN
  END IF;
  IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
   IF NEW.state = 'ADMITTED' AND NEW.attempts = 0
-     AND (NEW.readback_ref IS NULL OR (OLD.kind = 'FILE_ISSUE' AND NEW.readback_ref = OLD.readback_ref))
+     AND NEW.readback_ref IS NOT DISTINCT FROM (CASE WHEN OLD.kind = 'FILE_ISSUE' THEN OLD.readback_ref END)
      AND NOT (OLD.kind = 'FILE_ISSUE' AND OLD.wanted = 'GONE')
      AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.idempotency_key,NEW.lease_epoch,NEW.seen)
          IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.idempotency_key,OLD.lease_epoch,OLD.seen)

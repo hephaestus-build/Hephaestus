@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -62,6 +63,23 @@ public class IssueErasure {
                 .filter(action -> action.mayExist() || action.wanted() == Wanted.GONE)
                 .collect(Collectors.groupingBy(IssueAction::report))
                 .forEach((report, issuesOfReport) -> remove(report, erased.get(report), issuesOfReport));
+        // A key that has an action keeps it, so this adds a search only when no action owns the first issue.
+        for (var filing : filed) {
+            if (mayHaveFiledAfterTheBackup(filing))
+                issues.search(filing.getFeedbackId(), filing.getFeedbackId(), placeOf(filing));
+        }
+    }
+
+    /**
+     * Whether a restored backup can predate the first issue of this report. The replay of an erasure runs before the
+     * barrier marks an action, so the action shows no possible write. Without a restore the search finds nothing and
+     * leaves no step.
+     */
+    private static boolean mayHaveFiledAfterTheBackup(ProductFeedbackFiling filing) {
+        return filing.getRepositoryId() != null
+                && filing.getInstallationId() != null
+                && (filing.getState() == FilingState.FILING
+                        || (filing.getState() == FilingState.STOPPED && filing.getFirstAttemptAt() != null));
     }
 
     private void remove(UUID report, @Nullable ProductFeedbackFiling filing, List<IssueAction> known) {
@@ -96,22 +114,30 @@ public class IssueErasure {
      */
     private @Nullable IssuePlace beforeItsFirstWrite(
             UUID report, @Nullable ProductFeedbackFiling filing, IssueAction action) {
-        Instant first = filing == null || filing.getFirstAttemptAt() == null
+        boolean publication = !ReportIssues.marker(action.key()).equals(report);
+        if (!publication && filing != null && filing.getRepository() != null) return placeOf(filing);
+        boolean publicIssue = publication || (filing != null && filing.publicRoute());
+        var destination = destinations.current();
+        String repository = publicIssue ? destination.getPublicRepository() : destination.getPrivateRepository();
+        return repository == null ? null : IssuePlace.named(repository, publicIssue, firstAttempt(filing));
+    }
+
+    private Instant firstAttempt(@Nullable ProductFeedbackFiling filing) {
+        return filing == null || filing.getFirstAttemptAt() == null
                 ? clock.instant().minus(Duration.ofHours(1))
                 : filing.getFirstAttemptAt();
-        if (!ReportIssues.marker(action.key()).equals(report)) {
-            String publicRepository = destinations.current().getPublicRepository();
-            return publicRepository == null ? null : IssuePlace.named(publicRepository, true, first);
-        }
-        if (filing == null || filing.getRepository() == null) return null;
+    }
+
+    /** Where the filing puts the first issue of its report. */
+    private IssuePlace placeOf(ProductFeedbackFiling filing) {
         return new IssuePlace(
-                filing.getRepository(),
+                Objects.requireNonNull(filing.getRepository()),
                 filing.getRepositoryId(),
                 filing.getRepositoryNodeId(),
                 filing.getInstallationId(),
                 null,
                 null,
                 filing.publicRoute(),
-                first);
+                firstAttempt(filing));
     }
 }

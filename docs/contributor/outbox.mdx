@@ -554,7 +554,8 @@ Then the move replaces that wish on the same action (`ReportIssues.replace`), in
 **Pause** does not hold a move back.
 
 `readback_ref` says where the issue is: its repository, its number and the time from which a search reads.
-An attempt records the repository in the transaction that starts its write. An action that can have written always has a place.
+An attempt that can make an issue records the repository in the transaction that starts its write.
+Two actions can have a write without a place: one whose write is the comment that refuses a `/publish`, and one that a restored backup holds from before its first write.
 The issue that a report has now is the last action, by id, that wants an issue and has a number (`ReportIssues.current`).
 
 A lane runs one action at a time. All writes about a report share the lane `file_issue:<report id>`.
@@ -570,7 +571,12 @@ The erasure of a reporter or a workspace turns each action that can have an issu
 It locks the reports first and then the actions, both in the order of their ids ([Lock in one order](./transactions.mdx#lock-in-one-order)).
 The removal has no account and no text. It keeps the place, and it starts at once.
 If an attempt still holds the action, the removal starts one minute after the lease, so that a request on its way can arrive.
+If the action already waits longer, for example after a move took the lease from an attempt, the removal keeps that wait.
 The erasure deletes an action that never wrote.
+
+A restored backup can hold such an action although its issue exists, and the recovery erases before the barrier marks an action.
+So for a report that is being filed, or that stopped after an attempt, the erasure adds a search for the first issue at the repository of the filing (`IssueErasure`).
+If a restore barrier marks the search, the restore check decides about it.
 
 A removal looks for its issue by the marker, unless it knows the number.
 It moves a public issue to the private destination, replaces the text and closes the issue.
@@ -579,11 +585,11 @@ If it does not finish in 30 days, or GitHub refuses it, it ends unfinished, and 
 If a write can have made the issue, a removal that finds none tries again until its 30 days end.
 Otherwise one complete search ends it:
 
-- The search for the first issue of a report from before 1.0 ends unfinished if no issue has the marker. The issue existed, so an admin looks for it. If the issue of another action has the marker, the search ends without a step.
+- The search for a private first issue ends unfinished if no issue has the marker and the report has a later issue. Then the first issue existed, so an admin looks for it. If the issue of another action has the marker, the search ends without a step.
 - Any other search ends without a step, because most reports have no such issue.
 
 The scrub of an issue with an unknown marker removes the marker that the search for the first issue reads.
-So its first attempt looks for that marker before it writes. If its own issue has the marker, it deletes the search (`ReportIssues.firstIssueSearch`).
+So its first attempt looks for that marker before it writes. If its own issue has the marker, it deletes the search (`IssueRemoval.endSearchForThis`).
 If that look fails, the scrub does not wait for it, and the search can leave a step that proves unnecessary.
 
 Each private issue can lead to a public one that has no action, because a restore can lose a publication.

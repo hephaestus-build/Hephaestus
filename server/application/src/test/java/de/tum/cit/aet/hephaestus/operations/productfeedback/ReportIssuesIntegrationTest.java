@@ -206,7 +206,42 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
 
         assertThat(met.secondWaited()).isTrue();
         assertThat(met.second()).isFalse();
-        assertThat(rows.of(report)).isEmpty();
+        // The backup of a restore can hold this state although the issue exists, so a search takes the action's place.
+        assertThat(rows.of(report)).singleElement().satisfies(search -> {
+            assertThat(search.id()).isNotEqualTo(attempt.id());
+            assertThat(search.wanted()).isEqualTo(Wanted.GONE);
+            assertThat(rows.place(search).number()).isNull();
+        });
+    }
+
+    /** The move takes the lease from the attempt, and its request can still be on the way when the erasure comes. */
+    @Test
+    void shouldStartARemovalAfterTheWriteThatMayRunWhenAMoveCameBetween() {
+        UUID report = report();
+        var attempt = startedAttempt(report);
+        assertThat(replace(report, attempt.id())).isTrue();
+        var move = stored(attempt.id());
+
+        eraseReporter();
+
+        assertRemoval(report, attempt.id(), null);
+        assertThat(stored(attempt.id())).containsEntry("next_attempt_at", move.get("next_attempt_at"));
+    }
+
+    /** A restore check found the issue, and the action has not run since. */
+    @Test
+    void shouldRemoveTheIssueThatARestoreCheckFound() {
+        UUID report = report();
+        String key = ReportIssues.key(UUID.randomUUID());
+        UUID located = rows.heldByRestore(report, key, place().at(issue(12)), reporter);
+        jdbc.update("UPDATE agent_action SET restore_outcome = 'LOCATED' WHERE id = ?", located);
+
+        eraseReporter();
+
+        var removal = rows.get(report, located);
+        assertThat(removal.wanted()).isEqualTo(Wanted.GONE);
+        assertThat(rows.place(removal).number()).isEqualTo(12L);
+        assertThat(stored(located)).containsEntry("seen", "UNKNOWN");
     }
 
     @Test

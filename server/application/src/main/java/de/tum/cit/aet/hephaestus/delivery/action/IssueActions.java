@@ -18,8 +18,9 @@ import tools.jackson.databind.JsonNode;
  */
 public interface IssueActions {
     /**
-     * @param mayExist a write may have reached GitHub, or a restored backup may predate it. An action that never kept a
-     *     place never wrote
+     * @param mayExist a write may have made the issue, a restore check found it, or one still has to look for it. False
+     *     proves nothing after a restore: before the barrier marks an action, and after an admin stopped its check, the
+     *     issue can exist. The caller then has to look for it where the report was filed
      * @param place where the issue is or can be, once a write may have started
      */
     record IssueAction(
@@ -49,8 +50,8 @@ public interface IssueActions {
 
     /**
      * Keeps where the issue is while the attempt still holds its action, so that a later attempt, a removal and an
-     * erasure know it. It belongs into the check of {@link ActionAttempt.Fence#beginWrite}, so that an action which may
-     * have written always has a place.
+     * erasure know it. It belongs into the check of {@link ActionAttempt.Fence#beginWrite}, so that an action whose
+     * write may have made an issue has a place.
      *
      * @param place null when a complete search showed that nothing is at the place that an earlier attempt kept
      * @return false when the attempt no longer holds the action

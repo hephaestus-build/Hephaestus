@@ -181,12 +181,11 @@ public class ReportIssues {
                 .findFirst();
     }
 
-    /** Whether another action of the report has this issue. */
-    boolean ownedByAnother(UUID report, UUID actionId, IssuePlace found) {
+    /** The actions of the report but this one, oldest first. */
+    List<IssueAction> others(UUID report, UUID actionId) {
         return actions.of(List.of(report)).stream()
                 .filter(action -> !action.id().equals(actionId))
-                .map(action -> place(action.place()))
-                .anyMatch(place -> place != null && place.sameIssue(found));
+                .toList();
     }
 
     /**
@@ -213,15 +212,6 @@ public class ReportIssues {
                 FileIssueAdapter.payload(mapper, new FileIssueAdapter.Remove(report)),
                 stored(place),
                 REMOVED_WITHIN);
-    }
-
-    /** The search for the report's first issue that still runs, when the issue of the action with this key can be it. */
-    Optional<UUID> firstIssueSearch(UUID report, String key) {
-        if (key.indexOf(NUMBER) < 0) return Optional.empty();
-        return actions.of(List.of(report)).stream()
-                .filter(action -> action.key().equals(key(report)) && action.endedAt() == null)
-                .map(IssueAction::id)
-                .findFirst();
     }
 
     /** Deletes a search that has its answer. An attempt that still runs records nothing. */

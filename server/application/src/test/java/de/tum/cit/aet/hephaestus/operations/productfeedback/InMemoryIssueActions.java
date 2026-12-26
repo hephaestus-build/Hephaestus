@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,8 +24,19 @@ import tools.jackson.databind.JsonNode;
 /** The issue actions of a unit test, without locks and leases: the database tests own those. */
 final class InMemoryIssueActions implements IssueActions, IssueRemovals {
     private final Map<UUID, IssueAction> rows = new LinkedHashMap<>();
+    /** What the columns {@code seen}, {@code write_started_at} and {@code restore_outcome} say of a row. */
+    private final Map<UUID, Facts> facts = new HashMap<>();
 
-    /** An action of the report that holds this place. */
+    /** The rule of the column {@code mayExist} in {@code IssueActionRepository}. */
+    private record Facts(boolean seen, boolean marked, boolean held) {
+        static final Facts NONE = new Facts(false, false, false);
+
+        boolean mayExist(@Nullable String place, @Nullable Instant endedAt) {
+            return (place != null && (seen || (endedAt == null && marked))) || held;
+        }
+    }
+
+    /** An action of the report. With a place, its issue may exist. */
     IssueAction add(UUID report, String key, Wanted wanted, ActionState state, @Nullable String place, Instant at) {
         boolean ended = state != ActionState.ADMITTED && state != ActionState.EXECUTING;
         var action = new IssueAction(
@@ -39,19 +51,24 @@ final class InMemoryIssueActions implements IssueActions, IssueRemovals {
                 at,
                 ended ? at : null);
         rows.put(action.id(), action);
+        facts.put(action.id(), new Facts(place != null, false, false));
         return action;
     }
 
     /** An action that a restore holds: its write may have run after the backup, which has no place for it. */
     IssueAction addHeld(UUID report, String key, Instant at) {
         var action = add(report, key, Wanted.PRESENT, ActionState.ADMITTED, null, at);
-        rows.put(action.id(), copy(action, action.wanted(), action.state(), true, null));
-        return get(action.id());
+        return put(action, action.wanted(), action.state(), new Facts(false, false, true), null);
     }
 
     /** Ends an action, which keeps its place when the end names none. */
     IssueAction end(UUID id, ActionState state, ActionStopReason reason, @Nullable String place, Instant at) {
         var old = get(id);
+        var before = facts.getOrDefault(id, Facts.NONE);
+        var after = new Facts(
+                before.seen() || state == ActionState.DONE || state == ActionState.UNCERTAIN, before.marked(), false);
+        String kept = place == null ? old.place() : place;
+        facts.put(id, after);
         rows.put(
                 id,
                 new IssueAction(
@@ -60,9 +77,9 @@ final class InMemoryIssueActions implements IssueActions, IssueRemovals {
                         old.key(),
                         old.wanted(),
                         state,
-                        old.mayExist() || place != null,
+                        after.mayExist(kept, at),
                         reason,
-                        place == null ? old.place() : place,
+                        kept,
                         old.createdAt(),
                         at));
         return get(id);
@@ -98,44 +115,47 @@ final class InMemoryIssueActions implements IssueActions, IssueRemovals {
 
     @Override
     public boolean keepPlace(ActionAttempt attempt, @Nullable String place) {
-        return keep(attempt.id(), place);
+        var old = rows.get(attempt.id());
+        if (old == null) return false;
+        var before = facts.getOrDefault(old.id(), Facts.NONE);
+        // The fence marks the write in the same transaction. A removal also keeps a place before its write.
+        boolean marked = before.marked() || old.wanted() == Wanted.PRESENT;
+        put(old, old.wanted(), old.state(), new Facts(before.seen(), marked, before.held()), place);
+        return true;
     }
 
     @Override
     public void keepPlace(ActionCheck check, String place) {
-        keep(check.id(), place);
-    }
-
-    private boolean keep(UUID id, @Nullable String place) {
-        return rows.computeIfPresent(
-                        id,
-                        (_, old) -> copy(
-                                old,
-                                old.wanted(),
-                                old.state(),
-                                old.mayExist() || (place != null && old.wanted() == Wanted.PRESENT),
-                                place))
-                != null;
+        var old = rows.get(check.id());
+        if (old != null) put(old, old.wanted(), old.state(), facts.getOrDefault(old.id(), Facts.NONE), place);
     }
 
     @Override
     public boolean replace(IssueAction action, JsonNode payload) {
         var old = rows.get(action.id());
         if (old == null || old.wanted() != Wanted.PRESENT || old.endedAt() != null) return false;
-        rows.put(old.id(), copy(old, old.wanted(), ActionState.ADMITTED, old.mayExist(), old.place()));
+        var before = facts.getOrDefault(old.id(), Facts.NONE);
+        put(
+                old,
+                old.wanted(),
+                ActionState.ADMITTED,
+                new Facts(before.seen() || before.marked(), false, before.held()),
+                old.place());
         return true;
     }
 
     @Override
     public void remove(IssueAction action, String lane, JsonNode payload, String place, Duration within) {
-        rows.computeIfPresent(
-                action.id(),
-                (_, old) -> copy(
-                        old,
-                        Wanted.GONE,
-                        ActionState.ADMITTED,
-                        old.mayExist(),
-                        Objects.requireNonNullElse(old.place(), place)));
+        var old = rows.get(action.id());
+        if (old == null) return;
+        var before = facts.getOrDefault(old.id(), Facts.NONE);
+        boolean seen = before.seen() || (old.endedAt() == null && before.marked()) || before.held();
+        put(
+                old,
+                Wanted.GONE,
+                ActionState.ADMITTED,
+                new Facts(seen, false, false),
+                Objects.requireNonNullElse(old.place(), place));
     }
 
     @Override
@@ -157,19 +177,22 @@ final class InMemoryIssueActions implements IssueActions, IssueRemovals {
         }
     }
 
-    private static IssueAction copy(
-            IssueAction old, Wanted wanted, ActionState state, boolean mayExist, @Nullable String place) {
-        return new IssueAction(
+    private IssueAction put(IssueAction old, Wanted wanted, ActionState state, Facts after, @Nullable String place) {
+        Instant endedAt = wanted == old.wanted() ? old.endedAt() : null;
+        var action = new IssueAction(
                 old.id(),
                 old.report(),
                 old.key(),
                 wanted,
                 state,
-                mayExist,
+                after.mayExist(place, endedAt),
                 wanted == old.wanted() ? old.reason() : null,
                 place,
                 old.createdAt(),
-                wanted == old.wanted() ? old.endedAt() : null);
+                endedAt);
+        facts.put(old.id(), after);
+        rows.put(old.id(), action);
+        return action;
     }
 
     @Override
