@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.practices.contract;
 
 import java.util.EnumSet;
 import java.util.Set;
@@ -30,11 +30,17 @@ public record FeedbackPlaces(
      * counts for ({@link #countsForGrowth()}).
      */
     public static FeedbackPlaces of(FeedbackMode mode, boolean workCopyOn) {
-        var places = modeOnly(mode);
-        if (workCopyOn || !places.destinations().contains(FeedbackDestination.ON_WORK)) return places;
-        var kept = EnumSet.copyOf(places.destinations());
-        kept.remove(FeedbackDestination.ON_WORK);
-        return new FeedbackPlaces(mode, kept, places.onlyOnRequest(), false);
+        return switch (mode) {
+            case OFF -> new FeedbackPlaces(mode, Set.of(), false, false);
+            case ON_REQUEST -> new FeedbackPlaces(mode, privatePlaces(), true, false);
+            case AUTOMATIC ->
+                new FeedbackPlaces(
+                        mode, workCopyOn ? EnumSet.allOf(FeedbackDestination.class) : privatePlaces(), false, false);
+        };
+    }
+
+    private static Set<FeedbackDestination> privatePlaces() {
+        return EnumSet.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION);
     }
 
     /** The places of a stopped practice: none. It keeps its mode, so a resume opens the same places again. */
@@ -42,17 +48,9 @@ public record FeedbackPlaces(
         return new FeedbackPlaces(mode, Set.of(), false, true);
     }
 
-    private static FeedbackPlaces modeOnly(FeedbackMode mode) {
-        return switch (mode) {
-            case OFF -> new FeedbackPlaces(mode, Set.of(), false, false);
-            case ON_REQUEST ->
-                new FeedbackPlaces(
-                        mode,
-                        EnumSet.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION),
-                        true,
-                        false);
-            case AUTOMATIC -> new FeedbackPlaces(mode, EnumSet.allOf(FeedbackDestination.class), false, false);
-        };
+    /** Whether the practice allows a comment on the work. */
+    public boolean allowsOnWork() {
+        return allowsUnasked(FeedbackDestination.ON_WORK);
     }
 
     /** Whether Hephaestus may put this practice's feedback there without the person asking. */

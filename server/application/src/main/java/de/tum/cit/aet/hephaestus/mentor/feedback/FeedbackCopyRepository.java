@@ -28,7 +28,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             c.feedbackId, c.state, COUNT(c), COUNT(c.body))
         FROM FeedbackCopy c WHERE c.workspaceId = :workspaceId AND c.feedbackId IN :feedbackIds
           AND NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId AND (
-              (f.destination = de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination.ON_WORK
+              (f.destination = de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination.ON_WORK
                   AND f.stopReason IN :privateReasons)
               OR (c.stopReason IN :privateReasons AND (f.stopReason IS NULL OR f.stopReason NOT IN :privateReasons))))
         GROUP BY c.feedbackId, c.state

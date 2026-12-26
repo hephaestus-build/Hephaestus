@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.practices.contract;
 
 public enum FeedbackModeSource {
     PRACTICE,

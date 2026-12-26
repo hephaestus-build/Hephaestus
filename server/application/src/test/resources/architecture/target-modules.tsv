@@ -136,11 +136,6 @@ workspaces.project.dto.TeamDecisionProblemDTO	Mentor
 workspaces.resource	Work
 workspaces.review	Reviews
 workspaces.settings	Reviews
-workspaces.spi.FeedbackDestination	Practices
-workspaces.spi.FeedbackMode	Practices
-workspaces.spi.FeedbackModeQuery	Practices
-workspaces.spi.FeedbackModeSource	Practices
-workspaces.spi.FeedbackPlaces	Practices
 workspaces.spi.ReviewAudience	Reviews
 workspaces.spi.ReviewCadence	Reviews
 workspaces.spi.ReviewRepositoryScope	Reviews

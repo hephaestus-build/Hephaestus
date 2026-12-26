@@ -44,10 +44,6 @@ Practices AppliesWhen x2
 Practices AppliesWhenClause x2
 Practices CanonicalDigest x5
 Practices EvidenceSources x2
-Practices FeedbackDestination x2
-Practices FeedbackMode x10
-Practices FeedbackModeQuery x6
-Practices FeedbackPlaces x2
 Practices GroupRefDTO x5
 Practices PracticeDefinition x24
 Practices PracticeDeletion x1
