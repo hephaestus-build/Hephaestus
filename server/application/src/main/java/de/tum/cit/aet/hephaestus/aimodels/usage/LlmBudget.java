@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /** A choice and the totals for the UTC month of its last charge. The usage triggers own the totals. */
@@ -46,9 +47,11 @@ public class LlmBudget {
     @Column(name = "month_start", nullable = false, insertable = false, updatable = false)
     private LocalDate monthStart;
 
+    @ColumnDefault("0")
     @Column(name = "confirmed_usd", precision = 24, scale = 6, nullable = false, insertable = false, updatable = false)
     private BigDecimal confirmedUsd;
 
+    @ColumnDefault("0")
     @Column(
             name = "upper_bound_usd",
             precision = 24,
@@ -58,12 +61,15 @@ public class LlmBudget {
             updatable = false)
     private BigDecimal upperBoundUsd;
 
+    @ColumnDefault("0")
     @Column(name = "open_usd", precision = 24, scale = 6, nullable = false, insertable = false, updatable = false)
     private BigDecimal openUsd;
 
+    @ColumnDefault("0")
     @Column(name = "unmeasured_calls", nullable = false, insertable = false, updatable = false)
     private long unmeasuredCalls;
 
+    @ColumnDefault("0")
     @Column(name = "unknown_calls", nullable = false, insertable = false, updatable = false)
     private long unknownCalls;
 
