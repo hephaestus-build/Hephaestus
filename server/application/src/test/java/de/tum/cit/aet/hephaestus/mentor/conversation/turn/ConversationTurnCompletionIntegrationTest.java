@@ -574,8 +574,9 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
         admit(first);
         admit(second);
         // History removal locks turns by PostgreSQL UUID order, independent of claim order.
-        var last = first.getId().toString().compareTo(second.getId().toString()) > 0 ? first : second;
-        var other = last == first ? second : first;
+        boolean firstIsLast = first.getId().toString().compareTo(second.getId().toString()) > 0;
+        var last = firstIsLast ? first : second;
+        var other = firstIsLast ? second : first;
         UUID call = Objects.requireNonNull(transactionTemplate.execute(tx -> {
             openCall(other, BigDecimal.ONE);
             return openCall(last, BigDecimal.ONE);
