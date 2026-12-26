@@ -607,13 +607,15 @@ Leave on one login provider that you know, so that an instance admin can sign in
 ### Open the public pages again
 
 Do this after step 10 of [Recover the live installation](#recover-the-live-installation), because workspace admins and members need the public address.
-Skip it if no workspace published a public activity page.
+If you left out closing the public pages in step 6, skip this section.
+If no workspace published a public activity page, do only step 2, and only if the pages were allowed before.
+Otherwise, a workspace that publishes later finds that its page stays private.
 Keep this order, so that no page names a person who objected:
 
 1. Tell the admins of each workspace the recovery point.
    Ask them to [hide again each person](/user/activity#hide-a-person-from-workspace-activity) whom they hid after it, also each contributor without an account who objected.
    The restored audit log does not show these changes.
-2. When the admins confirm step 1, [allow public activity pages](./public-activity#allow-the-pages) as an instance admin.
+2. After the admins confirm step 1, [allow public activity pages](./public-activity#allow-the-pages) as an instance admin.
 3. Ask an admin of each workspace to [publish the page again](/user/publish-public-activity#publish-the-page).
    **Allow search engines** and **Show contributors without an account** are off, and the admin turns them on again if necessary.
 4. Tell the members that they choose again. A notice in each workspace with a public page asks each person who chose to show before.
@@ -638,7 +640,9 @@ You can omit the recovery and return to the earlier release only if both of thes
 
 Then nothing was sent or erased after the backup, and there is nothing to check or to reapply.
 Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
+In step 6, leave out closing the public pages: no choice of an admin or a person can be lost.
 Skip steps 7 and 11.
+In step 10, skip the recovery of Hephaestus in numbers and the opening of the public pages.
 
 In step 8, no restore barrier is up. Keep the address limit and silent mode in place, and open egress as the step describes.
 In steps 9 and 12, skip the checks of **Sends held after a restore** and the follow-up of withheld sends.
