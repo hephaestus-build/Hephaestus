@@ -271,7 +271,7 @@ The stall alert, waiting age and request end counts cover only reviews by a pers
 The intake counter also counts team reviews. These signals do not cover work place reviews.
 
 The waiting age excludes inactive workspaces. When a workspace resumes, the age includes the time spent waiting during the pause.
-If the age falls after the workspace resumes, the runner is clearing the backlog.
+A falling age means that older work has left the queue. See step 2 for how the requests ended.
 
 The mentor takes a sealed review in three stages. The seal chooses the producer. The intake opens a request. A runner claims the request's attempt and decides.
 Read the metrics first, then the log, then the rows of one review.
