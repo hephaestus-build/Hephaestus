@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -2220,6 +2222,54 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
                 .isEqualTo("DELIVERED");
         verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    private ConversationTurnService.Submission reserveSecondPost() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        answer(asked);
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(admittedPost(_ -> {
+            throw new SlackSendException(workspace.getId(), "D9", "transport_failure");
+        }));
+        when(slack.readWorkspaceMessages(anyLong(), eq("D9"), isNull(), anyString(), any(), eq(1)))
+                .thenReturn(new SlackMessageService.Matches(List.of(), false));
+        attempt(asked);
+        attempt(asked);
+        assertThat(jdbc.queryForObject(
+                        "SELECT slack_retry_block FROM agent_action WHERE id=?", String.class, action(asked)))
+                .isEqualTo("REPEATED");
+        return asked;
+    }
+
+    @Test
+    void shouldListTheUnconfirmedAnswerForErasureWhileTheRepeatWaitsAndAfterItStops() {
+        var asked = reserveSecondPost();
+        var erasure = context.getBean(PersonConversationReplies.class);
+        var dm = new ExternalDelivery(
+                workspace.getId(), "slack:T1/D9?after=" + asked.question().getSlackTs() + "&answers=1");
+        assertThat(erasure.ownAnswers(account)).containsExactly(dm);
+
+        doAnswer(admittedPost(_ -> {
+                    throw new SlackSendException(workspace.getId(), "D9", "silent_mode_engaged");
+                }))
+                .when(slack)
+                .postAdmitted(anyLong(), any(), any());
+        attempt(asked);
+
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
+        assertThat(erasure.ownAnswers(account)).containsExactly(dm);
+    }
+
+    @Test
+    void shouldTakeBackTheUnknownFirstPostWhenTheQuestionIsDeletedWhileTheRepeatWaits() {
+        var asked = reserveSecondPost();
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+        attempt(asked);
+
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+        // The unconfirmed end reopens the same row for removal by key, with no receipt to identify the post.
+        assertThat(jdbc.queryForMap("SELECT wanted, seen FROM agent_action WHERE idempotency_key=?", key(asked)))
+                .isEqualTo(Map.of("wanted", "GONE", "seen", "UNKNOWN"));
     }
 
     @ParameterizedTest

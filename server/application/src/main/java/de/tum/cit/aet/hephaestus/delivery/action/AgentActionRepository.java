@@ -501,21 +501,26 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Ends the actions that wait. One that runs without a mark is told not to start its write. One with a mark, or with
-     * an open restore check, stays as it is.
+     * an open restore check, stays as it is. Returns only the unconfirmed ends of reserved Slack answers.
      */
-    @Modifying
     @Query(value = """
-            UPDATE agent_action
-               SET wanted = CASE WHEN state = 'EXECUTING' THEN 'NOT_SENT' ELSE wanted END,
-                   state = CASE WHEN state = 'EXECUTING' THEN state ELSE 'CANCELLED' END,
-                   stop_reason = CASE WHEN state = 'EXECUTING' THEN stop_reason ELSE 'WITHDRAWN' END,
-                   payload = CASE WHEN state = 'EXECUTING' THEN payload END,
-                   ended_at = CASE WHEN state = 'EXECUTING' THEN ended_at ELSE clock_timestamp() END,
-                   updated_at = clock_timestamp()
-             WHERE workspace_id = :workspaceId AND id IN (:ids) AND ended_at IS NULL AND write_started_at IS NULL
-               AND restore_outcome IS DISTINCT FROM 'PENDING'
-            """, nativeQuery = true)
-    int withdraw(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+            WITH ended AS (
+              UPDATE agent_action
+                 SET wanted = CASE WHEN state = 'EXECUTING' THEN 'NOT_SENT' ELSE wanted END,
+                     state = CASE WHEN state = 'EXECUTING' THEN state
+                                  WHEN wanted = 'PRESENT' AND slack_retry_block = 'REPEATED' THEN 'UNCERTAIN'
+                                  ELSE 'CANCELLED' END,
+                     stop_reason = CASE WHEN state = 'EXECUTING' THEN stop_reason
+                                        WHEN wanted = 'PRESENT' AND slack_retry_block = 'REPEATED' THEN 'WRITE_UNCONFIRMED'
+                                        ELSE 'WITHDRAWN' END,
+                     payload = CASE WHEN state = 'EXECUTING' THEN payload END,
+                     ended_at = CASE WHEN state = 'EXECUTING' THEN ended_at ELSE clock_timestamp() END,
+                     updated_at = clock_timestamp()
+               WHERE workspace_id = :workspaceId AND id IN (:ids) AND ended_at IS NULL AND write_started_at IS NULL
+                 AND restore_outcome IS DISTINCT FROM 'PENDING'
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
+            """ + ENDED + " WHERE state = 'UNCERTAIN'", nativeQuery = true)
+    List<SettledRow> withdraw(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     String LIVE_SLACK_ANSWER = """
              workspace_id = :workspaceId AND kind = 'SLACK_POST' AND wanted = 'PRESENT' AND ended_at IS NULL
@@ -532,28 +537,20 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     List<RefRow> slackAnswers(long workspaceId, String team, String channel, @Nullable String deliveryKey);
 
     /** Recheck after the owner locks. A readback can have reserved the next post or ended in the meantime. */
-    @Query(value = WITHDRAWN + " id IN (:ids) AND " + LIVE_SLACK_ANSWER + " ORDER BY id FOR UPDATE", nativeQuery = true)
-    List<WithdrawnRow> lockSlackAnswers(
+    @Query(
+            value = "SELECT id FROM agent_action WHERE id IN (:ids) AND " + LIVE_SLACK_ANSWER
+                    + " ORDER BY id FOR UPDATE",
+            nativeQuery = true)
+    List<UUID> lockSlackAnswers(
             long workspaceId, String team, String channel, @Nullable String deliveryKey, Collection<UUID> ids);
 
     @Modifying
     @Query(value = """
             UPDATE agent_action SET slack_retry_block = 'REMOVED'
-             WHERE workspace_id = :workspaceId AND id = :id AND write_started_at IS NOT NULL
+             WHERE workspace_id = :workspaceId AND id IN (:ids) AND write_started_at IS NOT NULL
                AND slack_retry_block IS NULL
             """, nativeQuery = true)
-    int blockRemovedAnswer(long workspaceId, UUID id);
-
-    /** Cancel the second post. The first one's delivery remains unknown. */
-    @Query(value = """
-            WITH ended AS (
-              UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WRITE_UNCONFIRMED', seen = 'UNKNOWN',
-                     payload = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
-               WHERE workspace_id = :workspaceId AND id = :id AND state = 'ADMITTED'
-                 AND slack_retry_block = 'REPEATED' AND restore_outcome IS DISTINCT FROM 'PENDING'
-              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
-            """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> cancelSlackRepeat(long workspaceId, UUID id);
+    int blockRemovedAnswers(long workspaceId, Collection<UUID> ids);
 
     /** The most attempts of a live action of these kinds; 0 when none is live. */
     @WorkspaceAgnostic("One instance-wide maximum; it reads no content or identifiers")

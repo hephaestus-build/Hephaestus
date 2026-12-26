@@ -44,6 +44,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.stubbing.OngoingStubbing;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -129,11 +131,22 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         verifyNoInteractions(messages);
     }
 
-    @Test
-    void shouldStopAReplyWhenRestoredHistoryHasNoMatch() {
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 1})
+    void shouldAllowAnAbsentReplyOnlyForAQuestionFromTheHoldOrLater(int offset) {
         history(DM, null).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
-        assertThat(posts.check(reply())).isEqualTo(new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND"));
+        assertThat(posts.check(held(reply(), 100, offset))).isEqualTo(missing(offset));
+    }
+
+    @Test
+    void shouldStopAnAbsentReplyWhenItsSourceTimeIsUnknown() {
+        when(client.readOwnMessages(any(), eq(ConnectionPurpose.RESTORE_READBACK), any()))
+                .thenReturn(new SlackMessageService.Matches(List.of(), false));
+
+        assertThat(posts.check(
+                        reply(new ConversationSlackReplies.ReplyRoute(TEAM, DM, null, "invalid", SlackKind.ANSWER))))
+                .isEqualTo(new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND"));
     }
 
     @Test
@@ -178,11 +191,18 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         assertThat(notices.check(notice(thread))).isEqualTo(found(DM));
     }
 
-    @Test
-    void shouldStopANoticeWhenRestoredHistoryHasNoMatch() {
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 1})
+    void shouldUseTheEditTimeForANoticeEvenWhenTheHistoryStartsAtTheOriginalMessage(int offset) {
         history(DM, null).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
-        assertThat(notices.check(notice(null))).isEqualTo(new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND"));
+        var edited = check(
+                ActionKind.SLACK_NOTICE,
+                "slack_notice:42:T1:D1:100.1:support",
+                NOTICE_KEY,
+                new SlackNotice(DM, null, "110.1", "Not available", false, SOURCE_TS),
+                new PersonIdentity(7L, "U1", TEAM));
+        assertThat(notices.check(held(edited, 110, offset))).isEqualTo(missing(offset));
     }
 
     @Test
@@ -210,11 +230,30 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         assertThat(consent.check(consent())).isEqualTo(new CheckResult.Unprovable(SlackMessageContent.NOTICE_OUTDATED));
     }
 
-    @Test
-    void shouldStopAConsentAnnouncementWhenRestoredHistoryHasNoMatch() {
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 1})
+    void shouldUseTheFirstActivationTimeForAnAbsentAnnouncement(int offset) {
         history(CHANNEL, null).thenReturn(new SlackMessageService.Matches(List.of(), false));
 
-        assertThat(consent.check(consent())).isEqualTo(new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND"));
+        // The history starts 15 minutes before the first activation.
+        assertThat(consent.check(held(consent(), 1000, offset))).isEqualTo(missing(offset));
+    }
+
+    private static CheckResult missing(int offset) {
+        return offset > 0 ? new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND") : new CheckResult.Absent();
+    }
+
+    private static ActionCheck held(ActionCheck check, long seconds, int offset) {
+        return new ActionCheck(
+                check.id(),
+                check.workspaceId(),
+                check.kind(),
+                check.idempotencyKey(),
+                check.deliveryKey(),
+                check.payload(),
+                check.readbackRef(),
+                check.nativeRecipient(),
+                Instant.ofEpochSecond(seconds, 100_000_000).plusNanos(offset));
     }
 
     @Test

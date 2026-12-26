@@ -12,11 +12,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -949,6 +951,29 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStopAWaitingSecondPostWithoutDenyingTheFirstWhenTheOwnerWithdraws() {
+        var read = unansweredSlackWrite("ANSWER");
+        reportEmptyHistory(read);
+
+        var ends = context.getBean(MeterRegistry.class)
+                .counter(
+                        CoreMetrics.ACTION_ENDED,
+                        "kind",
+                        "SLACK_POST",
+                        "state",
+                        "UNCERTAIN",
+                        "reason",
+                        "WRITE_UNCONFIRMED");
+        double before = ends.count();
+        assertThat(withdraw(read.idempotencyKey())).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        assertThat(ends.count()).isEqualTo(before + 1);
+        assertThat(row(read.id()))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", "WRITE_UNCONFIRMED");
+        assertThat(store.claim(read.id(), LEASE, admission())).isEmpty();
+    }
+
+    @Test
     void shouldNeverRepeatAFailureMessageAfterAnEmptyHistory() {
         var read = unansweredSlackWrite("FAILURE");
         assertRefused("55000", "UPDATE agent_action SET slack_retry_block = 'REPEATED' WHERE id = ?", read.id());
@@ -976,7 +1001,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                     .isInstanceOf(ActionStore.SourceWithdrawn.class);
             store.settle(
                     held, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), ActionStoreIntegrationTest::ignore);
-            assertThat(row(id)).containsEntry("state", "CANCELLED");
+            assertThat(row(id)).containsEntry("state", "UNCERTAIN").containsEntry("stop_reason", "WRITE_UNCONFIRMED");
         }
         assertThat(store.claim(id, LEASE, admission())).isEmpty();
     }

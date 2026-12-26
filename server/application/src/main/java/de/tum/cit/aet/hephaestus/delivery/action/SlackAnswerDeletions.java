@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -14,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SlackAnswerDeletions {
     private final AgentActionRepository actions;
+    private final ActionStore store;
 
     private final SlackMessageAdapter.Owner owner;
 
@@ -26,18 +26,11 @@ public class SlackAnswerDeletions {
             owner.hold(new ActionRef(
                     answer.getId(), workspaceId, ActionKind.valueOf(answer.getKind()), answer.getIdempotencyKey()));
         var ids = answers.stream().map(AgentActionRepository.RefRow::getId).toList();
-        for (var answer : actions.lockSlackAnswers(workspaceId, team, channel, deliveryKey, ids)) {
-            var id = answer.getId();
-            if (answer.getMayHaveWritten()) {
-                actions.blockRemovedAnswer(workspaceId, id);
-            } else if (answer.getExecuting()) {
-                actions.withdraw(workspaceId, List.of(id));
-            } else {
-                actions.cancelSlackRepeat(workspaceId, id)
-                        .map(ActionStore::settled)
-                        .flatMap(ActionStore.Settled::ended)
-                        .ifPresent(owner::ended);
-            }
-        }
+        var live = actions.lockSlackAnswers(workspaceId, team, channel, deliveryKey, ids);
+        if (live.isEmpty()) return;
+        // A mark blocks the repeat. Without a mark the repeat is reserved and must stop before it writes.
+        actions.blockRemovedAnswers(workspaceId, live);
+        for (var ended : store.withdrawUnmarked(workspaceId, live))
+            ended.ended().ifPresent(owner::ended);
     }
 }

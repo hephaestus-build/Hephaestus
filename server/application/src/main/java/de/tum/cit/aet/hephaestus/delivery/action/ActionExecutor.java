@@ -143,9 +143,9 @@ public class ActionExecutor implements SmartLifecycle {
         // increase to Prometheus, so each of these series exists at 0 from the start.
         for (ActionKind kind : ActionKind.values()) {
             for (ActionStopReason reason : ActionStopReason.values()) {
-                if (reason.outcomeUnknown()) endCounter(kind, ActionState.UNCERTAIN, reason);
+                if (reason.outcomeUnknown()) endCounter(meters, kind, ActionState.UNCERTAIN, reason);
             }
-            for (ActionStopReason reason : FAILURES_TO_FIX) endCounter(kind, ActionState.FAILED, reason);
+            for (ActionStopReason reason : FAILURES_TO_FIX) endCounter(meters, kind, ActionState.FAILED, reason);
         }
         recordFailures("end");
         recordFailures("settle");
@@ -162,7 +162,7 @@ public class ActionExecutor implements SmartLifecycle {
         if (!running) return List.of();
         for (UUID id : store.findStale(SLOTS * 4, admission)) {
             try {
-                store.endStale(id, admission, owners).ifPresent(this::recordEnd);
+                store.endStale(id, admission, owners).ifPresent(end -> recordEnd(meters, end));
             } catch (RuntimeException failed) {
                 // The action stays stale and is ended again on the next run; the others go on.
                 log.atWarn()
@@ -430,7 +430,7 @@ public class ActionExecutor implements SmartLifecycle {
                 .tag("recorded", Boolean.toString(settled.isPresent()))
                 .register(meters)
                 .increment();
-        settled.ifPresent(this::recordEnd);
+        settled.ifPresent(end -> recordEnd(meters, end));
         return result;
     }
 
@@ -482,10 +482,10 @@ public class ActionExecutor implements SmartLifecycle {
                 .register(meters);
     }
 
-    private void recordEnd(ActionStore.Settled settled) {
+    static void recordEnd(MeterRegistry meters, ActionStore.Settled settled) {
         ActionStopReason reason = settled.reason();
         if (reason == null) return;
-        endCounter(settled.kind(), settled.state(), reason).increment();
+        endCounter(meters, settled.kind(), settled.state(), reason).increment();
         if (settled.state() == ActionState.UNCERTAIN)
             event(log.atWarn(), "action.ended.uncertain", settled.id(), settled.workspaceId(), settled.kind())
                     .addKeyValue("action.reason", reason.name())
@@ -504,7 +504,8 @@ public class ActionExecutor implements SmartLifecycle {
         return workspaceId == null ? named : named.addKeyValue("workspace.id", workspaceId);
     }
 
-    private Counter endCounter(ActionKind kind, ActionState state, ActionStopReason reason) {
+    private static Counter endCounter(
+            MeterRegistry meters, ActionKind kind, ActionState state, ActionStopReason reason) {
         return Counter.builder(CoreMetrics.ACTION_ENDED)
                 .description("Outbox actions that ended, by kind, state and reason")
                 .tag("kind", kind.name())

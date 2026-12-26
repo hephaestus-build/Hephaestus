@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -87,7 +88,8 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner, ActionVariants v
             var found = post.history().read(kind == ActionKind.SLACK_CONSENT ? 20 : 1);
             if (found != null) return found;
             if (attempt.writeStarted()) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
-        } else if (attempt.lookFirst()) {
+        } else if (attempt.lookFirst() && kind != ActionKind.SLACK_POST) {
+            // A reserved Slack answer already had its complete read in the previous attempt.
             // A new revision may post when this best-effort look for the previous revision fails.
             var found = post.history().read(LOOK_PAGES);
             if (found instanceof ActionResult.Done) return found;
@@ -97,9 +99,14 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner, ActionVariants v
 
     @Override
     public CheckResult check(ActionCheck check) {
-        var result = owner.check(check);
-        // The restored database can predate both the post and a deletion at Slack.
-        return result instanceof CheckResult.Absent ? new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND") : result;
+        return owner.check(check);
+    }
+
+    /** The restored database can predate both the post and a deletion at Slack. A new source had no such post. */
+    public static CheckResult.Decision missing(ActionCheck check, @Nullable Instant sourceTime) {
+        return sourceTime != null && !sourceTime.isBefore(check.barrierHeldSince())
+                ? new CheckResult.Absent()
+                : new CheckResult.Unprovable("SLACK_MESSAGE_NOT_FOUND");
     }
 
     @Override

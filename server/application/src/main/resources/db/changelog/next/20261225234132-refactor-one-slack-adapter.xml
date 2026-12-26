@@ -18,7 +18,7 @@ BEGIN
     AND ((NEW.slack_retry_block = 'REMOVED' AND NEW.state = 'EXECUTING'
           AND NEW.write_started_at = OLD.write_started_at)
       OR (NEW.slack_retry_block = 'REPEATED' AND OLD.restore_outcome IS NULL
-          AND NEW.state = 'ADMITTED' AND NEW.write_started_at IS NULL AND NEW.seen = 'NOTHING'
+          AND NEW.state = 'ADMITTED' AND NEW.write_started_at IS NULL AND NEW.seen = 'UNKNOWN'
           AND starts_with(OLD.delivery_key, 'slack:v1:')))), false) THEN
   RAISE EXCEPTION 'a Slack answer permits only one further post' USING ERRCODE='55000';
  END IF;
@@ -62,7 +62,10 @@ BEGIN
     (OLD.state = 'EXECUTING' AND NEW.state IN ('ADMITTED','DONE','UNCERTAIN','FAILED','CANCELLED')) OR
     (OLD.state = 'ADMITTED' AND NEW.state = 'DONE') OR
     (OLD.state = 'ADMITTED' AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'RESTORE_UNPROVEN'
-      AND COALESCE(OLD.restore_outcome = 'PENDING', false))) THEN
+      AND COALESCE(OLD.restore_outcome = 'PENDING', false)) OR
+    (OLD.state = 'ADMITTED' AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'WRITE_UNCONFIRMED'
+      AND OLD.wanted = 'PRESENT' AND OLD.slack_retry_block IS NOT DISTINCT FROM 'REPEATED'
+      AND OLD.restore_outcome IS DISTINCT FROM 'PENDING')) THEN
   RAISE EXCEPTION 'action transition % -> % is not allowed', OLD.state, NEW.state USING ERRCODE='23514';
  END IF;
  IF NEW.state = 'DONE' AND OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp()

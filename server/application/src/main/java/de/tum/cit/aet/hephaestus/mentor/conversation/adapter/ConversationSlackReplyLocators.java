@@ -80,7 +80,8 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
 
     /**
      * One line for each DM with answers that Slack may hold without having confirmed them, from {@link ConversationEntryRepository#UNLINKED} rows.
-     * An answer that Slack refused or that was not sent is not among them, and one under way is not yet. A redaction
+     * An answer that Slack refused or that was not sent is not among them, and a first attempt under way is not yet.
+     * While a second post waits, the first may already be in Slack. A redaction
      * or the retention forgets the outbox row, so an answer without one counts: nothing proves it absent.
      */
     static List<ExternalDelivery> unconfirmed(List<JsonNode> unlinked, AgentActions actions) {
@@ -106,7 +107,8 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                                 : switch (send.state()) {
                                     case UNCERTAIN, DONE -> true;
                                     case EXECUTING -> send.createdAt().isBefore(overdue);
-                                    case ADMITTED, FAILED, CANCELLED -> false;
+                                    case ADMITTED -> send.unproven();
+                                    case FAILED, CANCELLED -> false;
                                 });
                 if (possible)
                     dms.computeIfAbsent(

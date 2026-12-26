@@ -120,11 +120,11 @@ public enum ActionKind {
     }
 
     /**
-     * Whether a complete read proves that an earlier write did not arrive: of a Slack history, or of a channel
-     * membership. People can delete a comment, an issue or an answer to a command, so not finding one proves nothing.
+     * Whether the rule treats a complete read with no match as proof of absence. A Slack answer has a separate
+     * rule because a person can delete the first post.
      */
     boolean absenceProvable() {
-        return this == SLACK_POST || this == MENTOR_EFFECT || this == SLACK_JOIN;
+        return this == MENTOR_EFFECT || this == SLACK_JOIN;
     }
 
     /**

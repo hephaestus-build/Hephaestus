@@ -117,6 +117,43 @@ class WaitingWorkTest extends BaseUnitTest {
         assertThat(shown(MessageRule.after(message, answer.result()))).isEqualTo(expected);
     }
 
+    @Test
+    void shouldKeepTheFirstSlackPostUnconfirmedWhenTheLastReadIsEmpty() {
+        var read = message(ActionKind.SLACK_POST, MAX_ATTEMPTS, Mark.EARLIER);
+        assertThat(MessageRule.after(read, new ActionResult.Absent(WAIT, true)))
+                .isEqualTo(new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, Seen.UNKNOWN));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"REJECTED", "SILENCED", "WITHDRAWN", "ATTEMPTS_EXHAUSTED", "EXPIRED", "LEASE_LOST_AFTER_WRITE"})
+    void shouldKeepTheFirstSlackPostUnconfirmedWhenTheRepeatStops(ActionStopReason reason) {
+        boolean marked = reason == ActionStopReason.REJECTED || reason == ActionStopReason.LEASE_LOST_AFTER_WRITE;
+        var retry = new MessageRule.Message(
+                ActionKind.SLACK_POST,
+                reason == ActionStopReason.WITHDRAWN ? Wanted.NOT_SENT : Wanted.PRESENT,
+                MAX_ATTEMPTS,
+                MAX_ATTEMPTS,
+                marked,
+                false,
+                Seen.UNKNOWN,
+                NOW,
+                reason == ActionStopReason.EXPIRED ? NOW : null,
+                false,
+                false,
+                MessageRule.SlackRetry.REPEATED,
+                NOW);
+        var step = switch (reason) {
+            case REJECTED -> MessageRule.after(retry, new ActionResult.Failed(reason));
+            case SILENCED, WITHDRAWN -> MessageRule.after(retry, new ActionResult.Cancelled(reason));
+            case ATTEMPTS_EXHAUSTED -> MessageRule.after(retry, new ActionResult.Retry(WAIT));
+            case EXPIRED, LEASE_LOST_AFTER_WRITE -> MessageRule.due(retry);
+            default -> throw new AssertionError(reason);
+        };
+
+        assertThat(step)
+                .isEqualTo(new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, Seen.UNKNOWN));
+    }
+
     /** Only a confirmed write answers a pending restore check. Any other end leaves the message to the check. */
     @ParameterizedTest(name = "attempt {0}, mark {1}, {2}")
     @CsvSource(textBlock = """
@@ -210,7 +247,7 @@ class WaitingWorkTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSendAgainAfterAnEarlierWriteOnlyWhereACompleteReadIsAProof() {
+    void shouldLimitWhichKindsCanWriteAgainAfterACompleteRead() {
         var sentAgain = Arrays.stream(ActionKind.values())
                 .filter(kind -> Arrays.stream(Answer.values())
                         .map(answer -> MessageRule.after(message(kind, 2, Mark.EARLIER), answer.result()))
@@ -246,7 +283,8 @@ class WaitingWorkTest extends BaseUnitTest {
             FILE_ISSUE,          1, NOW,     NOTHING, UNCERTAIN,    UNKNOWN
             EMAIL,               1, NOW,     NOTHING, DEFER,        UNKNOWN
             FILE_ISSUE,          1, NONE,    NOTHING, DEFER,        NOTHING
-            # Only a complete read takes the doubt away
+            # A complete read can permit another write without resolving the first
+            SLACK_POST,          2, EARLIER, UNKNOWN, ABSENT_SPENT, UNKNOWN
             MENTOR_EFFECT,       2, EARLIER, UNKNOWN, ABSENT,       NOTHING
             SLACK_JOIN,          3, EARLIER, UNKNOWN, ABSENT_SPENT, NOTHING
             REVIEW_COMMAND_REPLY, 2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN

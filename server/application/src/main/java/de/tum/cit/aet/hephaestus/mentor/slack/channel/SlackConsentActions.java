@@ -7,9 +7,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -23,9 +21,6 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class SlackConsentActions {
-    // Slack timestamps and activation audit timestamps come from different clocks.
-    private static final Duration READBACK_CLOCK_MARGIN = Duration.ofMinutes(15);
-
     private final AgentActions actions;
     private final SlackChannelConsentEventRepository events;
     private final ObjectMapper mapper;
@@ -45,7 +40,7 @@ public class SlackConsentActions {
                 channel.getId(),
                 requestId,
                 marker,
-                SlackTs.ofInstant(firstActivation.minus(READBACK_CLOCK_MARGIN)),
+                SlackConsentAnnouncement.readFrom(firstActivation),
                 retry);
         actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.SLACK_CONSENT,

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
@@ -101,6 +102,7 @@ class ActionStore {
 
     private final AgentActionRepository actions;
     private final ObjectMapper mapper;
+    private final MeterRegistry meters;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -454,7 +456,7 @@ class ActionStore {
     private Withdrawal withdraw(long workspaceId, List<AgentActionRepository.WithdrawnRow> found) {
         var live = found.stream().filter(row -> !row.getEnded()).toList();
         if (!live.isEmpty())
-            actions.withdraw(
+            withdrawUnmarked(
                     workspaceId,
                     live.stream().map(AgentActionRepository.WithdrawnRow::getId).toList());
         if ((live.isEmpty() ? found : live).stream().anyMatch(AgentActionRepository.WithdrawnRow::getMayHaveWritten))
@@ -462,6 +464,16 @@ class ActionStore {
         return live.stream().anyMatch(AgentActionRepository.WithdrawnRow::getExecuting)
                 ? Withdrawal.WILL_STOP
                 : Withdrawal.NOT_SENT;
+    }
+
+    /** A reserved answer can end uncertain here without an executor attempt to count it. */
+    List<Settled> withdrawUnmarked(long workspaceId, Collection<UUID> ids) {
+        var uncertain = actions.withdraw(workspaceId, ids).stream()
+                .map(ActionStore::settled)
+                .toList();
+        if (!uncertain.isEmpty())
+            TransactionCallbacks.afterCommit(() -> uncertain.forEach(end -> ActionExecutor.recordEnd(meters, end)));
+        return uncertain;
     }
 
     @Transactional(readOnly = true)

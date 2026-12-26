@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -383,6 +384,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 check,
                 route.team(),
                 new Destination(route.channel(), route.threadTs(), route.sourceTs()),
+                SlackTs.toInstant(route.sourceTs()),
                 message -> SlackConversationPosts.isPostOf(message, check.deliveryKey()));
         return result instanceof CheckResult.Found found
                 ? new CheckResult.WithFollowUp(found, new FoundReply(payload.entryId(), route.team(), route.channel()))
@@ -398,6 +400,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 check,
                 team,
                 new Destination(notice.channelId(), notice.threadTs(), notice.postedAfter()),
+                SlackTs.toInstant(notice.messageTs()),
                 message -> SlackConversationPosts.isNoticeOf(message, check.deliveryKey()));
     }
 
@@ -405,7 +408,11 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var request = mapper.treeToValue(check.payload(), SlackConsentAnnouncement.class);
         var outdated = new AtomicBoolean();
         var result = checkHistory(
-                check, request.teamId(), new Destination(request.channelId(), null, request.oldestTs()), message -> {
+                check,
+                request.teamId(),
+                new Destination(request.channelId(), null, request.oldestTs()),
+                request.firstActivation(),
+                message -> {
                     if (!SlackConversationPosts.isNoticeOf(message, check.deliveryKey())) return false;
                     if (!SlackConsentBlocks.activationFallbackText().equals(message.getText())) outdated.set(true);
                     return true;
@@ -435,7 +442,11 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     /** Reads one destination. A match proves presence even when more history remains. */
     private CheckResult checkHistory(
-            ActionCheck check, String team, Destination destination, Predicate<Message> matches) {
+            ActionCheck check,
+            String team,
+            Destination destination,
+            @Nullable Instant sourceTime,
+            Predicate<Message> matches) {
         Long workspace = check.workspaceId();
         var client = slack.getIfAvailable();
         if (workspace == null || client == null || !DeliveryKeys.isSentWithMessage(check.deliveryKey()))
@@ -449,7 +460,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
             if (!found.ts().isEmpty())
                 return new CheckResult.Found(mapper.writeValueAsString(
                         new Receipt(destination.channelId(), found.ts().getFirst(), null)));
-            return found.more() ? new CheckResult.Unknown() : new CheckResult.Absent();
+            return found.more() ? new CheckResult.Unknown() : SlackMessageAdapter.missing(check, sourceTime);
         } catch (SlackSendException | CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             return new CheckResult.Unknown();
         }
@@ -591,8 +602,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 var seen = reply.shownIn(
                         SlackConversationPosts.shownText(reply.text(), linkHosts.forWorkspace(workspace)));
                 completion.recordDelivery(workspace, turn.getId(), seen.whole(), seen.partly());
-            } else if (ended.state() == ActionState.UNCERTAIN || ended.reason() == ActionStopReason.WRITE_UNCONFIRMED)
-                completion.recordUncertain(workspace, turn.getId());
+            } else if (ended.state() == ActionState.UNCERTAIN) completion.recordUncertain(workspace, turn.getId());
             else {
                 if (ended.state() != ActionState.DONE) messages.forgetDestination(workspace, entry);
                 if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());
