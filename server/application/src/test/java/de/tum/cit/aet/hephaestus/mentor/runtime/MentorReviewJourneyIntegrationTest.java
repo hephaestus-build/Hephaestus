@@ -1355,7 +1355,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     /**
      * Case 5, a pull request closed after the Mentor responded: the send withholds the feedback, and nothing reaches
      * the work. The cited pull request record holds the state, so closing makes that source stale. The gate checks
-     * sources before the work state, so today it records REVIEWED_VERSION_CHANGED. The reason this case owes is
+     * sources before the work state, so today it records WORK_CHANGED. The reason this case owes is
      * ITEM_CLOSED.
      */
     @Test
@@ -1374,7 +1374,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
             assertThat(feedback(review)).singleElement().satisfies(row -> {
                 assertThat(row.state()).isEqualTo("WITHHELD");
-                assertThat(row.stopReason()).isIn("ITEM_CLOSED", "REVIEWED_VERSION_CHANGED");
+                assertThat(row.stopReason()).isIn("ITEM_CLOSED", "WORK_CHANGED");
             });
             assertThat(posts(review)).isEmpty();
         }

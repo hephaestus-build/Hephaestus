@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
 import java.util.ArrayList;
@@ -99,6 +100,9 @@ class GitHubFirstOwnerTest extends BaseUnitTest {
                     .body(body)
                     .build());
         };
-        return new GitHubFirstSourceRules(mock(CurrentAccountUsers.class), GitHubCallsFixture.over(github, "stored"));
+        return new GitHubFirstSourceRules(
+                mock(CurrentAccountUsers.class),
+                GitHubCallsFixture.over(github, "stored"),
+                mock(GitHubProperties.class));
     }
 }

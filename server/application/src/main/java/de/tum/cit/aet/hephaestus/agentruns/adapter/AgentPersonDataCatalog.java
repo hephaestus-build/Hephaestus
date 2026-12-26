@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonEvidenceErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
@@ -50,18 +51,17 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             AND f.person_account_id=:account)
         """;
     private static final String COPYING_JOBS = """
+        WITH matches AS (
+            SELECT * FROM unnest(:workspaces, :itemIds, :direct) AS m(workspace_id, item_id, direct)
+        )
         SELECT j.id FROM review_job j JOIN review r ON (r.id,r.workspace_id)=(j.review_id,j.workspace_id)
         WHERE j.id=ANY(:derivedJobs)
-          OR EXISTS(SELECT 1 FROM item i WHERE i.workspace_id=j.workspace_id
-            AND (i.id=r.item_id OR EXISTS(SELECT 1 FROM item reviewed
-              WHERE reviewed.workspace_id=r.workspace_id AND reviewed.id=r.item_id AND reviewed.parent_id=i.id)
-              OR EXISTS(SELECT 1 FROM review_item a
-              WHERE (a.review_id,a.workspace_id)=(r.id,r.workspace_id) AND a.item_id=i.id))
-            AND ((i.kind IN ('scm.issue','scm.pull_request') AND i.source_id=ANY(:items))
-              OR (i.kind='chat.thread' AND i.source_id=ANY(:conversations))
-              OR (i.kind='docs.document' AND i.source_id=ANY(:documents))))
+          OR (r.workspace_id,r.item_id) IN (SELECT workspace_id,item_id FROM matches)
+          OR (r.workspace_id,r.id) IN (
+            SELECT a.workspace_id,a.review_id FROM review_item a JOIN matches m
+              ON (m.workspace_id,m.item_id)=(a.workspace_id,a.item_id) WHERE m.direct)
         """;
-    private static final String SELECTED_JOBS = SUBJECT_JOBS + " UNION " + COPYING_JOBS;
+    private static final String SELECTED_JOBS = SUBJECT_JOBS + " UNION (" + COPYING_JOBS + ")";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -69,13 +69,31 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final ReviewJobCancellation cancellation;
     private final ReviewJobSettlement settlement;
     private final AgentRuns agentRuns;
+    private final SourceItems sources;
+
+    private Map<String, Object> jobParameters(PersonScope person) {
+        var parameters = new HashMap<>(JdbcPersonDataStore.parameters(person, mapper));
+        var items = sources.find(person.scmArtifactIds(), person.conversationIds(), person.outlineDocumentIds());
+        parameters.put(
+                "workspaces",
+                new SqlArrayValue(
+                        "bigint",
+                        items.stream().map(SourceItems.Match::workspaceId).toArray()));
+        parameters.put(
+                "itemIds",
+                new SqlArrayValue(
+                        "bigint", items.stream().map(SourceItems.Match::itemId).toArray()));
+        parameters.put(
+                "direct",
+                new SqlArrayValue(
+                        "boolean", items.stream().map(SourceItems.Match::direct).toArray()));
+        return parameters;
+    }
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
+                new JobDataStore(
                         "review_composition_basis",
                         "review_composition_basis",
                         "t.job_id IN (" + SELECTED_JOBS + ")",
@@ -84,9 +102,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "",
                         -82),
                 // The work place's copy of a sealed review: the same jobs' public results and the work they cite.
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
+                new JobDataStore(
                         "work_place_handoff",
                         "work_place_handoff",
                         "t.job_id IN (" + SELECTED_JOBS + ")",
@@ -98,8 +114,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                 new ComposerTranscriptStore(),
                 new AgentJobStore(),
                 new LedgerStore(
-                        jdbc,
-                        mapper,
                         "llm_usage_event",
                         "llm_usage_event",
                         // A personal call never becomes a source key: only its payer's call-id path reaches it.
@@ -125,6 +139,24 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "updated_by_account_id=NULL",
                         400));
+    }
+
+    private class JobDataStore extends JdbcPersonDataStore {
+        JobDataStore(
+                String store,
+                String table,
+                String predicate,
+                String columns,
+                String keys,
+                String redaction,
+                int order) {
+            super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+        }
+
+        @Override
+        public PersonDataSelection select(PersonScope scope) {
+            return selectUsing(jobParameters(scope));
+        }
     }
 
     private final class PersonalAnswerStore extends LiveJdbcPersonDataStore {
@@ -179,16 +211,24 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         }
 
         @Override
+        public PersonDataSelection select(PersonScope scope) {
+            return selectUsing(jobParameters(scope));
+        }
+
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            return eraseIncludingCurrentMatches(selection, jobParameters(frozenScope));
+        }
+
+        @Override
         public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
             return List.of();
         }
     }
 
-    private final class AgentJobStore extends JdbcPersonDataStore {
+    private final class AgentJobStore extends JobDataStore {
         AgentJobStore() {
             super(
-                    jdbc,
-                    mapper,
                     "review_job",
                     "review_job",
                     "t.id IN (" + SELECTED_JOBS + ")",
@@ -304,12 +344,10 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
      * review and payer, so the calls of one attempt still count as one run and the purse that paid keeps their cost.
      * Each row keeps its tokens, cost and date.
      */
-    private static final class LedgerStore extends JdbcPersonDataStore {
+    private final class LedgerStore extends JdbcPersonDataStore {
         /** The key of a selected personal call: the row's id, because its source names the person's attempt. */
         private static final String PERSONAL_CALL = "personal_call_id";
 
-        private final NamedParameterJdbcTemplate jdbc;
-        private final ObjectMapper mapper;
         private final String predicate;
         /**
          * The exported fields of a call. A source can be another developer's review that copied the person's data, so
@@ -318,8 +356,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         private final String call;
 
         LedgerStore(
-                NamedParameterJdbcTemplate jdbc,
-                ObjectMapper mapper,
                 String store,
                 String table,
                 String predicate,
@@ -328,8 +364,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                 String redaction,
                 int order) {
             super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
-            this.jdbc = jdbc;
-            this.mapper = mapper;
             this.predicate = predicate;
             this.call = Arrays.stream(columns.split(","))
                     .filter(column -> !column.equals("payer_account_id"))
@@ -346,7 +380,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                             + " ON mc.id = mt.conversation_id AND mc.workspace_id = mt.workspace_id"
                             + " WHERE mc.account_id = :account UNION SELECT p.id, NULL::bigint"
                             + " FROM product_feedback p WHERE p.account_id = :account) s ORDER BY 1, 2",
-                    parameters(scope, mapper),
+                    jobParameters(scope),
                     (rs, row) -> {
                         String source = Objects.requireNonNull(rs.getString("source_id"));
                         String workspace = rs.getString("workspace_id");

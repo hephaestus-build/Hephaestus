@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionService;
@@ -27,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -601,6 +603,31 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 .contains("second@example.com")
                 .as("nothing says who an unlinked co-author is, so they can be the erased person")
                 .doesNotContain("unknown@example.com");
+    }
+
+    /** The mark of the commit deletes the contributor row, and the row takes its question along. */
+    @Test
+    void shouldLockTheQuestionsOfACommitBeforeAStepChangesIt() throws Exception {
+        long commit = commit(Place.AUTHOR);
+        long erased = link(commit, Place.AUTHOR);
+        restrict();
+        long question = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO commit_identity_resolution(repository_id,commit_id,contributor_id,source,state,attempts)
+                SELECT ?,commit_id,id,'CONTRIBUTOR','PENDING',0 FROM commit_contributor
+                WHERE commit_id = ? AND role = 'AUTHOR' RETURNING id
+                """, Long.class, repository, commit));
+        var correcting = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM commit_identity_resolution WHERE id = ? FOR UPDATE", question),
+                () -> jdbc.queryForList("SELECT id FROM git_commit WHERE id = ? FOR NO KEY UPDATE", commit));
+
+        var erasing = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactions).executeWithoutResult(status -> new Erasure(erased).run()));
+        correcting.commitAfter(erasing);
+        erasing.get(30, TimeUnit.SECONDS);
+
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
     }
 
     /** Links the person to their place on the commit, and erases them as a request does. */

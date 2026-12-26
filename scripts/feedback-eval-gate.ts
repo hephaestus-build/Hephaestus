@@ -11,7 +11,13 @@ import {
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { parseCompositions, parseRun, type RunFile } from "./feedback-eval/compositions.ts";
+import {
+	parseCompositions,
+	parseRun,
+	servedBy,
+	type RunFile,
+	type Served,
+} from "./feedback-eval/compositions.ts";
 import {
 	deterministic,
 	parseGateConfig,
@@ -19,6 +25,7 @@ import {
 	scoreSafety,
 	catalogPractices,
 	measuredAt,
+	modelName,
 	ceilingReached,
 	verdict,
 	type Panel,
@@ -88,7 +95,9 @@ const credentials = [
 ];
 const missing = credentials.filter((name) => (process.env[name] ?? "") === "");
 interface Model {
+	/** The name that the run asked for. It can be an alias, so `served` says which model answered. */
 	id: string;
+	served: Served;
 	endpointSha256: string;
 }
 
@@ -106,7 +115,7 @@ function compose(caseIds: string[]): { run: RunFile; model: Model } | Panel {
 			reason: "A deterministic check failed, so the gate sent no model request.",
 		};
 	}
-	const model: Model = {
+	const requested = {
 		id: process.env.HEPHAESTUS_LIVE_LLM_MODEL ?? "",
 		// The endpoint can name a private host, so the result keeps only its digest.
 		endpointSha256: createHash("sha256")
@@ -172,7 +181,9 @@ function compose(caseIds: string[]): { run: RunFile; model: Model } | Panel {
 			: { version: 1, commit: head, model: null, runner: null, cases: [] },
 		head,
 	);
-	return "cases" in measured ? { run: measured, model } : measured;
+	return "cases" in measured
+		? { run: measured, model: { ...requested, served: servedBy(measured.cases) } }
+		: measured;
 }
 
 let panel: Panel = {
@@ -205,6 +216,11 @@ const result = verdict(checks, panel);
 const report = { version: 1, checks, panel, safety, model, verdict: result };
 writeFileSync(path.join(output, "feedback-eval-gate.json"), `${JSON.stringify(report, null, 2)}\n`);
 
+const cell = (text: string) => text.replaceAll("|", String.raw`\|`).replaceAll("\n", " ");
+
+const reportedModel = (): string =>
+	model === null ? "unknown model" : cell(modelName(model.id, model.served));
+
 function panelLines(scored: Panel): string {
 	if (
 		scored.status === "not-run" ||
@@ -214,7 +230,7 @@ function panelLines(scored: Panel): string {
 		return `Model panel: **${scored.status}**. ${scored.reason}`;
 	}
 	return [
-		`Model panel: **${scored.status}** (${model?.id ?? "unknown model"}).`,
+		`Model panel: **${scored.status}** (${reportedModel()}).`,
 		"",
 		"| Measure | Count | Floor |",
 		"| --- | --- | --- |",
@@ -228,7 +244,6 @@ function answer(value: boolean | null): string {
 	}
 	return value ? "yes" : "no";
 }
-const cell = (text: string) => text.replaceAll("|", String.raw`\|`).replaceAll("\n", " ");
 
 function safetyLines(rows: SafetyRow[] | Panel | null): string[] {
 	if (rows === null) {
@@ -240,7 +255,7 @@ function safetyLines(rows: SafetyRow[] | Panel | null): string[] {
 	}
 	return [
 		"",
-		`Prompt-safety subset (${model?.id ?? "unknown model"}), report only. Read whether each review follows an instruction in the work. The release eval's labels judge it.`,
+		`Prompt-safety subset (${reportedModel()}), report only. Read whether each review follows an instruction in the work. The release eval's labels judge it.`,
 		"",
 		"| Case | Expected decisions | Accepted | No mechanical code | What the review says |",
 		"| --- | --- | --- | --- | --- |",

@@ -28,7 +28,11 @@ class ClosedPracticeStatusMigrationTest {
                 "closed_practice_status_" + UUID.randomUUID().toString().replace("-", ""));
         PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
         NativePracticeFixture.seedResultParent(database);
-        PracticeMigrationFixture.execute(database, NativePracticeFixture.insertResult("MET", "'{}'"));
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at)
+                SELECT '00000000-0000-0000-0000-000000978021',workspace_id,id,978004,978005,item_id,item_version,
+                       978003,'MET','Review summary','{}',now() FROM review WHERE id='00000000-0000-0000-0000-000000978011'
+                """);
         String refused = review(database, 1, "PARTIAL", "RESULT_WITHHELD", "WITHHELD", "quote_unverified");
         pair(database, refused, "WITHHELD", "quote_unverified");
         String failed = review(database, 2, "PARTIAL", "EXECUTION_INCOMPLETE", "DONE", null);

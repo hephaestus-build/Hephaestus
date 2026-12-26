@@ -187,11 +187,13 @@ public final class RuntimeJobTestData {
             if (itemId == null) throw new IllegalStateException("Fixture item was not inserted");
             boolean scan = kind == ReviewKind.SCAN;
             jdbc.update(
-                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience,"
-                            + "budget_usd) VALUES (?, ?, ?, ?, 'test:1', 'REQUEST', now(), ?, ?, ?)",
+                    "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,"
+                            + "budget_usd) VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'test:1', 'REQUEST', now(), ?, ?, ?)",
                     job.getReviewId(),
                     job.getWorkspaceId(),
                     itemId,
+                    itemId,
+                    job.getWorkspaceId(),
                     kind.name(),
                     ReviewVersionKind.of(kind).name(),
                     NoSetupAudience.of(kind).name(),

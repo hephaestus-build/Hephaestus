@@ -218,6 +218,8 @@ public class ReviewScanStoreService implements ReviewScanStore {
                     .reviewId(reviewId)
                     .practiceId(practiceId)
                     .itemId(member.item().itemId())
+                    .itemKind(member.item().kind().value())
+                    .itemPath(member.item().path())
                     .itemVersion(member.version().value())
                     .detail(JsonNodeFactory.instance.objectNode().putNull("developerId"))
                     .build());

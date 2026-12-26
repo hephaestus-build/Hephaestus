@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>actor_id + occurred_at: one person's activity feed</li>
  *   <li>workspace_id + actor_id + occurred_at: one member's activity in a workspace</li>
  *   <li>workspace_id + target_type + target_id: events about one target</li>
+ *   <li>repository_id + workspace_id + event_type + occurred_at: the first event of one kind in one repository</li>
  * </ul>
  *
  * <h3>Corrections</h3>
@@ -56,6 +57,9 @@ import org.jspecify.annotations.Nullable;
                     name = "idx_activity_event_workspace_actor_occurred",
                     columnList = "workspace_id, actor_id, occurred_at DESC"),
             @Index(name = "idx_activity_event_workspace_target", columnList = "workspace_id, target_type, target_id"),
+            @Index(
+                    name = "idx_activity_event_repository_first",
+                    columnList = "repository_id, workspace_id, event_type, occurred_at"),
         })
 @Getter
 @Builder

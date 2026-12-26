@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackDeliveryMarkers implements DeliveryMarkers {
-    private final SlackAccess access;
+    private final MessageRequests access;
     private final SlackMessageService slack;
 
     @Override
@@ -55,15 +55,15 @@ class SlackDeliveryMarkers implements DeliveryMarkers {
         if (oldest == null || (conversation.latestTs() != null && (latest == null || latest.isBefore(oldest))))
             return new Incomplete("invalid-target");
         try {
-            var bot = access.findBot(workspaceId, conversation.team(), ConnectionPurpose.RESTORE_READBACK);
-            if (bot.isEmpty()) return new Incomplete("no-binding");
+            var connection = access.findWithBot(workspaceId, conversation.team(), ConnectionPurpose.RESTORE_READBACK);
+            if (connection.isEmpty()) return new Incomplete("no-binding");
             if (conversation.channel().startsWith("dm-user:")) {
                 String prefix = "dm-user:" + conversation.team() + ":";
                 if (!conversation.channel().startsWith(prefix) || conversation.threadTs() != null)
                     return new Incomplete("invalid-target");
                 String user = conversation.channel().substring(prefix.length());
                 if (!user.matches("[UW][A-Z0-9]+")) return new Incomplete("invalid-target");
-                var dm = slack.findDeliveryDm(workspaceId, conversation.team(), user, bot.get());
+                var dm = slack.findDeliveryDm(workspaceId, conversation.team(), user, connection.get());
                 if (dm.isEmpty()) return new Complete(List.of());
                 conversation = new SlackConversation(
                         conversation.team(), dm.get(), null, conversation.oldestTs(), conversation.latestTs());
@@ -74,14 +74,14 @@ class SlackDeliveryMarkers implements DeliveryMarkers {
             boolean anchored = false;
             boolean unmarked = false;
             do {
-                var page = slack.deliveryPage(workspaceId, conversation, bot.get(), cursor);
+                var page = slack.deliveryPage(workspaceId, conversation, connection.get(), cursor);
                 for (var message : page.messages()) {
                     String ts = message.getTs();
                     var postedAt = SlackTs.toInstant(ts);
                     if (postedAt != null && !postedAt.isAfter(oldest)) anchored = true;
                     if (message.getUser() == null && SlackConversationPosts.hasDeliveryType(message))
                         return new Incomplete("unknown-author");
-                    if (!bot.get().userId().equals(message.getUser())) continue;
+                    if (!connection.get().isBot(message.getUser())) continue;
                     if (ts == null || postedAt == null) return new Incomplete("invalid-timestamp");
                     if (postedAt.isBefore(oldest) || (latest != null && postedAt.isAfter(latest))) continue;
                     var payload = SlackConversationPosts.payload(message);
@@ -111,7 +111,7 @@ class SlackDeliveryMarkers implements DeliveryMarkers {
             boolean hasMatch = soughtKey != null && markers.containsKey(soughtKey);
             if (!hasMatch
                     && !anchored
-                    && slack.deliveryConversationCreatedAt(workspaceId, conversation.channel(), bot.get())
+                    && slack.deliveryConversationCreatedAt(workspaceId, conversation.channel(), connection.get())
                             .filter(created -> created.isAfter(oldest))
                             .isEmpty()) return new Incomplete("history-hidden");
             // Before delivery keys, a bot post did not name the source it covered.

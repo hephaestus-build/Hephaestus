@@ -1,7 +1,8 @@
 /**
  * Writes the system configuration of one arm (`ichnaea.configuration/1`): the composer's model and settings, the
  * digests of the prompt files it reads, and the commit. Ichnaea hashes it into the arm's identity, and refuses a code
- * change whose arms run different models.
+ * change whose arms ask for different models. The model's ID is the declared name, which can be an alias. The model that
+ * answered is a fact of each trial: ichnaea-plugin.ts records it, and scripts/feedback-eval-decision.ts compares it.
  * scripts/feedback-eval-configuration.ts writes it for a checkout.
  * It reads HEPHAESTUS_LIVE_LLM_MODEL. The composer settings are the panel settings in the checkout's own `gate.json`,
  * which ichnaea-compose.ts passes to that arm's composer.

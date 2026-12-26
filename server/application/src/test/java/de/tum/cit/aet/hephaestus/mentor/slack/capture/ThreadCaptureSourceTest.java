@@ -9,9 +9,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
@@ -60,7 +60,7 @@ class ThreadCaptureSourceTest extends BaseUnitTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
     private final SlackThreadProjector projection = mock(SlackThreadProjector.class);
-    private final SlackConnections connections = mock(SlackConnections.class);
+    private final MessageTeams connections = mock(MessageTeams.class);
     private final ConnectionQueries activeConnections = mock(ConnectionQueries.class);
     private final SlackThread thread = new SlackThread();
 

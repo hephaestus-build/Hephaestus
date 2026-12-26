@@ -4,6 +4,8 @@
 **Date:** 2026-11-15
 **Authors:** Hephaestus maintainers
 
+**Not built yet.** The publisher relay for the store apps is a design.
+
 **Builds on:** [ADR 0116](0116-a-push-is-one-web-push-message-from-the-instance.md) (a push is a Web Push message), [ADR 0114](0114-one-store-app-signs-in-to-any-instance-by-its-address.md) (one store app for every instance), [ADR 0115](0115-the-mobile-apps-release-with-the-stores-own-tools.md) (the mobile release line)
 
 **Relates to:** [ADR 0092](0092-ci-builds-each-image-once-a-release-signs-one-lock-and-hosts-pull-it.md): the relay image keeps its build evidence, but no instance lock names it

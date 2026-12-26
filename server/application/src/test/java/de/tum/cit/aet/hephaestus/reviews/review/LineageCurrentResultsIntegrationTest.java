@@ -411,6 +411,8 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 .reviewId(reviewId)
                 .practiceId(practice.getId())
                 .itemId(item())
+                .itemKind(s.item().getKind().value())
+                .itemPath(s.item().getPath())
                 .itemVersion(itemVersion)
                 .state(ReviewItemState.LISTED)
                 .detail(json.createObjectNode().put("developerId", developer))

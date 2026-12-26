@@ -16,6 +16,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.LongStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -122,11 +124,33 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.pull_request"), sourceId, null, null));
         assertThat(pull.itemId()).isNotEqualTo(sourceId);
         assertThat(writer.remove(workspace, pull.itemId(), Instant.now())).isTrue();
+        var source = new ItemIndexService.Source("scm.pull_request", sourceId);
+        assertThat(writer.idsOfSources(workspace, List.of(source)))
+                .containsOnlyKeys(source)
+                .containsEntry(source, pull.itemId());
+        assertThat(writer.idsOfSources(foreign, List.of(source)))
+                .containsOnlyKeys(source)
+                .containsEntry(source, other.itemId());
         assertThat(writer.findSource(workspace, "scm.pull_request", sourceId)).contains(pull);
         assertThat(writer.findSource(workspace, "scm.issue", sourceId)).contains(issue);
         assertThat(writer.findSource(foreign, "scm.pull_request", sourceId)).contains(other);
         assertThat(writer.findSource(workspace, "scm.pull_request", sourceId + 1))
                 .isEmpty();
+    }
+
+    /** PostgreSQL takes at most 65,535 parameters in one statement. */
+    @Test
+    void shouldFindTheWorkspacesOfMoreSourcesThanAStatementHasParameters() {
+        long workspace = workspace();
+        long ofAnotherKind = workspace();
+        long first = ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE / 2);
+        var sourceIds = LongStream.range(first, first + 65_536).boxed().toList();
+        writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), sourceIds.getLast(), null, null));
+        writer.upsert(new ItemRegistration(ofAnotherKind, new ItemKind("scm.issue"), sourceIds.getLast(), null, null));
+
+        assertThat(writer.workspacesWithSources(Set.of("scm.repository"), sourceIds))
+                .containsExactly(workspace);
+        assertThat(writer.workspacesHoldingSources("scm.repository", sourceIds)).containsExactly(workspace);
     }
 
     @Test

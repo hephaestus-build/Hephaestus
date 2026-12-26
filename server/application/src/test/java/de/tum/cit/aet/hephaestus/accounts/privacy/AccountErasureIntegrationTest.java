@@ -114,6 +114,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -195,6 +196,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
+
+    @Autowired
+    private RecordedScmWork recordedWork;
 
     @Autowired
     private PersonDataCopyFence copyFence;
@@ -2566,6 +2570,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 namedJdbc,
                 mapper,
+                recordedWork,
                 new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class),
                 new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                 new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),

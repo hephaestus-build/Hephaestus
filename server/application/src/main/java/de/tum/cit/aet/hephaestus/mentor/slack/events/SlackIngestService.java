@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -34,7 +34,7 @@ public class SlackIngestService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackIngestService.class);
 
-    private final SlackStoredConnections workspaceResolver;
+    private final MessageHistory history;
     private final WorkspaceLocks workspaceLocks;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelConsentGate consentGate;
@@ -57,7 +57,7 @@ public class SlackIngestService {
     private final PrivacyJournal journal;
 
     public SlackIngestService(
-            SlackStoredConnections workspaceResolver,
+            MessageHistory history,
             WorkspaceLocks workspaceLocks,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelConsentGate consentGate,
@@ -70,7 +70,7 @@ public class SlackIngestService {
             TransactionTemplate transactionTemplate,
             PrivacyJournal journal) {
         this.journal = journal;
-        this.workspaceResolver = workspaceResolver;
+        this.history = history;
         this.workspaceLocks = workspaceLocks;
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.consentGate = consentGate;
@@ -171,18 +171,14 @@ public class SlackIngestService {
     /** The workspace the message belongs to, if every consent gate lets it in; null otherwise. */
     private @Nullable Long admittedWorkspace(
             String teamId, String channelId, String ts, @Nullable String authorSlackUserId) {
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
+        // Consent gate (single authority): only ACTIVE channels flow content. Fails closed on an absent row.
+        // Channels enter the allow-list via bot member_joined_channel registration or the admin directory —
+        // never as a side effect of message traffic.
+        Optional<Long> workspaceOpt = consentGate.ingestWorkspaceId(teamId, channelId);
         if (workspaceOpt.isEmpty()) {
             return null;
         }
         long workspaceId = workspaceOpt.get();
-
-        // Consent gate (single authority): only ACTIVE channels flow content. Fails closed on an absent row.
-        // Channels enter the allow-list via bot member_joined_channel registration or the admin directory —
-        // never as a side effect of message traffic.
-        if (!consentGate.ingestAllowed(workspaceId, teamId, channelId)) {
-            return null;
-        }
 
         // Only the current monitoring period admits new content. A reconciliation watermark can advance
         // past delayed replies to older threads, so it cannot be the live-delivery floor.
@@ -207,9 +203,7 @@ public class SlackIngestService {
      * a reconnect keeps it, so a change that Slack sent before the removal still applies.
      */
     private Optional<Long> storedWorkspace(String teamId) {
-        return workspaceResolver
-                .resolveWorkspaceId(teamId)
-                .or(() -> workspaceResolver.resolveRemovedWorkspaceId(teamId));
+        return history.findStoredWorkspaceId(teamId);
     }
 
     /**

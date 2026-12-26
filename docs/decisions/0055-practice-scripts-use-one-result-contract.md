@@ -41,12 +41,11 @@ Problems own severity. The server caches the exact worst severity on the result.
 A Not met result can keep open questions beside its proven problems.
 The [runner guide](../contributor/practice-script-runner.mdx) owns the strict version 3 contract.
 
-[ADR 0056](0056-one-practice-model-for-items-and-scans.md) owns durable model relationships.
+[ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) owns durable model relationships.
 
 ## Consequences
 
 A script failure creates no claim about the work.
-[ADR 0056](0056-one-practice-model-for-items-and-scans.md) § Consequences owns the upgrade.
 
 ## Confirmation
 

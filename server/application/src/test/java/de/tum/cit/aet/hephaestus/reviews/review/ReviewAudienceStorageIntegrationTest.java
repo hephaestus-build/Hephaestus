@@ -313,12 +313,14 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
             @Nullable UUID setupId) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, audience_team_id, setup_id, budget_usd)"
-                        + " VALUES (?, ?, ?, ?, 'v1', 'REQUEST', now(), ?, ?, ?, ?, ?)",
+                        + " VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'v1', 'REQUEST', now(), ?, ?, ?, ?, ?)",
                 id,
                 id(workspace),
                 item,
+                item,
+                id(workspace),
                 kind,
                 versionKind,
                 audience,

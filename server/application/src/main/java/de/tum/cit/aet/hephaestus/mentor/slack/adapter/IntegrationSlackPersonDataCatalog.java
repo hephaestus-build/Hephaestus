@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -36,7 +36,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
-    private final SlackStoredConnections slackStoredConnections;
+    private final MessageHistory history;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -110,9 +110,10 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                 .collect(Collectors.groupingBy(
                         PersonIdentity::providerTeamId,
                         Collectors.mapping(PersonIdentity::subject, Collectors.toList())));
-        return slackStoredConnections.findWorkspacesOfTeams(subjectsByTeam.keySet()).stream()
-                .flatMap(workspace -> subjectsByTeam.getOrDefault(workspace.teamId(), List.of()).stream()
-                        .map(subject -> new SlackUser(workspace.workspaceId(), subject)))
+        return history.findWorkspaceIdsByTeam(subjectsByTeam.keySet()).entrySet().stream()
+                .flatMap(team -> team.getValue().stream()
+                        .flatMap(workspaceId -> subjectsByTeam.getOrDefault(team.getKey(), List.of()).stream()
+                                .map(subject -> new SlackUser(workspaceId, subject))))
                 .toList();
     }
 }

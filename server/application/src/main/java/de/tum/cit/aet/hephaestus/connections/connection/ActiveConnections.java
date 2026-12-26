@@ -2,10 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -95,6 +98,78 @@ public interface ActiveConnections {
 
         public long connectionId() {
             return connection.connectionId();
+        }
+    }
+
+    /** The message teams that are connected now, also when the operator has disabled calls to the tool. */
+    @NamedInterface(name = "connection", propagate = false)
+    interface MessageTeams {
+        /** It is read from the connection each time, so every server knows a new bot as soon as the workspace reconnects. */
+        Optional<MessageTeam> findActive(long workspaceId);
+
+        /** A team names a workspace only while exactly one active connection owns it. */
+        Optional<Long> findWorkspaceId(String teamId);
+
+        /**
+         * Whether the provider refuses the token of the active connection without saying that it ended. Then {@link
+         * ConnectionQueries#findActiveRefs} names no connection, but a later answer of the provider can bring it back.
+         */
+        boolean refusesToken(long workspaceId);
+    }
+
+    /**
+     * All values come from one read of the connection.
+     *
+     * @param botUserId the user ID of the app's bot; null when the connection does not know it
+     * @param connection the connection as it is now, for a write that {@link ConnectionLocks#share} admits later
+     */
+    @NamedInterface(name = "connection", propagate = false)
+    record MessageTeam(String teamId, @Nullable String botUserId, ConnectionFencingToken connection) {}
+
+    /**
+     * Access for a call to the message provider. Nothing here asks the provider. While the workspace is not active, there
+     * is none, except for a {@link ConnectionPurpose} that the provider allows then.
+     */
+    @NamedInterface(name = "connection", propagate = false)
+    interface MessageRequests {
+        /** The connection that is active now. */
+        Optional<MessageGrant> find(long workspaceId, ConnectionPurpose purpose);
+
+        /** The same for {@link ConnectionPurpose#WORK}. */
+        default Optional<MessageGrant> find(long workspaceId) {
+            return find(workspaceId, ConnectionPurpose.WORK);
+        }
+
+        /** The active connection to this team, if {@code eligible} holds in the same snapshot. */
+        Optional<MessageGrant> find(
+                long workspaceId, String teamId, ConnectionPurpose purpose, BooleanSupplier eligible);
+
+        /** This connection, while it is active for this team and knows its bot. */
+        Optional<MessageGrant> findWithBot(
+                long workspaceId, long connectionId, String teamId, ConnectionPurpose purpose);
+
+        /** The active connection to this team, if it knows its bot. */
+        Optional<MessageGrant> findWithBot(long workspaceId, String teamId, ConnectionPurpose purpose);
+    }
+
+    /**
+     * Names a connection in a call. Only the client can read the token.
+     *
+     * @param lifecycleGeneration changes when the connection ends and starts again, and not with a new token
+     * @param botUserId the user ID of the app's bot, which the provider names as the author of its messages; null when the
+     *     connection does not know it
+     */
+    @NamedInterface(name = "connection", propagate = false)
+    record MessageGrant(
+            long workspaceId,
+            long connectionId,
+            String teamId,
+            long lifecycleGeneration,
+            ConnectionPurpose purpose,
+            @Nullable String botUserId) {
+        /** Whether this user is the app's bot. A missing user or an unknown bot is not. */
+        public boolean isBot(@Nullable String userId) {
+            return userId != null && userId.equals(botUserId);
         }
     }
 }

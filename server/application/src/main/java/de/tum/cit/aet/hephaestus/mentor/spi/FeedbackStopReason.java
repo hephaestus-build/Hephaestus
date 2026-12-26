@@ -92,6 +92,12 @@ public enum FeedbackStopReason {
      */
     PRACTICE_STOPPED;
 
+    /** An end or a failed read alone establishes neither change. */
+    public static FeedbackStopReason versionChange(boolean work, boolean practice) {
+        if (work) return practice ? WORK_AND_PRACTICE_CHANGED : WORK_CHANGED;
+        return practice ? PRACTICE_CHANGED : REVIEWED_VERSION_CHANGED;
+    }
+
     /** The reasons that make a copy on the work out of date. */
     public static final Set<FeedbackStopReason> WORK_MOVED_ON = Collections.unmodifiableSet(EnumSet.of(
             ITEM_GONE,

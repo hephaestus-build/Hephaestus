@@ -77,9 +77,9 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var backfill = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
                         + " SELECT"
-                        + " ?,workspace_id,item_id,kind,item_version,'BACKFILL',status,ordered_at,created_at,version_kind,audience"
+                        + " ?,workspace_id,item_id,item_kind,kind,item_version,'BACKFILL',status,ordered_at,created_at,version_kind,audience"
                         + " FROM review WHERE workspace_id=? AND id=?",
                 backfill,
                 workspace.getId(),
@@ -183,12 +183,14 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var nextReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
                         + " SELECT"
-                        + " ?,workspace_id,?,'ITEM',item_version,origin,status,ordered_at,created_at,version_kind,audience"
+                        + " ?,workspace_id,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',item_version,origin,status,ordered_at,created_at,version_kind,audience"
                         + " FROM review WHERE workspace_id=? AND id=?",
                 nextReview,
                 nextItem,
+                nextItem,
+                workspace.getId(),
                 workspace.getId(),
                 template.getReviewId());
         jdbc.update(
@@ -202,11 +204,15 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 template.getPracticeId());
         jdbc.update(
                 "INSERT INTO"
-                        + " review_item(review_id,practice_id,item_id,workspace_id,item_version,state)"
-                        + " VALUES (?,?,?,?,'v1','LISTED')",
+                        + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                 nextReview,
                 template.getPracticeId(),
                 nextItem,
+                nextItem,
+                workspace.getId(),
+                nextItem,
+                workspace.getId(),
                 workspace.getId());
         results.saveAndFlush(resultBuilder(template)
                 .id(UUID.randomUUID())

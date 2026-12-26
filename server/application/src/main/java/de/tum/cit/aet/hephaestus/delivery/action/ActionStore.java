@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
@@ -101,6 +102,7 @@ class ActionStore {
 
     private final AgentActionRepository actions;
     private final ObjectMapper mapper;
+    private final MeterRegistry meters;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -335,6 +337,7 @@ class ActionStore {
                 row.getExpiresAt(),
                 row.getCheckPending(),
                 row.getRestored(),
+                MessageRule.SlackRetry.valueOf(row.getSlackRetry()),
                 row.getNow());
     }
 
@@ -364,7 +367,8 @@ class ActionStore {
                                         wait.counts(),
                                         wait.seen().name(),
                                         false,
-                                        wait.movesStartBefore()));
+                                        wait.movesStartBefore(),
+                                        wait.repeatAnswer()));
                     case MessageRule.Step.Check check ->
                         actions.pause(
                                 id,
@@ -375,6 +379,7 @@ class ActionStore {
                                         false,
                                         check.seen().name(),
                                         true,
+                                        false,
                                         false));
                     case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
                         Optional.<AgentActionRepository.SettledRow>empty();
@@ -443,6 +448,7 @@ class ActionStore {
                 row.getUpdatedAt(),
                 Wanted.valueOf(row.getWanted()),
                 row.getUnproven(),
+                row.getEarlierWrite(),
                 row.getReceipt());
     }
 
@@ -456,16 +462,30 @@ class ActionStore {
         return withdraw(workspaceId, live, actions.keyPrefixMayHaveWritten(workspaceId, prefix));
     }
 
+    /**
+     * Does not notify the owner of an uncertain end here. For Slack replies the caller withdraws only removals.
+     * {@link SlackAnswerDeletions} withdraws reserved posts and tells their owner about each end.
+     */
     private Withdrawal withdraw(
             long workspaceId, List<AgentActionRepository.WithdrawnRow> live, boolean mayHaveWritten) {
         if (!live.isEmpty())
-            actions.withdraw(
+            withdrawUnmarked(
                     workspaceId,
                     live.stream().map(AgentActionRepository.WithdrawnRow::getId).toList());
         if (mayHaveWritten) return Withdrawal.MAY_HAVE_BEEN_SENT;
         return live.stream().anyMatch(AgentActionRepository.WithdrawnRow::getExecuting)
                 ? Withdrawal.WILL_STOP
                 : Withdrawal.NOT_SENT;
+    }
+
+    /** A reserved answer can end uncertain here without an executor attempt to count it. */
+    List<Settled> withdrawUnmarked(long workspaceId, Collection<UUID> ids) {
+        var uncertain = actions.withdraw(workspaceId, ids).stream()
+                .map(ActionStore::settled)
+                .toList();
+        if (!uncertain.isEmpty())
+            TransactionCallbacks.afterCommit(() -> uncertain.forEach(end -> ActionExecutor.recordEnd(meters, end)));
+        return uncertain;
     }
 
     @Transactional(readOnly = true)

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -38,7 +39,6 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,8 +64,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
             items,
             indexed,
             mock(MembershipReviewSelection.class),
-            new WorkspaceReviewRepositories(
-                    queries, scope, indexed, monitorQuery, mock(WorkspaceSourceConnection.class)),
+            new WorkspaceReviewRepositories(queries, scope, indexed, monitorQuery, mock(ActiveConnections.class)),
             productItems);
     Workspace workspace;
 

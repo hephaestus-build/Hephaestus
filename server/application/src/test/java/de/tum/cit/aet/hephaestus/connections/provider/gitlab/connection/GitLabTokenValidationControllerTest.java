@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
@@ -18,9 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -71,7 +68,9 @@ class GitLabTokenValidationControllerTest {
                         .header(HttpHeaders.RETRY_AFTER, "90")
                         .build()));
         var limited = new GitLabTokenValidationController(
-                new GitLabTokenValidationService(gitLab, new ConfiguredGitLabInstance(List.of(new DefaultInstance()))),
+                new GitLabTokenValidationService(
+                        gitLab,
+                        new ConfiguredGitLabInstance(new GitLabInstanceProperties("https://gitlab.lrz.de"), true)),
                 new WorkspaceProperties(WorkspaceProperties.CreationPolicy.SELF_SERVICE));
 
         var beans = new DefaultListableBeanFactory();
@@ -92,18 +91,6 @@ class GitLabTokenValidationControllerTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, "90"))
                 .andExpect(jsonPath("$.detail").value("GitLab limits requests at the moment. Try again in 2 minutes."));
-    }
-
-    private static final class DefaultInstance implements WorkspaceProviderAvailability {
-        @Override
-        public IntegrationKind kind() {
-            return IntegrationKind.GITLAB;
-        }
-
-        @Override
-        public Optional<String> hintUrl() {
-            return Optional.of("https://gitlab.lrz.de");
-        }
     }
 
     private static void assertForbidden(Runnable call) {

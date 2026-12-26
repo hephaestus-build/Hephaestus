@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -53,6 +54,15 @@ public enum ActivityKind {
      * it through a type reference ({@code ActivityPeopleQueryRepository.SHOWN}).
      */
     public static Set<String> storedEventTypes() {
-        return eventTypes(Set.of()).stream().map(ActivityEventType::name).collect(Collectors.toUnmodifiableSet());
+        return stored(Set.of());
+    }
+
+    /** Those of the kinds that a public page shows ({@code ActivityPeopleQueryRepository.PUBLISHED}). */
+    public static Set<String> publicStoredEventTypes() {
+        return stored(PublicActivityPersonDetailDTO.SUPPORTED_KINDS);
+    }
+
+    private static Set<String> stored(Collection<ActivityKind> kinds) {
+        return eventTypes(kinds).stream().map(ActivityEventType::name).collect(Collectors.toUnmodifiableSet());
     }
 }

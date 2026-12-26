@@ -147,8 +147,8 @@ class StoredTransitionQualificationTest {
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997103,'w997103','W997103','w997103','ORG','ACTIVE');
                     INSERT INTO item(id,workspace_id,kind,source_id) VALUES(997103,997103,'test.item',997103);
-                    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience)
-                        VALUES('00000000-0000-4000-8000-000000997103',997103,997103,'ITEM','test:1','REQUEST',now(),
+                    INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
+                        VALUES('00000000-0000-4000-8000-000000997103',997103,997103,'test.item','ITEM','test:1','REQUEST',now(),
                         'ITEM_REVISION','PERSONAL')""", """
                     UPDATE review SET status = 'CANCELLED', stop_reason = 'AUTHORITY_CHANGED', completed_at = now()
                     WHERE id = '00000000-0000-4000-8000-000000997103'""", """
@@ -324,20 +324,20 @@ class StoredTransitionQualificationTest {
                     INSERT INTO review_setup(id,workspace_id,name,item_kind,audience,evidence_slots,enabled,created_at)
                         VALUES('00000000-0000-0000-0000-000000978031',978001,'Weekly review','scm.pull_request','PERSONAL',
                             '[]',true,now());
-                    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,
+                    INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,
                             audience,setup_id,lineage_setup_id)
-                        SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,kind,item_version,origin,status,
+                        SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,item_kind,kind,item_version,origin,status,
                             ordered_at,version_kind,audience,'00000000-0000-0000-0000-000000978031',
                             '00000000-0000-0000-0000-000000978031'
                         FROM review WHERE id = '00000000-0000-0000-0000-000000978011';
                     INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
                         VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
-                    INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
-                        VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'native-v1');
-                    INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
+                    INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)
+                        VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'scm.pull_request',NULL,'native-v1');
+                    INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
                             person_account_id,lineage_setup_id,outcome,summary,coverage,recorded_at)
                         SELECT '00000000-0000-0000-0000-000000978022',workspace_id,
-                            '00000000-0000-0000-0000-000000978012',practice_id,practice_version_id,item_id,item_version,
+                            '00000000-0000-0000-0000-000000978012',practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
                             person_account_id,'00000000-0000-0000-0000-000000978031',outcome,summary,coverage,recorded_at
                         FROM result WHERE id = '00000000-0000-0000-0000-000000978021'""",
                     "DELETE FROM review_setup WHERE id = '00000000-0000-0000-0000-000000978031'",

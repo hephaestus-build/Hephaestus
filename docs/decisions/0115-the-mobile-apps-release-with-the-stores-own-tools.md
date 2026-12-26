@@ -4,6 +4,8 @@
 **Date:** 2026-11-15
 **Authors:** Hephaestus maintainers
 
+**Not built yet.** The store release and signing process is a design.
+
 **Builds on:** [ADR 0113](0113-the-mobile-apps-are-native-clients-of-the-server-api.md), [ADR 0114](0114-one-store-app-signs-in-to-any-instance-by-its-address.md), [ADR 0092](0092-ci-builds-each-image-once-a-release-signs-one-lock-and-hosts-pull-it.md)
 
 ## Context

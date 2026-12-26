@@ -1592,10 +1592,67 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .containsExactly(unconfirmedAnswers(onItsWay, 1));
     }
 
-    /**
-     * #5842: one line for each DM stands for its answers that Slack may hold without having confirmed them. An answer
-     * that Slack refused, or whose send was withdrawn, is not in Slack and is not counted.
-     */
+    @Test
+    void shouldListAnUpgradedAnswerWhileItWaitsForRestore() {
+        assertListedBeforeWrite(2, true);
+    }
+
+    @Test
+    void shouldListAFirstPostWhileItWaitsForRestore() {
+        assertListedBeforeWrite(0, true);
+    }
+
+    @Test
+    void shouldListAnUpgradedAnswerWhileTheNextAttemptHoldsItWithoutAMark() {
+        assertListedBeforeWrite(3, false);
+    }
+
+    private void assertListedBeforeWrite(int epoch, boolean pendingCheck) {
+        Asked asked = ended(main, CHANNEL);
+        jdbc.update(
+                """
+                INSERT INTO agent_action(id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+                    subject_account_id, attempts, max_attempts, lease_epoch, leased_until, next_attempt_at, created_at,
+                    updated_at, wanted, seen, slack_retry_block, restore_barrier_at, restore_outcome, check_after)
+                SELECT uuidv7(), ?, 'SLACK_POST', ?, ?, 'slack:v1:' || gen_random_uuid(),
+                    CASE WHEN pending THEN 'ADMITTED' ELSE 'EXECUTING' END,
+                    jsonb_build_object('entryId', ?::text, 'turnId', ?::text, 'reply', jsonb_build_object('kind', 'ANSWER')),
+                    ?, epoch, 3, epoch, CASE WHEN NOT pending THEN now() + interval '1 hour' END, now(), now(), now(),
+                    'PRESENT', CASE WHEN epoch = 0 THEN 'NOTHING' ELSE 'UNKNOWN' END,
+                    CASE WHEN epoch > 0 THEN 'INELIGIBLE' END, CASE WHEN pending THEN now() END,
+                    CASE WHEN pending THEN 'PENDING' END, CASE WHEN pending THEN now() + interval '1 hour' END
+                FROM (VALUES (?, ?)) AS attempt(epoch, pending)
+                """,
+                workspace.getId(),
+                postKey(asked),
+                postKey(asked),
+                asked.question(),
+                asked.turn().getId(),
+                developer,
+                epoch,
+                pendingCheck);
+        try {
+            assertThat(personData.preview(administrator, developer, List.of()).copies())
+                    .containsExactly(
+                            new ListedCopy(workspace.getId(), unconfirmedAnswers(asked, 1), CopyHandler.ADMINISTRATOR));
+        } finally {
+            jdbc.update("DELETE FROM agent_action WHERE idempotency_key=?", postKey(asked));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FAILED", "CANCELLED"})
+    void shouldListAnOlderAnswerThatEndedWithAnUnknownWrite(String state) {
+        Asked earlier = ended(main, CHANNEL);
+        post(earlier, Duration.ZERO);
+        endPost(earlier, state, state.equals("FAILED") ? "REJECTED" : "WITHDRAWN", "UNKNOWN");
+
+        assertThat(personData.preview(administrator, developer, List.of()).copies())
+                .extracting(ListedCopy::locator)
+                .containsExactly(unconfirmedAnswers(earlier, 1));
+    }
+
+    /** A refusal or withdrawal counts only if an earlier write could have reached Slack. */
     @Test
     void shouldListTheUnconfirmedAnswersOfEachDmInOneLine() {
         Asked first = ended(main, CHANNEL);
@@ -1694,9 +1751,11 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
      * #5842: the person moved to another DM between the admission and the first pass, so the request names one reply in
      * both DMs. An answer for the first DM says nothing about the second one, which the next pass asks for.
      */
-    @Test
-    void shouldAskInTheDmOfNowAfterSlackDidNotFindTheReplyInTheDmOfTheAdmission() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskInTheDmOfNowAfterSlackDidNotFindTheReplyInTheDmOfTheAdmission(boolean confirmed) {
         slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
+        if (!confirmed) slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
         Asked plain = answered(main, null);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
@@ -1706,15 +1765,48 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         String atAdmission = postedReply(CHANNEL, plain) + SlackReplyDeletion.DM_UNRECORDED;
         String now = postedReply("D0RELINKED", plain) + SlackReplyDeletion.DM_UNRECORDED;
         assertThat(deleted).containsExactly(atAdmission, now);
-        assertThat(jdbc.queryForList(
-                        "SELECT locator||' '||outcome FROM person_data_reply_deletion WHERE request_id=?",
-                        String.class,
-                        request))
-                .containsExactlyInAnyOrder(atAdmission + " NOT_CONFIRMED_GONE", now + " DELETED");
+        if (confirmed) {
+            assertComplete(request);
+            return;
+        }
         assertThat(personData.get(request).copies())
                 .containsExactlyInAnyOrder(
                         new ListedCopy(workspace.getId(), atAdmission, CopyHandler.DELETE_FAILED),
-                        new ListedCopy(workspace.getId(), now, CopyHandler.HEPHAESTUS));
+                        new ListedCopy(workspace.getId(), now, CopyHandler.DELETE_FAILED));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheConfirmedDeleteAcrossPassesInEitherOrder(boolean deleteFirst) {
+        Asked plain = answered(main, null);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, false);
+        if (!deleteFirst) slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
+        personData.run(request);
+        answerDeletes(request);
+        replyDeletions.remove(request);
+        assertThat(jdbc.queryForList(
+                        "SELECT outcome FROM person_data_reply_deletion WHERE request_id=?", String.class, request))
+                .containsExactly(deleteFirst ? "DELETED" : "NOT_CONFIRMED_GONE");
+
+        // Only the request keeps the earlier outcome after retention removes the ended action.
+        jdbc.update("DELETE FROM agent_action WHERE idempotency_key=? AND ended_at IS NOT NULL", postKey(plain));
+        String now = postedReply("D0RELINKED", plain) + SlackReplyDeletion.DM_UNRECORDED;
+        jdbc.update("""
+                INSERT INTO person_data_reply_deletion(id, request_id, workspace_id, locator, created_at)
+                VALUES (?, ?, ?, ?, now())
+                """, UUID.randomUUID(), request, workspace.getId(), now);
+        if (deleteFirst) slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
+        replyDeletions.remove(request);
+        answerDeletes(request);
+        replyDeletions.remove(request);
+
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, plain) + SlackReplyDeletion.DM_UNRECORDED, now);
+        assertThat(jdbc.queryForList(
+                        "SELECT outcome FROM person_data_reply_deletion WHERE request_id=?", String.class, request))
+                .containsExactly("DELETED", "DELETED");
+        personData.run(request);
+        assertComplete(request);
     }
 
     /** The request names one reply in two DMs. Slack deleted it by the first locator, so the second one needs no delete. */
@@ -1940,12 +2032,17 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** Ends the send of {@link #post} with Slack's answer. */
     private void endPost(Asked asked, String state, String reason) {
+        endPost(asked, state, reason, state.equals("UNCERTAIN") ? "UNKNOWN" : "NOTHING");
+    }
+
+    private void endPost(Asked asked, String state, String reason, String seen) {
         assertThat(jdbc.update(
-                        "UPDATE agent_action SET state=?,seen = CASE ? WHEN 'DONE' THEN wanted WHEN 'UNCERTAIN' THEN 'UNKNOWN' ELSE seen END,"
+                        "UPDATE agent_action SET state=?,seen = CASE ? WHEN 'DONE' THEN wanted ELSE ? END,"
                                 + "stop_reason=?,payload=NULL,leased_until=NULL,ended_at=now()"
                                 + " WHERE idempotency_key=? AND state='EXECUTING'",
                         state,
                         state,
+                        seen,
                         reason,
                         postKey(asked)))
                 .isOne();

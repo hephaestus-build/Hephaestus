@@ -22,6 +22,13 @@ interface ProductFeedbackRepository extends JpaRepository<ProductFeedback, UUID>
     @WorkspaceAgnostic("The daily report limit counts the account's own reports across workspaces and none")
     long countByAccountIdAndCreatedAtGreaterThanEqual(long accountId, Instant since);
 
+    @WorkspaceAgnostic("A person's own reports, from every workspace they sent one from")
+    @Query(
+            value = "SELECT DISTINCT workspace_id FROM product_feedback"
+                    + " WHERE account_id = :accountId AND workspace_id IS NOT NULL",
+            nativeQuery = true)
+    List<Long> findWorkspacesOfReports(@Param("accountId") long accountId);
+
     void deleteAllByWorkspaceId(Long workspaceId);
 
     void deleteAllByAccountId(long accountId);

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,9 +20,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -82,7 +83,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         lenient()
                 .when(activeConnections.findActiveRefs(anyLong(), eq(IntegrationKind.SLACK)))
                 .thenReturn(List.of(slack));
-        lenient().when(connections.findActiveTeamId(anyLong())).thenReturn(Optional.of("T1"));
+        lenient().when(connections.findActive(anyLong())).thenReturn(Optional.of(messageTeam("T1", null)));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient()
                 .when(participantConsent.ingestionAllowed(anyLong(), anyString(), anyString()))
@@ -100,7 +101,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     }
 
     @Mock
-    private SlackConnections connections;
+    private MessageTeams connections;
 
     @Mock
     private ConnectionQueries activeConnections;
@@ -166,7 +167,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldReadNoMessageWithoutAConnectedSlack() {
-        when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.empty());
+        when(connections.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
         assertThat(projector.isMessageReadable(WORKSPACE, "C1", "1760000000.000100"))
                 .isFalse();
@@ -218,8 +219,8 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldMarkNoTurnWhenSlackDisconnectsWhileTheThreadIsRead() {
-        when(connections.findActiveTeamId(WORKSPACE))
-                .thenReturn(Optional.of("T1"))
+        when(connections.findActive(WORKSPACE))
+                .thenReturn(Optional.of(messageTeam("T1", null)))
                 .thenReturn(Optional.empty());
         lenient()
                 .when(messageRepository.findThreadMessages(

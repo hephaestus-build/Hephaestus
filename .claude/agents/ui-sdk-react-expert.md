@@ -6,8 +6,8 @@ model: opus
 ---
 
 <!--
-Adapted for Hephaestus from UI SDK's React expert at commit 7213cd402c7b42982bacd6d87ee654f97788a92f
-(tag @ui-sdk/core@0.1.0-beta.25): .claude/agents/react-expert.md and .agents/experts/react/expert.md.
+Adapted for Hephaestus from UI SDK's React expert at commit c6507be6c850ecf69147101ec01d8b8aeff181c6
+(tag @ui-sdk/core@0.1.0-beta.26): .claude/agents/react-expert.md and .agents/experts/react/expert.md.
 Apache-2.0, Copyright 2026 Vercel, Inc. .claude/skills/ui-sdk-expert-review/NOTICE.md lists the changes.
 A heading marked (Hephaestus) means that the whole section is ours.
 Text after a (Hephaestus) mark is ours, to the end of its paragraph, rule or step.

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -19,9 +20,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
@@ -63,7 +64,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ThreadItemSourceTest extends BaseUnitTest {
     private final SlackThreadRepository threads = mock(SlackThreadRepository.class);
     private final SlackMessageRepository messages = mock(SlackMessageRepository.class);
-    private final SlackConnections connections = mock(SlackConnections.class);
+    private final MessageTeams connections = mock(MessageTeams.class);
     private final ConnectionQueries activeConnections = mock(ConnectionQueries.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final JsonMapper mapper = JsonMapper.builder().build();
@@ -72,7 +73,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(connections.findActiveTeamId(7L)).thenReturn(Optional.of("T1"));
+        lenient().when(connections.findActive(7L)).thenReturn(Optional.of(messageTeam("T1", null)));
         var projector = new SlackThreadProjector(
                 threads,
                 messages,

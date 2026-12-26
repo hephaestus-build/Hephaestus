@@ -927,7 +927,7 @@ It is three repository settings:
 | --- | --- | --- |
 | `CI_LLM_BASE_URL` | Secret | The OpenAI-compatible base URL. A request goes to `<base>/v1/chat/completions`, or to `<base>/chat/completions` when the base ends with `/v1`. It is a secret so that public run logs never show it |
 | `CI_LLM_API_KEY` | Secret | A key for CI only |
-| `CI_LLM_MODEL` | Variable | The model name at that endpoint |
+| `CI_LLM_MODEL` | Variable | The model name at that endpoint. It [can be an alias](./feedback-quality-evals.mdx#the-served-model) |
 
 A workflow passes them to the live tests as the three `HEPHAESTUS_LIVE_LLM_*` variables, and never prints either secret.
 A job condition cannot read a secret, so a workflow checks the settings in a step.

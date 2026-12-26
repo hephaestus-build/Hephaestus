@@ -7,8 +7,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,13 +18,13 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 7L;
     private static final List<Long> LINK_ORDER = List.of(11L, 22L);
 
-    private final WorkspaceSourceConnection connections = mock(WorkspaceSourceConnection.class);
+    private final ConnectedProvider provider = mock(ConnectedProvider.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
-    private final WorkspaceActorSelector selector = new WorkspaceActorSelector(connections, providers);
+    private final WorkspaceActorSelector selector = new WorkspaceActorSelector(provider, providers);
 
     @Test
     void shouldSelectTheFirstLinkedActorWhenTheWorkspaceHasNoActiveScmConnection() {
-        when(connections.activeInstance(WORKSPACE_ID)).thenReturn(Optional.empty());
+        when(provider.find(WORKSPACE_ID)).thenReturn(Optional.empty());
 
         assertThat(selector.select(WORKSPACE_ID, LINK_ORDER)).contains(11L);
     }
@@ -50,7 +49,8 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
     }
 
     private void connectGitLab() {
-        when(connections.activeInstance(WORKSPACE_ID))
-                .thenReturn(Optional.of(new SourceInstance(IntegrationKind.GITLAB, "https://gitlab.lrz.de")));
+        when(provider.find(WORKSPACE_ID))
+                .thenReturn(
+                        Optional.of(new ConnectedProvider.Provider(IntegrationKind.GITLAB, "https://gitlab.lrz.de")));
     }
 }

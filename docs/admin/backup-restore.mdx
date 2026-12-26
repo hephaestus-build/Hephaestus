@@ -362,8 +362,8 @@ Then a mistake in the values cannot change the source's backups.
    The restored clone holds provider changes until an instance admin confirms the address.
    Without a hold, a server can store its own public address in a database that has none.
    If the SQL prints a message that starts with `restore clone lockdown did not`, stop.
-   Then turn off Hephaestus in numbers, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
-   The page answers without sign-in, and the backup can be older than a withdrawal.
+   Then close the public pages, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
+   They answer without sign-in.
 9. Upgrade with `server.stopped=false`.
    Directly after the start, open **Instance settings** and read **Public address of this server**.
    If the card does not show **Changes are held**, select **Hold changes again…** and then **Hold changes**.
@@ -437,11 +437,23 @@ An account that you create after the restore sees no banner.
    If you change to a later release here, use the chart of that release.
    If the backup is then from before `v1.0.0-rc.31`, first do this step with each release that the [upgrade path](./compatibility-policy#upgrade-path) names, in that order.
 
-   Before any server Pod starts, turn off Hephaestus in numbers, and check that it reads `f`. Run the statements as in step 5:
-   `UPDATE instance_settings SET public_usage_allowed = FALSE WHERE id = 1;` and `SELECT public_usage_allowed FROM instance_settings WHERE id = 1;`.
-   A release that is older than Hephaestus in numbers has no such column, and the statements fail.
-   Then skip them, and set `config.publicUsage.enabled: false` before you upgrade to a release that has it.
-   A backup can be older than a withdrawal, and no Pod may show a withdrawn figure again.
+   Before any server Pod starts, close the public pages with the SQL from the verified chart:
+
+   ```bash
+   kubectl -n hephaestus exec -i hephaestus-postgresql-0 -c postgresql -- \
+     sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+     < "chart-$VERSION/hephaestus/files/restore-close-public-pages.sql"
+   ```
+
+   It turns off **Allow public activity pages** and Hephaestus in numbers, and the public activity page of each workspace.
+   It also hides each person who chose to show, so that each workspace asks them again when it publishes.
+   A person who chose to hide stays hidden and keeps that answer.
+   The last line is `COMMIT`. If it prints an error, it changed nothing. Stop, and start no server.
+
+   If the chart has no such file, [get the verified chart](./kubernetes#verify-the-release-chart) of a later release, and take only this file from it.
+   The file works on the database of `v1.0.0-rc.8` and each later release.
+   A release that is older than Hephaestus in numbers stores no choice for that page.
+   Then set `config.publicUsage.enabled: false` before you upgrade to a release that has it.
 
    Before any server Pod starts, also do steps 1 to 3 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
 7. Reapply the erasures after the recovery point, as [Reapply erasures after a restore](./erasure-recovery) describes.
@@ -514,6 +526,7 @@ An account that you create after the restore sees no banner.
     Keep silent mode on.
     Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
     Its page stays off from step 6 until then.
+    Then [open the public pages again](#open-the-public-pages-again).
 11. Follow [Reconcile provider writes after a restore](./reconcile-after-restore) to check held sends and recover provider deliveries.
     Wait for the restore barrier to lift.
 12. On **Sends held after a restore**, select **Refresh**.
@@ -591,6 +604,29 @@ Leave on one login provider that you know, so that an instance admin can sign in
    Ask them to delete again each practice and each draft that they deleted after it.
 6. In **Workspace settings**, ask an admin to check the text under **Support resources**. The text can be older than the last change.
 
+### Open the public pages again
+
+Do this after step 10 of [Recover the live installation](#recover-the-live-installation), because workspace admins and members need the public address.
+If you left out closing the public pages in step 6, skip this section.
+If no workspace published a public activity page, do only steps 1 and 2. Do step 2 only if the pages were allowed before.
+Without step 2, a workspace that publishes later finds that its page stays private.
+Keep this order, so that a page opens only after the admins hid each person again:
+
+1. Tell the admins of each workspace the recovery point.
+   Ask them to [hide again each person](/user/activity#hide-a-person-from-workspace-activity) whom they hid after it, also each contributor without an account who objected.
+   The restored audit log does not show these changes.
+2. After the admins confirm step 1, [allow public activity pages](./public-activity#allow-the-pages) as an instance admin.
+3. Ask an admin of each workspace to [publish the page again](/user/publish-public-activity#publish-the-page).
+   **Allow search engines** and **Show contributors without an account** are off. The admin can turn on **Allow search engines** again.
+
+   The restored database does not know who first signed in after the recovery point, or that they chose to hide.
+   Thus, **Show contributors without an account** would name them.
+   Keep it off until each of these people signed in again, or an admin hid them.
+   If you cannot find out who they are, keep it off.
+4. Tell the members that they choose again. A notice in each workspace with a public page asks each member who chose to show before.
+   A person who is no member chooses in **User settings**.
+   Until they select **Show me**, the page does not name them.
+
 ### Restore a backup of an earlier release
 
 `v1.0.0-rc.31` and earlier releases do not raise the restore barrier.
@@ -610,7 +646,9 @@ You can omit the recovery and return to the earlier release only if both of thes
 
 Then nothing was sent or erased after the backup, and there is nothing to check or to reapply.
 Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
+In step 6, leave out closing the public pages: no choice of an admin or a person can be lost.
 Skip steps 7 and 11.
+In step 10, skip the recovery of Hephaestus in numbers and the opening of the public pages.
 
 In step 8, no restore barrier is up. Keep the address limit and silent mode in place, and open egress as the step describes.
 In steps 9 and 12, skip the checks of **Sends held after a restore** and the follow-up of withheld sends.

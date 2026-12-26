@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -73,6 +74,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     private final JdbcTemplate jdbc;
     private final NamedParameterJdbcTemplate namedJdbc;
     private final ObjectMapper mapper;
+    private final RecordedScmWork recordedWork;
     private final ObjectProvider<ReviewAttemptCustody> custody;
     private final ObjectProvider<AgentSandboxes> sandboxes;
     private final ObjectProvider<SandboxGatewaySessions> sessions;
@@ -84,6 +86,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
             JdbcTemplate jdbc,
             NamedParameterJdbcTemplate namedJdbc,
             ObjectMapper mapper,
+            RecordedScmWork recordedWork,
             ObjectProvider<ReviewAttemptCustody> custody,
             ObjectProvider<AgentSandboxes> sandboxes,
             ObjectProvider<SandboxGatewaySessions> sessions,
@@ -93,6 +96,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
         this.jdbc = jdbc;
         this.namedJdbc = namedJdbc;
         this.mapper = mapper;
+        this.recordedWork = recordedWork;
         this.custody = custody;
         this.sandboxes = sandboxes;
         this.sessions = sessions;
@@ -224,7 +228,9 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
 
     private PersonDataSelection selectCopies(PersonScope person, boolean includeUnknown) {
         var parameters = new HashMap<>(JdbcPersonDataStore.parameters(person, mapper));
+        var repositories = includeUnknown ? recordedWork.commitRepositoriesOf(person) : Set.<Long>of();
         parameters.put("includeUnknown", includeUnknown);
+        parameters.put("repositories", new SqlArrayValue("bigint", repositories.toArray()));
         var identities = jdbc.query(
                 """
                 SELECT p.type,p.server_url,i.subject,i."teamId"
@@ -251,9 +257,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                       ON i.subject=k.subject AND i."providerType"=k."providerType" AND i."providerOrigin"=k."providerOrigin"
                     WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
                     OR (:includeUnknown AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(COALESCE(c.payload->'repositories','[]'::jsonb)) repository_id
-                      JOIN git_commit gc ON gc.repository_id=repository_id.value::bigint
-                      WHERE gc.author_id=ANY(:users) OR gc.committer_id=ANY(:users)
-                        OR EXISTS(SELECT 1 FROM commit_contributor contributor WHERE contributor.commit_id=gc.id AND contributor.user_id=ANY(:users)))))
+                        WHERE repository_id.value::bigint=ANY(:repositories))))
                 ORDER BY c.job_id,c.id
                 """,
                 parameters,

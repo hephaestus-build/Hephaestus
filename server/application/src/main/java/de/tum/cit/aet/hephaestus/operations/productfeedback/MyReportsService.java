@@ -39,7 +39,7 @@ class MyReportsService {
 
     private final ProductFeedbackFilingRepository filings;
     private final ProductFeedbackRepository feedback;
-    private final ProductFeedbackConsentRepository consents;
+    private final SharingChoices choices;
     private final DestinationSettings destinations;
     private final RoutingService routing;
     private final FileIssueQueue fileIssues;
@@ -53,7 +53,7 @@ class MyReportsService {
     MyReportsService(
             ProductFeedbackFilingRepository filings,
             ProductFeedbackRepository feedback,
-            ProductFeedbackConsentRepository consents,
+            SharingChoices choices,
             DestinationSettings destinations,
             RoutingService routing,
             FileIssueQueue fileIssues,
@@ -65,7 +65,7 @@ class MyReportsService {
             Clock clock) {
         this.filings = filings;
         this.feedback = feedback;
-        this.consents = consents;
+        this.choices = choices;
         this.destinations = destinations;
         this.routing = routing;
         this.fileIssues = fileIssues;
@@ -77,15 +77,6 @@ class MyReportsService {
         this.clock = clock;
     }
 
-    /** The newest choice for the current notice version; an older notice's choice does not count. */
-    @Nullable
-    ProductFeedbackConsent currentConsent(long accountId) {
-        int notice = destinations.current().getNoticeVersion();
-        return consents.findFirstByAccountIdOrderByCreatedAtDesc(accountId)
-                .filter(consent -> consent.getNoticeVersion() == notice)
-                .orElse(null);
-    }
-
     @Transactional(readOnly = true)
     public ProductFeedbackSharingDTO sharing(long accountId) {
         return sharingOf(accountId);
@@ -93,7 +84,7 @@ class MyReportsService {
 
     private ProductFeedbackSharingDTO sharingOf(long accountId) {
         ProductFeedbackDestination destination = destinations.current();
-        ProductFeedbackConsent consent = currentConsent(accountId);
+        ProductFeedbackConsent consent = choices.current(accountId);
         return new ProductFeedbackSharingDTO(
                 destination.configured() && !destination.isPaused(),
                 destination.isPaused() ? null : destination.getPublicRepository(),
@@ -103,13 +94,22 @@ class MyReportsService {
                 consent == null ? null : consent.getCreatedAt());
     }
 
-    @Transactional
     public ProductFeedbackSharingDTO updateSharing(long accountId, UpdateProductFeedbackSharingDTO request) {
-        ProductFeedbackDestination destination = destinations.current();
+        ProductFeedbackSharingDTO updated;
+        do {
+            updated = transactions.execute(status -> tryUpdateSharing(accountId, request));
+        } while (updated == null);
+        return updated;
+    }
+
+    /** Null, with nothing changed, when a report from one more workspace came meanwhile. */
+    private @Nullable ProductFeedbackSharingDTO tryUpdateSharing(
+            long accountId, UpdateProductFeedbackSharingDTO request) {
+        boolean changesReports = !request.allowPublic() || !request.mention();
+        if (changesReports && !choices.holdWithReports(accountId)) return null;
         Instant now = clock.instant();
-        consents.save(new ProductFeedbackConsent(
-                accountId, request.allowPublic(), request.mention(), destination.getNoticeVersion(), now));
-        if (!request.allowPublic() || !request.mention()) {
+        choices.change(accountId, request.allowPublic(), request.mention(), now);
+        if (changesReports) {
             // Locked: a claim that takes a held row at this moment must not be overwritten by this flush.
             for (ProductFeedbackFiling filing : filings.lockAllByAccount(accountId)) {
                 if (!request.mention() && !mayBeOnGitHub(filing)) filing.setMentionLogin(null);
@@ -131,10 +131,10 @@ class MyReportsService {
         ProductFeedbackDestination destination = destinations.current();
         if (!destination.configured() || destination.isPaused()) return filings.save(savedForAdmins(report, now));
         boolean publicDestination = destination.getPublicRepository() != null;
-        ProductFeedbackConsent consent = currentConsent(report.getAccountId());
+        ProductFeedbackConsent consent = choices.current(report.getAccountId());
         boolean allowPublic = publicDestination && (share != null ? share : consent != null && consent.isAllowPublic());
         // Only a tick is a choice, so it alone records one. Silence stays private and records nothing: Recital 32.
-        if (allowPublic) consent = ticked(report.getAccountId(), consent, destination, now);
+        if (allowPublic) consent = choices.ticked(report.getAccountId(), consent, destination, now);
         var filing = new ProductFeedbackFiling(report.getId(), FilingState.DRAFT_QUEUED, allowPublic, now);
         if (consent != null) filing.setConsentId(consent.getId());
         routing.prepare(filing, report, report.getMessage());
@@ -146,17 +146,6 @@ class MyReportsService {
         ProductFeedbackFiling saved = filings.save(filing);
         fileIssues.draft(saved, report, now);
         return saved;
-    }
-
-    /** The consent behind a tick: the current one if it already allows a public issue, otherwise a new event. */
-    private ProductFeedbackConsent ticked(
-            long accountId,
-            @Nullable ProductFeedbackConsent current,
-            ProductFeedbackDestination destination,
-            Instant now) {
-        if (current != null && current.isAllowPublic()) return current;
-        return consents.save(new ProductFeedbackConsent(
-                accountId, true, current != null && current.isMention(), destination.getNoticeVersion(), now));
     }
 
     private static ProductFeedbackFiling savedForAdmins(ProductFeedback report, Instant now) {
@@ -239,7 +228,7 @@ class MyReportsService {
             if (destination.getPublicRepository() == null)
                 throw conflict("This instance has no public repository for this report.");
             // Promotion reads the consent on the filing, and a report sent unticked has none.
-            filing.setConsentId(ticked(accountId, currentConsent(accountId), destination, now)
+            filing.setConsentId(choices.ticked(accountId, choices.current(accountId), destination, now)
                     .getId());
         }
         filing.setAllowPublic(allow);

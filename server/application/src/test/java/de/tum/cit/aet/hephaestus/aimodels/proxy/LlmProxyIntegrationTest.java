@@ -2317,8 +2317,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 job.getReviewId(),
                 practice);
         jdbc.update(
-                "INSERT INTO review_item(review_id, workspace_id, practice_id, item_id, item_version, detail)"
-                        + " SELECT id, workspace_id, ?, item_id, item_version, jsonb_build_object('developerId', ?::bigint)"
+                "INSERT INTO review_item(review_id, workspace_id, practice_id, item_id,item_kind,item_path, item_version, detail)"
+                        + " SELECT id, workspace_id, ?, item_id,item_kind,NULL, item_version, jsonb_build_object('developerId', ?::bigint)"
                         + " FROM review WHERE id = ?",
                 practice,
                 person,

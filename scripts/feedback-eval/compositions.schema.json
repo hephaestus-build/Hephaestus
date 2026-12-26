@@ -283,6 +283,7 @@
 						"properties": {
 							"id": { "type": "string" },
 							"servedModels": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+							"answers": { "type": "integer", "minimum": 0 },
 							"accepted": { "type": "boolean" },
 							"firstAccepted": { "type": ["boolean", "null"] },
 							"failure": { "type": ["string", "null"] },

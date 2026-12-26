@@ -32,8 +32,14 @@ BEGIN
         measured := NULL;
         INSERT INTO item (id, workspace_id, kind, source_id)
         VALUES (976000 + seeded.n, 976001, 'test.item', 976000 + seeded.n);
-        INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind, audience)
-        VALUES (review, 976001, 976000 + seeded.n, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL');
+        IF EXISTS (SELECT FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'review' AND column_name = 'item_kind') THEN
+            INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind, audience, item_kind)
+            VALUES (review, 976001, 976000 + seeded.n, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL', 'test.item');
+        ELSE
+            INSERT INTO review (id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind, audience)
+            VALUES (review, 976001, 976000 + seeded.n, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL');
+        END IF;
         IF seeded.went_on THEN
             measured := ('00000000-0000-4000-8000-0000009763' || lpad(seeded.n::text, 2, '0'))::uuid;
             INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, lease_epoch, stop_reason,

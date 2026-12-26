@@ -56,6 +56,7 @@ import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -120,6 +121,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     private NamedParameterJdbcTemplate namedJdbc;
 
     @Autowired
+    private RecordedScmWork recordedWork;
+
+    @Autowired
     private ObjectMapper mapper;
 
     @Autowired
@@ -171,6 +175,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         jdbc,
                         namedJdbc,
                         mapper,
+                        recordedWork,
                         executor,
                         new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                         new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
@@ -1332,6 +1337,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         jdbc,
                         namedJdbc,
                         mapper,
+                        recordedWork,
                         runtime.getBeanProvider(ReviewAttemptCustody.class),
                         runtime.getBeanProvider(AgentSandboxes.class),
                         runtime.getBeanProvider(SandboxGatewaySessions.class),
@@ -1807,8 +1813,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(folder).doesNotExist();
     }
 
-    @Test
-    void removesARepositoryCacheFolderWithoutRewritingHistoryOrErasingAnUnrelatedJobsRecordedContent() {
+    @ParameterizedTest
+    @ValueSource(strings = {"AUTHOR", "COMMITTER", "CO_AUTHOR"})
+    void removesARepositoryCacheFolderWithoutRewritingHistoryOrErasingAnUnrelatedJobsRecordedContent(String role) {
         databaseTestUtils.cleanDatabase();
         var provider =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://git-folder.example"));
@@ -1822,19 +1829,37 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         rows.insert(
                 "repository",
                 Map.of("id", 998801L, "native_id", 998801L, "provider_id", Objects.requireNonNull(provider.getId())));
+        var commit = new HashMap<String, Object>();
+        commit.put("id", 998802L);
+        commit.put("repository_id", 998801L);
+        commit.put("sha", "a".repeat(40));
+        commit.put("message", "Source history stays");
+        if (role.equals("AUTHOR")) commit.put("author_id", target.getId());
+        if (role.equals("COMMITTER")) commit.put("committer_id", target.getId());
+        rows.insert("git_commit", commit);
+        if (role.equals("CO_AUTHOR")) {
+            jdbc.update("""
+                INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal)
+                VALUES (998802,?,'CO_AUTHOR','Contributor','contributor@example.com',1)
+                """, target.getId());
+        }
         rows.insert(
-                "git_commit",
+                "issue",
                 Map.of(
                         "id",
-                        998802L,
+                        998803L,
+                        "native_id",
+                        998803L,
+                        "provider_id",
+                        provider.getId(),
                         "repository_id",
                         998801L,
-                        "sha",
-                        "a".repeat(40),
-                        "author_id",
-                        target.getId(),
-                        "message",
-                        "Source history stays"));
+                        "issue_type",
+                        "ISSUE",
+                        "number",
+                        30,
+                        "state",
+                        "OPEN"));
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
         var job = job("folder-git-history");
@@ -1867,6 +1892,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)),
                 List.of(target.getId()));
         var store = evidence.catalog().contributors().getFirst();
+        var issueOnly = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), List.of(998803L));
+        assertThat(recordedWork.repositoriesOf(issueOnly)).containsExactly(998801L);
+        assertThat(store.select(issueOnly).rows()).isEmpty();
         var selected = store.select(person);
         assertThat(selected.rows()).hasSize(1);
         assertThat(evidence.catalog().jobsContaining(person)).isEmpty();
