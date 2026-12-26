@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -38,7 +36,7 @@ public class GitHubInstallationReader {
             long id,
             long accountId,
             String login,
-            AccountType kind,
+            GitHubAccountType kind,
             @Nullable String avatarUrl,
             RepositorySelection repositorySelection) {
         public InstallationData data() {
@@ -67,7 +65,7 @@ public class GitHubInstallationReader {
                     HttpStatus.CONFLICT, "This installation is suspended on GitHub. Unsuspend it, then try again.");
         }
         AppInstallation.Account account = installation.account();
-        AccountType kind = accountType(installation.targetType());
+        GitHubAccountType kind = accountType(installation.targetType());
         String login = account == null ? null : account.login();
         if (installation.id() != installationId
                 || account == null
@@ -90,10 +88,10 @@ public class GitHubInstallationReader {
     }
 
     /** GitHub's {@code target_type}: {@code User} or {@code Organization}. An enterprise installation has neither. */
-    private static @Nullable AccountType accountType(@Nullable String targetType) {
+    private static @Nullable GitHubAccountType accountType(@Nullable String targetType) {
         return switch (targetType) {
-            case "User" -> AccountType.USER;
-            case "Organization" -> AccountType.ORGANIZATION;
+            case "User" -> GitHubAccountType.USER;
+            case "Organization" -> GitHubAccountType.ORGANIZATION;
             case null, default -> null;
         };
     }

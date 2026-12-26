@@ -342,7 +342,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   So it meets a workspace purge at the workspace row and not at the administrator's account.
 - A connection activation registers a namespace, so it needs the copy fence.
   An admin connect or reconnect, an OAuth completion, a GitHub installation, the bootstrap of a default workspace and the creation of a workspace with a token take the fence before their first row.
-  Each OAuth completion locks the workspace row, so two first connections take turns.
+- A GitHub installation locks the person of a personal account, the installation ID, the workspace and the connection, in this order (`GitHubInstallationBinding`, `InstalledAccounts`).
+  Work then stores the organization and the first repositories, in the same transaction.
+- Each OAuth completion locks the workspace row, so two first connections take turns.
   It share-locks the account row of the person who connects, and reads that person's role again.
   A role change locks the workspace row first, and a block or an erasure changes the account row, so each waits.
   It locks only an active account, because the steps of an erasure hold the account row while they wait for others.

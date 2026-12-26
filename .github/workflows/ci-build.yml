@@ -226,82 +226,15 @@ jobs:
 
   server-database:
     name: Database migrations
-    if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true')
+    # Two sets of checks that share one setup. Each has its own selector below, and the job runs for either.
+    if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true' || inputs.drill_inputs_changed == 'true')
     runs-on: ubuntu-latest
-    # Above the 20-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/postgres-image
-        with:
-          phase: start
-          base-sha: ${{ inputs.postgres_base_sha }}
-          image-changed: ${{ inputs.postgres_image_changed }}
-          tag: hephaestus-postgres:ci
-      - uses: ./.github/actions/restore-server-build
-        with:
-          phase: start
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
-          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          install: "frozen"
-      - uses: ./.github/actions/setup-caches
-      - uses: ./.github/actions/restore-server-build
-        with:
-          phase: wait
-          test-classes: ${{ env.SERVER_TEST_CLASSES_ARTIFACT }}
-      - uses: ./.github/actions/postgres-image
-        with:
-          phase: wait
-      - name: Run database contract tests
-        working-directory: server
-        env:
-          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
-          # As in the integration jobs: the runner is discarded after the job, so nothing removes containers.
-          TESTCONTAINERS_RYUK_DISABLED: "true"
-        # Two workers is the default for a contributor's machine; this runner has four cores for the four test JVMs.
-        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4
-
-      - name: Upload test results
-        if: ${{ !cancelled() }}
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
-        with:
-          name: "Test Results - Database migrations"
-          path: "server/application/build/test-results/databaseTest/TEST-*.xml"
-          reporter: java-junit
-          list-suites: failed
-          list-tests: failed
-          # Source lookup is needed only for failure annotations, not successful summaries.
-          max-annotations: ${{ job.status == 'failure' && 50 || 0 }}
-          fail-on-error: false
-          fail-on-empty: ${{ job.status == 'success' }}
-
-      - name: Retain full database test reports
-        if: always()
-        uses: ./.github/actions/upload-artifact-retry
-        with:
-          required: "false"
-          name: database-test-reports-${{ github.run_attempt }}
-          path: server/application/build/test-results/databaseTest
-          retention-days: 14
-          if-no-files-found: warn
-
-  # The drills migrate their own named containers from the packaged JAR, so they take a job of
-  # their own rather than queueing behind databaseTest's Gradle invocation. They share one job:
-  # together they are shorter than the integration shards, and a job of its own costs each a
-  # runner's setup.
-
-  postgres-drill:
-    name: PostgreSQL drills
-    if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.drill_inputs_changed == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Above the 23 minutes of the drill deadlines and the 20-minute limit of `databaseTest` together, so the
+    # step or the task limit ends a hang and the reports upload.
+    timeout-minutes: 50
+    env:
+      RUN_DATABASE_TESTS: ${{ inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true' }}
+      RUN_DRILLS: ${{ inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.drill_inputs_changed == 'true' }}
     permissions:
       contents: read
       actions: read
@@ -321,6 +254,8 @@ jobs:
         with:
           phase: start
           artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          # A run that selects only the drills can skip the job that compiles the tests.
+          test-classes: ${{ env.RUN_DATABASE_TESTS == 'true' && env.SERVER_TEST_CLASSES_ARTIFACT || '' }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -329,24 +264,27 @@ jobs:
         id: server
         with:
           phase: wait
+          test-classes: ${{ env.RUN_DATABASE_TESTS == 'true' && env.SERVER_TEST_CLASSES_ARTIFACT || '' }}
       - uses: ./.github/actions/postgres-image
+        id: postgres
         with:
           phase: wait
-      # Each drill has its own deadline, a few times its usual run, so a hang fails that step by name and the
-      # later drills still run, instead of the job limit cancelling them without a log.
+      # The drills migrate their own named containers from the packaged JAR. They come first, because the
+      # containers of `databaseTest` stay until the job ends. Each check runs after a failed one before it, but
+      # not after a failed setup, which already fails the job. Each drill has its own deadline, a few times its
+      # usual run, so a hang fails that step by name.
       - name: Check the PostgreSQL wait against the init server
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && env.RUN_DRILLS == 'true' }}
         timeout-minutes: 3
         run: node scripts/postgres-wait-test.ts --target-image hephaestus-postgres:ci
       - name: Run the PostgreSQL backup-restore drill
-        id: backup_restore
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && env.RUN_DRILLS == 'true' }}
         timeout-minutes: 6
         env:
           HEPHAESTUS_APPLICATION_JAR: ${{ steps.server.outputs.executable-jar }}
         run: node scripts/postgres-backup-restore-test.ts --target-image hephaestus-postgres:ci
-      # The PITR drill reports on its own even when the backup-restore drill failed, but not after a
-      # failed setup step.
       - name: Run the PostgreSQL pitr drill
-        if: ${{ !cancelled() && (success() || steps.backup_restore.outcome == 'failure') }}
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && env.RUN_DRILLS == 'true' }}
         timeout-minutes: 8
         env:
           HEPHAESTUS_APPLICATION_JAR: ${{ steps.server.outputs.executable-jar }}
@@ -354,10 +292,44 @@ jobs:
       # The collation drill writes a data directory with Debian bookworm's glibc. scripts/postgres-init-test.ts
       # pins the same reference.
       - uses: ./.github/actions/pinned-images
-        if: ${{ !cancelled() && steps.backup_restore.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && env.RUN_DRILLS == 'true' }}
         with:
           images: postgres:18-bookworm@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
       - name: Run the PostgreSQL init drill
-        if: ${{ !cancelled() && steps.backup_restore.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && env.RUN_DRILLS == 'true' }}
         timeout-minutes: 6
         run: node scripts/postgres-init-test.ts --target-image hephaestus-postgres:ci
+      - name: Run database contract tests
+        id: database_tests
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' && env.RUN_DATABASE_TESTS == 'true' }}
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          # As in the integration jobs: the runner is discarded after the job, so nothing removes containers.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        # Two workers is the default for a contributor's machine; this runner has four cores for the four test JVMs.
+        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4
+
+      - name: Upload test results
+        if: ${{ !cancelled() && steps.database_tests.outcome != 'skipped' }}
+        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        with:
+          name: "Test Results - Database migrations"
+          path: "server/application/build/test-results/databaseTest/TEST-*.xml"
+          reporter: java-junit
+          list-suites: failed
+          list-tests: failed
+          # Source lookup is needed only for failure annotations, not successful summaries.
+          max-annotations: ${{ job.status == 'failure' && 50 || 0 }}
+          fail-on-error: false
+          fail-on-empty: ${{ job.status == 'success' }}
+
+      - name: Retain full database test reports
+        if: always() && steps.database_tests.outcome != 'skipped'
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: database-test-reports-${{ github.run_attempt }}
+          path: server/application/build/test-results/databaseTest
+          retention-days: 14
+          if-no-files-found: warn

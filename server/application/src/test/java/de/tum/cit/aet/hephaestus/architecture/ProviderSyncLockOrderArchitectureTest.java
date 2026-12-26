@@ -27,13 +27,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -73,7 +74,10 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> LIFECYCLE_ACTIVATIONS = Set.of("connect", "connectNew");
 
-    private static final Set<String> ACTIVATIONS = Set.of("toInstallation", "withInstallation", "withToken");
+    private static final Set<String> ACTIVATIONS = Set.of("withInstallation", "withToken");
+
+    private static final Set<String> LOCKS_ITS_WORKSPACE =
+            Set.of("lockForOrganization", "renameAccount", "close", "reopen");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
@@ -100,6 +104,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                     String name = call.getName();
                     boolean rowLock = name.startsWith("lock") || name.endsWith("ForUpdate");
                     return owner.isAssignableTo(WorkspaceLocks.class)
+                            || (owner.isAssignableTo(AccountWorkspaces.class) && LOCKS_ITS_WORKSPACE.contains(name))
                             || (owner.isAssignableTo(WorkspaceRepository.class) && rowLock)
                             || (owner.isAssignableTo(WorkspaceSummaryQuery.class) && rowLock)
                             || (owner.isAssignableTo(AccountRepository.class) && rowLock)
@@ -323,9 +328,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 || owner.isAssignableTo(IdentityProviderLookup.Registration.class)
                 || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
                 || (owner.isEquivalentTo(ConnectionLifecycle.class) && LIFECYCLE_ACTIVATIONS.contains(name))
-                || ((owner.isAssignableTo(ConnectionProvisioning.class)
-                                || owner.isEquivalentTo(InstallationConnector.class))
-                        && ACTIVATIONS.contains(name));
+                || (owner.isEquivalentTo(InstalledAccounts.class) && name.equals("connect"))
+                || (owner.isAssignableTo(ConnectionProvisioning.class) && ACTIVATIONS.contains(name));
     }
 
     /**
@@ -345,6 +349,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     /** A workspace row lock, or a provider sync's lock, which locks the workspace two calls deep. */
     private static boolean workspaceLock(JavaCodeUnitAccess<?> access) {
         return rowLock(access, WorkspaceRepository.class)
+                || (access.getTargetOwner().isAssignableTo(AccountWorkspaces.class)
+                        && LOCKS_ITS_WORKSPACE.contains(access.getName()))
                 || rowLock(access, WorkspaceSummaryQuery.class)
                 // It shares the workspace before the connection.
                 || (access.getTargetOwner().isAssignableTo(ConnectionLocks.class)

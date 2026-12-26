@@ -1000,7 +1000,16 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         var built = TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
-                        workspace, team.teamId(), review, sealedAt, rows, previous, List.of(), Set.of(), guidance));
+                        workspace,
+                        team.teamId(),
+                        review,
+                        sealedAt,
+                        rows,
+                        previous,
+                        List.of(),
+                        Set.of(),
+                        guidance,
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         return built.read(new ContextPacket.Ready(
                 "{}",
                 built.items().stream()

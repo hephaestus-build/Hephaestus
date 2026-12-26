@@ -63,7 +63,7 @@ Some interfaces need more than their name:
 - **Provider Calls.** Work reads pull requests, Delivery posts a comment, and the Mentor answers in Slack. The caller never sees the secret.
 - **Active Connections.** For GitHub and GitLab, `ActiveConnections` gives one value: the tool, the account, the address, since when, the problems, and the numbers that a write compares. It never holds a credential. `RecordedConnections` is a separate question. It also finds ended connections, for example for an export or an erasure.
 - **Stored Credentials.** The adapter asks for the credential when it makes a call. The answer can also be that the connection has ended.
-- **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app.
+- **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app. The GitHub adapter also reports that an account installed our app, and whether the account may get a new workspace.
 - **Connection Events.** Connection publishes an event and the other modules listen. When GitHub, GitLab or Outline is connected, Work starts the first sync.
 - **Event Handling.** The inbox hands a pull request to Work. The event that our GitHub App was installed, suspended or removed goes to the adapter.
 - **Data Erasure.** Connection decides when the data of an ended connection goes, and each module deletes its own rows.
@@ -78,13 +78,13 @@ Some interfaces need more than their name:
 
 ## What the view leaves out
 
-- **Two interfaces of the adapter.** Through Workspace Setup, the GitHub adapter has Work find or create the workspace of an installation. Through Webhook Paths, each provider names its webhook addresses, and the server opens only these webhook addresses without a sign-in.
+- **An interface of the adapter.** Through Webhook Paths, each provider names its webhook addresses, and the server opens only these webhook addresses without a sign-in.
 - **Public address.** The provider adapters and the cleanup ask Connection [whether they can change a webhook or token](./provider-resource-cleanup.mdx#stop-provider-changes-at-another-address).
 - **The rules.** Connection asks `ConnectionLife` through Life of a Connection. It is plain code inside this module.
 - **The questions of the cleanup about a token.** Before the cleanup revokes an access token, it asks Connection through Token Holders whether the token is still stored and whether another connection needs it.
 - **Slack events that do not wait.** The Mentor decides about Slack events in the transaction that receives them, through `ProviderEventAdmission`. It can handle the event there.
 - **Endpoints of the other parts.** The admin pages read the failed events from the Event Inbox. Each adapter also has an endpoint of its own, for example the check of a GitLab token.
-- **Accounts and Workspaces.** Connections uses both, for example to check who may change a connection.
+- **Accounts and Workspaces.** Connections uses both, for example to check who may change a connection. When an account installs our GitHub App, Connection asks Workspaces for the workspace of the account (`AccountWorkspaces`). It then starts the connection, and gives the first repositories to Work through Connected Repositories. One transaction holds all of this.
 - **Figma.** A workspace does not connect to Figma. [ADR 0185](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md#update--2026-12-22-rules-2-and-3-no-figma-connection) gives the reasons.
 
 ## Next steps

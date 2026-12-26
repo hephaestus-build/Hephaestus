@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -18,7 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallation
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -55,9 +54,6 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallationTargetEventHandler targets;
 
     @Autowired
-    private WorkspaceSetup workspaceSetup;
-
-    @Autowired
     private GitHubInstallationBinding binding;
 
     @Autowired
@@ -73,7 +69,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService workspaceLifecycleService;
 
     @Autowired
-    private WorkspaceService workspaceService;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -89,7 +85,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()) {
             identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
+        installations = new GitHubInstallationEventHandler(binding, appTokens);
     }
 
     @Test
@@ -261,7 +257,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .body(request.url().getPath().endsWith("/installations") ? installation : app)
                 .build());
-        return new GitHubInstallationReconciler(tokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
+        return new GitHubInstallationReconciler(tokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github));
     }
 
     private Map<String, @Nullable Object> row(long id) {

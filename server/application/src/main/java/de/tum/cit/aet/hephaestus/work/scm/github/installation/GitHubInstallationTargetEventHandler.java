@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationA
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationTargetEventDTO;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import java.time.Instant;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -31,15 +31,15 @@ public class GitHubInstallationTargetEventHandler implements ProviderEventHandle
 
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
-    private final GitHubProvisioningAdapter provisioning;
+    private final GitHubInstallationLifecycle installationLifecycle;
     private final OrganizationService organizationService;
     private final IdentityProviderLookup identityProviders;
 
     GitHubInstallationTargetEventHandler(
-            GitHubProvisioningAdapter provisioning,
+            GitHubInstallationLifecycle installationLifecycle,
             OrganizationService organizationService,
             IdentityProviderLookup identityProviders) {
-        this.provisioning = provisioning;
+        this.installationLifecycle = installationLifecycle;
         this.organizationService = organizationService;
         this.identityProviders = identityProviders;
     }
@@ -85,7 +85,7 @@ public class GitHubInstallationTargetEventHandler implements ProviderEventHandle
             previousLogin = event.changes().login().from();
         }
 
-        provisioning.onAccountRenamed(installationId, previousLogin, newLogin, arrivedAt);
+        installationLifecycle.handleAccountRename(installationId, previousLogin, newLogin, arrivedAt);
         upsertOrganization(event, installationId, newLogin);
 
         log.info("Processed installation_target rename: installationId={}", installationId);

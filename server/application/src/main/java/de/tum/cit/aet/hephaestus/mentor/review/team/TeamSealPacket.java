@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SourceScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads.TeamGuidanceSince;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Instant;
@@ -21,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -86,6 +88,7 @@ public record TeamSealPacket(
      * @param endedVersions the versions of {@code decisions} that {@code SubmittedVersions.states} reads as not
      *     available
      * @param guidance the team's current guidance, whatever its age: every current member reads it (V35)
+     * @param memberNames the names that the reply must not hold, so the packet quotes no place that holds one
      */
     public record Input(
             long workspaceId,
@@ -96,7 +99,8 @@ public record TeamSealPacket(
             @Nullable PreviousTeamReview previous,
             List<TeamDecisionReads.Head> decisions,
             Set<UUID> endedVersions,
-            List<TeamGuidanceSince> guidance) {
+            List<TeamGuidanceSince> guidance,
+            TeamSealReply.MemberNames memberNames) {
         public Input {
             results = List.copyOf(results);
             decisions = List.copyOf(decisions);
@@ -150,6 +154,18 @@ public record TeamSealPacket(
 
     /** The most characters (code points) of a left-out observation's summary that the cause quotes. */
     static final int NOT_SHOWN_SUMMARY = 120;
+
+    /**
+     * The most characters (code points) of a left-out observation's practice name. The names at full length could make
+     * the pinned cause larger than its section, and then the team gets no message.
+     */
+    static final int NOT_SHOWN_NAME = 60;
+
+    /** The most places that the packet quotes for one problem, or for an observation without a problem. */
+    static final int MAX_PLACES = 3;
+
+    /** The most characters (code points) of one quoted place. */
+    static final int PLACE_QUOTE = 160;
 
     /**
      * The most problems that the cause offers for a choice. With the most left-out observations, the cause then stays
@@ -207,11 +223,40 @@ public record TeamSealPacket(
         return TeamChoices.of(read, earlier).stream().limit(MAX_CHOICE_PROBLEMS).toList();
     }
 
-    /** The summary cut to {@link #NOT_SHOWN_SUMMARY} code points, so a cut never splits a surrogate pair. */
-    static String shortened(String summary) {
-        return summary.codePointCount(0, summary.length()) <= NOT_SHOWN_SUMMARY
-                ? summary
-                : summary.substring(0, summary.offsetByCodePoints(0, NOT_SHOWN_SUMMARY));
+    /** The text cut to {@code max} code points, so a cut never splits a surrogate pair. */
+    static String shortened(String text, int max) {
+        return text.codePointCount(0, text.length()) <= max ? text : text.substring(0, text.offsetByCodePoints(0, max));
+    }
+
+    /**
+     * The text cut to {@code max} code points, or empty when the reply check would refuse it in the message: the model
+     * is asked to use it, and one such word refuses the whole message. The cut can also leave such a word at the end of
+     * a longer one, so the check reads the text before and after it.
+     */
+    private static Optional<String> quotable(String text, int max, TeamSealReply.MemberNames memberNames) {
+        return Optional.of(text)
+                .filter(whole -> TeamSealReply.wording(whole, memberNames) == null)
+                .map(whole -> shortened(whole, max))
+                .filter(cut -> TeamSealReply.wording(cut, memberNames) == null);
+    }
+
+    /** Puts the practice's name beside its number, which a change of the guidance names. */
+    private static void practice(ObjectNode text, SealedTeamResult row, Input input, int max) {
+        text.put("practice", row.result().candidate().practiceId());
+        Optional.ofNullable(row.practiceName())
+                .flatMap(name -> quotable(name, max, input.memberNames()))
+                .ifPresent(name -> text.put("practiceName", name));
+    }
+
+    /** The cited lines of the work, as captured: with the label of their element, or {@code (empty)} for its gap. */
+    private static List<String> places(List<EvidenceCitation> citations, TeamSealReply.MemberNames memberNames) {
+        return citations.stream()
+                .map(EvidenceCitation::shownQuote)
+                .filter(quote -> !quote.isBlank())
+                .flatMap(quote -> quotable(quote, PLACE_QUOTE, memberNames).stream())
+                .distinct()
+                .limit(MAX_PLACES)
+                .toList();
     }
 
     private static ContextPacket.Result assemble(ObjectMapper mapper, TeamSealPacket packet) {
@@ -232,7 +277,7 @@ public record TeamSealPacket(
      */
     private static TeamSealPacket of(
             ObjectMapper mapper, Input input, List<SealedTeamResult> notShown, List<TeamChoices.Candidate> candidates) {
-        var builder = new Builder(mapper, new SourceScope.Team(input.workspaceId(), input.teamId()));
+        var builder = new Builder(mapper, input);
         var previous = input.previous();
 
         var cause = mapper.createObjectNode()
@@ -243,10 +288,10 @@ public record TeamSealPacket(
         if (!notShown.isEmpty()) {
             var named = cause.putArray("notShown");
             for (var row : notShown.subList(0, Math.min(notShown.size(), MAX_NOT_SHOWN))) {
-                named.addObject()
-                        .put("practice", row.result().candidate().practiceId())
-                        .put("outcome", row.result().candidate().outcome().name())
-                        .put("summary", shortened(row.result().candidate().summary()));
+                var each = named.addObject();
+                practice(each, row, input, NOT_SHOWN_NAME);
+                each.put("outcome", row.result().candidate().outcome().name())
+                        .put("summary", shortened(row.result().candidate().summary(), NOT_SHOWN_SUMMARY));
             }
             cause.put("moreNotShown", Math.max(0, notShown.size() - MAX_NOT_SHOWN));
         }
@@ -310,13 +355,15 @@ public record TeamSealPacket(
     private static final class Builder {
         private final ObjectMapper mapper;
         private final SourceScope scope;
+        private final Input input;
         private final List<Item> items = new ArrayList<>();
         private final Map<String, Pending> pending = new LinkedHashMap<>();
         private final List<ReadResult> results = new ArrayList<>();
 
-        Builder(ObjectMapper mapper, SourceScope scope) {
+        Builder(ObjectMapper mapper, Input input) {
             this.mapper = mapper;
-            this.scope = scope;
+            this.scope = new SourceScope.Team(input.workspaceId(), input.teamId());
+            this.input = input;
         }
 
         /** The rows of one review, at the time the review recorded each result. */
@@ -325,20 +372,25 @@ public record TeamSealPacket(
                 var result = row.result();
                 Instant at = row.recordedAt();
                 source(BasisKind.VERSION, row.versionId(), at, result.id());
-                var text = mapper.createObjectNode()
-                        .put("observation", result.id().toString())
-                        .put("practice", result.candidate().practiceId())
-                        .put("earlierVersion", earlier)
+                var text =
+                        mapper.createObjectNode().put("observation", result.id().toString());
+                practice(text, row, input, Integer.MAX_VALUE);
+                text.put("earlierVersion", earlier)
                         .put("outcome", result.candidate().outcome().name())
                         .put("summary", result.candidate().summary())
                         .put("explanation", result.candidate().explanation());
                 var problems = text.putArray("problems");
                 for (AdmittedProblemSnapshot problem : result.problems()) {
-                    problems.addObject()
+                    var each = problems.addObject()
                             .put("problem", problem.id().toString())
                             .put("summary", problem.candidate().summary())
                             .put("explanation", problem.candidate().explanation())
                             .put("nextStep", problem.candidate().nextStep());
+                    quote(each, problem.candidate().citations());
+                }
+                // Without a problem, the message can still name what the work does well, with its place.
+                if (result.problems().isEmpty()) {
+                    quote(text, row.citations());
                 }
                 // Nothing is pinned here: the budget keeps the review's own observations, in order, while they fit.
                 if (add(Section.EVIDENCE, false, BasisKind.RESULT, result.id(), at, text)) {
@@ -348,6 +400,11 @@ public record TeamSealPacket(
                     source(BasisKind.PROBLEM, problem.id(), at, result.id());
                 }
             }
+        }
+
+        private void quote(ObjectNode text, List<EvidenceCitation> citations) {
+            var places = text.putArray("places");
+            places(citations, input.memberNames()).forEach(places::add);
         }
 
         /** Whether the row is new to the packet. */
