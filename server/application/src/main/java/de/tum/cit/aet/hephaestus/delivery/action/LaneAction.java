@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  *     removal keeps it
  * @param wanted whether the action puts something at the provider or removes it
  * @param unproven a write may have reached the provider, and nobody knows whether it did
+ * @param repeated a Slack answer reserved or used its second post
  * @param receipt the provider's name for the effect of an action that ended {@link ActionState#DONE}
  */
 public record LaneAction(
@@ -28,4 +29,5 @@ public record LaneAction(
         Instant updatedAt,
         Wanted wanted,
         boolean unproven,
+        boolean repeated,
         @Nullable String receipt) {}

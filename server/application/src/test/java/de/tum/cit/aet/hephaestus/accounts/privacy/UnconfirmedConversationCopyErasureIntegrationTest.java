@@ -1592,10 +1592,19 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .containsExactly(unconfirmedAnswers(onItsWay, 1));
     }
 
-    /**
-     * #5842: one line for each DM stands for its answers that Slack may hold without having confirmed them. An answer
-     * that Slack refused, or whose send was withdrawn, is not in Slack and is not counted.
-     */
+    @ParameterizedTest
+    @ValueSource(strings = {"FAILED", "CANCELLED"})
+    void shouldListAnOlderAnswerThatEndedWithAnUnknownWrite(String state) {
+        Asked earlier = ended(main, CHANNEL);
+        post(earlier, Duration.ZERO);
+        endPost(earlier, state, state.equals("FAILED") ? "REJECTED" : "WITHDRAWN", "UNKNOWN");
+
+        assertThat(personData.preview(administrator, developer, List.of()).copies())
+                .extracting(ListedCopy::locator)
+                .containsExactly(unconfirmedAnswers(earlier, 1));
+    }
+
+    /** A refusal or withdrawal counts only if an earlier write could have reached Slack. */
     @Test
     void shouldListTheUnconfirmedAnswersOfEachDmInOneLine() {
         Asked first = ended(main, CHANNEL);
@@ -1975,12 +1984,17 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** Ends the send of {@link #post} with Slack's answer. */
     private void endPost(Asked asked, String state, String reason) {
+        endPost(asked, state, reason, state.equals("UNCERTAIN") ? "UNKNOWN" : "NOTHING");
+    }
+
+    private void endPost(Asked asked, String state, String reason, String seen) {
         assertThat(jdbc.update(
-                        "UPDATE agent_action SET state=?,seen = CASE ? WHEN 'DONE' THEN wanted WHEN 'UNCERTAIN' THEN 'UNKNOWN' ELSE seen END,"
+                        "UPDATE agent_action SET state=?,seen = CASE ? WHEN 'DONE' THEN wanted ELSE ? END,"
                                 + "stop_reason=?,payload=NULL,leased_until=NULL,ended_at=now()"
                                 + " WHERE idempotency_key=? AND state='EXECUTING'",
                         state,
                         state,
+                        seen,
                         reason,
                         postKey(asked)))
                 .isOne();

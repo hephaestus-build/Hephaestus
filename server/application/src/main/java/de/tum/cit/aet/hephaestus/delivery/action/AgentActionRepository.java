@@ -86,6 +86,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
               state = 'EXECUTING' AND next_attempt_at > updated_at AS "rereading", next_attempt_at AS "nextAttemptAt",
               stop_reason AS "stopReason", expires_at AS "expiresAt", created_at AS "createdAt",
               updated_at AS "updatedAt", wanted AS "wanted", seen = 'UNKNOWN' AS "unproven",
+              slack_retry_block IS NOT DISTINCT FROM 'REPEATED' AS "repeated",
               CASE WHEN state = 'DONE' THEN readback_ref END AS "receipt"
             """;
 
@@ -324,6 +325,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
         String getWanted();
 
         boolean getUnproven();
+
+        boolean getRepeated();
 
         @Nullable
         String getReceipt();

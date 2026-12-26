@@ -80,9 +80,9 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
 
     /**
      * One line for each DM with answers that Slack may hold without having confirmed them, from {@link ConversationEntryRepository#UNLINKED} rows.
-     * An answer that Slack refused or that was not sent is not among them, and a first attempt under way is not yet.
-     * While a second post waits, the first may already be in Slack. A redaction
-     * or the retention forgets the outbox row, so an answer without one counts: nothing proves it absent.
+     * A first post can still confirm delivery. Once a second post is reserved, the first may already be in Slack.
+     * Earlier versions could end an unconfirmed post as failed or cancelled. Keep it on the list if its outcome
+     * is unknown. A redaction or retention can remove the outbox row, so a missing row also counts.
      */
     static List<ExternalDelivery> unconfirmed(List<JsonNode> unlinked, AgentActions actions) {
         record Dm(long workspaceId, String name) {}
@@ -106,9 +106,9 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
                                 ? send.state() != ActionState.DONE
                                 : switch (send.state()) {
                                     case UNCERTAIN, DONE -> true;
-                                    case EXECUTING -> send.createdAt().isBefore(overdue);
-                                    case ADMITTED -> send.unproven();
-                                    case FAILED, CANCELLED -> false;
+                                    case EXECUTING ->
+                                        send.repeated() || send.createdAt().isBefore(overdue);
+                                    case ADMITTED, FAILED, CANCELLED -> send.unproven();
                                 });
                 if (possible)
                     dms.computeIfAbsent(

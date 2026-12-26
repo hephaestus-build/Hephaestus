@@ -62,7 +62,7 @@ class WaitingWorkTest extends BaseUnitTest {
             # A refusal says nothing about an earlier attempt
             FILE_ISSUE,           2, EARLIER, NOT_WRITTEN,      wait read
             FILE_ISSUE,           2, EARLIER, RETRY,            wait read spent
-            # Only a complete read of Slack proves that nothing arrived
+            # An empty history can permit another post without ruling out the first one
             MENTOR_EFFECT,        2, EARLIER, ABSENT,           wait
             SLACK_POST,           2, EARLIER, ABSENT_SPENT,     wait spent
             SLACK_JOIN,           2, EARLIER, ABSENT_SPENT,     wait spent
@@ -115,6 +115,26 @@ class WaitingWorkTest extends BaseUnitTest {
                 retry,
                 NOW);
         assertThat(shown(MessageRule.after(message, answer.result()))).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldConfirmAnAnswerThatSucceedsAfterTheUpgrade() {
+        var attempt = new MessageRule.Message(
+                ActionKind.SLACK_POST,
+                Wanted.PRESENT,
+                3,
+                3,
+                true,
+                false,
+                Seen.UNKNOWN,
+                NOW,
+                null,
+                false,
+                false,
+                MessageRule.SlackRetry.INELIGIBLE,
+                NOW);
+        assertThat(MessageRule.after(attempt, new ActionResult.Done("receipt")))
+                .isEqualTo(new Step.End(ActionState.DONE, ActionStopReason.COMPLETED, Seen.PRESENT));
     }
 
     @Test

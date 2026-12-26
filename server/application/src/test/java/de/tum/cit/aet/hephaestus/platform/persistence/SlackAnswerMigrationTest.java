@@ -44,9 +44,12 @@ class SlackAnswerMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
         assertThat(PracticeMigrationFixture.column(database, """
-                SELECT lane_key || ' ' || state || ' ' || coalesce(slack_retry_block, 'open')
+                SELECT lane_key || ' ' || state || ' ' || coalesce(slack_retry_block, 'open') || ' ' || seen
                 FROM agent_action WHERE workspace_id = 983101 ORDER BY lane_key
                 """))
-                .containsExactly("new ADMITTED open", "started EXECUTING INELIGIBLE", "waiting ADMITTED INELIGIBLE");
+                .containsExactly(
+                        "new ADMITTED open NOTHING",
+                        "started EXECUTING INELIGIBLE UNKNOWN",
+                        "waiting ADMITTED INELIGIBLE UNKNOWN");
     }
 }

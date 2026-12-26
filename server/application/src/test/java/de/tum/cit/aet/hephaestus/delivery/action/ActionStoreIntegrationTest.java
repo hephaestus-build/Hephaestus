@@ -905,12 +905,16 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private ActionStore.Claim unansweredSlackWrite(String type) {
+        return loseSlackReceipt(firstSlackWrite(type, 8));
+    }
+
+    private ActionStore.Claim firstSlackWrite(String type, int maxAttempts) {
         String key = "slack_reply:" + UUID.randomUUID();
         var body = JsonNodeFactory.instance
                 .objectNode()
                 .put("turnId", UUID.randomUUID().toString());
         body.putObject("reply").put("team", "T1").put("channel", "D1").put("kind", type);
-        var first = store.start(
+        return store.start(
                         ActionRequest.keyedByIdempotency(
                                 ActionKind.SLACK_POST,
                                 workspace(),
@@ -918,10 +922,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                                 key,
                                 body,
                                 new ActionRequest.Options(
-                                        null, 8, null, null, new RestoreScope.SourceTime(Instant.now()))),
+                                        null, maxAttempts, null, null, new RestoreScope.SourceTime(Instant.now()))),
                         LEASE)
                 .orElseThrow();
-        return loseSlackReceipt(first);
     }
 
     private ActionStore.Claim loseSlackReceipt(ActionStore.Claim write) {
@@ -933,6 +936,47 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private void reportEmptyHistory(ActionStore.Claim read) {
         assertThat(read.writeStarted()).isTrue();
         store.settle(read, new ActionResult.Absent(Duration.ZERO, true), ActionStoreIntegrationTest::ignore);
+    }
+
+    @Test
+    void shouldFailARefusedFirstSlackPost() {
+        var first = firstSlackWrite("ANSWER", 3);
+        assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
+        store.settle(first, new ActionResult.Failed(ActionStopReason.REJECTED), ActionStoreIntegrationTest::ignore);
+
+        assertThat(row(first.id()))
+                .containsEntry("state", "FAILED")
+                .containsEntry("stop_reason", "REJECTED")
+                .containsEntry("seen", "NOTHING");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTellTheOwnerOnceWhenTheLastSlackAttemptIsRefusedOrLosesItsLease(boolean refused) {
+        var read = loseSlackReceipt(firstSlackWrite("ANSWER", 3));
+        reportEmptyHistory(read);
+        var second = store.claim(read.id(), LEASE, admission()).orElseThrow();
+        var ended = new ArrayList<ActionEnded>();
+        if (refused) {
+            assertThat(store.beginWrite(second, MARGIN, () -> true, () -> true)).isTrue();
+            store.settle(second, new ActionResult.Failed(ActionStopReason.REJECTED), ended::add);
+        } else {
+            assertThat(second.writeStarted()).isFalse();
+            expireLease(second.id());
+            assertThat(store.findStale(1000, admission())).contains(second.id());
+            store.endStale(second.id(), admission(), ended::add);
+        }
+        assertThat(store.settle(second, new ActionResult.Done("late"), ended::add))
+                .isEmpty();
+        assertThat(ended).singleElement().satisfies(end -> {
+            assertThat(end.id()).isEqualTo(second.id());
+            assertThat(end.state()).isEqualTo(ActionState.UNCERTAIN);
+            assertThat(end.reason()).isEqualTo(ActionStopReason.WRITE_UNCONFIRMED);
+        });
+        assertThat(row(second.id()))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("stop_reason", "WRITE_UNCONFIRMED")
+                .containsEntry("seen", "UNKNOWN");
     }
 
     @Test
@@ -1098,8 +1142,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Every pair of states, so the trigger and {@link ActionState} cannot drift apart. A plain write never enters
-     * EXECUTING: only a claim does, because a claim takes the next epoch. Nor does it end an action that has not
-     * started: only a restore check does ({@code RestoreReconcileTest}).
+     * EXECUTING because only a claim takes the next epoch. A restore check or withdrawal of a reserved Slack post
+     * can end an admitted action as uncertain. This table uses an action with neither condition.
      */
     @Test
     void shouldRefuseInDatabaseEveryTransitionThatTheStateTableRefuses() {
@@ -1724,7 +1768,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     private Map<String, @Nullable Object> row(UUID id) {
         return jdbc.queryForMap(
-                "SELECT state, stop_reason, readback_ref, payload::text AS payload, attempts, write_started_at,"
+                "SELECT state, stop_reason, seen, readback_ref, payload::text AS payload, attempts, write_started_at,"
                         + " expires_at, next_attempt_at FROM agent_action WHERE id = ?",
                 id);
     }

@@ -442,6 +442,7 @@ class ActionStore {
                 row.getUpdatedAt(),
                 Wanted.valueOf(row.getWanted()),
                 row.getUnproven(),
+                row.getRepeated(),
                 row.getReceipt());
     }
 
@@ -453,6 +454,10 @@ class ActionStore {
         return withdraw(workspaceId, actions.lockKeyPrefixToWithdraw(workspaceId, prefix));
     }
 
+    /**
+     * Does not notify the owner of an uncertain end here. For Slack replies the caller withdraws only removals.
+     * {@link SlackAnswerDeletions} withdraws reserved posts and tells their owner about each end.
+     */
     private Withdrawal withdraw(long workspaceId, List<AgentActionRepository.WithdrawnRow> found) {
         var live = found.stream().filter(row -> !row.getEnded()).toList();
         if (!live.isEmpty())
