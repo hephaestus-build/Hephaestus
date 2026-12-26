@@ -537,7 +537,7 @@ void test("judges the changelogs added since the latest release tag", (context) 
 	assert.match(tagged.stdout, /New changelogs since v1\.0\.0: .*3_changelog\.xml\./u);
 	assert.match(
 		stopped.stdout,
-		/::warning::Mechanical N-on-N\+1 coverage is off for this release, because it stops every role: #### 🔴 Stop every role for the account name upgrade/u,
+		/^::warning::Mechanical N-on-N\+1 coverage is off for this release, because it stops every role: Stop every role for the account name upgrade$/mu,
 	);
 	assert.match(stopped.stdout, /3_changelog\.xml change set 3-1: dropColumn account\.name/u);
 });

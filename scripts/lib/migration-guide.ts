@@ -76,6 +76,13 @@ export function stopEveryRoleEntries(
 		: headings;
 }
 
+/**
+ * The entries as the text of a workflow annotation, without the Markdown and the emoji before the words. The GitHub
+ * runner cuts its copy of an annotation at a fixed length, and it crashes if that splits a character of two UTF-16 units.
+ */
+export const stopEveryRoleAnnotation = (entries: readonly string[]): string =>
+	entries.map((entry) => entry.replace(/^\P{L}+/u, "")).join("; ");
+
 export function renderMigrationGuide(migration: string): string {
 	const sections = migrationGuideSections(migration);
 	const starts = sections.filter((section) => section.heading === "### Next release");
