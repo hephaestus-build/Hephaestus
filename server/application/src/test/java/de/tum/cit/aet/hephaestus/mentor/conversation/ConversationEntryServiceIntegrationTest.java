@@ -4,9 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -104,7 +105,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationPersonDataCatalog personDataCatalog;
 
     @Autowired
-    private AccountConversationExport accountExport;
+    private ConversationExportAdapter accountExport;
 
     private Workspace workspace;
     private Conversation main;
@@ -925,7 +926,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(accountExport.messages(developerAccountId))
                 .filteredOn(message -> message.conversationId().equals(main.getId())
                         && message.author().equals("ANSWER"))
-                .extracting(AccountConversationExport.Message::text)
+                .extracting(ConversationExportAdapter.Message::text)
                 .containsExactly("Reword the title.", "");
         List<JsonNode> exported = exported("conversation_entry");
 
@@ -1239,7 +1240,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .findFirst()
                 .orElseThrow();
         PersonScope scope = new PersonScope(developerAccountId, List.of(), List.of());
-        return store.export(store.select(scope), scope);
+        return PersonDataBundles.records(store, store.select(scope), scope);
     }
 
     private ConversationTurnService.Submission slackQuestion(String text, String ts) {

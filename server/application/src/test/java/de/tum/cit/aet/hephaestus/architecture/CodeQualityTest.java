@@ -94,9 +94,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // One ordered refusal chain: the first refusal wins. The chain needs about 17 separate facts.
                     // Grouping the approval and currentness reads into beans of their own would still leave it over.
                     "FeedbackGate",
-                    // One operation: it reads each allowlisted section of the export bundle from that section's own
-                    // source.
-                    "ExportBundleAssembler",
                     // The GitLab twin of GitHubDataSyncService: each repository sync step needs its own service.
                     "GitLabRepositorySync");
 

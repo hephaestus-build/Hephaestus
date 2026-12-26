@@ -557,7 +557,7 @@ public class ConversationTurnService {
         if (appended.isEmpty()) {
             return false;
         }
-        redaction.holdSources(turn);
+        boolean sourcesAvailable = redaction.holdSources(turn);
         Conversation conversation = entryService.lockWithTree(turn.getWorkspaceId(), turn.getConversationId());
         // A redaction locks this tree first, so the question cannot be erased after this read.
         ConversationEntry question = entries.findStimulus(turn.getWorkspaceId(), turn.getId());
@@ -587,7 +587,7 @@ public class ConversationTurnService {
         }
         entryService.appended(conversation, inserted);
         // Under the tree's lock, a redaction commits before this check, or after these rows and finds them.
-        return redaction.eraseStaleCopies(turn, inserted);
+        return redaction.eraseStaleCopies(turn, inserted, sourcesAvailable);
     }
 
     /**

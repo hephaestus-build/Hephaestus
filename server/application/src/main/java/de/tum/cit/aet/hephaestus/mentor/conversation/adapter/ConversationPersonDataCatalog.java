@@ -42,7 +42,7 @@ import tools.jackson.databind.ObjectMapper;
     ConversationPersonDataCatalog.SUPPORT_SHARE,
     ConversationPersonDataCatalog.SUPPORT_SHARE_RECEIVED
 })
-public class ConversationPersonDataCatalog implements PersonDataCatalog {
+public class ConversationPersonDataCatalog implements PersonDataCatalog.MentorStores {
 
     /** The person's conversations: the account's main conversations and their threads. */
     static final String OWN_CONVERSATIONS = "SELECT c.id FROM conversation c WHERE c.account_id = :account";

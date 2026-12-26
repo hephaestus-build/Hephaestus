@@ -1548,7 +1548,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var selected = store.select(person);
         assertThat(selected.rows()).hasSize(2);
         assertThat(evidence.catalog().jobsContaining(person)).containsExactlyInAnyOrder(first.getId(), second.getId());
-        assertThat(mapper.writeValueAsString(store.export(selected, person)))
+        assertThat(mapper.writeValueAsString(PersonDataBundles.records(store, selected, person)))
                 .doesNotContain("COPIED-PROFILE", "authorLogin", "authorName");
         try {
             // The erasure waits for no server: the copies are erased in PostgreSQL when it returns.

@@ -696,6 +696,31 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseAnObservationMarkedBeforeHandoffOrBeforeTheAnswer() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var prepared = prepare(member, ask(member, evidence()));
+        markObservation();
+        assertThat(handoff(prepared)).isFalse();
+        assertThat(render(member, prepared.running()).situation()).doesNotContain(SUMMARY);
+
+        jdbc.update("UPDATE result_mark SET removed_at=now(), removal_reason='Checked' WHERE result_id=?", observation);
+        var read = render(member, prepared.running());
+        assertThat(read.situation()).contains(SUMMARY);
+        assertThat(handoff(read)).isTrue();
+        String reply = quoting(read.situation());
+        markObservation();
+        finish(read.running(), reply);
+        assertContextChanged(read.running().getId(), reply);
+    }
+
+    private void markObservation() {
+        jdbc.update(
+                "INSERT INTO result_mark(id,workspace_id,result_id,reason) VALUES(gen_random_uuid(),?,?,'Wrong label')",
+                id(course),
+                observation);
+    }
+
+    @Test
     void shouldHoldTheSubmittedVersionUntilTheHandoffCommits() {
         choose(member, AiChoice.IN_HOUSE_ONLY);
         var prepared = prepare(member, ask(member, evidence()));

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
@@ -83,7 +84,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 .extracting(row -> row.columns().get("id"))
                 .contains(job.toString())
                 .doesNotContain("00000000-0000-0000-0000-000000992112");
-        assertThat(unacknowledgedStore.export(selected, person))
+        assertThat(PersonDataBundles.records(unacknowledgedStore, selected, person))
                 .anySatisfy(row -> assertThat(row.path("id").asString()).isEqualTo(job.toString()));
         assertThatThrownBy(() -> unacknowledgedStore.prepareErasure(selected, person))
                 .isInstanceOf(IllegalStateException.class)
@@ -119,7 +120,7 @@ class AgentPersonDataCatalogDatabaseTest {
         var frozen = stores.stream()
                 .map(store -> new Selected(store, store.select(person)))
                 .toList();
-        frozen.forEach(entry -> entry.store().export(entry.selection(), person));
+        frozen.forEach(entry -> PersonDataBundles.records(entry.store(), entry.selection(), person));
         frozen.forEach(entry -> entry.store().prepareErasure(entry.selection(), person));
         var transactions = new TransactionTemplate(
                 new DataSourceTransactionManager(Objects.requireNonNull(plain.getDataSource())));
@@ -192,7 +193,7 @@ class AgentPersonDataCatalogDatabaseTest {
             VALUES (?,'REPORT_DRAFT','PRODUCT_FEEDBACK_DRAFT',?,1,'CHAT','INSTANCE',?,1,'UNPRICED','UNPRICED','OPEN',
                 clock_timestamp(),clock_timestamp())
             """, call, report, run);
-        assertThat(ledger.export(preview, person)).anySatisfy(row -> {
+        assertThat(PersonDataBundles.records(ledger, preview, person)).anySatisfy(row -> {
             assertThat(row.path("source_id").asString()).isEqualTo(report.toString());
             assertThat(row.path("calls").get(0).path("id").asString()).isEqualTo(call.toString());
         });
