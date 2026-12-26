@@ -161,6 +161,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         "GITHUB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub no longer accepts the connection to Owned",
         "GITHUB,PROVIDER_SUSPENDED,false,/admin/settings,The Hephaestus app for Owned is suspended in GitHub",
         "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
+        "GITHUB,PROVIDER_REFUSED,false,/admin/integrations/scm,GitHub refuses the Hephaestus app for Owned",
+        "GITHUB,PROVIDER_REFUSED,true,/admin/integrations/scm,Alert closed: GitHub refuses the Hephaestus app for Owned",
         "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned needs a replacement",
         "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned needs a replacement",
         "GITLAB,CREDENTIAL_SHARED,false,/admin/integrations/scm,Another workspace uses the GitLab token for Owned",
@@ -199,6 +201,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "GITHUB,CREDENTIAL_REFUSED,Nothing syncs from GitHub while it refuses the token. Replace the token.",
+        "GITHUB,PROVIDER_REFUSED,'In GitHub, check that the organization or account allows the app and the IP address of the Hephaestus server. If it allows both, the server log helps to find the reason. Ask the operator of your Hephaestus instance to fix it.'",
         "GITLAB,CREDENTIAL_EXPIRING,Hephaestus has no new token for GitLab. Replace the token.",
         "GITLAB,CREDENTIAL_SHARED,'Another workspace uses the same GitLab token, so Hephaestus does not renew it. Create a separate one for this workspace in GitLab. Replace the token.'",
         "GITLAB,WEBHOOK_UNAVAILABLE,'so some changes may show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.'",
@@ -310,7 +313,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static ConnectionProblemAction actionOf(IntegrationKind kind, ConnectionProblemType problem) {
         ConnectionConfig config = switch (kind) {
             case GITHUB ->
-                problem == ConnectionProblemType.PROVIDER_SUSPENDED
+                problem == ConnectionProblemType.PROVIDER_SUSPENDED || problem == ConnectionProblemType.PROVIDER_REFUSED
                         ? new GitHubAppConfig(100L, null)
                         : new GitHubPatConfig(null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798225200000-1" author="hephaestus">
+        <comment>A connection can report that the provider refuses the installed app for a reason other than a suspension.</comment>
+        <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.connection DROP CONSTRAINT ck_connection_problems;
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_problems CHECK (
+    jsonb_typeof(problems) = 'object' AND problems - ARRAY[
+        'PROVIDER_SUSPENDED', 'PROVIDER_REFUSED', 'CREDENTIAL_REFUSED', 'CREDENTIAL_SHARED', 'CREDENTIAL_EXPIRING',
+        'WEBHOOK_UNAVAILABLE', 'WEBHOOK_AT_OTHER_ADDRESS', 'WEBHOOK_CONNECTION_ERROR', 'WEBHOOK_HTTP_ERROR']::text[] = '{}'::jsonb
+    -- In strict mode, a value that is no object, or has no revision, makes the comparison unknown.
+    AND NOT jsonb_path_exists(problems,
+        'strict $.* ? (@.revision.type() != "number" || (@.revision.type() == "number") is unknown)', '{}', true));
+]]></sql>
+        <rollback>
+            <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.connection DROP CONSTRAINT ck_connection_problems;
+-- The previous release does not know this problem, and it cannot read a row that names it.
+UPDATE public.connection SET problems = problems - 'PROVIDER_REFUSED' WHERE problems -> 'PROVIDER_REFUSED' IS NOT NULL;
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_problems CHECK (
+    jsonb_typeof(problems) = 'object' AND problems - ARRAY[
+        'PROVIDER_SUSPENDED', 'CREDENTIAL_REFUSED', 'CREDENTIAL_SHARED', 'CREDENTIAL_EXPIRING',
+        'WEBHOOK_UNAVAILABLE', 'WEBHOOK_AT_OTHER_ADDRESS', 'WEBHOOK_CONNECTION_ERROR', 'WEBHOOK_HTTP_ERROR']::text[] = '{}'::jsonb
+    -- In strict mode, a value that is no object, or has no revision, makes the comparison unknown.
+    AND NOT jsonb_path_exists(problems,
+        'strict $.* ? (@.revision.type() != "number" || (@.revision.type() == "number") is unknown)', '{}', true));
+
+-- The previous release cannot read an alert that names this problem. A refused credential also stops the sync.
+UPDATE event_publication
+SET serialized_event = replace(serialized_event, '"problem":"PROVIDER_REFUSED"', '"problem":"CREDENTIAL_REFUSED"')
+WHERE serialized_event LIKE '%"problem":"PROVIDER_REFUSED"%';
+ALTER TABLE agent_action DISABLE TRIGGER agent_action_lifecycle;
+UPDATE agent_action SET payload = jsonb_set(payload, '{event,change,problem}', '"CREDENTIAL_REFUSED"')
+WHERE kind = 'EMAIL' AND payload #>> '{event,change,problem}' = 'PROVIDER_REFUSED';
+ALTER TABLE agent_action ENABLE TRIGGER agent_action_lifecycle;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
