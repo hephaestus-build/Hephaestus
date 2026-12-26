@@ -62,8 +62,8 @@ public interface RecordedConnections {
 
     /**
      * The messages that stay stored after the provider removed the connection, until their erasure or a reconnect. It
-     * serves only the erasure, the retention, the export and the changes of stored messages. New messages use {@link
-     * ActiveConnections.MessageTeams}.
+     * serves the erasure, the retention, the export and the changes of stored messages. No answer permits to store a new
+     * message: that needs {@link ActiveConnections.MessageTeams}.
      */
     @NamedInterface(name = "connection", propagate = false)
     interface MessageHistory {
@@ -76,7 +76,7 @@ public interface RecordedConnections {
          */
         Optional<Long> findStoredWorkspaceId(String teamId);
 
-        /** For each team, the workspaces that ever had a connection to it. A team without one is absent. */
+        /** For each team, the workspaces that ever had a connection to it, also after the erasure. Others are absent. */
         Map<String, List<Long>> findWorkspaceIdsByTeam(Collection<String> teamIds);
 
         /** The installation default applies when no connection holds messages or the connection has no override. */
