@@ -62,7 +62,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -2130,6 +2129,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var first = executor.submit(() -> requests.request(item.workspaceId(), item.itemId(), account));
             awaitLatch(read.reading());
             var second = requests.request(item.workspaceId(), item.itemId(), account);
+            // Keep the winning request queued past the wait so the duplicate check decides the race.
+            outsideRequestCooldown(item.workspaceId(), Objects.requireNonNull(second.reviewId()));
             read.release().countDown();
             var overtaken = first.get(30, TimeUnit.SECONDS);
 
@@ -4083,7 +4084,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         "SELECT count(*) FROM review_practice WHERE review_id = ?", Integer.class, measured.value()))
                 .isEqualTo(practices);
         assertThat(service.cancel(workspace, measured.value())).isTrue();
+        outsideRequestCooldown(workspace, measured.value());
         return measured.statements();
+    }
+
+    private void outsideRequestCooldown(long workspaceId, UUID reviewId) {
+        assertThat(jdbc.update(
+                        "UPDATE review SET created_at = created_at - interval '16 minutes' WHERE workspace_id = ? AND id = ?",
+                        workspaceId,
+                        reviewId))
+                .isOne();
     }
 
     private void addPractice(Prepared prepared, int number) {
@@ -6056,6 +6066,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var closesAt = clock.instant().plus(Duration.ofMinutes(30));
             assertWaitingUntil(pushed, closesAt);
 
+            // The request wait has ended, but the push still waits for the 30-minute quiet window.
+            advance(Duration.ofMinutes(16));
             var requested = requestFromWeb(prepared, requester);
 
             assertThat(itemReviews(prepared))
@@ -7220,9 +7232,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         connections,
                         WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
                         url);
-        PracticeSettingsFixtures.row(jdbc, workspace.getId());
-        FeedbackSettingsFixtures.row(jdbc, workspace.getId());
-        ReviewSettingsFixtures.row(jdbc, workspace.getId());
+        WorkspaceTestFixtures.insertSettings(jdbc, workspace.getId());
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

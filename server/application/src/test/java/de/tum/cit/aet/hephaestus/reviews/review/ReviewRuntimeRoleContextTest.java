@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceReviewRepositor
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -73,6 +74,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             WorkspaceCommands.class,
             MonitoredRepositoryQuery.class,
             MembershipReviewSelection.class,
+            ReviewScopeModes.class,
             HistoryCustodyQuery.class,
             TeamAiReviewCheck.class,
             ReviewPracticeQueries.class,

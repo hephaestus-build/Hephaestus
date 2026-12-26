@@ -61,8 +61,11 @@ class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
     void shouldLimitPreviewsAndSubmissionsOfOneAccountAndLetThePluginReadWhenToRetry() {
         var host = new HostSessionClient(http, cookieName);
         var rows = new TeamProjectRows(jdbc);
-        var course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "limit-" + UUID.randomUUID().toString().substring(0, 8)));
+        var course = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "limit-" + UUID.randomUUID().toString().substring(0, 8)));
         long workspaceId = Objects.requireNonNull(course.getId());
         rows.teamMentoring(workspaceId, true);
         String cookie = host.signIn("host-limited");
@@ -114,8 +117,11 @@ class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
     void shouldLimitTheReviewRequestsOfOneAccountTogetherWithThoseFromTheApp() {
         var host = new HostSessionClient(http, cookieName);
         var rows = new TeamProjectRows(jdbc);
-        var course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "limit-" + UUID.randomUUID().toString().substring(0, 8)));
+        var course = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "limit-" + UUID.randomUUID().toString().substring(0, 8)));
         long workspaceId = Objects.requireNonNull(course.getId());
         rows.teamMentoring(workspaceId, true);
         String cookie = host.signIn("host-reviews-limited");
@@ -154,8 +160,11 @@ class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
     void shouldLimitTheReviewReadsOfOneAccountAndLetThePluginReadWhenToRetry() {
         var host = new HostSessionClient(http, cookieName);
         var rows = new TeamProjectRows(jdbc);
-        var course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "limit-" + UUID.randomUUID().toString().substring(0, 8)));
+        var course = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "limit-" + UUID.randomUUID().toString().substring(0, 8)));
         long workspaceId = Objects.requireNonNull(course.getId());
         rows.teamMentoring(workspaceId, true);
         String cookie = host.signIn("host-review-reads-limited");
@@ -187,8 +196,11 @@ class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
     void shouldLimitTheTeamReadsOfOneAccountWithTheBudgetOfHostReads() {
         var host = new HostSessionClient(http, cookieName);
         var rows = new TeamProjectRows(jdbc);
-        var course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "limit-" + UUID.randomUUID().toString().substring(0, 8)));
+        var course = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "limit-" + UUID.randomUUID().toString().substring(0, 8)));
         long workspaceId = Objects.requireNonNull(course.getId());
         rows.teamMentoring(workspaceId, true);
         String cookie = host.signIn("host-team-reads-limited");

@@ -8,10 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
@@ -238,16 +235,14 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldEndThePersonalSpaceAndKeepOnlyATokenOfItsAddressWhenTheAccountIsErased() {
         UUID conversation = PersonalSpaceFixtures.insertFinishedTurn(jdbc, spaceId, ownerId);
-        var team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-beside-the-space"));
+        var team = WorkspaceTestFixtures.saveWithSettings(
+                workspaces, jdbc, WorkspaceTestFixtures.activeWorkspace("team-beside-the-space"));
         String teamSlug = team.getWorkspaceSlug();
         assertThat(reserved(slug)).isTrue();
         // An audit row holds its workspace: its key has no delete action, so the teardown must remove it.
         long spaceTrail = auditRow(spaceId);
         long teamTrail = auditRow(team.getId());
         var databaseOwner = PostgreSQLTestContainer.ownerJdbc();
-        PracticeSettingsFixtures.row(jdbc, team.getId());
-        FeedbackSettingsFixtures.row(jdbc, team.getId());
-        ReviewSettingsFixtures.row(jdbc, team.getId());
 
         personDataService.eraseForAccount(ownerId);
 

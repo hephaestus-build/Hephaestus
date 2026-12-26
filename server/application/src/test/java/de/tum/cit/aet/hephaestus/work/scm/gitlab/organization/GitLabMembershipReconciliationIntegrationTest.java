@@ -338,7 +338,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL);
         workspace.setOrganizationId(course.getId());
-        workspace = workspaces.save(workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaces, jdbc, workspace);
         connectToGroup(COURSE_ID);
         owner = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitLab));
         membershipService.createMembership(workspace, ensureAccount(owner), WorkspaceRole.OWNER);
@@ -872,7 +872,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNativeId(7002L);
         monitor.setWorkspace(workspace);
         monitors.save(monitor);
-        ReviewSettingsFixtures.row(jdbc, workspace.getId());
         var reviewWorkspace = ReviewSettingsFixtures.replace(
                 reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),
@@ -1575,6 +1574,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
         Workspace other = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("course/other"), GITLAB_URL);
+        WorkspaceTestFixtures.insertSettings(jdbc, other.getId());
         long ancestorAccount = ensureAccount(users.findById(userId(ANCESTOR)).orElseThrow());
         membershipService.createMembership(other, ancestorAccount, WorkspaceRole.MEMBER);
 
