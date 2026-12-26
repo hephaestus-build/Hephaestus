@@ -1051,3 +1051,70 @@ it.each(["release", "override/acknowledgement"])(
 		);
 	},
 );
+
+function openWaitingPractice() {
+	const waiting = { ...savedPractice, state: "UPDATE_WAITING" } satisfies CatalogPractice;
+	mockCatalog({ practices: [waiting] });
+	servePractice(waiting);
+	server.use(http.get(`${PRACTICE_PATH}/release`, () => HttpResponse.json(release)));
+	renderRouteAt("/admin/catalog?detail=practice-edit:describe-what-and-why");
+}
+
+it("blocks both release decisions during a definition save", async () => {
+	const response = deferred<Response>();
+	openWaitingPractice();
+	server.use(http.put(PRACTICE_PATH, async () => response.promise));
+	const group = await screen.findByRole(
+		"radiogroup",
+		{ name: "Use a version for Review criteria" },
+		ROUTE_RENDER_WAIT,
+	);
+	fireEvent.click(within(group).getByRole("radio", { name: "Proposed" }));
+	fireEvent.change(screen.getByRole("textbox", { name: /Name/u }), {
+		target: { value: "Edited here" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+	try {
+		await screen.findByRole("button", { name: "Saving…" });
+		for (const name of ["Accept selected fields", "Decline this update"]) {
+			expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
+		}
+	} finally {
+		response.resolve(HttpResponse.json(savedPractice));
+	}
+});
+
+it("blocks saving while declining a release", async () => {
+	const response = deferred<Response>();
+	openWaitingPractice();
+	server.use(http.put(`${PRACTICE_PATH}/override/acknowledgement`, async () => response.promise));
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Decline this update" }, ROUTE_RENDER_WAIT),
+	);
+	try {
+		await screen.findByRole("button", { name: "Declining update…" });
+		expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
+	} finally {
+		response.resolve(HttpResponse.json(savedPractice));
+	}
+});
+
+it("reloads the fields when retrying a failed clean refresh", async () => {
+	openWaitingPractice();
+	server.use(
+		http.put(`${PRACTICE_PATH}/override/acknowledgement`, () => {
+			servePractice({
+				...savedPractice,
+				etag: "tag-2",
+				definition: { ...definition, name: "Latest catalog name" },
+			});
+			server.use(http.get(PRACTICE_PATH, outage, { once: true }));
+			return HttpResponse.json({ status: 412 }, { status: 412 });
+		}),
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Decline this update" }, ROUTE_RENDER_WAIT),
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Continue with your draft" }));
+	await screen.findByDisplayValue("Latest catalog name");
+});

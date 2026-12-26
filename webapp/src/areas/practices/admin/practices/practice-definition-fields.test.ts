@@ -28,3 +28,14 @@ it.each(Object.entries(changes))("shows a change to %s in both comparisons", (_n
 	expect(definitionFieldText(offered, field)).not.toBe(definitionFieldText(base, field));
 	expect(preview(offered)).not.toStrictEqual(preview(base));
 });
+
+it("names known scan sources in the instance default and keeps unknown identifiers", () => {
+	const sources = [
+		{ source: "scm.repository.tree", need: "COMPLETE" },
+		{ source: "other.source", need: "OPTIONAL" },
+	] satisfies PracticeDefinition["reads"]["sources"];
+	const fields = preview({ ...base, scan: { ...scan, reads: { ...reads, sources } } });
+	const value = fields.find((field) => field.label === "Repository reviews")?.value;
+	expect(value).toContain("Repository files and history (required in full)");
+	expect(value).toContain("other.source (optional)");
+});

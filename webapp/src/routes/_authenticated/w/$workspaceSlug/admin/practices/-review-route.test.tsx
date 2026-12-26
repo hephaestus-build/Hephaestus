@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -1279,4 +1279,25 @@ it("starts with fresh choices when switching between cached workspaces", async (
 	await screen.findByText("1 practice selected");
 	await change("other");
 	expect(screen.queryByText("1 practice selected")).toBeNull();
+});
+
+it("restores the saved time between reviews after a refused change", async () => {
+	const patch = vi.fn();
+	stubWorkspace([
+		http.patch<PathParams, UpdatePracticeReviewSettingsRequest>(
+			"*/workspaces/:workspaceSlug/practices/review-settings",
+			async ({ request }) => {
+				patch(await request.json());
+				return HttpResponse.json({ status: 500 }, { status: 500 });
+			},
+		),
+	]);
+	renderRouteAt("/w/acme/admin/practices/review?section=automated-review");
+	const label = { name: "Time between reviews (minutes)" };
+	const field = await screen.findByRole("textbox", label, ROUTE_RENDER_WAIT);
+	expect(field).toHaveProperty("value", "30");
+	fireEvent.change(field, { target: { value: "99" } });
+	fireEvent.blur(field);
+	await waitFor(() => expect(patch).toHaveBeenCalledWith({ cooldownMinutes: 99 }));
+	await waitFor(() => expect(screen.getByRole("textbox", label)).toHaveProperty("value", "30"));
 });

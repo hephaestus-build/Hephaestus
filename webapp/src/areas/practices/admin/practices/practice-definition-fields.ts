@@ -124,19 +124,28 @@ export function readLines(
 
 /** What a practice does in a repository review. One about the repository itself chooses no files. */
 export function scanLines(scan: ScanDefinition | null, itemKind?: string): string[] {
-	if (scan === null && itemKind === ITEM_KIND.repository) {
+	if (itemKind === ITEM_KIND.repository) {
 		return ["Judges the repository itself"];
 	}
 	if (scan === null) {
 		return ["Not used in repository reviews"];
 	}
 	return [
-		`Item kind: ${scan.itemKind}`,
-		...readLines(scan.reads),
 		`Include: ${scan.include.join(", ")}`,
 		...(scan.exclude.length > 0 ? [`Exclude: ${scan.exclude.join(", ")}`] : []),
 		...(scan.context.length > 0 ? [`Context: ${scan.context.join(", ")}`] : []),
 	];
+}
+
+export function scanComparisonLines(
+	scan: ScanDefinition | null,
+	itemKind?: string,
+	sourceLabel?: (source: string) => string,
+): string[] {
+	if (scan === null) {
+		return scanLines(scan, itemKind);
+	}
+	return [`Item kind: ${scan.itemKind}`, ...readLines(scan.reads, sourceLabel), ...scanLines(scan)];
 }
 
 export function definitionFieldText(
@@ -174,7 +183,7 @@ export function definitionFieldText(
 			return appliesWhenLines(definition.appliesWhen).join("\n");
 		}
 		case "SCAN": {
-			return scanLines(definition.scan).join("\n");
+			return scanComparisonLines(definition.scan).join("\n");
 		}
 		case "READS": {
 			return readLines(definition.reads).join("\n");

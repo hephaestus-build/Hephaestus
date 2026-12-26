@@ -350,8 +350,8 @@ function LoadedCatalogPracticeEditor({
 			releaseReview={releaseReview}
 			refreshAlert={refreshAlert}
 			conflict={conflict && !refreshingBase}
-			onContinueWithDraft={() => {
-				void refreshBase(true);
+			onContinueWithDraft={(dirty) => {
+				void refreshBase(dirty);
 			}}
 			onUseHephaestusVersion={() => {
 				setConflict(false);

@@ -12,7 +12,7 @@ import {
 import {
 	definitionFieldText,
 	readLines,
-	scanLines,
+	scanComparisonLines,
 } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { humanizeToken } from "@/lib/humanize";
@@ -75,7 +75,7 @@ export function practiceVersionFields(
 		{ label: "Script", value: shipped.script ?? "Built-in", mono: shipped.script !== null },
 		{
 			label: "Repository reviews",
-			value: scanLines(scan, itemKind).join("\n"),
+			value: scanComparisonLines(scan, itemKind, sourceLabel).join("\n"),
 		},
 		{
 			label: "Line notes",
