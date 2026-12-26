@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { ExternalDelivery, InstanceSettings, PersonDataRequest } from "@/api/types.gen";
+import type { ExternalDelivery, SilentMode, PersonDataRequest } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
 import { server } from "@/mocks/server";
@@ -63,8 +63,8 @@ async function erase(choice?: string, action = "Erase data") {
 beforeEach(() => {
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
-		http.get("*/admin/settings", () =>
-			HttpResponse.json({ silentModeEngaged: false, etag: '"0"' }),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ engaged: false, etag: '"0"' }),
 		),
 	);
 });
@@ -146,8 +146,8 @@ describe("instance person data delivery", () => {
 	beforeEach(() => {
 		server.use(
 			http.get("*/workspaces", () => HttpResponse.json([])),
-			http.get("*/admin/settings", () =>
-				HttpResponse.json({ etag: "1", silentModeEngaged: false } satisfies InstanceSettings),
+			http.get("*/admin/settings/silent-mode", () =>
+				HttpResponse.json({ etag: "1", engaged: false } satisfies SilentMode),
 			),
 			http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 		);

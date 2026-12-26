@@ -4,13 +4,13 @@ import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftReportRunFixture;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -26,7 +26,7 @@ abstract class AbstractProductFeedbackFilingIntegrationTest extends BaseIntegrat
     protected ProductFeedbackIssueUpdates updates;
 
     @Autowired
-    private InstanceSettingsService instanceSettings;
+    private JdbcTemplate database;
 
     /** Another class in the database may leave Silent Mode on, which holds every email and every report. */
     @BeforeEach
@@ -36,13 +36,6 @@ abstract class AbstractProductFeedbackFilingIntegrationTest extends BaseIntegrat
     }
 
     protected void setSilentMode(boolean engaged) {
-        var current = instanceSettings.get();
-        if (current.isSilentModeEngaged() != engaged) {
-            instanceSettings.updateSilentMode(
-                    engaged,
-                    engaged ? "product feedback test" : null,
-                    null,
-                    EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
+        SilentModeRows.set(database, engaged);
     }
 }

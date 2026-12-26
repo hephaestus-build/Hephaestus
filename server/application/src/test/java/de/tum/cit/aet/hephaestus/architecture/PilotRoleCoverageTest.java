@@ -52,7 +52,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.settings.InstanceSettingsService",
             "operations.settings.OperatorStatementService",
             "operations.settings.PublicUsagePolicyService",
-            "operations.settings.SettingsAccountErasureAdapter",
             "operations.configuration.ConfigurationReadinessEvaluator",
             "operations.release.RunningRelease",
             "operations.feature.FeatureFlagController",

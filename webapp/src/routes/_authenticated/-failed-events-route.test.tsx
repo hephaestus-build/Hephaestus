@@ -329,8 +329,8 @@ describe("integrations overview", () => {
 describe("instance failed events route", () => {
 	beforeEach(() => {
 		server.use(
-			http.get("*/admin/settings", () =>
-				HttpResponse.json({ silentModeEngaged: false, etag: '"0"' }),
+			http.get("*/admin/settings/silent-mode", () =>
+				HttpResponse.json({ engaged: false, etag: '"0"' }),
 			),
 		);
 	});

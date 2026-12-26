@@ -16,9 +16,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * PersonDataRecovery runs at the first phase and refuses to run with background work enabled. Thus the recovery
- * server never schedules ActionExecutor.runDue. The holds commit before readiness, so the first scheduled claim
- * on the normal server sees the restored actions marked for checks. A backup without a public address also holds
- * provider changes, because the first start of the normal server would otherwise tie it to its own address.
+ * server never schedules ActionExecutor.runDue. One transaction raises the hold of sends, turns silent mode on and
+ * holds the provider changes. It commits before readiness, so the first scheduled claim on the normal server sees the
+ * restored actions marked for checks. A backup without a public address also holds provider changes, because the first
+ * start of the normal server would otherwise tie it to its own address.
  */
 @Component
 @Profile("erasure-recovery")
@@ -42,11 +43,9 @@ public final class RestoreBarrierEngagement implements SmartLifecycle {
     @Override
     public void start() {
         var raised = Objects.requireNonNull(transactions.execute(status -> {
-            var instance = settings.get();
-            var restorePoint =
-                    Objects.requireNonNull(instance.getRestorePoint(), "Recovery did not record the restore point");
+            var restorePoint = Objects.requireNonNull(
+                    settings.get().getRestorePoint(), "Recovery did not record the restore point");
             var hold = barrier.raiseForRestore(restorePoint, adapters);
-            if (!instance.isSilentModeEngaged()) settings.updateSilentMode(true, "Database restore", null, null);
             addresses.holdIfAddressMissing();
             return hold;
         }));

@@ -11,11 +11,7 @@ erDiagram
 
     InstanceSetting {
         BIGINT id PK
-        BOOLEAN silent_mode_engaged "NOT NULL"
-        VARCHAR(500) silent_mode_reason
-        TIMESTAMPTZ silent_mode_changed_at
         BIGINT version "NOT NULL"
-        BIGINT silent_mode_changed_by_account_id FK
         BOOLEAN public_usage_allowed
         JSONB public_usage_withdrawn "NOT NULL"
         VARCHAR(200) operator_name
@@ -179,7 +175,6 @@ erDiagram
     ProductFeedback ||--|| ProductFeedbackFiling : has
 
     %% One-to-Many relationships
-    Account ||--o{ InstanceSetting : has
     Account ||--o{ ProductFeedback : account_id
     Account ||--o{ ProductFeedback : resolved_by_account_id
     Workspace ||--o{ ProductFeedback : has

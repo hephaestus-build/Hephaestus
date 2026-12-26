@@ -1,7 +1,7 @@
 import { Volume2, VolumeX } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { SilentMode } from "@/api/types.gen";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -42,11 +42,11 @@ const RELEASE_CONFIRM_WORD = "turn off";
 
 export interface SilentModeCardProps {
 	/** Undefined when it is not read, for example because the read fails. Silent mode can be turned on without it, and not turned off. */
-	settings: InstanceSettings | undefined;
-	/** The first read of the settings has not answered yet. */
+	silentMode: SilentMode | undefined;
+	/** The first read has not answered yet. */
 	reading?: boolean;
 	pending: boolean;
-	/** The settings are the last known ones: the latest read failed. */
+	/** The state is the last known one: the latest read failed. */
 	releaseDisabled?: boolean;
 	/** Call `onSaved` when silent mode is on: the dialog closes. After a failure it stays, with the typed reason. */
 	onEngage: (reason: string | undefined, onSaved: () => void) => void;
@@ -55,14 +55,14 @@ export interface SilentModeCardProps {
 }
 
 export function SilentModeCard({
-	settings,
+	silentMode,
 	reading = false,
 	pending,
 	releaseDisabled = false,
 	onEngage,
 	onRelease,
 }: SilentModeCardProps) {
-	const engaged = settings?.silentModeEngaged ?? false;
+	const engaged = silentMode?.engaged ?? false;
 	const [engageOpen, setEngageOpen] = useState(false);
 	// An admin confirms the state that they saw. When it changes, the dialog closes and they look again.
 	const [releasing, setReleasing] = useState<string>();
@@ -77,7 +77,7 @@ export function SilentModeCard({
 	const openRelease = () => {
 		setConfirmWord("");
 		setMismatch(false);
-		setReleasing(settings?.etag);
+		setReleasing(silentMode?.etag);
 	};
 
 	const confirmRelease = (event: SubmitEvent<HTMLFormElement>) => {
@@ -111,24 +111,24 @@ export function SilentModeCard({
 			</CardHeader>
 			<CardContent className="space-y-2">
 				<div className="flex flex-wrap items-center gap-2">
-					<SilentModeBadge engaged={settings?.silentModeEngaged} reading={reading} />
-					{settings?.silentModeChangedByAccountId != null || settings?.silentModeChangedAt ? (
+					<SilentModeBadge engaged={silentMode?.engaged} reading={reading} />
+					{silentMode?.changedByAccountId != null || silentMode?.changedAt ? (
 						<span className="text-sm text-muted-foreground">
 							{engaged ? "turned on" : "last changed"}
-							{settings.silentModeChangedByAccountId == null
+							{silentMode.changedByAccountId == null
 								? ""
-								: ` by account #${settings.silentModeChangedByAccountId}`}
-							{settings.silentModeChangedAt ? (
+								: ` by account #${silentMode.changedByAccountId}`}
+							{silentMode.changedAt ? (
 								<>
 									{" "}
-									<RelativeTime value={settings.silentModeChangedAt} />
+									<RelativeTime value={silentMode.changedAt} />
 								</>
 							) : null}
 						</span>
 					) : null}
 				</div>
-				{engaged && hasText(settings?.silentModeReason) ? (
-					<p className="text-sm text-muted-foreground">Reason: “{settings.silentModeReason}”</p>
+				{engaged && hasText(silentMode?.reason) ? (
+					<p className="text-sm text-muted-foreground">Reason: “{silentMode.reason}”</p>
 				) : null}
 			</CardContent>
 			<CardFooter className="flex-wrap gap-2">
@@ -197,7 +197,7 @@ export function SilentModeCard({
 			</Dialog>
 
 			<AlertDialog
-				open={engaged && releasing !== undefined && releasing === settings?.etag}
+				open={engaged && releasing !== undefined && releasing === silentMode?.etag}
 				onOpenChange={(open) => {
 					if (!open) {
 						setReleasing(undefined);

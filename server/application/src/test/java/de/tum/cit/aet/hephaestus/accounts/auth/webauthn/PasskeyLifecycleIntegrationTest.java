@@ -9,9 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsAdminController;
+import de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeAdminController;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -321,8 +322,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String earlier = token(admin, Instant.now().minus(Duration.ofHours(5)));
         String recent = token(admin, Instant.now());
         // Without a row, silent mode counts as on.
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, FALSE, 0)"
-                + " ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE");
+        SilentModeRows.turnOff(jdbc);
         assertPasskeyRequired(token(admin, null), csrf, true, null);
         assertPasskeyRequired(token(admin, Instant.now().minus(Duration.ofHours(7))), csrf, true, null);
         assertThat(silentModeEngaged()).isFalse();
@@ -330,7 +330,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String etag = Objects.requireNonNull(silentMode(earlier, csrf, true, null)
                 .expectStatus()
                 .isOk()
-                .expectBody(InstanceSettingsAdminController.InstanceSettingsDTO.class)
+                .expectBody(SilentModeAdminController.SilentModeDTO.class)
                 .returnResult()
                 .getResponseHeaders()
                 .getETag());
@@ -358,8 +358,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private boolean silentModeEngaged() {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings", Boolean.class));
+        return SilentModeRows.isOn(jdbc);
     }
 
     private Account account() {

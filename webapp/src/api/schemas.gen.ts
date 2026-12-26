@@ -7873,30 +7873,6 @@ export const InstanceLlmSettingsSchema = {
 	required: ["allowWorkspaceConnections"],
 } as const;
 
-export const InstanceSettingsSchema = {
-	type: "object",
-	properties: {
-		etag: {
-			type: "string",
-		},
-		silentModeChangedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		silentModeChangedByAccountId: {
-			type: "integer",
-			format: "int64",
-		},
-		silentModeEngaged: {
-			type: "boolean",
-		},
-		silentModeReason: {
-			type: "string",
-		},
-	},
-	required: ["etag", "silentModeEngaged"],
-} as const;
-
 export const IntegrationCatalogEntrySchema = {
 	type: "object",
 	description: "Integration kind availability + connection status for this workspace",
@@ -21464,6 +21440,32 @@ export const SetTeamWorkRetentionRequestSchema = {
 export const SeveritySchema = {
 	type: "string",
 	enum: ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"],
+} as const;
+
+export const SilentModeSchema = {
+	type: "object",
+	description:
+		"Silent mode with the tag that a request to turn it off must name in <code>If-Match</code>.",
+	properties: {
+		changedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		changedByAccountId: {
+			type: "integer",
+			format: "int64",
+		},
+		engaged: {
+			type: "boolean",
+		},
+		etag: {
+			type: "string",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["engaged", "etag"],
 } as const;
 
 export const SlackChannelCandidateSchema = {

@@ -1,12 +1,12 @@
 import { notifyManager, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { HttpResponse, type JsonBodyType } from "msw";
+import { HttpResponse } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-	adminGetInstanceSettingsQueryKey,
 	adminGetPublicAddressQueryKey,
+	adminGetSilentModeQueryKey,
 	getPublicActivityPolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
@@ -51,13 +51,16 @@ function activityPolicy(allowed: boolean, etag = '"1"'): PublicActivityPolicy {
 	return { allowed, etag };
 }
 
-function engaged(revision: number) {
+/** Each state of silent mode has a tag of its own. Only the time tells which one is newer. */
+const changedAt = (change: number) => `2026-08-03T08:00:0${change}Z`;
+
+function engaged(change: number) {
 	return {
-		silentModeEngaged: true,
-		etag: `"${revision}"`,
-		silentModeReason: "incident",
-		silentModeChangedAt: "2026-08-03T08:00:00Z",
-		silentModeChangedByAccountId: 42,
+		engaged: true,
+		etag: `"${change}"`,
+		reason: "incident",
+		changedAt: changedAt(change),
+		changedByAccountId: 42,
 	};
 }
 
@@ -69,26 +72,25 @@ testReadRetry({
 	refusalTitle: "You do not have access to the public activity setting",
 	retrySubject: "public activity setting",
 	prepare: () => {
-		serve("get", "*/admin/settings", ok(engaged(1)));
+		serve("get", "*/admin/settings/silent-mode", ok(engaged(1)));
 	},
 	success: () => HttpResponse.json(activityPolicy(true)),
 });
 
-const off = (revision: number, accountId = 7) => ({
-	silentModeEngaged: false,
-	etag: `"${revision}"`,
-	silentModeChangedAt: "2026-08-04T09:00:00Z",
-	silentModeChangedByAccountId: accountId,
+const off = (change: number, accountId = 7) => ({
+	engaged: false,
+	etag: `"${change}"`,
+	changedAt: changedAt(change),
+	changedByAccountId: accountId,
 });
 
-const SETTINGS = "*/admin/settings";
 const SILENT_MODE = "*/admin/settings/silent-mode";
 const BANNER = "Silent mode is on: workspace delivery is blocked";
 const TURN_ON = "Turn on silent mode…";
 const TURN_OFF = "Turn off silent mode…";
 
-const rereadSettings = async (queryClient: QueryClient) =>
-	reread(queryClient, adminGetInstanceSettingsQueryKey());
+const rereadSilentMode = async (queryClient: QueryClient) =>
+	reread(queryClient, adminGetSilentModeQueryKey());
 
 async function confirmTurnOff(user: User) {
 	await user.click(await screen.findByRole("button", { name: TURN_OFF }, ROUTE_RENDER_WAIT));
@@ -128,7 +130,7 @@ function expectSettingsWithdrawn() {
 describe("silent mode", () => {
 	it("turns off only from a state that was read, and asks for a fresh sign-in", async () => {
 		const user = userEvent.setup();
-		const reads = serve("get", SETTINGS, ok(engaged(1)));
+		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
 		const changes = serve("patch", SILENT_MODE, () => {
 			reads.answer = ok(engaged(2));
 			return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
@@ -149,7 +151,7 @@ describe("silent mode", () => {
 		expect(confirm).toHaveProperty("disabled", true);
 
 		reads.answer = ok(engaged(2));
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
 		changes.answer = signInAgain;
 		await user.click(confirm);
@@ -166,7 +168,7 @@ describe("silent mode", () => {
 	it("turns on without a read of the settings, and keeps the typed reason until it is on", async () => {
 		const user = userEvent.setup();
 		const firstRead = deferred();
-		const reads = serve("get", SETTINGS, async () => {
+		const reads = serve("get", SILENT_MODE, async () => {
 			await firstRead.promise;
 			return HttpResponse.json({ status: 503 }, { status: 503 });
 		});
@@ -187,14 +189,14 @@ describe("silent mode", () => {
 
 		reads.answer = never;
 		await act(async () => {
-			void queryClient.refetchQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			void queryClient.refetchQueries({ queryKey: adminGetSilentModeQueryKey() });
 			// TanStack Query tells React about a started read later, in the order of this queue.
 			const told = deferred();
 			notifyManager.schedule(() => told.resolve());
 			await told.promise;
 		});
 		await waitFor(() =>
-			expect(queryClient.isFetching({ queryKey: adminGetInstanceSettingsQueryKey() })).toBe(1),
+			expect(queryClient.isFetching({ queryKey: adminGetSilentModeQueryKey() })).toBe(1),
 		);
 		expect(draft).toHaveProperty("isConnected", true);
 
@@ -218,7 +220,7 @@ describe("silent mode", () => {
 
 	it("turns on while the first read of the settings never answers", async () => {
 		const user = userEvent.setup();
-		serve("get", SETTINGS, never);
+		serve("get", SILENT_MODE, never);
 		const changes = serve("patch", SILENT_MODE, ok(engaged(2)));
 		renderRouteAt("/admin/settings");
 		const { confirm } = await draftTurnOn(user, "incident");
@@ -232,7 +234,7 @@ describe("silent mode", () => {
 
 	it("turns on beside a failed refresh, and keeps a newer read when the answer comes late", async () => {
 		const user = userEvent.setup();
-		const reads = serve("get", SETTINGS, ok(off(1)));
+		const reads = serve("get", SILENT_MODE, ok(off(1)));
 		const changes = serve("patch", SILENT_MODE, () => {
 			reads.answer = ok(engaged(3));
 			return HttpResponse.json(engaged(3));
@@ -241,10 +243,10 @@ describe("silent mode", () => {
 		const { draft, confirm } = await draftTurnOn(user, "outage");
 
 		reads.answer = ok(off(2, 8));
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		await screen.findByText(/last changed by account #8/u);
 		reads.answer = failed(503);
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		await screen.findByText("We could not verify the current instance settings");
 		// The open modal dialog sets aria-hidden on the page behind it, which includes its Retry.
 		screen.getByRole("button", { name: "Retry (instance settings)", hidden: true });
@@ -258,7 +260,7 @@ describe("silent mode", () => {
 
 		// Another admin turns it off, on and off again, and this page reads that before its own answer comes.
 		reads.answer = ok(off(4));
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		const answer = deferred();
 		changes.answer = async () => {
 			await answer.promise;
@@ -268,7 +270,7 @@ describe("silent mode", () => {
 		await user.click(later.confirm);
 		await waitFor(() => expect(changes.requests).toHaveLength(2));
 		reads.answer = ok(off(6));
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		reads.answer = never;
 		answer.resolve();
 
@@ -284,7 +286,7 @@ describe("silent mode", () => {
 
 	it("withdraws refused settings from the page and the banner, also through a later outage and an accepted change, and shows only a fresh read", async () => {
 		const user = userEvent.setup();
-		const reads = serve("get", SETTINGS, ok(engaged(1)));
+		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
 		serve("get", "*/admin/settings/public-activity", ok(activityPolicy(false)));
 		const accepted = deferred();
 		const changes = serve("patch", SILENT_MODE, async () => {
@@ -297,7 +299,7 @@ describe("silent mode", () => {
 		screen.getByText(BANNER);
 
 		reads.answer = failed(403);
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		expect(reads.requests).toHaveLength(2);
 		await screen.findByText("You do not have access to instance settings");
 		expectSettingsWithdrawn();
@@ -306,7 +308,7 @@ describe("silent mode", () => {
 		await screen.findByRole("switch", { name: "Allow public activity pages" });
 
 		reads.answer = failed(503);
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		expect(reads.requests).toHaveLength(3);
 		await screen.findByText("We could not load instance settings");
 		// An outage tells nothing about access, so the brake is there again, without what was refused.
@@ -326,7 +328,7 @@ describe("silent mode", () => {
 		await user.click(confirm);
 		await waitFor(() => expect(changes.requests).toHaveLength(1));
 		reads.answer = failed(403);
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		await screen.findByText("You do not have access to instance settings");
 		expectSettingsWithdrawn();
 		// The read after the change stays open, so it cannot take back what the answer would show.
@@ -350,18 +352,18 @@ describe("silent mode", () => {
 
 	it("withdraws a refused banner on another admin page, also through a later outage", async () => {
 		const user = userEvent.setup();
-		const reads = serve("get", SETTINGS, ok(engaged(1)));
+		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
 		const queryClient = renderRouteAt("/admin/users");
 		await screen.findByText(BANNER, undefined, ROUTE_RENDER_WAIT);
 
 		reads.answer = failed(403);
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		await screen.findByText("You do not have access to the instance delivery state");
 		expectSettingsWithdrawn();
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 
 		reads.answer = failed(503);
-		await rereadSettings(queryClient);
+		await rereadSilentMode(queryClient);
 		await screen.findByText("We could not load the instance delivery state");
 		expectSettingsWithdrawn();
 
@@ -374,6 +376,13 @@ describe("silent mode", () => {
 
 const ACTIVITY = "*/admin/settings/public-activity";
 const ACTIVITY_SWITCH = "Allow public activity pages";
+const USAGE = "*/admin/settings/public-usage";
+const USAGE_SWITCH = "Publish Hephaestus in numbers";
+
+/** The public usage policy without a withdrawal. */
+function usagePolicy(allowed: boolean): PublicUsagePolicy {
+	return { allowed, withdrawals: [], withdrawalsUnreadable: false };
+}
 
 /** Reads the switch anew: a change of what is read can mount another one. */
 const isOn = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked");
@@ -381,17 +390,17 @@ const isOn = (name: string) => screen.getByRole("switch", { name }).getAttribute
 describe("the operator statement", () => {
 	it("saves the whole statement with the newest revision, whatever changed it, and keeps the edit", async () => {
 		const user = userEvent.setup();
-		// The statement and silent mode are one settings row, whose version is the revision of both. The public activity
-		// choice has a revision of its own.
+		// The statement and the public usage switch are one settings row, whose version is the revision of the statement.
+		// The public activity choice has a revision of its own.
 		let version = 1;
 		let activityVersion = 1;
-		let silentMode: (revision: number) => JsonBodyType = engaged;
+		let usageAllowed = true;
 		let allowed = false;
-		serve("get", SETTINGS, () => HttpResponse.json(silentMode(version)));
-		serve("patch", SILENT_MODE, () => {
-			silentMode = off;
+		serve("get", USAGE, () => HttpResponse.json(usagePolicy(usageAllowed)));
+		serve("put", USAGE, () => {
+			usageAllowed = false;
 			version += 1;
-			return HttpResponse.json(off(version));
+			return HttpResponse.json(usagePolicy(usageAllowed));
 		});
 		serve("get", ACTIVITY, () =>
 			HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`)),
@@ -423,8 +432,8 @@ describe("the operator statement", () => {
 		expect(isOn(notEmployer)).toBe("false");
 		expect(name).toHaveProperty("value", "Example University Lab");
 
-		await confirmTurnOff(user);
-		await screen.findByText(/Silent mode is off/u);
+		await user.click(await screen.findByRole("switch", { name: USAGE_SWITCH }));
+		await waitFor(() => expect(isOn(USAGE_SWITCH)).toBe("false"));
 		await readsSettled(queryClient);
 		expect(isOn(notEmployer)).toBe("false");
 		saves.answer = failed(503, { title: "The statement did not arrive." });
@@ -550,20 +559,15 @@ describe("public activity pages", () => {
 	});
 });
 
-/** The public usage policy without a withdrawal. */
-function usagePolicy(allowed: boolean): PublicUsagePolicy {
-	return { allowed, withdrawals: [], withdrawalsUnreadable: false };
-}
-
 describe("Hephaestus in numbers", () => {
 	it("publishes only after a question, turns off while the read after the change is open, and links the page in the footer without reading the figures", async () => {
 		const user = userEvent.setup();
-		serve("get", SETTINGS, ok(engaged(1)));
-		const reads = serve("get", "*/admin/settings/public-usage", ok(usagePolicy(false)));
-		const changes = serve("put", "*/admin/settings/public-usage", ok(usagePolicy(true)));
+		serve("get", SILENT_MODE, ok(engaged(1)));
+		const reads = serve("get", USAGE, ok(usagePolicy(false)));
+		const changes = serve("put", USAGE, ok(usagePolicy(true)));
 		const figures = serve("get", "*/public/usage", ok({ periods: [] }));
 		const queryClient = renderRouteAt("/admin/settings");
-		const name = "Publish Hephaestus in numbers";
+		const name = USAGE_SWITCH;
 		const link = { name: "Hephaestus in numbers" };
 
 		await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
@@ -613,7 +617,7 @@ describe("test email", () => {
 		const success = vi.spyOn(toast, "success");
 		const warning = vi.spyOn(toast, "warning");
 		const at = "2026-12-21T10:00:00Z";
-		serve("get", SETTINGS, failed(503));
+		serve("get", SILENT_MODE, failed(503));
 		const status = serve(
 			"get",
 			"*/admin/email/status",
@@ -836,7 +840,7 @@ describe("public address of this server", () => {
 	it("is confirmed with the address and the revision that were read, and changes can be held again", async () => {
 		const user = userEvent.setup();
 		const policy = serve("get", ACTIVITY, failed(503));
-		const settings = serve("get", SETTINGS, ok(engaged(1)));
+		const settings = serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", ADDRESS, failed(503));
 		const confirms = serve("put", ADDRESS, failed(503));
 		const holds = serve("post", `${ADDRESS}/hold`, failed(503));

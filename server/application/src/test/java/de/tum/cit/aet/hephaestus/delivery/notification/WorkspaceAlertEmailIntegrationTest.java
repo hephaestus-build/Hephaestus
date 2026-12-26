@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestCo
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -67,9 +67,6 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
     private CapturingJavaMailSender sender;
 
     @Autowired
-    private InstanceSettingsService settings;
-
-    @Autowired
     private ActionExecutor executor;
 
     @Autowired
@@ -81,11 +78,7 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @BeforeEach
     void setUp() {
-        var current = settings.get();
-        if (current.isSilentModeEngaged()) {
-            settings.updateSilentMode(
-                    false, null, null, EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
+        SilentModeRows.turnOff(jdbc);
         String suffix = UUID.randomUUID().toString();
         var user = persistUser("alerts-" + suffix);
         workspace = createWorkspace("alerts-" + suffix, "Alerts", "alerts-org", AccountType.ORG, user);

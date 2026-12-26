@@ -13,9 +13,8 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSe
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.Emails;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -80,16 +79,9 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     @Autowired
     private CapturingJavaMailSender mailSender;
 
-    @Autowired
-    private InstanceSettingsService settings;
-
     @BeforeEach
     void releaseSilentMode() {
-        var current = settings.get();
-        if (current.isSilentModeEngaged()) {
-            settings.updateSilentMode(
-                    false, null, null, EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
+        SilentModeRows.turnOff(jdbc);
     }
 
     @Test
