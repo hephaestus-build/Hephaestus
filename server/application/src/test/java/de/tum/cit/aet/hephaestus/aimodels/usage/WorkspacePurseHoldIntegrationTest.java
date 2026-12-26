@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService.MonthWindow;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -131,6 +133,25 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(LlmBudgetHold.FITS);
         assertThat(second.get(10, TimeUnit.SECONDS).verdict()).isEqualTo(LlmBudgetHold.HELD_BY_OPEN_CALLS);
         assertThat(openBounds(workspace)).isEqualByComparingTo("0.80");
+    }
+
+    @Test
+    void shouldReadTheSettledBalanceWhenAHoldWaitsForCompletion() throws Exception {
+        long workspace = workspace("hold-complete", null, "1.00");
+        var first = Objects.requireNonNull(
+                open(workspace, OWN_PROVIDER, BigDecimal.ONE).call());
+        var completion = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(recorder.complete(
+                                first, workspace, new LlmUsageRecorder.CallUsage(50_000, 0, 0, 0, 0, 0)))
+                        .isTrue());
+
+        var next = CompletableFuture.supplyAsync(() -> open(workspace, OWN_PROVIDER, new BigDecimal("0.90")), threads);
+        completion.commitAfter(next, () -> assertThat(next).isNotDone());
+
+        assertThat(next.get(10, TimeUnit.SECONDS).verdict()).isEqualTo(LlmBudgetHold.FITS);
+        assertThat(openBounds(workspace)).isEqualByComparingTo("0.90");
     }
 
     @Test

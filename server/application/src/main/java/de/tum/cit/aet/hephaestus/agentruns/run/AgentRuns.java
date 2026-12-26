@@ -19,6 +19,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
@@ -836,17 +837,31 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(AgentRunRef run) {
-        requireOwnerLock(run);
-        if (runs.cancel(run.id(), run.workspaceId()) != 1) return false;
-        settled(runs.settleOpenCallsOfRun(run.id(), run.workspaceId()));
-        if (evaluation != null)
-            evaluation.record(new EvaluationObservations.Run(
-                    run.workspaceId(),
-                    run.id(),
-                    0,
-                    EvaluationObservations.RunState.ENDED,
-                    AgentRunStopReason.CANCELLED));
-        return true;
+        return cancel(run.workspaceId(), List.of(run.id())) == 1;
+    }
+
+    /**
+     * Ends runs in their owners' lock order. Settle them together, after the last run lock. Otherwise a call of a
+     * later run can hold that run or its usage row while it waits for the budget of the first settlement.
+     *
+     * @return the number of runs that were still open
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int cancel(long workspaceId, List<UUID> runIds) {
+        List<UUID> cancelled = new ArrayList<>();
+        for (UUID runId : runIds) {
+            requireOwnerLock(new AgentRunRef(runId, workspaceId));
+            if (runs.cancel(runId, workspaceId) == 1) cancelled.add(runId);
+        }
+        if (cancelled.isEmpty()) return 0;
+        settled(runs.settleCancelledCalls(cancelled, workspaceId));
+        if (evaluation != null) {
+            for (UUID runId : cancelled) {
+                evaluation.record(new EvaluationObservations.Run(
+                        workspaceId, runId, 0, EvaluationObservations.RunState.ENDED, AgentRunStopReason.CANCELLED));
+            }
+        }
+        return cancelled.size();
     }
 
     /**

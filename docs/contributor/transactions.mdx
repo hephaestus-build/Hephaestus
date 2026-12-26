@@ -381,6 +381,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The insert and the hold commit together before the provider receives the request.
   An installation model test or report draft locks the installation budget before the model.
 - A settlement locks the usage row and updates the budget in the same transaction.
+  After a settlement, the transaction must not lock another run or usage row.
+  To delete conversation history, cancel all affected runs in turn lock order.
+  Then settle their open calls in one statement.
   A statement that charges several budgets takes them in order of workspace ID, with global rows first, then by purse.
   A purge deletes the workspace budgets. A late settlement cannot create them again.
 - Every personal debit takes the settings row, so two grants never both take the last capacity.

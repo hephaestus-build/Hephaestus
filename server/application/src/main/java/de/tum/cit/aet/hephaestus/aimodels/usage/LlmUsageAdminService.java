@@ -135,6 +135,6 @@ public class LlmUsageAdminService {
     }
 
     /** The amount, or {@code null} when the choice has none. */
-    public record LlmBudgetSnapshot(@Nullable BigDecimal monthlyBudgetUsd, LlmBudgetChoice choice)
+    public record LlmBudgetSnapshot(@Nullable BigDecimal monthlyLlmBudgetUsd, LlmBudgetChoice choice)
             implements ConfigAuditSnapshot {}
 }
