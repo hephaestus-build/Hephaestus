@@ -22,9 +22,10 @@
                 FROM ended e, (VALUES ('{"withholdingMessage":"The review ended before this practice was measured."}'::jsonb)) m(message)
                 WHERE i.workspace_id = e.workspace_id AND i.review_id = e.id AND i.state IN ('LISTED', 'STAGED')
             ), decisions AS (
+                -- The scope check and membership key allow at most one pair per item practice.
                 -- The statement sees the memberships before the update. A listed or staged pair has no reason yet.
                 SELECT p.workspace_id, p.review_id, p.practice_id,
-                    CASE WHEN bool_or(i.state IN ('JUDGED', 'TRIED', 'REUSED') OR (i.state = 'WITHHELD' AND i.reason IN (
+                    CASE WHEN i.state IN ('JUDGED', 'TRIED', 'REUSED') OR i.reason IN (
                         'malformed_candidate', 'outcome_problem_mismatch', 'warrant_outcome_mismatch',
                         'result_citations_required', 'met_coverage_incomplete', 'coverage_inconsistent',
                         'example_outcome_mismatch', 'example_overlaps_problem', 'basis_citation_out_of_range',
@@ -34,14 +35,13 @@
                         'absence_hits_unexplained', 'absence_unbounded', 'undeclared_source_cited',
                         'unfinished_run_cited', 'citation_element_unresolved', 'met_on_incomplete_capture',
                         'problem_unconfirmed'
-                    ))) THEN NULL
-                    ELSE coalesce((array_agg(i.reason ORDER BY i.item_id)
-                        FILTER (WHERE length(i.reason) <= 48))[1], 'CANCELLED') END AS reason
+                    ) THEN NULL
+                    WHEN length(i.reason) <= 48 THEN i.reason
+                    ELSE 'CANCELLED' END AS reason
                 FROM ended e JOIN public.review_practice p ON p.workspace_id = e.workspace_id AND p.review_id = e.id
                 LEFT JOIN public.review_item i ON i.workspace_id = p.workspace_id AND i.review_id = p.review_id
                     AND i.practice_id = p.practice_id
                 WHERE p.status IN ('QUEUED', 'READY', 'RUNNING')
-                GROUP BY p.workspace_id, p.review_id, p.practice_id
             ), practices AS (
                 UPDATE public.review_practice p
                 SET status = CASE WHEN d.reason IS NULL THEN 'DONE' ELSE 'WITHHELD' END, reason = d.reason
