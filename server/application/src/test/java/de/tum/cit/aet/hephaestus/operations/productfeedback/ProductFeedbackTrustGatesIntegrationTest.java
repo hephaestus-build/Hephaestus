@@ -1228,25 +1228,37 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
-    void shouldKeepOnePublicationCommentWhenAPartialPublishIsPausedAndResumed() {
+    void shouldFinishAPublicationDuringPauseSoThatTheReporterCanMakeItPrivate() {
         UUID id = publishable();
         String lane = "file_issue:" + id;
-        var issue = new ProductFeedbackIssues.Issue(301, "I_301", "https://github.com/acme/feedback-public/issues/301");
+        long reporter = reporterOf(id);
         when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
-                .thenReturn(issue);
-        doThrow(new ProductFeedbackIssues.Unknown("close timed out", null))
-                .doNothing()
+                .thenReturn(PUBLISHED);
+        doThrow(new ProductFeedbackIssues.Unknown("comment timed out", null))
                 .when(updates)
-                .close(PRIVATE_REPOSITORY, 92L, "completed");
+                .comment(any(), eq(92L), anyString());
+        when(updates.transfer(any(), eq(PRIVATE_REPOSITORY)))
+                .thenReturn(new ProductFeedbackIssues.Issue(
+                        88, "I_88", "https://github.com/acme/feedback-private/issues/88"));
         publishCommented(id);
 
         assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
                         .orElseThrow())
                 .isInstanceOf(ActionResult.Reread.class);
         var known = filings.findById(id).orElseThrow();
-        assertThat(known.getRoute()).as("known before the close").isEqualTo(FilingRoute.PUBLIC);
+        assertThat(known.getRoute()).as("known before the comment").isEqualTo(FilingRoute.PUBLIC);
         assertThat(known.getIssueNumber()).isEqualTo(301L);
         assertThat(known.getPublishRequestedBy()).isEqualTo("maintainer");
+        destinationIs(true, true);
+
+        assertThatThrownBy(() -> reports.makePrivate(reporter, id))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(refused.getReason()).contains("on its way to GitHub");
+                });
+        verify(updates, never()).transfer(any(), any());
+
+        // The comment did reach GitHub.
         var body = ArgumentCaptor.forClass(String.class);
         verify(updates).comment(eq(PRIVATE_REPOSITORY), eq(92L), body.capture());
         when(updates.states(anyList()))
@@ -1256,30 +1268,39 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                         null,
                         List.of(new ProductFeedbackIssues.Comment(1_001L, "app", true, body.getValue(), Instant.now())),
                         null)));
-        var paused = destination();
-        paused.setPaused(true);
-        destinationRows.save(paused);
         ActionTestSupport.due(jdbc, lane);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
+                        .orElseThrow())
+                .isInstanceOf(ActionResult.Done.class);
+        reports.makePrivate(reporter, id);
+
+        // The later attempt names the repository by what the filing kept of it, without its node.
+        verify(updates, times(1)).comment(any(), eq(92L), anyString());
+        verify(updates, times(1)).close(any(), eq(92L), eq("completed"));
+        verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
+        var moved = filings.findById(id).orElseThrow();
+        assertThat(moved.getRoute()).isEqualTo(FilingRoute.PRIVATE);
+        assertThat(moved.getIssueNumber()).isEqualTo(88L);
+    }
+
+    @Test
+    void shouldHoldBackANewPublicationUntilPauseEnds() {
+        UUID id = publishable();
+        String lane = "file_issue:" + id;
+        when(issues.create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any()))
+                .thenReturn(PUBLISHED);
+        publishCommented(id);
+        destinationIs(true, true);
 
         assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
                         .orElseThrow())
                 .isInstanceOf(ActionResult.Defer.class);
-        assertThat(jdbc.queryForObject(
-                        "SELECT write_started_at IS NOT NULL FROM agent_action WHERE lane_key = ? AND kind = 'PUBLISH_REPORT'",
-                        Boolean.class,
-                        lane))
-                .isTrue();
-        paused.setPaused(false);
-        destinationRows.save(paused);
-        ActionTestSupport.due(jdbc, lane);
+        verify(issues, never()).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
 
-        assertThat(ActionTestSupport.runLane(executor, jdbc, lane, publishAdapter)
-                        .orElseThrow())
-                .isInstanceOf(ActionResult.Done.class);
-        // The later attempts name the repository by what the filing kept of it, without its node.
-        verify(updates, times(1)).comment(any(), eq(92L), anyString());
-        verify(issues, times(1)).create(eq(PUBLIC_REPOSITORY), anyString(), anyString(), any());
-        verify(updates, times(2)).close(any(), eq(92L), eq("completed"));
+        destinationIs(false, true);
+        ActionTestSupport.due(jdbc, lane);
+        ActionTestSupport.drain(executor, jdbc);
+
         assertThat(filings.findById(id).orElseThrow().getRoute()).isEqualTo(FilingRoute.PUBLIC);
     }
 

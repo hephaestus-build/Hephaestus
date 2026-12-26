@@ -197,10 +197,11 @@ class FollowService {
      * release carries the report's earlier marker, which only the public recipient is read for.
      *
      * <p>The filing takes the public issue before the private one gets its comment and is closed ({@link #finish}).
+     * Pause holds back a new publication, but not that rest: until it ends, the reporter cannot make the issue private.
      */
     ActionResult publish(ActionAttempt attempt, UUID feedbackId) {
-        if (destinations.current().isPaused()) return new ActionResult.Defer(PAUSED_WAIT);
         var open = transactions.execute(status -> openFollowUp(feedbackId));
+        if (open == null && destinations.current().isPaused()) return new ActionResult.Defer(PAUSED_WAIT);
         return switch (open == null ? place(attempt, feedbackId) : open) {
             case Ended ended -> ended.result();
             case FollowUp followUp -> finish(attempt, feedbackId, followUp);

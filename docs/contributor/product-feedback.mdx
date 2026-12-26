@@ -359,7 +359,11 @@ It never overrides consent, security, the risk latch, or abuse.
 It creates a public issue with its own durable attempt marker. The filing takes the public issue at once.
 Then the command comments the public link on the private issue and closes it.
 If GitHub refuses the comment or the close, the report stays published, and `product_feedback_promotions_total{outcome="follow_up_refused"}` counts it.
-If the reporter selects **Make private** before that comment, the command ends. The earlier private issue then stays open without a comment, and erasure still reaches it.
+**Make private** before that comment depends on the write mark of the command:
+
+- Without a mark, the command ends. The earlier private issue then stays open without a comment.
+  Erasure reaches it until a later `/publish` replaces the recorded predecessor.
+- With a mark, **Make private** is refused until the command ends.
 
 If GitHub refuses the create, the command ends after one attempt, and a later `/publish` can ask again.
 It adds no private backlink to the public issue.
@@ -371,6 +375,7 @@ Public comments from another actor, state changes, and duplicate closure can pro
 Private comments do not. Duplicate closure moves follow-up to the original issue.
 
 **Pause** keeps new and unfiled reports saved for instance admins and holds publication commands until resume.
+A command whose report is already public still finishes, so that **Make private** can follow.
 It leaves follow-up, withdrawal, and erasure cleanup active.
 An in-flight write finishes or reconciles under the normal rules.
 

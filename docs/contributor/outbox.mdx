@@ -572,6 +572,8 @@ The repair of the publication itself needs the filing, the `/publish` comment, a
   A later erasure still scrubs the issue while the public destination stays the same.
 - The public destination is unreachable. The command is refused, and only a new `/publish` links the issue.
 - The public destination changed in the lost interval. The command reads the restored destination and creates a second public issue there.
+- The restored filing names a public issue that the reporter made private in the lost interval, and a later `/publish` made the report public again.
+  **Make private** then takes the issue that was moved before. The later public issue stays public until the follow-up reads its `/publish` comment and links it.
 
 A promotion never moves the private issue: GitHub cannot transfer an issue from a private repository to a public one.
 So when the reporter makes a published issue private and then allows public again, `/publish` creates a new public issue.
