@@ -226,7 +226,6 @@ public class Workspace {
     @Valid
     private WorkspaceFeatures features = new WorkspaceFeatures();
 
-
     public boolean isPersonal() {
         return kind == WorkspaceKind.PERSONAL;
     }
