@@ -51,27 +51,33 @@ class MeetingTransactionsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFailWhenTheDeadlockComesFromACheckAtTheCommit() {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        // Each holds its own key, and the trigger takes the key of the other at the commit.
-        owner.execute("CREATE TABLE meeting_commit (id int)");
+        // Each holds its own key, and the trigger takes the key of the other at the commit. The table has a schema of
+        // its own: other tests read the tables of the application's schema.
+        owner.execute("CREATE SCHEMA meeting");
         try {
-            owner.execute("GRANT INSERT ON meeting_commit TO hephaestus_app");
+            owner.execute("GRANT USAGE ON SCHEMA meeting TO hephaestus_app");
+            owner.execute("CREATE TABLE meeting.meeting_commit (id int)");
+            owner.execute("GRANT INSERT ON meeting.meeting_commit TO hephaestus_app");
             owner.execute("""
-                    CREATE FUNCTION meeting_commit() RETURNS trigger LANGUAGE plpgsql AS
+                    CREATE FUNCTION meeting.meeting_commit() RETURNS trigger LANGUAGE plpgsql AS
                     'BEGIN PERFORM pg_advisory_xact_lock(7549, NEW.id); RETURN NULL; END'
                     """);
             owner.execute("""
-                    CREATE CONSTRAINT TRIGGER meeting_commit AFTER INSERT ON meeting_commit
-                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION meeting_commit()
+                    CREATE CONSTRAINT TRIGGER meeting_commit AFTER INSERT ON meeting.meeting_commit
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION meeting.meeting_commit()
                     """);
             assertThatThrownBy(() -> meetings.meet(
-                            Tx.stopping(() -> retried(() -> locking("INSERT INTO meeting_commit VALUES (2)", A)), A),
-                            Tx.stopping(() -> retried(() -> locking("INSERT INTO meeting_commit VALUES (1)", B)), B)))
+                            Tx.stopping(
+                                    () -> retried(() -> locking("INSERT INTO meeting.meeting_commit VALUES (2)", A)),
+                                    A),
+                            Tx.stopping(
+                                    () -> retried(() -> locking("INSERT INTO meeting.meeting_commit VALUES (1)", B)),
+                                    B)))
                     .isInstanceOf(AssertionError.class)
                     .hasMessageContaining("stop each other")
                     .hasMessageEndingWith("at: commit");
         } finally {
-            owner.execute("DROP TABLE meeting_commit");
-            owner.execute("DROP FUNCTION IF EXISTS meeting_commit()");
+            owner.execute("DROP SCHEMA meeting CASCADE");
         }
     }
 

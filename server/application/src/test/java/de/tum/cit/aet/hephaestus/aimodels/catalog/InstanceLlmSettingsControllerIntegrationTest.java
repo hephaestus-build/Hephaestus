@@ -2,17 +2,23 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+@ResourceLock(LlmCatalogTestFixtures.INSTANCE_SETTINGS)
+@ResourceLock(LlmCatalogTestFixtures.PERSONAL_PURSE)
 class InstanceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUpAdminIdentity() {
+        settings.deleteAll();
         persistUser("admin");
     }
 
@@ -21,6 +27,16 @@ class InstanceLlmSettingsControllerIntegrationTest extends AbstractWorkspaceInte
 
     @Autowired
     private WebTestClient webTestClient;
+
+    @Autowired
+    private InstanceLlmSettingsRepository settings;
+
+    @AfterEach
+    void leaveTheDefaults() {
+        InstanceLlmSettings defaults = new InstanceLlmSettings();
+        defaults.setId((short) 1);
+        settings.save(defaults);
+    }
 
     @Test
     void getReturnsDefaultsBeforeAnyUpdate() {

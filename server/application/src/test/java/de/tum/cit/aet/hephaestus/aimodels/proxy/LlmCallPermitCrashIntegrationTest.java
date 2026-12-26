@@ -78,6 +78,7 @@ class LlmCallPermitCrashIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 PROPERTIES,
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermits.RECOVERY_POLL,
                 "survivor-" + UUID.randomUUID(),
                 meters,
                 mock(LlmModelResolver.class));
@@ -169,6 +170,7 @@ class LlmCallPermitCrashIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 PROPERTIES,
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermits.RECOVERY_POLL,
                 "survivor-" + UUID.randomUUID(),
                 new SimpleMeterRegistry(),
                 mock(LlmModelResolver.class));
@@ -337,6 +339,7 @@ class LlmCallPermitCrashIntegrationTest extends BaseIntegrationTest {
                         new TransactionTemplate(new JpaTransactionManager(entityManagerFactory)),
                         PROPERTIES,
                         LlmCallPermitsTestFixtures.PERMIT_AGING,
+                        LlmCallPermits.RECOVERY_POLL,
                         "crashed-" + UUID.randomUUID(),
                         new SimpleMeterRegistry(),
                         mock(LlmModelResolver.class));

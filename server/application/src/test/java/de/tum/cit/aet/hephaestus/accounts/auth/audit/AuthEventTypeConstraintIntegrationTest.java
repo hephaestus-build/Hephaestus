@@ -3,14 +3,17 @@ package de.tum.cit.aet.hephaestus.accounts.auth.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 @Tag("database")
+@ResourceLock(providers = IsolatedTests.class)
 class AuthEventTypeConstraintIntegrationTest {
 
     private static final String PARTITION = "auth_event_constraint_test";

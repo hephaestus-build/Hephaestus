@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -76,9 +77,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -111,11 +114,12 @@ import tools.jackson.databind.node.ObjectNode;
  * only logs it, so each call also leaves the count of refused statements as it was. Another workspace holds a practice of the
  * same slug on the same work, or a composition of the same subject, and its rows stay as they were. Only the model
  * provider behind the proxy is a stand-in. The worker role is off in the test context, so the gateway runs as a small
- * application of its own.
+ * application of its own, which serves every test: each test has its own workspaces.
  */
+@ResourceLock(TenancyViolations.COUNT)
 class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionIntegrationTest {
 
-    private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+    private static final AttemptSigningKey KEY = AttemptKeyFixtures.KEY;
     private static final LlmApiProtocol COMPLETIONS = LlmApiProtocol.OPENAI_COMPLETIONS;
     private static final SourceKind SOURCE = new SourceKind("scm.pull-request.core");
     private static final String CAPTURED = "a".repeat(64);
@@ -130,9 +134,6 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
             "result",
             "agent_run",
             "composer_transcript_part");
-
-    @Autowired
-    private ApplicationContext beans;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -164,14 +165,14 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     @Autowired
     private EntityManager entities;
 
-    private final AttemptTokenIssuer issuer = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(KEY));
+    private static final AttemptTokenIssuer ISSUER = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(KEY));
     private final HttpClient http = HttpClient.newHttpClient();
     /** The model provider behind the proxy; the proxy's own routing and ledger have their own tests. */
-    private final LlmProxyService provider = mock(LlmProxyService.class);
+    private static final LlmProxyService PROVIDER = mock(LlmProxyService.class);
 
-    private AgentSandboxes sandboxes;
-    private ConfigurableApplicationContext gateway;
-    private int port;
+    private static AgentSandboxes sandboxes;
+    private static ConfigurableApplicationContext gateway;
+    private static int port;
 
     /** A running review attempt and the credential its sandbox holds. */
     private record Attempt(ReviewAdmissionData.Pending pending, String token) {
@@ -180,10 +181,15 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         }
     }
 
-    @BeforeEach
-    void startTheGateway() {
-        sandboxes = SandboxOwnerFixtures.owner(beans, issuer, runs);
-        var controller = new LlmProxyController(provider, transcript, mock(ProxyAccounting.class), json);
+    @BeforeAll
+    static void startTheGateway(@Autowired ApplicationContext beans) {
+        var runs = beans.getBean(AgentRuns.class);
+        sandboxes = SandboxOwnerFixtures.owner(beans, ISSUER, runs);
+        var controller = new LlmProxyController(
+                PROVIDER,
+                beans.getBean(ComposerTranscript.class),
+                mock(ProxyAccounting.class),
+                beans.getBean(JsonMapper.class));
         var results = new ResultAdmissionController(
                 beans.getBean(CompositionAdmissions.class),
                 mock(AttemptCaptureFailures.class),
@@ -221,9 +227,14 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         port = gateway.getBean(SandboxGatewayConnector.class).port();
     }
 
-    @AfterEach
-    void stopTheGateway() {
+    @AfterAll
+    static void stopTheGateway() {
         gateway.close();
+    }
+
+    @BeforeEach
+    void forgetTheModelCalls() {
+        reset(PROVIDER);
     }
 
     @Test
@@ -323,10 +334,10 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         transactions.executeWithoutResult(status ->
                 transcript.served(other, foreign.runId(), foreign.epoch(), COMPLETIONS, forward, bytes(foreignAnswer)));
         var live = sandboxes.ensure(workspace, subject, AgentSandboxKind.REVIEW);
-        String token = issuer.issueForSandbox(
+        String token = ISSUER.issueForSandbox(
                 live.id(), workspace, subject, Instant.now().plusSeconds(600));
         doReturn(ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(answer))
-                .when(provider)
+                .when(PROVIDER)
                 .proxy(any(), any(), any(), any(), any());
         var before = rows(other);
         double refused = TenancyViolations.count(meters);
@@ -339,7 +350,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         assertThat(served.body()).isEqualTo(answer);
         assertThat(replayed.statusCode()).isEqualTo(200);
         assertThat(replayed.body()).isEqualTo(answer);
-        verify(provider, times(1)).proxy(any(), any(), any(), any(), any());
+        verify(PROVIDER, times(1)).proxy(any(), any(), any(), any(), any());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM composer_transcript_part"
                                 + " WHERE workspace_id = ? AND run_id = ? AND kind = 'SERVED'",
@@ -392,7 +403,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
         Instant work = Instant.now().plus(Duration.ofMinutes(10));
         return new Attempt(
                 pending,
-                issuer.issueForReview(
+                ISSUER.issueForReview(
                         pending.jobId(), workspaceId, epoch, runId, work, work.plus(Duration.ofMinutes(5))));
     }
 

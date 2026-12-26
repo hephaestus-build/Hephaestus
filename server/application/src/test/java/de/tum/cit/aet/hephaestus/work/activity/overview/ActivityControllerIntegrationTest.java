@@ -333,7 +333,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             ensureMembership(workspace, hidden, WorkspaceRole.MEMBER);
             var unanswered = member("public-unanswered", "Una");
             answerNotice(TestAuthUtils.withCurrentUser(), true);
-            answerNotice(headers -> headers.setBearerAuth("testuser"), false);
+            answerNotice(headers -> headers.setBearerAuth("mock-jwt-token-for-test-user"), false);
             for (User person : List.of(shown, hidden)) {
                 var pull = pullRequest(person, monitored, work -> work);
                 record(
@@ -1266,7 +1266,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             webTestClient
                     .get()
                     .uri("/user/public-activity/workspaces/public-second/onboarding")
-                    .headers(headers -> headers.setBearerAuth("testuser"))
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-test-user"))
                     .exchange()
                     .expectStatus()
                     .isOk()

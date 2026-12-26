@@ -454,7 +454,9 @@ public class PersonDataService implements AccountErasure {
         var failures = meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES);
         try {
             // A recovery runs with no other writer, so it only selects again.
-            if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
+            if (recovery == null
+                    && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures, hold.firstLookAtOpenWrites()))
+                return true;
             var admission = hold.erase();
             try (admission) {
                 // Another pass can commit a store receipt and a new fact while this pass waits for the lease.

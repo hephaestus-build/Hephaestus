@@ -42,12 +42,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -57,6 +60,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -92,6 +96,7 @@ public class ReviewIntegrationData {
     private final JsonMapper json;
     private final ProductItemQuery productItems;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
+    private final ItemDescriptorRegistry descriptors;
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
@@ -156,6 +161,7 @@ public class ReviewIntegrationData {
         var workspace = WorkspaceTestFixtures.activeWorkspace("s5-" + UUID.randomUUID());
         workspace.getFeatures().setPracticesEnabled(true);
         workspaces.saveAndFlush(workspace);
+        CurrentTest.owns(Objects.requireNonNull(workspace.getId()));
         PracticeSettingsFixtures.row(jdbcTemplate, workspace.getId());
         var account = accounts.saveAndFlush(new Account("S5 developer"));
         var membership = new Membership();
@@ -209,6 +215,28 @@ public class ReviewIntegrationData {
                 .filter(contract -> contract.appliesTo(scenario.item().getKind().value()))
                 .map(SourceContract::kind)
                 .collect(Collectors.toSet());
+        return capturedSources(scenario, kinds);
+    }
+
+    /**
+     * What a capture records for the scenario's practice: the fingerprints of the work's record, of the change, of the
+     * checkout and of the sources that the practice declares.
+     */
+    public JsonNode declaredSources(Scenario scenario) {
+        var definition =
+                json.treeToValue(scenario.practice().getCurrentVersion().getDefinition(), PracticeDefinition.class);
+        var kinds = new HashSet<SourceKind>();
+        kinds.add(descriptors
+                .descriptorFor(scenario.item().getKind())
+                .orElseThrow()
+                .evidence()
+                .recordSource());
+        definition.reads(PracticeLevel.ITEM).sources().forEach(read -> kinds.add(read.source()));
+        sourceCatalog.current().sources().stream()
+                .filter(contract -> contract.appliesTo(scenario.item().getKind().value()))
+                .map(SourceContract::kind)
+                .filter(SourceFingerprint::contentAddressed)
+                .forEach(kinds::add);
         return capturedSources(scenario, kinds);
     }
 

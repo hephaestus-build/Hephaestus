@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -83,7 +84,19 @@ public final class WorkspaceTestFixtures {
     /** Gives {@code workspace} an active connection to the GitHub App installation {@code installationId}. */
     public static void connectGitHubApp(
             ConnectionRepository connectionRepository, Workspace workspace, long installationId) {
-        GitHubAppConfig cfg = new GitHubAppConfig(installationId, /* serverUrl */ null);
+        connectGitHubApp(connectionRepository, workspace, installationId, null);
+    }
+
+    /**
+     * {@code serverUrl} is the address of the provider that the repositories of the workspace are stored under. A monitor
+     * covers a repository only when the connection names the same server. Null means github.com.
+     */
+    public static void connectGitHubApp(
+            ConnectionRepository connectionRepository,
+            Workspace workspace,
+            long installationId,
+            @Nullable String serverUrl) {
+        GitHubAppConfig cfg = new GitHubAppConfig(installationId, serverUrl);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
@@ -133,7 +146,8 @@ public final class WorkspaceTestFixtures {
                 JOIN membership reader ON reader.workspace_id = m.workspace_id AND reader.left_at IS NULL
                 JOIN identity i ON i.account_id = reader.account_id AND i.provider_team_id = '' AND i.disabled_at IS NULL
                     AND i.provider_id = r.provider_id
-                JOIN "user" u ON u.provider_id = i.provider_id AND CAST(u.native_id AS text) = i.provider_user_key
+                JOIN "user" u ON u.provider_id = i.provider_id AND u.native_id =
+                    CASE WHEN i.provider_user_key ~ '^[0-9]{1,18}$' THEN CAST(i.provider_user_key AS bigint) END
                 WHERE m.workspace_id = ? AND NOT (r.id = ANY (CAST(? AS bigint[])))
                 ON CONFLICT DO NOTHING
                 """, workspaceId, excluded);

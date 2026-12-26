@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -24,7 +25,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -35,9 +39,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContext;
@@ -97,20 +101,28 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     @Autowired
     private ConfiguredGitLabInstance gitLabWorkspaces;
 
-    private final AtomicLong userIdGenerator = new AtomicLong(50_000);
+    @Autowired
+    private OpenConnectAttempts connectAttempts;
+
+    /** The person who sends the requests of {@code @WithAdminUser}, once this test made one. */
+    private @Nullable User admin;
 
     @BeforeEach
     void resetWorkspaceDatabaseState() {
         databaseTestUtils.cleanDatabase();
     }
 
-    /** The workspace of an installation that GitHub reports on all repositories of the account. */
+    /**
+     * The workspace of an installation that GitHub reports on all repositories of the account. Another test can be
+     * connecting a workspace to GitHub now, and that would hold the installation back, so this test sees no attempt.
+     */
     protected Workspace installationReported(
             long installationId,
             long accountId,
             String login,
             WorkspaceSetup.AccountType accountType,
             @Nullable String avatarUrl) {
+        OwnDoubles.use(connectAttempts, Mockito.mock(OpenConnectAttempts.class));
         var installation = new WorkspaceSetup.InstallationData(
                 installationId, accountId, login, accountType, avatarUrl, List.of());
         var reported = installations.report(installation, RepositorySelection.ALL);
@@ -141,10 +153,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected IdentityProvider ensureGitLabProvider() {
-        return gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        return IdentityProviderFixtures.provider(
+                gitProviderRepository, IdentityProviderType.GITLAB, "https://gitlab.com");
     }
 
     protected Account persistAccount(String displayName) {
@@ -155,11 +165,15 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         return accountRepository.save(AccountFixtures.instanceAdmin(displayName));
     }
 
-    protected User persistUser(String login) {
+    /**
+     * A person with a login of their own that starts with {@code role}, or is {@code role} in a test that runs alone. The roles {@code admin}, {@code mentor} and
+     * {@code testuser} also sign this person in: a request of this test with the mock token of the role is theirs.
+     */
+    protected User persistUser(String role) {
+        String login = CurrentTest.isIsolated() ? role : Unique.name(role);
         IdentityProvider provider = ensureGitHubProvider();
         User user = new User();
-        long nativeId = userIdGenerator.incrementAndGet();
-        user.setNativeId(nativeId);
+        user.setNativeId(Unique.id());
         user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setLogin(login);
         user.setName("User " + login);
@@ -169,24 +183,36 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
         user = userRepository.save(user);
-        if (Set.of("admin", "mentor", "testuser").contains(login)) {
-            TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, user);
+        if (Set.of("admin", "mentor", "testuser").contains(role)) {
+            TestUserFactory.ensureAccountForUser(
+                    accountRepository,
+                    fixtureIdentities,
+                    user,
+                    role.equals("admin") ? Account.AppRole.APP_ADMIN : Account.AppRole.USER);
+            CurrentTest.signInAs(role, accountId(user));
         }
+        if (role.equals("admin")) admin = user;
         return user;
     }
 
     /**
-     * A workspace without a connection and without practices, as a test that brings its own needs it. The ways in which
-     * a workspace is created in production also copy the practice catalog into it. Each budget has no limit
-     * ({@link WorkspaceTestFixtures#withBudgetsChosen}). A test of the unchosen state calls {@code workspaceService}.
+     * A workspace of its own, whose slug starts with {@code slug}, or is {@code slug} in a test that runs alone, without a connection and without practices, as a test
+     * that brings its own needs it. The ways in which a workspace is created in production also copy the practice catalog
+     * into it. Each budget has no limit ({@link WorkspaceTestFixtures#withBudgetsChosen}). A test of the unchosen state
+     * calls {@code workspaceService}.
      */
     protected Workspace createWorkspace(
             String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        Workspace workspace = fixtureWorkspaces.saveAndFlush(WorkspaceTestFixtures.withBudgetsChosen(
-                Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
+        Workspace workspace = fixtureWorkspaces.saveAndFlush(WorkspaceTestFixtures.withBudgetsChosen(Workspace.create(
+                CurrentTest.isIsolated() ? slug : Unique.slug(slug),
+                displayName,
+                accountLogin,
+                accountType,
+                NewWorkspaceBudget.NOT_SET)));
+        CurrentTest.owns(Objects.requireNonNull(workspace.getId()));
         PracticeSettingsFixtures.row(fixtureJdbc, workspace.getId());
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
@@ -217,18 +243,17 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return fixtureWorkspaces.save(
+            Workspace workspace = fixtureWorkspaces.save(
                     WorkspaceTestFixtures.withBudgetsChosen(workspaceCreation.create(request, false)));
+            CurrentTest.owns(Objects.requireNonNull(workspace.getId()));
+            return workspace;
         } finally {
             SecurityContextHolder.setContext(previous);
         }
     }
 
     private IdentityProvider gitLabInstance(String serverUrl) {
-        return gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, serverUrl)
-                .orElseGet(
-                        () -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, serverUrl)));
+        return IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, serverUrl);
     }
 
     protected long accountId(User user) {
@@ -251,14 +276,19 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected Membership ensureAdminMembership(Workspace workspace) {
-        User adminUser = TestUserFactory.ensureUser(userRepository, "admin", 3L, ensureGitHubProvider());
-        TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, adminUser);
-        return ensureMembership(workspace, adminUser, Membership.WorkspaceRole.ADMIN);
+        return ensureMembership(workspace, admin(), Membership.WorkspaceRole.ADMIN);
     }
 
     protected Membership ensureOwnerMembership(Workspace workspace) {
-        User adminUser = TestUserFactory.ensureUser(userRepository, "admin", 3L, ensureGitHubProvider());
-        TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, adminUser);
-        return ensureMembership(workspace, adminUser, Membership.WorkspaceRole.OWNER);
+        return ensureMembership(workspace, admin(), Membership.WorkspaceRole.OWNER);
+    }
+
+    private User admin() {
+        User known = admin;
+        if (known != null) return known;
+        if (!CurrentTest.isIsolated()) return persistUser("admin");
+        User stored = TestUserFactory.ensureUser(userRepository, "admin", 3L, ensureGitHubProvider());
+        TestUserFactory.ensureAccountForUser(accountRepository, fixtureIdentities, stored);
+        return stored;
     }
 }

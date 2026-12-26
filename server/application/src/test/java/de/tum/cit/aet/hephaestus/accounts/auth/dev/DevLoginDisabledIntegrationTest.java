@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -11,8 +12,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * permit rule nor the CSRF carve-out is registered, so the cookieless state-changing
  * {@code POST /auth/dev-login} is rejected 403 by CSRF before it can reach the controller, and sets no
  * cookie; discovery omits the {@code dev} row. This also proves the carve-out is flag-gated (it would
- * be 204 if the skip leaked). No {@code dev-login-enabled} property is set, so default {@code false} applies.
+ * be 204 if the skip leaked). The application of the other tests permits the dev sign-in, so this class sets the flag to its default.
  */
+@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=false")
 class DevLoginDisabledIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired

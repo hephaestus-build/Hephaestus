@@ -88,6 +88,10 @@ A safety rule, such as the rule that quoted instructions are data, gets labelled
 | `second-class` | A second test class for a product class in the same tier |
 | `beside-story` | A test in the `.test.tsx` of a web app component that has a story |
 
+To replace a bean for one test, write `@OwnMock` or `@OwnSpy` on its field.
+The test keeps the shared application, and the tests beside it keep the bean.
+`OwnDoubles` lists the beans that a test can replace.
+
 An event that the code publishes is an outcome, so a check of the event publisher is not `only-mock-calls`.
 
 There is no list of exceptions.
@@ -148,6 +152,23 @@ A test runs the work by calling it, for example `ProviderEventConsumer#claimAndH
 A test that receives over HTTP and needs claimer threads starts them with `StoredEventHandling.runningClaimers` and stops them after the test.
 A bean that starts background work carries `@ConditionalOnBackgroundWork`.
 `BackgroundWorkArchTest` finds each such start and fails without the condition.
+
+### Tests beside each other
+
+The classes in `concurrent-tests.txt` run beside each other: six at a time, in one process and one database, in a new order each time.
+Every other class runs alone after them, and `cleanDatabase()` empties the database for it.
+
+A class can go on the list when each of its tests has these properties:
+
+- It makes its own workspaces, people and provider ids, with `Unique` or `AbstractWorkspaceIntegrationTest`.
+- It reads and counts only the rows that it made. It never empties a table.
+- It replaces a bean with `@OwnMock` or `@OwnSpy`, not with `@MockitoBean`.
+- It changes nothing that the whole instance has once, such as Silent Mode or the last administrator.
+
+Two classes that set the same shared mock take turns. `IsolatedTests` finds them by their fields.
+
+The build prints the seed of the order. `HEPHAESTUS_TEST_ORDER_SEED` repeats that order, and `HEPHAESTUS_TEST_PARALLELISM` sets how many classes run at a time.
+A test that fails only when others run beside it has a fault: repair the test, and do not take it off the list.
 
 An integration test that runs longer than 5 minutes fails under its own name.
 A stalled test would otherwise use up the shard's task timeout, and the shard would fail with no test named.
@@ -388,7 +409,9 @@ No JVM client in a test resolves a real host.
 A child process such as `git`, a native DNS client or a container uses its own resolver, so the guard does not cover it.
 Loopback names and the names the host gives its own addresses resolve.
 A name reserved by RFC 2606 or RFC 6761 fails as an unknown host.
-Any other name is refused and recorded, and `OfflineNetworkExtension` fails the test class that tried it.
+Any other name is refused and recorded, and `OfflineNetworkExtension` fails the test that tried it.
+
+If no running test asked for the name, the extension fails the run at its end.
 
 A reverse lookup of a public address fails too.
 It is recorded unless one of the host's own interfaces carries the address.
@@ -506,9 +529,9 @@ So a count over such an event flakes, and a check that such an event is absent p
 
 A test's source cannot show which threads are pooled.
 So tests record events only through the shared `SharedEventRecorder`.
-It records every event from any thread, and `BaseIntegrationTest` clears it before each test.
+It records every event from any thread, for every test.
 
-An earlier test's work can still publish an event after the clear.
+Tests run beside each other, and the work of an earlier test can still publish an event.
 So each read of the recorder names an id that the test owns, such as the database id of a row that it saved.
 Database ids are not reused between tests.
 The recorder has no read without an owned id.
@@ -590,19 +613,16 @@ Each case prints the model settings it uses.
 First check the same selection without credentials or a model:
 
 ```bash
-./gradlew :application:integrationTest -PcriteriaCases=dependency-label,dependency-import-without-declaration-edit
+./gradlew :application:test -PcriteriaCases=dependency-label,dependency-import-without-declaration-edit
 ```
 
-This runs only the selected cases in `PracticeCriteriaCaseStagingIntegrationTest`.
+This runs only the selected cases in `PracticeCriteriaCaseStagingTest`.
 Each invocation stages the evidence and shipped criteria used by the live harness.
 It proves selection and fixture staging, not model outcomes.
 
 Gradle's test dry run does not execute a parameterized method's argument source.
 Use the staging results to count selected case IDs. A dry-run report cannot prove that count.
 The live credential gate remains in effect.
-
-Do not combine `criteriaCases` with `HEPHAESTUS_INTEGRATION_SHARD`.
-The tasks reject that combination instead of adding unrelated shard tests.
 
 ### Meta-annotation cheat sheet
 

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,11 @@ class PersonDataErasureHold {
     /** Before a step locks the administrator's account ({@link AdministratorWorkspaceHold}). */
     void holdWorkspacesOfAdministrator(long administratorAccountId) {
         administratorWorkspaces.holdWorkspacesOf(administratorAccountId);
+    }
+
+    /** How long a pass looks for the end of the writes that are open when it starts. */
+    Duration firstLookAtOpenWrites() {
+        return PersonDataOpenWrites.FIRST_LOOK;
     }
 
     PersonDataCopyFence.Lease erase() {

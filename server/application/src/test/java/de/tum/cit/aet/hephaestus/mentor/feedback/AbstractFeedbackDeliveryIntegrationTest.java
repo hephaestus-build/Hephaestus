@@ -14,7 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
@@ -95,7 +96,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -116,10 +116,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     @Autowired
     protected FeedbackVisibilityService visibility;
 
-    @MockitoBean
+    @OwnMock
     protected FeedbackGate gate;
 
-    @MockitoBean
+    @OwnMock
     ConversationReadinessQuery conversationReadiness;
 
     @Autowired
@@ -177,7 +177,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         supportingResult = negativeResult();
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new FeedbackTarget(
-                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), fixtureSourceId, null, null),
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
         provider = new Provider();
@@ -323,10 +323,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected void claimAnotherAccountOfTheAuthor(long claimed) {
         // The claimed account has one identity of each provider, so the second account comes from another GitLab
         // server.
-        var otherServer = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.org")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.org")));
+        var otherServer = IdentityProviderFixtures.provider(
+                gitProviderRepository, IdentityProviderType.GITLAB, "https://gitlab.example.org");
         var identity = new PersonIdentity(
                 Objects.requireNonNull(otherServer.getId()), UUID.randomUUID().toString(), null);
         people.absorbUnclaimed(verifiedClaim(claimed, unclaimedMember(identity), identity));

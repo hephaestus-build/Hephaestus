@@ -324,8 +324,6 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
     @DisplayName("a plain member cannot configure an agent")
     void aWorkspaceMemberCannotPutABinding() {
         Workspace workspace = setupWorkspace("binding-member");
-        // Login must match @WithMentorUser's default "mentor" principal so the membership resolver
-        // finds this exact row.
         User member = persistUser("mentor");
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
 

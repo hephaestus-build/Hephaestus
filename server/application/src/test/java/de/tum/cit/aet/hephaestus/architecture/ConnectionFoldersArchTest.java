@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
@@ -246,6 +247,16 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                         .filter(kind -> kind != IntegrationKind.FIGMA)
                         .map(kind -> kind.name().toLowerCase(Locale.ROOT))
                         .toList());
+    }
+
+    /** A test of the stored names looks for the settings there, and an unregistered one cannot be read again. */
+    @Test
+    void shouldKeepTheSettingsOfEachToolInTheFolderOfItsProvider() {
+        var settings = classes.stream()
+                .filter(type -> !type.isInterface() && type.isAssignableTo(ConnectionConfig.class))
+                .toList();
+        assertThat(settings).as("the settings of the tools").isNotEmpty();
+        assertThat(settings).filteredOn(type -> providerFolder(type).isEmpty()).isEmpty();
     }
 
     @Test

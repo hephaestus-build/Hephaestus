@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.platform.web.CorsProperties;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.actuate.autoconfigure.endpoint.EndpointAutoConfiguration;
@@ -53,6 +55,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 /** Real listeners and the shipped security configuration, without a database or a provider. */
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class PrometheusSecurityIntegrationTest {
 
     @Test

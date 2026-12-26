@@ -64,7 +64,10 @@ class HttpRequestsInTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(count(reactive)).isEqualTo(1);
         // These requests start in a transaction on purpose: the check records both, and this test is not failed for
         // them.
-        assertThat(HttpInTransactionCheck.reset()).hasSize(2);
+        assertThat(HttpInTransactionCheck.reset())
+                .satisfiesExactlyInAnyOrder(
+                        message -> assertThat(message).contains(blocking),
+                        message -> assertThat(message).contains(reactive));
     }
 
     @Test

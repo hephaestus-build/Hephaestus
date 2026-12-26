@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -29,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -52,12 +57,39 @@ final class ConversationTurnFixtures {
                 beans.getBean(AgentRunAuthority.class));
     }
 
+    /**
+     * Turns whose writes wait for a person erasure of another test, which the server answers with a retry. A test that
+     * runs alone gets the turns of the server, because only the test itself erases.
+     */
     static ConversationTurns turns(ApplicationContext beans, AgentSandboxes sandboxes) {
+        return turns(
+                beans,
+                sandboxes,
+                CurrentTest.isIsolated() ? beans.getBean(PersonDataCopyFence.class) : waitingCopies(beans));
+    }
+
+    /**
+     * The person-data copy fence of the instance, whose try waits. A write asks it before any row lock, so its wait
+     * blocks no erasure.
+     */
+    static PersonDataCopyFence waitingCopies(ApplicationContext beans) {
+        PersonDataCopyFence copies = beans.getBean(PersonDataCopyFence.class);
+        PersonDataCopyFence waiting = mock(PersonDataCopyFence.class, delegatesTo(copies));
+        doAnswer(call -> {
+                    copies.holdForCapture();
+                    return true;
+                })
+                .when(waiting)
+                .tryHoldForCapture();
+        return waiting;
+    }
+
+    static ConversationTurns turns(ApplicationContext beans, AgentSandboxes sandboxes, PersonDataCopyFence copies) {
         return new ConversationTurns(
                 beans.getBean(ConversationTurnAccess.class),
                 beans.getBean(ConversationAccess.class),
                 beans.getBean(Removals.class),
-                beans.getBean(PersonDataCopyFence.class),
+                copies,
                 beans.getBean(AgentRuns.class),
                 beans.getBean(ConversationTurnService.class),
                 sandboxes,
@@ -102,10 +134,7 @@ final class ConversationTurnFixtures {
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         beans.getBean(ConnectionRepository.class).saveAndFlush(slack);
         var providers = beans.getBean(IdentityProviderRepository.class);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() ->
-                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
         var identity = new Identity();
         identity.setAccount(
                 beans.getBean(AccountRepository.class).findById(account).orElseThrow());

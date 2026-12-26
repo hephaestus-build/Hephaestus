@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -68,6 +69,7 @@ class HttpRequestMetricsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNotUseUnmatchedRequestPathsAsMetricTags() {
+        long before = clientErrors();
         String marker = UUID.randomUUID().toString();
         for (int i = 0; i < 3; i++) {
             webTestClient
@@ -78,13 +80,26 @@ class HttpRequestMetricsIntegrationTest extends BaseIntegrationTest {
                     .is4xxClientError()
                     .expectBody(Void.class);
         }
+        await().atMost(Duration.ofSeconds(10)).until(() -> clientErrors() == before + 3);
         assertThat(meterRegistry.find("http.server.requests").timers())
                 .isNotEmpty()
                 .noneSatisfy(timer -> assertThat(timer.getId().getTag("uri")).contains(marker));
     }
 
+    /** The server can finish recording a request after the client reads the response. */
+    private long clientErrors() {
+        return meterRegistry
+                .find("http.server.requests")
+                .tags("method", "GET", "outcome", "CLIENT_ERROR")
+                .timers()
+                .stream()
+                .mapToLong(Timer::count)
+                .sum();
+    }
+
     @Test
     void shouldCountRequestsWithinTheTwoSecondReadObjective() {
+        long before = clientErrors();
         webTestClient
                 .get()
                 .uri("/not-a-route/" + UUID.randomUUID())
@@ -92,6 +107,7 @@ class HttpRequestMetricsIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .is4xxClientError()
                 .expectBody(Void.class);
+        await().atMost(Duration.ofSeconds(10)).until(() -> clientErrors() == before + 1);
         // The objectives read these bounds: API reads at 2 s, Activity reads at 1 s (hephaestus-alerts.yml).
         assertThat(meterRegistry.find("http.server.requests").timers())
                 .isNotEmpty()

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPreferencesQuery;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -12,6 +13,6 @@ public class AgentHandlerTestDoubles {
     @Bean
     @Primary
     AccountPreferencesQuery testAccountPreferencesQuery() {
-        return mock(AccountPreferencesQuery.class);
+        return mock(AccountPreferencesQuery.class, withSettings().stubOnly());
     }
 }

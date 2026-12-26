@@ -25,7 +25,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
+import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -45,17 +48,16 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @MockitoSpyBean
+    @OwnSpy
     protected ProductItemQuery productItems;
 
-    @MockitoSpyBean
+    @OwnSpy
     protected Evidence workEvidence;
 
     protected static final SourceKind CORE = new SourceKind("scm.pull-request.core");
@@ -108,19 +110,25 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     protected static final Instant AT = Instant.parse("2026-10-14T00:00:00Z");
 
-    /** The provider id of the next work that {@link #laterResult} adds; the fixture's own work has 42. */
-    private long nextSourceId = 1000;
+    /**
+     * The source id of the fixture's own work, which names no stored issue. A small fixed number is sooner or later the
+     * id of an issue that a test beside this one stores, and a read that joins the two then changes its answer. Only a test
+     * that runs alone has 42.
+     */
+    protected long fixtureSourceId;
 
     @BeforeEach
     void createFeedbackContext() {
+        fixtureSourceId = CurrentTest.isIsolated() ? 42 : Unique.id();
         var owner = persistUser("feedback-owner");
         workspace = createWorkspace("feedback-tests", "Feedback tests", "feedback-org", AccountType.ORG, owner);
         developerId = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
         long fixtureItemId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
-                        + " (?,'scm.pull_request',42,?) RETURNING id",
+                        + " (?,'scm.pull_request',?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
+                fixtureSourceId,
                 Timestamp.from(AT)));
         // NullAway checks the initializer alone, so the field is set here before the helper sets it again.
         reviewId = UUID.randomUUID();
@@ -233,7 +241,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
                 .read(
-                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null, null)),
+                        eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), fixtureSourceId, null, null)),
                         any(),
                         any(),
                         any());
@@ -308,7 +316,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                         + " (?,'scm.pull_request',?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
-                nextSourceId++,
+                Unique.id(),
                 Timestamp.from(AT)));
         UUID siblingReview = sibling.getReviewId();
         createReviewOn(work);

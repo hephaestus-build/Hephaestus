@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeCatalogInstallationManager;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeUpdateDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
@@ -28,6 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionOperations;
@@ -62,6 +65,35 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     MeetingTransactions meetings;
+
+    /** The small catalog of the shared application. */
+    @Autowired
+    BundledPracticeCatalogLoader installed;
+
+    @Autowired
+    @Qualifier("bundledPracticeCatalogLoader")
+    BundledPracticeCatalogLoader shipped;
+
+    @Test
+    void shouldInstallEveryPracticeThatTheReleaseShips() {
+        var workspace = createWorkspace(
+                "whole-catalog", "Whole catalog", "whole-catalog-org", AccountType.ORG, persistUser("whole-owner"));
+        var small = installed.catalog();
+        var whole = shipped.catalog();
+        assertThat(whole.practices()).hasSizeGreaterThan(small.practices().size());
+        // This class runs alone, so no other test asks for the catalog in the meantime.
+        when(installed.catalog()).thenReturn(whole);
+        try {
+            installer.install(workspace.getId());
+        } finally {
+            when(installed.catalog()).thenReturn(small);
+        }
+
+        assertThat(practices.findByWorkspaceId(workspace.getId()))
+                .extracting(Practice::getSlug)
+                .containsExactlyInAnyOrderElementsOf(
+                        whole.practices().stream().map(entry -> entry.slug()).toList());
+    }
 
     @Test
     void shouldKeepTheFirstInstallReceiptWhenTheInstallationIsRequestedAgain() {

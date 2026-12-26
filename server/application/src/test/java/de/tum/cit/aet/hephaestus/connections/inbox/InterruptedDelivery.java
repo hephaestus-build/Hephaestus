@@ -102,7 +102,7 @@ public final class InterruptedDelivery {
     public String handleAgain(ProviderEventHandler<?> handler) {
         return onServer(handler, server -> {
             // A refused write waits for its next attempt.
-            jdbc.update("UPDATE provider_event SET available_at = now() WHERE workspace_id = ?", workspaceId);
+            jdbc.update("UPDATE provider_event SET available_at = to_timestamp(0) WHERE workspace_id = ?", workspaceId);
             server.runOnce();
             return Objects.requireNonNull(jdbc.queryForObject(
                     "SELECT state FROM provider_event WHERE workspace_id = ?", String.class, workspaceId));
@@ -110,8 +110,10 @@ public final class InterruptedDelivery {
     }
 
     private String onServer(ProviderEventHandler<?> handler, Function<InboxServer, String> work) {
-        try (var server =
-                new InboxServer(context, context.getBean(ProviderEventConsumerProperties.class), List.of(), handler)) {
+        try (var own = new OwnInbox(context);
+                var server = new InboxServer(
+                        context, own, context.getBean(ProviderEventConsumerProperties.class), List.of(), handler)) {
+            own.ownWorkspace(workspaceId);
             return work.apply(server);
         }
     }
@@ -123,7 +125,7 @@ public final class InterruptedDelivery {
     /** Commits on another connection, as the request of an admin does. */
     private static void commit(Runnable change) {
         try {
-            CompletableFuture.runAsync(change).get(20, TimeUnit.SECONDS);
+            CompletableFuture.runAsync(change, Thread::startVirtualThread).get(20, TimeUnit.SECONDS);
         } catch (Exception failure) {
             throw new IllegalStateException("The change of the admin was not committed", failure);
         }

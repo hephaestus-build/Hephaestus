@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -15,6 +16,9 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.StreamSupport;
+import org.eclipse.jgit.api.Git;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -24,11 +28,23 @@ import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@Tag("integration")
-class PracticeCriteriaCaseStagingIntegrationTest {
+@Tag("unit")
+class PracticeCriteriaCaseStagingTest {
+
+    private static PracticeCriteriaCaseFixtures.SharedChangeView changeView;
 
     @TempDir
     Path root;
+
+    @BeforeAll
+    static void startTheChangeView(@TempDir Path modules) throws IOException {
+        changeView = new PracticeCriteriaCaseFixtures.SharedChangeView(modules);
+    }
+
+    @AfterAll
+    static void stopTheChangeView() {
+        changeView.close();
+    }
 
     @ParameterizedTest(name = CriteriaCaseSelection.NAME)
     @MethodSource(CriteriaCaseSelection.SOURCE)
@@ -36,7 +52,7 @@ class PracticeCriteriaCaseStagingIntegrationTest {
         var mapper = JsonMapper.builder().build();
         Path workspace = root.resolve(scenario.path("id").asString());
         Files.createDirectories(workspace);
-        var definitions = PracticeCriteriaCaseFixtures.stage(workspace, scenario);
+        var definitions = PracticeCriteriaCaseFixtures.stage(workspace, scenario, changeView);
         LiveRunnerWorkspace.stageFixtureInputs(
                 workspace,
                 scenario.path("workType").asString().equals("issue") ? "scm.issue" : "scm.pull_request",
@@ -149,38 +165,28 @@ class PracticeCriteriaCaseStagingIntegrationTest {
         // The supplied before-state is committed; a base file the case leaves out is deleted at head.
         var change = mapper.readTree(workspace.resolve("context/change.json").toFile());
         Path repo = workspace.resolve(SandboxLayout.REPO_MOUNT_RELATIVE);
-        for (var entry : baseFiles.properties()) {
-            String path = entry.getKey().substring("repo/".length());
-            assertThat(PracticeCriteriaCaseFixtures.fixtureCommand(
-                            workspace,
-                            "git",
-                            "-C",
-                            repo.toString(),
-                            "show",
-                            change.path("base_sha").asString() + ":" + path))
-                    .isEqualTo(entry.getValue().asString());
-            if (!supplied.has(entry.getKey())) {
-                assertThat(repo.resolve(path)).doesNotExist();
-                assertThat(PracticeCriteriaCaseFixtures.fixtureCommand(
-                                workspace,
-                                "git",
-                                "-C",
-                                repo.toString(),
-                                "diff",
-                                "--name-status",
-                                change.path("base_sha").asString(),
-                                change.path("head_sha").asString(),
-                                "--",
-                                path))
-                        .startsWith("D\t");
-                if (renamedTo.containsKey(path)) {
-                    assertThat(statuses.get(renamedTo.get(path)))
-                            .as("change status of %s", path)
-                            .isEqualTo("R");
-                } else {
-                    assertThat(statuses.get(path))
-                            .as("change status of %s", path)
-                            .isEqualTo("D");
+        try (var git = Git.open(repo.toFile())) {
+            var repository = git.getRepository();
+            for (var entry : baseFiles.properties()) {
+                String path = entry.getKey().substring("repo/".length());
+                var committed = repository.resolve(change.path("base_sha").asString() + ":" + path);
+                assertThat(committed).as("%s at the base", path).isNotNull();
+                assertThat(new String(repository.open(committed).getBytes(), StandardCharsets.UTF_8))
+                        .isEqualTo(entry.getValue().asString());
+                if (!supplied.has(entry.getKey())) {
+                    assertThat(repo.resolve(path)).doesNotExist();
+                    assertThat(repository.resolve(change.path("head_sha").asString() + ":" + path))
+                            .as("%s at the head", path)
+                            .isNull();
+                    if (renamedTo.containsKey(path)) {
+                        assertThat(statuses.get(renamedTo.get(path)))
+                                .as("change status of %s", path)
+                                .isEqualTo("R");
+                    } else {
+                        assertThat(statuses.get(path))
+                                .as("change status of %s", path)
+                                .isEqualTo("D");
+                    }
                 }
             }
         }
@@ -245,7 +251,7 @@ class PracticeCriteriaCaseStagingIntegrationTest {
                 Map.of("scope-one-reviewable-change", "UNDETERMINED"),
                 "files",
                 Map.of("repo/Example.java", "final class Example {}\n")));
-        var definitions = PracticeCriteriaCaseFixtures.stage(workspace, scenario);
+        var definitions = PracticeCriteriaCaseFixtures.stage(workspace, scenario, changeView);
         LiveRunnerWorkspace.stageFixtureInputs(workspace, "scm.pull_request", definitions);
         var index = mapper.readTree(
                 workspace.resolve(SandboxLayout.PRACTICES_PREFIX + "index.json").toFile());

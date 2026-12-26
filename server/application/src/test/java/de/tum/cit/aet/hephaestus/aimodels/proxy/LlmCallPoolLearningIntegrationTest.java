@@ -435,6 +435,7 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 LlmCallPermitsTestFixtures.PROPERTIES,
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermits.RECOVERY_POLL,
                 "held-" + UUID.randomUUID(),
                 new SimpleMeterRegistry(),
                 models);
@@ -827,6 +828,7 @@ class LlmCallPoolLearningIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 LlmCallPermitsTestFixtures.PROPERTIES,
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermits.RECOVERY_POLL,
                 id,
                 registry,
                 models);

@@ -15,10 +15,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-/**
- * The backlog gauges read PostgreSQL. Rows of other tests share the table, so each check is a lower bound that this
- * test's own action sets.
- */
+/** Each gauge reads all email actions, so each test starts with an empty outbox. */
 class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -40,6 +37,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void createSampler() {
+        databaseTestUtils.cleanDatabase();
         // Micrometer gauges hold their state object by weak reference. The fixture keeps the sampler, which owns that
         // state, for the meter's lifetime, as the Spring singleton does.
         sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), adapters, meters);
@@ -64,7 +62,7 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                         .tag("state", "ADMITTED")
                         .gauge()
                         .value())
-                .isGreaterThanOrEqualTo(1);
+                .isEqualTo(1);
         assertThat(meters.get(CoreMetrics.ACTION_OLDEST_DUE_SECONDS)
                         .tag("kind", "EMAIL")
                         .gauge()

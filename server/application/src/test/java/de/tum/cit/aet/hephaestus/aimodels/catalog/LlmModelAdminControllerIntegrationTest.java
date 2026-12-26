@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +10,8 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -27,7 +28,6 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,19 +43,13 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         persistUser("admin");
     }
 
-    @BeforeEach
-    @AfterEach
-    void resetCapabilityProbe() {
-        reset(capabilityProbe);
-    }
-
     private static final String ADMIN_TOKEN = "mock-jwt-token-for-admin-user";
     private static final String MENTOR_TOKEN = "mock-jwt-token-for-mentor-user";
 
     @Autowired
     private WebTestClient webTestClient;
 
-    @Autowired
+    @OwnMock
     private LlmModelCapabilityProbe capabilityProbe;
 
     @Autowired
@@ -77,7 +71,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     private JdbcTemplate jdbc;
 
     private LlmConnection seedConnection() {
-        return llmConnectionRepository.save(LlmCatalogTestFixtures.connection("conn-" + System.nanoTime()));
+        return llmConnectionRepository.save(LlmCatalogTestFixtures.connection(Unique.slug("conn")));
     }
 
     private LlmModelDTO createModel(Long connectionId, String slug) {
@@ -166,9 +160,10 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldRefuseCapabilityProbeWhenTheCallerIsNotAnInstanceAdmin() {
+        var model = llmModelRepository.save(LlmCatalogTestFixtures.model(seedConnection(), "not-probed", "gpt-5"));
         webTestClient
                 .put()
-                .uri("/admin/llm/models/1/capabilities")
+                .uri("/admin/llm/models/{id}/capabilities", model.getId())
                 .headers(h -> h.setBearerAuth(MENTOR_TOKEN))
                 .exchange()
                 .expectStatus()
@@ -229,18 +224,10 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(created.visibility()).isEqualTo(ModelVisibility.GRANTED);
         assertThat(created.currentPrice()).isNull();
 
-        assertThat(listedModel(created.id())).map(LlmModelDTO::slug).contains("gpt-5-eu");
-
-        webTestClient
-                .get()
-                .uri("/admin/llm/models")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.length()")
-                .isEqualTo(1);
+        assertThat(listedModels()).singleElement().satisfies(row -> {
+            assertThat(row.id()).isEqualTo(created.id());
+            assertThat(row.slug()).isEqualTo("gpt-5-eu");
+        });
 
         var updateRequest = new UpdateLlmModelRequestDTO(
                 "Renamed Model", null, null, null, null, null, null, null, null, null, null, null, null);
@@ -266,7 +253,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .isNoContent()
                 .expectBody(Void.class);
 
-        assertThat(listedModel(created.id())).isEmpty();
+        assertThat(listedModels()).isEmpty();
     }
 
     @Test
@@ -759,7 +746,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectBody(Void.class);
     }
 
-    private Optional<LlmModelDTO> listedModel(Long id) {
+    private List<LlmModelDTO> listedModels() {
         List<LlmModelDTO> models = webTestClient
                 .get()
                 .uri("/admin/llm/models")
@@ -770,9 +757,13 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectBodyList(LlmModelDTO.class)
                 .returnResult()
                 .getResponseBody();
-        return Objects.requireNonNull(models).stream()
-                .filter(m -> m.id().equals(id))
-                .findFirst();
+        return Objects.requireNonNull(models);
+    }
+
+    private Optional<LlmModelDTO> listedModel(Long id) {
+        return listedModels().stream().filter(m -> m.id().equals(id)).reduce((first, second) -> {
+            throw new AssertionError("The list names one model twice");
+        });
     }
 
     private LlmModel llmModelFromRepository(Long id) {

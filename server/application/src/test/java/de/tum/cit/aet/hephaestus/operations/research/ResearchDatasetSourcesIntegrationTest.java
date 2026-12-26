@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.adapter.ResearchPracticesFixture;
 import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ResearchPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ResearchVersion;
@@ -43,6 +44,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -84,6 +86,7 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
     private ResearchPractices practices;
 
     @Autowired
+    @Qualifier("bundledPracticeCatalogLoader")
     private BundledPracticeCatalogLoader catalog;
 
     @Autowired
@@ -252,7 +255,10 @@ class ResearchDatasetSourcesIntegrationTest extends BaseIntegrationTest {
 
     private String file() {
         var reader = new ResearchDatasetReader(
-                datasetRows, ResearchConsentTestSupport.forOrganization(context, "AET"), sources, practices);
+                datasetRows,
+                ResearchConsentTestSupport.forOrganization(context, "AET"),
+                sources,
+                ResearchPracticesFixture.with(catalog, context));
         var from = at.minus(1, ChronoUnit.DAYS);
         var to = at.plus(1, ChronoUnit.DAYS);
         var template = new TransactionTemplate(transactions);

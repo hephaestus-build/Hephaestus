@@ -5,7 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -36,25 +37,20 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+@ResourceLock(value = LlmCatalogTestFixtures.INSTANCE_SETTINGS, mode = ResourceAccessMode.READ)
 class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @BeforeEach
-    @AfterEach
-    void resetCapabilityProbe() {
-        reset(capabilityProbe);
-    }
-
     @Autowired
     private WebTestClient webTestClient;
 
-    @Autowired
+    @OwnMock
     private LlmModelCapabilityProbe capabilityProbe;
 
     @Autowired
@@ -283,7 +279,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(storedToolChoice(owner, model.id())).isTrue();
 
         setEnabled(owner, model.id(), false);
-        reset(capabilityProbe);
+        clearInvocations(capabilityProbe);
         setEnabled(owner, model.id(), true);
         verifyNoInteractions(capabilityProbe);
     }
@@ -296,7 +292,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
         var model = createWorkspaceModel(owner, connection.id(), "key-timeout-model");
         assertThat(storedToolChoice(owner, model.id())).isTrue();
-        reset(capabilityProbe);
+        clearInvocations(capabilityProbe);
         when(capabilityProbe.probe(argThat(ref -> ref != null && model.id().equals(ref.modelId())), any(), anyString()))
                 .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.TIMEOUT));
 
@@ -340,7 +336,6 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
         var model = createWorkspaceModel(owner, connection.id(), "retest-model");
         assertThat(storedToolChoice(owner, model.id())).isTrue();
-        reset(capabilityProbe);
         var contextWorkspace = answerWithKey(model.id(), "sk-retest-key");
 
         webTestClient
@@ -389,7 +384,7 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
         when(capabilityProbe.probe(any(), any(), anyString())).thenReturn(LlmModelCapabilitiesDTO.finished(true));
         var otherModel = createWorkspaceModel(other, otherConnection.id(), "foreign-key-other-model");
         assertThat(storedToolChoice(other, otherModel.id())).isTrue();
-        reset(capabilityProbe);
+        clearInvocations(capabilityProbe);
 
         webTestClient
                 .patch()
@@ -627,7 +622,6 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(available).isNotNull();
         assertThat(available).hasSize(2);
         assertThat(available)
                 .extracting(AvailableLlmModelDTO::scope)
@@ -679,7 +673,6 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(available).isNotNull();
         assertThat(available).isEmpty();
     }
 
@@ -701,9 +694,10 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(available).isNotNull();
-        assertThat(available).hasSize(1);
-        assertThat(available.get(0).id()).isEqualTo(granted.getId());
+        assertThat(available)
+                .singleElement()
+                .extracting(AvailableLlmModelDTO::id)
+                .isEqualTo(granted.getId());
     }
 
     @Test
@@ -737,7 +731,6 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(available).isNotNull();
         assertThat(available).isEmpty();
     }
 
@@ -773,8 +766,6 @@ class WorkspaceLlmModelControllerIntegrationTest extends AbstractWorkspaceIntegr
     @WithMentorUser
     void aWorkspaceMemberCannotReachAnyModelEndpoint() {
         Workspace workspace = setupWorkspace("wsmodel-member-ws");
-        // Login must match @WithMentorUser's default "mentor" principal so the membership resolver
-        // finds this exact row.
         User member = persistUser("mentor");
         ensureMembership(workspace, member, WorkspaceRole.MEMBER);
         String slug = workspace.getWorkspaceSlug();
