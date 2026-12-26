@@ -306,7 +306,7 @@ void test("a test that moves beside another one adds no test", () => {
 		assert.deepEqual(check(cwd).problems, []);
 		// Under a new name it can be any test, so it counts as a new one.
 		git("mv", `${TESTS}/ReviewQueueOrderTest.java`, `${TESTS}/ReviewQueueAgeTest.java`);
-		assert.match(check(cwd).problems.join(), /^second-class/u);
+		assert.match(check(cwd).problems.join("\n"), /^second-class/u);
 	} finally {
 		if (previous === undefined) {
 			delete process.env.PR_BASE_SHA;
