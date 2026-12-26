@@ -66,7 +66,6 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
             "reads practices through results, and a draft has none: a trial records no result";
 
     private static final Map<String, String> EXEMPT = Map.ofEntries(
-            Map.entry("FeedbackRepository.java", THROUGH_RESULTS),
             Map.entry("ResearchPracticeRepository.java", THROUGH_RESULTS),
             Map.entry(
                     "ReviewPracticeFilterRepository.java",

@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopyCountsDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
@@ -73,7 +73,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     private FeedbackVisibilityService visibility;
 
     @Autowired
-    private PracticeVersions practices;
+    private Practices practices;
 
     @Autowired
     private ObjectMapper mapper;

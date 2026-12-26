@@ -966,10 +966,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private List<Object> whatTheAnswerMustNotChange(Result result, UUID cardId) {
         long ws = workspace.getId();
         var until = Instant.now().plusSeconds(120);
-        String slug = pageScenario().practice().getSlug();
+        var practice = pageScenario().practice();
         var standing = standings.standings(ws, developerId);
         assertThat(standing).isNotEmpty();
-        var previous = previousCard.find(ws, developerId, slug, until, until).orElseThrow();
+        var previous = previousCard
+                .find(ws, developerId, practice.getId(), practice.getStoppedAt(), until, until)
+                .orElseThrow();
         assertThat(previous.id()).isEqualTo(cardId);
         assertThat(previous.isOpen()).isTrue();
         var changes = profileChanges.changes(ws, developerId, new OverviewWindow(AT, until));
@@ -1561,7 +1563,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var originalAnswer =
                 responseWriter.respond(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
         var previous = previousCard
-                .find(ws, developerId, practice.getSlug(), cutoff, cutoff)
+                .find(ws, developerId, practice.getId(), practice.getStoppedAt(), cutoff, cutoff)
                 .orElseThrow();
         assertThat(previous.isOpen()).isTrue();
         var delivered = List.of(beforeAnswer, afterAnswer, newest).stream()

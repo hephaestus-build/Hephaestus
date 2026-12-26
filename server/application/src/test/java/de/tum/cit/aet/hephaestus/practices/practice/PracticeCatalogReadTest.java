@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.BundledStandards;
+import de.tum.cit.aet.hephaestus.practices.catalog.ResearchPracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
-import de.tum.cit.aet.hephaestus.practices.spi.ConversationPracticeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -15,7 +19,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-class ConversationPracticeQueryServiceTest extends BaseUnitTest {
+class PracticeCatalogReadTest extends BaseUnitTest {
     @Test
     void shouldReturnCurrentVisibleDefinitionsWhenEffectiveFeedbackModePermitsConversation() {
         var practices = mock(PracticeRepository.class);
@@ -41,10 +45,32 @@ class ConversationPracticeQueryServiceTest extends BaseUnitTest {
         when(versions.definitionOf(explicit.getCurrentVersion())).thenReturn(first);
         when(versions.definitionOf(inherited.getCurrentVersion())).thenReturn(second);
 
-        assertThat(new ConversationPracticeQueryService(practices, versions, defaults).current(7))
+        assertThat(new PracticeReadService(
+                                mock(PracticeVersions.class),
+                                practices,
+                                mock(PracticeVersionRepository.class),
+                                versions,
+                                defaults,
+                                mock(ResearchPracticeRepository.class),
+                                mock(BundledStandards.class))
+                        .list(7))
                 .containsExactly(
-                        new ConversationPracticeQuery.ConversationPractice("explicit", first),
-                        new ConversationPracticeQuery.ConversationPractice("inherited", second));
+                        new CatalogPractice(
+                                "explicit",
+                                first.name(),
+                                first.criteria(),
+                                first.guidance().whyItMatters(),
+                                first.guidance().whatGoodLooksLike(),
+                                null,
+                                null),
+                        new CatalogPractice(
+                                "inherited",
+                                second.name(),
+                                second.criteria(),
+                                second.guidance().whyItMatters(),
+                                second.guidance().whatGoodLooksLike(),
+                                null,
+                                null));
     }
 
     private static Practice practice(String slug, @Nullable FeedbackMode mode, @Nullable PracticeGroup group) {

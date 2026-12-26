@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -47,7 +47,7 @@ public class FeedbackPublicHistory {
     private final FeedbackReviews reviews;
     private final ObjectMapper mapper;
     private final ResultSourceAuthorization sourceAuthorization;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final FeedbackCopyRepository copies;
     private final ProblemIdentityQuery problemIdentities;
     private final MirroredThreadStateQuery mirroredThreads;
@@ -101,7 +101,7 @@ public class FeedbackPublicHistory {
                 })
                 .toList();
         if (permitted.isEmpty()) return Map.of();
-        var present = practices.practices(
+        var present = practices.facts(
                 workspaceId, permitted.stream().map(ResultFacts::practiceId).collect(Collectors.toSet()));
         Map<UUID, AuthorizedSupport> authorized = new HashMap<>();
         for (var result : permitted) {

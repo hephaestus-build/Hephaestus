@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -56,7 +56,7 @@ public class FeedbackPreparationService {
     private final FeedbackBasisRepository basis;
     private final ItemDescriptorRegistry catalog;
     private final Clock clock;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final RepeatedSummaryCheck repeated;
     private final FeedbackSupersession replacements;
     private final PracticePageSupportReader pageSupport;

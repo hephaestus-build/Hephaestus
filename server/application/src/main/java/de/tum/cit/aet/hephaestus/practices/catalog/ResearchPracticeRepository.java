@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /** The practices and practice versions of one research export, by the ids that its results and reviews name. */
-interface ResearchPracticeRepository extends Repository<Practice, Long> {
+public interface ResearchPracticeRepository extends Repository<Practice, Long> {
     @Query(value = """
         SELECT pr.id, pr.catalog_slug AS catalogSlug FROM practice pr
          WHERE pr.workspace_id = :workspaceId AND pr.id = ANY(CAST(:practiceIds AS bigint[]))

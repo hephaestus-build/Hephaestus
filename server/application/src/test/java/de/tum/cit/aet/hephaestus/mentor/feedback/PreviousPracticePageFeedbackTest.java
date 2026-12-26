@@ -25,7 +25,7 @@ class PreviousPracticePageFeedbackTest {
         var feedback = mock(FeedbackRepository.class);
         var basis = mock(PracticePageFeedbackBasis.class);
         var id = UUID.randomUUID();
-        when(feedback.findLatestPracticePage(1, 2, "testing"))
+        when(feedback.findLatestPracticePage(1, 2, 3L, null))
                 .thenReturn(List.of(
                         Feedback.builder().id(id).createdAt(Instant.EPOCH).build()));
         assertThat(new PreviousPracticePageFeedback(
@@ -33,7 +33,7 @@ class PreviousPracticePageFeedbackTest {
                                 basis,
                                 mock(FeedbackResponseRepository.class),
                                 mock(FeedbackVisibilityService.class))
-                        .find(1, 2, "testing", Instant.EPOCH, null))
+                        .find(1, 2, 3L, null, Instant.EPOCH, null))
                 .isEmpty();
     }
 
@@ -47,7 +47,7 @@ class PreviousPracticePageFeedbackTest {
         var cutoff = Instant.parse("2026-10-14T00:00:00Z");
         var now = cutoff.plusSeconds(5);
         var card = Feedback.builder().id(id).createdAt(cutoff.minusSeconds(30)).build();
-        when(feedback.findLatestPracticePage(1, 2, "testing")).thenReturn(List.of(card));
+        when(feedback.findLatestPracticePage(1, 2, 3L, null)).thenReturn(List.of(card));
         when(basis.visibleEvidence(1, List.of(id))).thenReturn(Map.of(id, List.of()));
         when(responses.findCurrentBefore(1, id, now.plusSeconds(1)))
                 .thenReturn(Optional.of(FeedbackResponse.builder()
@@ -58,11 +58,10 @@ class PreviousPracticePageFeedbackTest {
         when(visibility.withdrawn(1, id)).thenReturn(true);
         var previous = new PreviousPracticePageFeedback(feedback, basis, responses, visibility);
 
-        var afterAnswer =
-                previous.find(1, 2, "testing", now, now.plusSeconds(1)).orElseThrow();
+        var afterAnswer = previous.find(1, 2, 3L, null, now, now.plusSeconds(1)).orElseThrow();
         assertThat(afterAnswer.closedAt()).isNull();
         assertThat(afterAnswer.deliveryEvidenceSince()).isEqualTo(now);
-        var atCutoff = previous.find(1, 2, "testing", now, cutoff).orElseThrow();
+        var atCutoff = previous.find(1, 2, 3L, null, now, cutoff).orElseThrow();
         assertThat(atCutoff.closedAt()).isNull();
         assertThat(atCutoff.withdrawn()).isTrue();
         verify(responses).findCurrentBefore(1, id, cutoff);

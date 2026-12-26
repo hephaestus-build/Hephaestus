@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -15,10 +17,12 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,6 +35,40 @@ import org.springframework.transaction.support.TransactionTemplate;
 class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     PracticeVersionService versions;
+
+    @Autowired
+    PracticePageFeedbackBasis page;
+
+    @Autowired
+    Practices mentor;
+
+    @Autowired
+    SqlStatementCounter statements;
+
+    @Test
+    void shouldReadThePracticePageWithTheSameNumberOfQueriesForTenAndOneHundredFiftyPractices() {
+        var seed = create("page-cost");
+        long workspace = seed.getWorkspace().getId();
+        Set<Long> ids = new HashSet<>();
+        Set<Long> pins = new HashSet<>();
+        long ten = 0;
+        for (int i = 1; i <= 150; i++) {
+            var row = practice(workspace, "page-cost-" + i, DefinitionTestFixtures.definition());
+            ids.add(row.getId());
+            pins.add(Objects.requireNonNull(row.getCurrentVersion().getId()));
+            if (i != 10 && i != 150) continue;
+            var read = statements.measure(() -> {
+                assertThat(page.practicesById(workspace, ids)).hasSize(ids.size());
+                assertThat(mentor.versions(workspace, pins)).hasSize(pins.size());
+                assertThat(mentor.feedbackContext(workspace, pins)).hasSize(pins.size());
+                assertThat(mentor.questionChangedAt(workspace, pins)).isEmpty();
+                return ids.size();
+            });
+            assertThat(read.statements()).isPositive();
+            if (i == 10) ten = read.statements();
+            else assertThat(read.statements()).isEqualTo(ten);
+        }
+    }
 
     @Autowired
     PracticeRepository practices;

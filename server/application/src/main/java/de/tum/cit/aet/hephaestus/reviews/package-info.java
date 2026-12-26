@@ -53,6 +53,7 @@
             "platform::time",
             "platform::web",
             "practices::contract",
+            "practices::group-ref",
             "practices::version",
             "practices::spi",
             "work::contract",

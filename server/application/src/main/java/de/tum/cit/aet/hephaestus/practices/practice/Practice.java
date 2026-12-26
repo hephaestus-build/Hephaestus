@@ -35,9 +35,7 @@ import org.hibernate.annotations.SourceType;
 import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
-@NamedInterface(name = "practice", propagate = false)
 @Entity
 @Table(
         name = "practice",
