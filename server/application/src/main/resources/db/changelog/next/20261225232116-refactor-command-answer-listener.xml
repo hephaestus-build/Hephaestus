@@ -21,6 +21,21 @@
                               WHERE f.review_id = r.id AND f.workspace_id = r.workspace_id AND f.audience = 'WORK')
             ON CONFLICT (review_id, audience, account_id) DO NOTHING
         </sql>
+        <sql>
+            UPDATE public.review_feedback f SET reason = 'NO_FEEDBACK'
+            FROM public.review r
+            WHERE r.id = f.review_id AND r.workspace_id = f.workspace_id
+              AND f.audience = 'WORK' AND f.state = 'SILENT' AND f.reason = 'NOT_WRITTEN'
+              AND r.feedback_producer IN ('MENTOR', 'WORK_PLACE')
+              AND NOT EXISTS (
+                  SELECT FROM public.mentor_request m
+                  WHERE m.workspace_id = r.workspace_id AND m.review_id = r.id AND m.kind = 'REVIEW'
+                    AND m.work_outcome IN ('TEXT_INVALID', 'CHECK_REFUSED', 'ANSWER_INVALID', 'DIGEST_CONFLICT',
+                        'LIMIT_REACHED', 'TIMED_OUT', 'NO_CAPACITY', 'TOO_LONG', 'PROVIDER_UNAVAILABLE',
+                        'PROVIDER_REFUSED', 'TOO_LARGE', 'OUTPUT_LIMIT')
+                    AND (m.work_refusal IS NULL OR m.work_refusal NOT IN ('COPY_UNAVAILABLE', 'PLACE_GONE'))
+              )
+        </sql>
         <sql>UPDATE public.event_publication SET event_type = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided', listener_id = 'de.tum.cit.aet.hephaestus.mentor.feedback.CommandAnswers.on(de.tum.cit.aet.hephaestus.mentor.feedback.CommentedReviewDecided)' WHERE listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentRequestedReviewEnded)' OR listener_id = 'de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandListener.on(de.tum.cit.aet.hephaestus.reviews.review.CommentedReviewWorkSettled)'</sql>
         <rollback>
             <stop>Restore the backup from before the review command listener changed. The new event does not distinguish the two earlier listeners.</stop>
