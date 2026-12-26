@@ -77,7 +77,6 @@ export function isLatencySample(jobs: readonly { name: string }[]) {
 const QUEUE_ONLY_JOBS = [
 	/^Browser tests \/ Webapp$/u,
 	/^Browser tests \/ Extension$/u,
-	/^Browser tests \/ Restarts$/u,
 	/^Server tests \/ Integration \(\d+ of \d+\)$/u,
 ];
 
