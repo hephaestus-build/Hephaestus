@@ -251,7 +251,7 @@ These tests apply the module rules:
 | --- | --- |
 | A module declares no dependency against the layers. | `ModulithVerificationTest` |
 | No new published type other than interfaces, records, enums, annotations and exceptions. | `PublishedTypesArchTest` |
-| No new class uses a higher module, writes a table of another module, or reads a table of a higher one or of one that is `closed` or `tables-closed`. No new class of the platform uses a table of a module, and no new class of a module writes a table of the platform. | `ModuleBordersArchTest` |
+| No new class uses a higher module, writes a table of another module, or reads a table of a higher one. No new class reads a table of a module that is `closed` or `tables-closed`. No new class of the platform uses a table of a module, and no new class of a module writes a table of the platform. | `ModuleBordersArchTest` |
 | A contract carries only plain values, a rule uses no framework, database, file or clock, and `contracts.json` lists each contract. | `PlainCodeArchTest` |
 | The Mentor's own code adds no SQL outside `@Query` annotations: no plain JDBC, `JdbcClient`, `JdbcOperations` or `EntityManager.createNativeQuery`. | `DeclaredSqlArchTest` |
 | No class uses an entity of another module, so no JPA association crosses a module. | `RepositoryOwnershipArchTest` |
