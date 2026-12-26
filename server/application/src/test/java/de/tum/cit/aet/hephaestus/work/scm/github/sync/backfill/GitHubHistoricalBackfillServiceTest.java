@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -757,6 +758,29 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                             SYNC_TARGET_ID_A,
                             SyncPass.HISTORICAL_BACKFILL,
                             "Historical backfill failed (IllegalStateException)");
+        }
+
+        /** The next batch meets another fault. The error of the repository shows whether that batch asked at all. */
+        @ParameterizedTest
+        @CsvSource({"503, false", "408, false", "404, true"})
+        void shouldAskAgainInTheNextBatchOnlyWhenTheFaultWasNoOutage(int status, boolean asksAgain) {
+            SyncTarget target = createTargetWithBackfillInProgress(SYNC_TARGET_ID_A, "org/repo-a");
+            List<String> recorded = new ArrayList<>();
+            doAnswer(call -> recorded.add(call.getArgument(2)))
+                    .when(syncTargetProvider)
+                    .updateSyncError(any(), any(), any());
+            when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(1000);
+            when(backfillRepair.findRepository(any()))
+                    .thenThrow(new IllegalStateException(
+                            WebClientResponseException.create(status, "answer", HttpHeaders.EMPTY, new byte[0], null)))
+                    .thenThrow(new IllegalArgumentException("another fault"));
+
+            service.runBackfillBatch(target, 50, BackfillPageObserver.NOOP);
+            service.runBackfillBatch(target, 50, BackfillPageObserver.NOOP);
+
+            assertThat(recorded.getLast())
+                    .isEqualTo("Historical backfill failed (%s)"
+                            .formatted(asksAgain ? "IllegalArgumentException" : "IllegalStateException"));
         }
 
         @Test
