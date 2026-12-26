@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +52,11 @@ public class ErasedCommitActors {
     /** Whether an email for which the provider names no account is an erased person's: {@link CommitErasure#erasedAddress}. */
     public boolean erasedAddress(long providerId, String email) {
         return erasure.erasedAddress(providerId, email);
+    }
+
+    /** Locks the commits that {@link #remove} is about to change, all at once: {@link CommitErasure#lockForMarks}. */
+    public void lockForRemoval(List<Long> commitIds) {
+        erasure.lockForMarks(commitIds);
     }
 
     /** Removes the erased actors that the provider named from the commit, in the caller's transaction. */

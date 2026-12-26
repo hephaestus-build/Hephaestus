@@ -671,6 +671,19 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 .containsOnly(grace.email());
     }
 
+    @Test
+    void shouldRemoveAnErasedPersonWhomAListNamesThatGitHubDoesNotGiveWhole() {
+        PullRequest huge = pullRequest(1, Issue.State.OPEN, NOW);
+        lists.put(1, new Listed(head(huge), "main", 416, List.of(commit("a"))));
+        storeAsAClone(commit("a"));
+        databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
+
+        service.readCommits(workspaceId, repository, null);
+
+        assertThat(traces(ada)).isEmpty();
+        assertThat(linked(huge)).as("the list stays unread").isEmpty();
+    }
+
     @ParameterizedTest
     @EnumSource(Place.class)
     void shouldNotBringAnErasedPersonBackWhenGitHubNamesNoAccountForTheirEmail(Place gone) {

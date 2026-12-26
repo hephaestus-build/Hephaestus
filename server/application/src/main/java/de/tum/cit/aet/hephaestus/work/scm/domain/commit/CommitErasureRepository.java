@@ -54,10 +54,6 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         """, nativeQuery = true)
     boolean heldBySomeoneNotErased(@Param("providerId") long providerId, @Param("address") String address);
 
-    @WorkspaceAgnostic("An erasure reads the providers of one person")
-    @Query(value = "SELECT DISTINCT provider_id FROM \"user\" WHERE id IN (:userIds) ORDER BY 1", nativeQuery = true)
-    List<Long> providersOf(@Param("userIds") Collection<Long> userIds);
-
     /** The addresses, in lower case, of the places on the provider's commits that link nobody. */
     @WorkspaceAgnostic("An erasure looks for its addresses in the shared commits of one provider")
     @Query(value = """

@@ -216,11 +216,12 @@ public class GitHubPullRequestCommitSyncService {
                 || !list.base().equals(answer.getBaseRefName())
                 || list.total() != page.getTotalCount()) return null;
         lists.put(number, list);
-        if (list.total() > LONGEST_LIST) return null;
         if (page.getNodes() != null)
             for (GHPullRequestCommit node : page.getNodes())
                 if (node != null && node.getCommit() != null)
                     list.commits().put(node.getCommit().getOid(), node.getCommit());
+        // Its first page can still name an erased person.
+        if (list.total() > LONGEST_LIST) return null;
         var info = page.getPageInfo();
         return info != null && Boolean.TRUE.equals(info.getHasNextPage()) ? info.getEndCursor() : null;
     }
@@ -267,7 +268,8 @@ public class GitHubPullRequestCommitSyncService {
                 pullRequest.setCommitsUnlistedHead(list.head());
                 return false;
             }
-            list.commits().values().forEach(commit -> storeIfMissing(repository, commit, erased));
+            list.commits().values().forEach(commit -> storeIfMissing(repository, commit));
+            removeErased(repository, list, erased);
             commits.linkPullRequestToCommits(
                     repository.getId(),
                     pullRequest.getNativeId(),
@@ -294,14 +296,9 @@ public class GitHubPullRequestCommitSyncService {
                 .collect(Collectors.toSet());
     }
 
-    /**
-     * Stores a commit that no other way brought, without the part of an erased person. A commit that is stored already
-     * loses this part too: a capture can have stored it after {@link #removeEmails}.
-     */
-    private void storeIfMissing(Repository repository, GHCommit commit, Set<Long> erased) {
+    /** Stores a commit that no other way brought. */
+    private void storeIfMissing(Repository repository, GHCommit commit) {
         long repositoryId = repository.getId();
-        boolean author = isErased(repository, commit.getAuthor(), erased);
-        boolean committer = isErased(repository, commit.getCommitter(), erased);
         if (!commits.existsByShaAndRepositoryId(commit.getOid(), repositoryId))
             new CommitObservation(
                             repositoryId,
@@ -314,11 +311,27 @@ public class GitHubPullRequestCommitSyncService {
                             actor(repository, commit.getAuthor()),
                             actor(repository, commit.getCommitter()))
                     .storePush(commits, true, null);
-        if (!author && !committer) return;
-        long id = commits.findByShaAndRepositoryId(commit.getOid(), repositoryId)
-                .map(Commit::getId)
-                .orElseThrow();
-        erasedActors.remove(id, author, false, committer);
+    }
+
+    /**
+     * Removes the erased people from the listed commits. A commit that was stored before can hold them too: a capture can
+     * have stored it after {@link #removeEmails}.
+     */
+    private void removeErased(Repository repository, Listed list, Set<Long> erased) {
+        var found = new TreeMap<Long, GHCommit>();
+        for (GHCommit commit : list.commits().values())
+            if (isErased(repository, commit.getAuthor(), erased) || isErased(repository, commit.getCommitter(), erased))
+                found.put(
+                        commits.findByShaAndRepositoryId(commit.getOid(), repository.getId())
+                                .map(Commit::getId)
+                                .orElseThrow(),
+                        commit);
+        erasedActors.lockForRemoval(List.copyOf(found.keySet()));
+        found.forEach((id, commit) -> erasedActors.remove(
+                id,
+                isErased(repository, commit.getAuthor(), erased),
+                false,
+                isErased(repository, commit.getCommitter(), erased)));
     }
 
     /**

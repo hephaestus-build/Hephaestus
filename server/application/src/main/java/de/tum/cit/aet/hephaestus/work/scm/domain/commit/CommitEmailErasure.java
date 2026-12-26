@@ -41,7 +41,7 @@ public class CommitEmailErasure {
     }
 
     /**
-     * Removes the addresses of people whose erasure runs from each place on a commit that links nobody. The steps of the
+     * Removes the addresses of this person from each place on a commit that links nobody. The steps of the
      * erasure clear the linked places. It finds the addresses by the hashes that the admission kept: by now
      * the sweep can have emptied the profile that held one.
      *
@@ -49,15 +49,22 @@ public class CommitEmailErasure {
      * a commit whose writer looked for the address before the admission and commits after it.
      */
     public void removeUnlinked(PersonScope person) {
-        if (person.userIds().isEmpty()) return;
-        for (long providerId : erasures.providersOf(person.userIds()))
-            for (String address : erasedAddresses.beingErased(providerId, erasures.unlinkedAddresses(providerId)))
+        erasedAddresses.beingErased(person, erasures::unlinkedAddresses).forEach((providerId, found) -> {
+            for (String address : found)
                 if (addresses.isNobodyElses(providerId, address))
                     inBatches(providerId, address, NO_COMMIT, commitIds -> {
                         int marked = erasures.markUnlinkedPlacesOfEmail(commitIds, address, clock.instant());
                         erasures.deleteUnlinkedContributorsWithEmail(commitIds, address);
                         return marked;
                     });
+        });
+    }
+
+    /** Locks what a mark on these commits changes, in the order of every other writer. Call it before the first mark. */
+    void lock(List<Long> commitIds) {
+        if (commitIds.isEmpty()) return;
+        erasures.lockQuestions(commitIds);
+        erasures.lockCommits(commitIds);
     }
 
     private int inBatches(long providerId, String email, long exceptCommitId, ToIntFunction<List<Long>> removal) {
@@ -69,8 +76,7 @@ public class CommitEmailErasure {
             if (batch.isEmpty()) break;
             List<Long> commitIds = batch;
             total += Objects.requireNonNull(transactions.execute(status -> {
-                erasures.lockQuestions(commitIds);
-                erasures.lockCommits(commitIds);
+                lock(commitIds);
                 int count = removal.applyAsInt(commitIds);
                 events.publishEvent(new ScmDomainEvent.CommitAuthorsErased(commitIds));
                 return count;

@@ -86,6 +86,11 @@ public class CommitErasure {
         return cleared;
     }
 
+    /** Locks stored commits for {@link #markActors}, in the caller's transaction. Lock all of them at once. */
+    public void lockForMarks(List<Long> commitIds) {
+        emails.lock(commitIds);
+    }
+
     /** Marks a commit whose erased actors the provider named, and takes an erased author out of the activity with it. */
     public void markActors(long commitId, boolean author, boolean coAuthor, boolean committer) {
         commits.markErased(commitId, author, coAuthor, committer);

@@ -331,7 +331,7 @@ These limits apply:
 - The provider can never answer about an email. The email then stays.
 - The provider can name no account for an email that has no hash. The email then stays.
   An email has no hash if nothing linked it to the person, or if another person had it too.
-  An erasure by an earlier release kept no hash.
+  An erasure that an earlier release started kept no hash, or this release cannot tell whose hash it is.
   A restore loses each hash that Hephaestus kept after the backup.
   The repeated erasure then uses only the emails that the backup links to the person.
 - An address can get a new owner, or two people can use it.

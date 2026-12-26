@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.LongFunction;
 
 /**
  * Recognizes an email address of an erased person that Git gives back after the provider stopped naming an account for
@@ -13,10 +15,11 @@ public interface ErasedAddresses {
     boolean isErased(long providerId, String address);
 
     /**
-     * Those of the addresses that a person had whose erasure at this provider is not complete. After its end, an address
-     * can have a new owner, and only the provider can tell.
+     * The addresses that the running erasure of this person keeps, by provider id, out of the candidates. It asks for the
+     * candidates only of a provider where the erasure keeps one. The address of another erasure does not count, because it
+     * can have a new owner by now.
      */
-    Set<String> beingErased(long providerId, Collection<String> addresses);
+    Map<Long, Set<String>> beingErased(PersonScope person, LongFunction<? extends Collection<String>> candidates);
 
     /** Keeps the hash for good. Requires the caller's proof that the address is the erased person's and nobody else's. */
     void keep(long providerId, String address);
