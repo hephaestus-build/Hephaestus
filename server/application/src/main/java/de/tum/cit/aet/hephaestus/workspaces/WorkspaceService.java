@@ -30,7 +30,6 @@ public class WorkspaceService {
 
     // Core repositories
     private final WorkspaceRepository workspaceRepository;
-    private final RepositoryToMonitorRepository repositoryToMonitorRepository;
 
     // Services
     private final WorkspaceSlugService workspaceSlugService;
@@ -41,14 +40,12 @@ public class WorkspaceService {
 
     public WorkspaceService(
             WorkspaceRepository workspaceRepository,
-            RepositoryToMonitorRepository repositoryToMonitorRepository,
             WorkspaceSlugService workspaceSlugService,
             WorkspaceSettingsService workspaceSettingsService,
             MembershipService workspaceMembershipService,
             ApplicationEventPublisher events,
             NewWorkspaceBudgets newWorkspaceBudgets) {
         this.workspaceRepository = workspaceRepository;
-        this.repositoryToMonitorRepository = repositoryToMonitorRepository;
         this.workspaceSlugService = workspaceSlugService;
         this.workspaceSettingsService = workspaceSettingsService;
         this.workspaceMembershipService = workspaceMembershipService;
@@ -127,28 +124,14 @@ public class WorkspaceService {
     }
 
     /**
-     * The workspace of a confirmed source, with its owner and the repositories to follow. It joins the transaction of the
-     * caller, so a source that cannot connect also undoes all of them.
+     * The workspace of a confirmed source, with its owner. It joins the transaction of the caller, so a source that
+     * cannot connect also undoes both.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Workspace createWithSource(
             String slug, String displayName, FirstSource.Confirmed source, long ownerAccount) {
-        Workspace workspace = createWorkspaceInTransaction(
+        return createWorkspaceInTransaction(
                 slug, displayName, source.account(), source.accountType(), () -> ownerAccount);
-        RepositorySelection selection = source.selection();
-        if (selection != null) {
-            workspace.setRepositorySelection(selection);
-        }
-        workspaceRepository.save(workspace);
-        for (FirstSource.Repository repository : source.repositories()) {
-            RepositoryToMonitor monitor = new RepositoryToMonitor();
-            monitor.setNameWithOwner(repository.nameWithOwner());
-            monitor.setNativeId(repository.nativeId());
-            monitor.setWorkspace(workspace);
-            repositoryToMonitorRepository.save(monitor);
-            workspace.getRepositoriesToMonitor().add(monitor);
-        }
-        return workspace;
     }
 
     private long ownerAccount(@Nullable Long ownerUserId) {

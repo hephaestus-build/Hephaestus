@@ -24,11 +24,11 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncSer
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Collections;
 import java.util.List;

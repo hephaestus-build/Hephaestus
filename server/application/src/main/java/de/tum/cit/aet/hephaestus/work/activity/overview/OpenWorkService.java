@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;

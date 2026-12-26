@@ -772,6 +772,10 @@ export {
 	getWorkspacePublicActivitySettingsQueryKey,
 } from "./react-query/getWorkspacePublicActivitySettings.gen.js";
 export {
+	getWorkspaceSetupOptions,
+	getWorkspaceSetupQueryKey,
+} from "./react-query/getWorkspaceSetup.gen.js";
+export {
 	getWorkspaceSupportResourcesOptions,
 	getWorkspaceSupportResourcesQueryKey,
 } from "./react-query/getWorkspaceSupportResources.gen.js";

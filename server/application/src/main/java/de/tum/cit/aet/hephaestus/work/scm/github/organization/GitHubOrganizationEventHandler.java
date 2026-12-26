@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubR
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
+import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;

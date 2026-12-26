@@ -16,8 +16,8 @@ export interface GetStartedPageSectionProps {
 }
 
 /**
- * Get started on the page that also holds the AI choice and the accounts: the first review and the
- * ways to learn, in the page's own flow. The account menu's Get started leads here (`#get-started`).
+ * Get started on the page that also holds the AI choice and the accounts: the first review, for an
+ * admin the workspace's setup, and the ways to learn, in the page's own flow. The account menu's Get started leads here (`#get-started`).
  */
 export function GetStartedPageSection({
 	state,

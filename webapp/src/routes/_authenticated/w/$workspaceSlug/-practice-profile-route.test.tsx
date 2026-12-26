@@ -1197,8 +1197,9 @@ describe("Get started", () => {
 		).toStrictEqual([]);
 	});
 
-	// An admin read on a member page asks an admin without a recent confirmation for a passkey step-up.
-	it("offers setup to an admin and not to a member, and reads nothing for an admin that it does not read for a member", async () => {
+	// A read of an admin page asks an admin without a recent confirmation for a passkey step-up. The
+	// setup read does not: any member may send it.
+	it("offers setup to an admin and not to a member, and reads for an admin only the workspace setup beside a member's reads", async () => {
 		const reads = { member: new Set<string>(), admin: new Set<string>() };
 		let reader: keyof typeof reads = "member";
 		const record = ({ request }: { request: Request }) => {
@@ -1217,9 +1218,8 @@ describe("Get started", () => {
 			reader = "admin";
 			server.use(
 				membership("ADMIN"),
+				http.get("*/workspaces/acme/setup", () => HttpResponse.json({ open: true })),
 				onboardingAnswers({
-					// The server sends this fact only to an admin.
-					workspaceSetupOpen: true,
 					links: [
 						{
 							available: false,
@@ -1247,6 +1247,8 @@ describe("Get started", () => {
 		} finally {
 			server.events.removeListener("request:start", record);
 		}
-		expect([...reads.admin].filter((path) => !reads.member.has(path))).toStrictEqual([]);
+		expect([...reads.admin].filter((path) => !reads.member.has(path))).toStrictEqual([
+			"/api/workspaces/acme/setup",
+		]);
 	});
 });
