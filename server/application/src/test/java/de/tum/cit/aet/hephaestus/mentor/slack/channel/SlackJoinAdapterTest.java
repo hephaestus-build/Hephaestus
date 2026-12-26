@@ -205,7 +205,8 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L)),
                 null,
                 null,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                false);
     }
 
     private void lookup(SlackMessageService.ConversationLookup answer) {

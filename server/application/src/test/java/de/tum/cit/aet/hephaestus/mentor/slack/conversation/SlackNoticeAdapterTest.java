@@ -284,7 +284,8 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                         attempt.payload(),
                         null,
                         attempt.nativeRecipient(),
-                        Instant.EPOCH)))
+                        Instant.EPOCH,
+                        false)))
                 .isInstanceOf(CheckResult.Found.class);
     }
 
