@@ -135,9 +135,9 @@ class PracticeStandingServiceTest {
         assertThat(expected.toWorkOn())
                 .extracting(PracticeStandingResultDTO::resultId)
                 .doesNotContain(id);
-        withFreshness(id, Freshness.current(null).checked(null, true));
+        withFreshness(id, Freshness.current(null).checked(null, "before", "after"));
         assertThat(card()).isEqualTo(expected);
-        withFreshness(id, work.checked(null, true));
+        withFreshness(id, work.checked(null, "before", "after"));
         assertThat(card()).isEqualTo(expected);
     }
 

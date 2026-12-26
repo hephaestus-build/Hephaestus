@@ -917,7 +917,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isFalse();
         var refused = feedbackRows.findById(oldPiece).orElseThrow();
         assertThat(refused.getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(refused.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+        assertThat(refused.getStopReason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
         assertThat(copyRows.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(item.workspaceId(), oldPiece))
                 .isNotEmpty()
                 .allSatisfy(copy -> {

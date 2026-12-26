@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -374,10 +375,52 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(measured.sql()).anyMatch(sql -> inWorkspace.matcher(sql).find());
     }
 
-    @Test
-    void shouldRefuseAnEditedPracticeAfterReadingItsPersistedCurrentVersion() {
-        supportOnWorkFeedback();
+    @ParameterizedTest
+    @CsvSource({
+        "true,false,,PRACTICE_CHANGED",
+        "false,true,,WORK_CHANGED",
+        "true,true,,WORK_AND_PRACTICE_CHANGED",
+        "false,false,REPLACED,REVIEWED_VERSION_CHANGED",
+        "false,false,REMOVED,REVIEWED_VERSION_CHANGED",
+        "true,false,WORK_CHANGED,WORK_AND_PRACTICE_CHANGED"
+    })
+    void shouldStoreTheChangesThatStoppedDelivery(
+            boolean practice, boolean work, @Nullable ResultEndReason end, FeedbackStopReason expected) {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        var piece = Objects.requireNonNull(supportedFeedback);
+        summary(piece, FeedbackCopyState.PLANNED);
         assertThat(check().allowed()).isTrue();
+        if (practice) changePractice();
+        if (work) changeWork();
+        if (end != null) endResult(result, end);
+
+        assertThat(check().reason()).isEqualTo(expected);
+        prepare(piece);
+
+        assertThat(deliveryOf(piece)).isEqualTo("WITHHELD:" + expected);
+        assertThat(storedCompositionCheck(piece).reason()).isEqualTo(expected);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), piece.getId()))
+                .extracting(FeedbackCopy::getStopReason)
+                .containsExactly(expected);
+        assertThat(sendsOf(piece)).isEmpty();
+    }
+
+    private void endResult(Result result, ResultEndReason reason) {
+        jdbc.update(
+                "UPDATE result SET ended_at=recorded_at, end_reason=? WHERE workspace_id=? AND id=?",
+                reason.name(),
+                workspace.getId(),
+                result.getId());
+    }
+
+    private void changeWork() {
+        doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, "b".repeat(64)), null))
+                .when(productItems)
+                .read(eq(supportedItem), any(), any(), isNull());
+    }
+
+    private void changePractice() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             Long next = jdbc.queryForObject("""
                 SELECT nextval(pg_get_serial_sequence('practice_version','id'))
@@ -391,7 +434,54 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 """, next, supportedPracticeId);
             jdbc.update("UPDATE practice SET current_version_id=? WHERE id=?", next, supportedPracticeId);
         });
-        assertThat(check().reason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCombineChangesAcrossSupportingResultsInEitherOrder(boolean workFirst) {
+        var first = result();
+        var second = result();
+        supportOnWorkFeedback(workFirst ? second : first);
+        var piece = Objects.requireNonNull(supportedFeedback);
+        bind(piece, workFirst ? first : second);
+        changePractice();
+        endResult(workFirst ? first : second, ResultEndReason.WORK_CHANGED);
+
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.WORK_AND_PRACTICE_CHANGED);
+        assertThat(gate.evaluateAll(workspace.getId(), List.of(piece), FeedbackCheckStage.EGRESS)
+                        .get(piece.getId()))
+                .extracting(FeedbackCheck::reason)
+                .isEqualTo(FeedbackStopReason.WORK_AND_PRACTICE_CHANGED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,WORK_CHANGED", "true,false,WORK_AND_PRACTICE_CHANGED", "false,true,WORK_CHANGED"})
+    void shouldKeepAWorkChangeThatOnlyTheHoldSaw(
+            boolean changedPractice, boolean replaced, FeedbackStopReason expected) {
+        var result = result();
+        supportOnWorkFeedback(result);
+        var piece = Objects.requireNonNull(supportedFeedback);
+        summary(piece, FeedbackCopyState.PLANNED);
+        if (changedPractice) changePractice();
+        if (replaced) {
+            var other = result();
+            bind(piece, other);
+            endResult(other, ResultEndReason.REPLACED);
+        }
+
+        prepare(piece, new Results.Held.Ended(ResultEndReason.WORK_CHANGED));
+
+        assertThat(deliveryOf(piece)).isEqualTo("WITHHELD:" + expected);
+        assertThat(storedCompositionCheck(piece).facts().currentVersion()).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnIncorrectMarkAheadOfAChange() {
+        var result = result();
+        supportOnWorkFeedback(result);
+        changePractice();
+        markIncorrect(result.getId());
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
     }
 
     @Test
@@ -471,10 +561,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldRefuseChangedWorkAndClosedWorkAgainstThePersistedStateFilter() {
         supportOnWorkFeedback();
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v2"));
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
-        assertThat(check().reason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+        changeWork();
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
                 .read(eq(supportedItem), any(), any(), isNull());
@@ -509,6 +597,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     })
     void shouldWithholdUnreadableWorkWithItsOwnReason(ItemCaptureCode code, FeedbackStopReason reason) {
         supportOnWorkFeedback(result());
+        changePractice();
         when(source.pin(supportedItem, null)).thenThrow(new ItemCaptureException(code, "Unavailable"));
         assertThat(check().reason()).isEqualTo(reason);
     }
@@ -1339,8 +1428,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     /** Preparation leaves an emptied result to the gate, which refuses a migrated result for its version. */
-    @Test
-    void shouldRefuseAMigratedResultWhetherOrNotItsTextWasCleared() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAMigratedResultWhetherOrNotItsTextWasCleared(boolean pinned) {
         Result result = result();
         supportOnWorkFeedback(result);
         workState(Map.of("state", "OPEN", "draftStatus", "NOT_DRAFT"));
@@ -1351,7 +1441,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", result.getId());
+            jdbc.update(
+                    "UPDATE result SET evidence_version=0, practice_version_id=CASE WHEN ? THEN practice_version_id END WHERE id=?",
+                    pinned,
+                    result.getId());
         });
         for (var held : List.of(new Results.Held.Stands(), new Results.Held.Emptied())) {
             Feedback migrated = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);

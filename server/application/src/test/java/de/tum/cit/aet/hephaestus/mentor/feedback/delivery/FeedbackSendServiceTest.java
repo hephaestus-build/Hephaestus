@@ -485,7 +485,7 @@ class FeedbackSendServiceTest {
         var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
         when(notes.liveHead(target)).thenReturn(LiveHead.MOVED);
         sender.send(owner);
-        verify(transactions).refuseTarget(1L, id, owner, FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+        verify(transactions).refuseTarget(1L, id, owner, FeedbackStopReason.WORK_CHANGED);
         verify(notes, never()).postPackage(any(), any(), any());
         verify(transactions, never()).fencePackage(anyLong(), any(), any(), anyList(), anyList());
     }
