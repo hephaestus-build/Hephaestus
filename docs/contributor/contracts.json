@@ -38,6 +38,29 @@
 				"place(workspaceId: long, itemId: long, version: String, baseVersion: String?): Optional<Evidence.Place>",
 				"work(workspaceId: long, itemId: long): Optional<Evidence.Work>"
 			]
+		},
+		{
+			"module": "Work",
+			"contract": "ScanFiles",
+			"kind": "call",
+			"calls": [
+				"countSelectedFiles(workspaceId: long, parentId: long, itemIds: Set<Long>): long",
+				"lockPreviousFiles(workspaceId: long, parentId: long, before: Instant): List<Long>"
+			]
+		},
+		{
+			"module": "Work",
+			"contract": "WorkItems",
+			"kind": "call",
+			"calls": [
+				"activeRepositoryIds(workspaceId: long, sourceId: long): List<Long>",
+				"directory(workspaceId: long, kind: String?, page: int, size: int): WorkItems.Directory",
+				"event(workspaceId: long, itemId: long, eventId: UUID): WorkItems.Event",
+				"items(workspaceId: long, itemIds: Set<Long>): List<WorkItems.Stored>",
+				"kinds(workspaceId: long, itemIds: Set<Long>): Map<Long, String>",
+				"repositoryItemId(workspaceId: long, itemId: long): Long?",
+				"scopeItems(workspaceId: long, kind: String, from: Instant?, to: Instant?, limit: int): List<Long>"
+			]
 		}
 	],
 	"values": [
@@ -118,6 +141,34 @@
 				"itemId: long",
 				"authorActorId: Long?",
 				"createdAt: Instant?"
+			]
+		},
+		{
+			"module": "Work",
+			"value": "WorkItems.Directory",
+			"parts": ["ids: List<Long>", "total: long"]
+		},
+		{
+			"module": "Work",
+			"value": "WorkItems.Event",
+			"parts": [
+				"name: String",
+				"state: String",
+				"occurredAt: Instant",
+				"itemVersion: String?",
+				"evidenceExpiresAt: Instant?"
+			]
+		},
+		{
+			"module": "Work",
+			"value": "WorkItems.Stored",
+			"parts": [
+				"id: long",
+				"kind: String",
+				"sourceId: Long?",
+				"parentId: Long?",
+				"path: String?",
+				"removedAt: Instant?"
 			]
 		}
 	]
