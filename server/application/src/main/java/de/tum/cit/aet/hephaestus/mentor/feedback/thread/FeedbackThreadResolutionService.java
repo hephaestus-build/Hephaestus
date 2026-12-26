@@ -72,7 +72,8 @@ public class FeedbackThreadResolutionService {
 
     CheckResult check(long workspaceId, FeedbackThreadResolver.Payload ask) {
         var plan = steps.checkPlan(workspaceId, ask);
-        if (plan == null) return new CheckResult.Unknown();
+        // The attempt after the lift finds no plan either, and writes nothing.
+        if (plan == null) return new CheckResult.Absent();
         try {
             var target = targets.resolveExisting(plan.feedback());
             var writer = writerFor(target);

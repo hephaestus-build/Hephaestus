@@ -482,6 +482,7 @@ A partly found copy sends its remaining parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
 A started action still needs readback.
 A thread resolution checks the state of its provider thread.
+If a newer request replaced it, or its note is gone, its check ends `ABSENT`. The attempt after the lift then writes nothing.
 
 A row that this build cannot decode gets `NOT_DECODED` and does not hold the lift.
 A later release that can decode such a row runs it without a check, so its write can repeat.
