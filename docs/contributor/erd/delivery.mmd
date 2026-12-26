@@ -44,6 +44,7 @@ erDiagram
         VARCHAR(16) seen "NOT NULL"
         INTEGER wanted_revision "NOT NULL"
         TIMESTAMPTZ announced_at
+        VARCHAR(16) slack_retry_block
     }
 
     NotificationSubscription {
