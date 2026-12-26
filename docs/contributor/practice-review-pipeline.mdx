@@ -2085,13 +2085,13 @@ For `OBSERVATIONS` with a team audience, the pinning seal ends the team's [feedb
 A seal of an ended version writes no such row.
 
 After it writes the results, the seal of a team review links them to the team.
-It links a result in one statement.
-The result has no person, and it comes from the team's review of a submitted version.
-Another result stays unlinked.
+It selects only results that have no person and come from the team's review of a submitted version.
 The seal links nothing when the work now belongs to another team or to none.
-The rule of the table `team_result` then checks the item and its version, so a refusal there is a bug that fails the seal.
 
-The review's audience names the team, and the seal fails if it holds another team.
+The writer asks Work which item of the team each version belongs to.
+If a version is missing or belongs to a different item, the seal fails before it links any result.
+The writer inserts the links in one statement.
+The database checks the team against the review's audience.
 The link is immutable, goes with its result, and a repeated seal adds none.
 The call takes no lock that can wait: the seal already holds the team, the version and the review.
 

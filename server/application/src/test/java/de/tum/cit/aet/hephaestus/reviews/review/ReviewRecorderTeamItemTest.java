@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
 import java.util.List;
@@ -33,7 +34,8 @@ class ReviewRecorderTeamItemTest extends BaseUnitTest {
             mock(ReviewClosure.class),
             mock(ApplicationEventPublisher.class),
             mock(ReviewSourceReads.class),
-            mock(FeedbackSending.class));
+            mock(FeedbackSending.class),
+            mock(ProjectTeamMembership.class));
 
     @Test
     void shouldRecordNoReviewOfATeamsItemWithoutTheTeamAsItsAudience() {

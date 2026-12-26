@@ -133,11 +133,7 @@ public class DefaultReviewExecutionHandler {
                         composer.contextPaths(
                                 assignment.item(),
                                 assignment.version(),
-                                Objects.requireNonNull(assignment
-                                                .practice()
-                                                .definition()
-                                                .scan())
-                                        .context()));
+                                assignment.practice().scanContext()));
         }
         var occasion = review.occasion();
         var readable = attemptItems.pin(job, source, item, pinned.getFirst().version(), occasion);

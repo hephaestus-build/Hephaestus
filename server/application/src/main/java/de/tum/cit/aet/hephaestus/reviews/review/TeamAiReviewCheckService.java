@@ -36,7 +36,7 @@ class TeamAiReviewCheckService implements TeamAiReviewCheck {
         var shape = rows.getFirst();
         if (ReviewAudience.TEAM.name().equals(shape.getAudience())) return permission.permitsTeamWork(workspaceId);
         if (ReviewKind.SCAN.name().equals(shape.getKind())) {
-            // The database confines each assignment of a scan to an item of the kind that its practice declares, so
+            // The scan writer checks each file against the kind that the pinned practice declares, so
             // the pins' scan kinds cover every assignment without reading them.
             Set<Long> pins = rows.stream()
                     .map(ReviewRepository.TeamWorkShape::getVersionId)

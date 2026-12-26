@@ -222,6 +222,7 @@ TeamAdviceSourceRepository#findObserved ALL_ROWS NEVER_SERVED TeamGuidanceWriter
 TeamAdviceSourceRepository#findReviewSeals CHECKED_IN_JAVA TeamGuidanceReader reads the seal times of a revision's sources only after ContentAudienceGuard.mayReadTeam admitted the reader to the team; times only
 TeamDecisionReferencesRepository#findOfProblem CHECKED_IN_JAVA TeamDecisionReferencesAdapter keeps only candidates that ContentAudienceGuard lets the account read (readableObservations, mayReadReview)
 TeamDecisionReferencesRepository#findOnVersions CHECKED_IN_JAVA TeamDecisionReferencesAdapter keeps only candidates that ContentAudienceGuard lets the account read (readableObservations, mayReadReview)
+TeamResultRepository#candidates ALL_ROWS NEVER_SERVED the writer checks the submitted version and indexed item before linking a result to the team that owns the review. No content leaves the writer.
 TeamReviewOutputRepository#findAfter ONE_REVIEW the member routes' observations page, after ContentAudienceGuard admitted the reader to the review
 TeamReviewOutputRepository#findChanges ONE_REVIEW the member comparison, after the guard admitted the reader to the review and its baseline
 TeamReviewOutputRepository#findFirst ONE_REVIEW the member routes' first observations page, after ContentAudienceGuard admitted the reader to the review

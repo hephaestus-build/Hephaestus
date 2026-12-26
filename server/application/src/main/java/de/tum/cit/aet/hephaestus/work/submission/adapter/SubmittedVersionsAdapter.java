@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.contract.SubmittedTeamItems;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots {
+class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots, SubmittedTeamItems {
     private final TeamItemVersionRepository versions;
     private final CapturedVersionFacts captures;
 
@@ -137,6 +138,14 @@ class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots 
     @Transactional(readOnly = true)
     public List<UUID> submittedBy(long accountId) {
         return versions.findIdsSubmittedBy(accountId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> ofTeam(long workspaceId, UUID teamId, Set<UUID> versionIds) {
+        if (versionIds.isEmpty()) return Map.of();
+        return versions.findTeamItems(workspaceId, teamId, versionIds).stream()
+                .collect(Collectors.toUnmodifiableMap(VersionItem::getVersionId, VersionItem::getItemId));
     }
 
     @Override

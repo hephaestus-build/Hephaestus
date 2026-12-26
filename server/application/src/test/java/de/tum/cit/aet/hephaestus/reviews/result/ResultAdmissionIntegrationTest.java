@@ -1214,6 +1214,27 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
+    void shouldCheckThePinnedScanAgainBeforeItWritesAResult() {
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        long ws = pending.review().getWorkspaceId();
+        var reviewId = pending.review().getId();
+        running(pending, 1);
+        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
+        // The assignment is recorded, but the practice now claims a file that its definition does not scan.
+        assertThat(jdbc.sql("UPDATE review_practice SET level='MEMBER' WHERE workspace_id=:ws AND review_id=:review")
+                        .param("ws", ws)
+                        .param("review", reviewId)
+                        .update())
+                .isOne();
+
+        assertThatThrownBy(() -> store.admit(ws, reviewId, pending.jobId(), 1, List.of(candidate)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("outside the pinned scan");
+        assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId))
+                .isEmpty();
+    }
+
+    @Test
     void shouldRefuseInTheDatabaseAResultForATrial() {
         var request = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var saved = admit(request, ResultOutcome.NOT_MET).resultIds().getFirst();

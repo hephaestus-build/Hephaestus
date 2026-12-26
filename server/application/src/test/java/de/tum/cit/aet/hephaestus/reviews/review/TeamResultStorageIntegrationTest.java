@@ -5,13 +5,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.TeamResults;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.contract.SubmittedTeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,12 +24,19 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Which links between a team observation and its project team the database admits, and how a link goes (TEAM-STORAGE
- * rows R1 to R13). A team result is written with SQL by {@link TeamStorageData}, because nothing writes it yet.
+ * rows R1 to R13). The writer asks Work about the version before it stores a link.
  */
 class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private TeamResults writer;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -68,7 +80,7 @@ class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
     void shouldLinkATeamReviewsResultOnAVersionOfTheTeamsItem() {
         UUID result = teamResult("TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null);
 
-        link(result, team);
+        transactions.executeWithoutResult(status -> writer.link(id(course), team, List.of(result)));
 
         assertThat(links(result)).isOne();
     }
@@ -96,8 +108,8 @@ class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
                 null);
 
         assertRefused(() -> link(withPerson, team));
-        assertRefused(() -> link(onProviderWork, team));
-        assertRefused(() -> link(theirs, team));
+        assertInvalidVersion(onProviderWork);
+        assertInvalidVersion(theirs);
         assertRefused(() -> link(theirs, otherTeam));
     }
 
@@ -110,6 +122,17 @@ class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, team, elsewhere));
         link(result, team);
         assertRefused(() -> link(result, team));
+    }
+
+    @Test
+    void shouldKeepWhetherTheResultNamesADeveloper() {
+        var teamOnly = teamResult("TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null);
+        var personal = teamResult("PERSONAL", null, "ITEM_REVISION", item, version.toString(), student);
+        var update = "UPDATE result SET person_account_id = ? WHERE workspace_id = ? AND id = ?";
+        assertThatThrownBy(() -> jdbc.update(update, student, id(course), teamOnly))
+                .hasStackTraceContaining("a result cannot gain or lose a developer");
+        assertThatThrownBy(() -> jdbc.update(update, null, id(course), personal))
+                .hasStackTraceContaining("a result cannot gain or lose a developer");
     }
 
     @Test
@@ -147,7 +170,9 @@ class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAVersionOfAnotherItemOrAnItemOfAnotherKind() {
-        UUID otherVersion = version(teamItem(team, "team.board"), student);
+        long otherItem = teamItem(team, "team.board");
+        item("team.board", otherItem);
+        UUID otherVersion = version(otherItem, student);
         UUID notThisItems = teamResult("TEAM", team, "SUBMITTED_VERSION", item, otherVersion.toString(), null);
         UUID unknown = teamResult(
                 "TEAM", team, "SUBMITTED_VERSION", item, UUID.randomUUID().toString(), null);
@@ -162,7 +187,7 @@ class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
                 null);
 
         for (UUID refused : new UUID[] {notThisItems, unknown, otherKind}) {
-            assertRefused(() -> link(refused, team));
+            assertInvalidVersion(refused);
         }
     }
 
@@ -174,6 +199,65 @@ class TeamResultStorageIntegrationTest extends BaseIntegrationTest {
         lifecycle.purgeWorkspace(course.getWorkspaceSlug());
 
         assertThat(links(result)).isZero();
+    }
+
+    @Test
+    void shouldRejectTheWholeSetWhenAVersionDoesNotHaveItsExactId() {
+        for (String id : new String[] {"bad", "1-1-1-1-1", UUID.randomUUID().toString()}) {
+            assertInvalidVersion(teamResult("TEAM", team, "SUBMITTED_VERSION", item, id, null));
+        }
+    }
+
+    private void assertInvalidVersion(UUID refused) {
+        var good = teamResult("TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null);
+        assertThatThrownBy(() -> transactions.executeWithoutResult(
+                        status -> writer.link(id(course), team, List.of(good, refused))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(links(good)).isZero();
+        assertThat(links(refused)).isZero();
+    }
+
+    @Test
+    void shouldSkipTheQueryForNoVersions(@Autowired SubmittedTeamItems versions, @Autowired SqlStatementCounter sql) {
+        var empty = sql.measure(() -> versions.ofTeam(id(course), team, Set.of()));
+        assertThat(empty.value()).isEmpty();
+        assertThat(empty.statements()).isZero();
+    }
+
+    @Test
+    void shouldOmitAnotherWorkspacesVersion(@Autowired SubmittedTeamItems versions) {
+        var elsewhere = data.scenario().workspace();
+        assertThat(versions.ofTeam(id(elsewhere), team, Set.of(version))).isEmpty();
+
+        var result = teamResult("TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null);
+        transactions.executeWithoutResult(status -> writer.link(id(elsewhere), team, List.of(result)));
+        assertThat(links(result)).isZero();
+    }
+
+    @Test
+    void shouldOmitAnotherTeamsVersion(@Autowired SubmittedTeamItems versions) {
+        assertThat(versions.ofTeam(id(course), team(account()), Set.of(version)))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldLinkAnEndedVersion() {
+        var result = teamResult("TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null);
+        jdbc.update(
+                "UPDATE team_item_version SET state='WITHDRAWN', title=NULL WHERE workspace_id=? AND id=?",
+                id(course),
+                version);
+        transactions.executeWithoutResult(status -> writer.link(id(course), team, List.of(result)));
+        assertThat(links(result)).isOne();
+    }
+
+    @Test
+    void shouldLinkAVersionOfARemovedItem() {
+        var result = teamResult("TEAM", team, "SUBMITTED_VERSION", item, version.toString(), null);
+        jdbc.update("UPDATE team_item SET removed_at=now() WHERE workspace_id=? AND id=?", id(course), teamItem);
+        jdbc.update("UPDATE item SET removed_at=now() WHERE workspace_id=? AND id=?", id(course), item);
+        transactions.executeWithoutResult(status -> writer.link(id(course), team, List.of(result)));
+        assertThat(links(result)).isOne();
     }
 
     private UUID teamResult(
