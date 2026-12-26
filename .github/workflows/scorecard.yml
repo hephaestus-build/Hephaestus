@@ -18,8 +18,8 @@ permissions: read-all
 jobs:
   # The action names its image by tag. This job proves the tag is still the pinned digest and that
   # the digest pulls for linux/amd64, so a broken pin fails here by name. Workflow lint runs the same
-  # check on every pull request that changes CI configuration. It is a separate job because OpenSSF
-  # accepts only allowlisted actions in the job that publishes.
+  # check when a pull request or a merge group changes this file or the script. It is a separate job
+  # because OpenSSF accepts only allowlisted actions in the job that publishes.
   image:
     name: Pinned Scorecard image
     runs-on: ubuntu-latest

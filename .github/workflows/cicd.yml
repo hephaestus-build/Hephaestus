@@ -111,6 +111,7 @@ jobs:
       chart-upgrade: ${{ github.event_name != 'push' && steps.filter.outputs.chart-upgrade == 'true' }}
       sandbox-qualification: ${{ github.event_name != 'push' && steps.filter.outputs.sandbox-qualification == 'true' }}
       ci-config: ${{ steps.filter.outputs.ci-config }}
+      scorecard-image: ${{ steps.filter.outputs.scorecard-image }}
       quality-config: ${{ steps.filter.outputs.quality-config }}
       build-config: ${{ steps.filter.outputs.build-config }}
       test-config: ${{ steps.filter.outputs.test-config }}
@@ -1194,6 +1195,16 @@ jobs:
               - 'scripts/check-workflows.ts'
               - 'scripts/lib/actions-language.ts'
               - 'scripts/lib/shellcheck.ts'
+              # The Scorecard image step runs in the job that this filter selects.
+              - 'scripts/check-scorecard-image.ts'
+              - 'scripts/lib/artifact-http.ts'
+              - 'scripts/lib/json.ts'
+            # The pin, the script that checks it and every file that script imports.
+            scorecard-image:
+              - '.github/workflows/scorecard.yml'
+              - 'scripts/check-scorecard-image.ts'
+              - 'scripts/lib/artifact-http.ts'
+              - 'scripts/lib/json.ts'
             quality-config:
               - '.github/workflows/cicd.yml'
               - '.github/workflows/ci-quality-gates.yml'
@@ -1415,10 +1426,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/check-workflows.ts
 
-      # A Scorecard update whose image does not pull fails here, before it can merge.
+      # A Scorecard update whose image does not pull fails here, before it can merge. The check asks
+      # GitHub and the registry, so a change that leaves its inputs alone does not wait for them.
       # docs/contributor/supply-chain-security.mdx § Scorecard image.
       - name: Verify the pinned Scorecard image
-        if: needs.detect-changes.outputs.should_skip != 'true'
+        if: >-
+          needs.detect-changes.outputs.should_skip != 'true' &&
+          (needs.detect-changes.outputs.scorecard-image != 'false' ||
+            needs.detect-changes.outputs.unfiltered == 'true')
         run: node scripts/check-scorecard-image.ts
 
       # Without file arguments Actionlint reads every workflow, so an empty list must skip it.

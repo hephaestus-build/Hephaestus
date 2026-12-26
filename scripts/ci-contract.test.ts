@@ -13,6 +13,7 @@ import {
 	CI_ONLY_GATES,
 	escapeRegExp,
 	expandExpressions,
+	importClosure,
 	invokedTasks,
 	job,
 	limitMinutes,
@@ -31,6 +32,7 @@ import {
 	VP_INVOCATION,
 	workflowSources,
 } from "./ci-contract-support.ts";
+import { filterLines, matchesAny } from "./find-unnamed-paths.ts";
 import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
@@ -1228,6 +1230,43 @@ void test("merged workflow lint retains Zizmor after an Actionlint failure and i
 	assert.match(
 		asString(namedStep(workflow, worker, "Enforce Zizmor findings").get("if"), "SARIF gate"),
 		/github\.event_name != 'merge_group'/u,
+	);
+});
+
+void test("Workflow lint asks for the Scorecard image only when the pin or its check changed", async () => {
+	const source = await readFile(".github/workflows/cicd.yml", "utf8");
+	const workflow = parseDocument(source);
+	const condition = asString(
+		namedStep(workflow, ["jobs", "workflow-lint"], "Verify the pinned Scorecard image").get("if"),
+		"Scorecard image condition",
+	);
+	const filters = filterLines(source);
+	const runs = (outputs: Record<string, string>) =>
+		expandExpressions(`\${{ ${condition} }}`, { needs: { "detect-changes": { outputs } } }) ===
+		"true";
+	const runsFor = (file: string) =>
+		runs({
+			"scorecard-image": String(matchesAny(file, filters["scorecard-image"] ?? [])),
+			unfiltered: "false",
+		});
+
+	const inputs = [
+		".github/workflows/scorecard.yml",
+		...(await importClosure("scripts/check-scorecard-image.ts")),
+	];
+	assert.ok(inputs.includes("scripts/lib/artifact-http.ts"));
+	for (const file of inputs) {
+		assert.ok(runsFor(file), `${file} selects the step`);
+		assert.ok(matchesAny(file, filters["ci-config"] ?? []), `${file} selects its job`);
+	}
+	for (const file of [".github/workflows/cicd.yml", ".github/workflows/scorecard-ratchet.yml"]) {
+		assert.equal(runsFor(file), false, `${file} leaves the step out`);
+	}
+	assert.ok(runs({ "scorecard-image": "false", unfiltered: "true" }), "an unfiltered run");
+	assert.ok(runs({}), "a run without a filter answer");
+	assert.equal(
+		workflow.getIn(["jobs", "detect-changes", "outputs", "scorecard-image"]),
+		`\${{ steps.filter.outputs.scorecard-image }}`,
 	);
 });
 

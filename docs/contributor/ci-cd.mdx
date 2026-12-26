@@ -1683,6 +1683,7 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality jobs that use the shared toolchain | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions. This includes Android, which uses the repository JDK. |
 | Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, `scripts/promises/**`, `server/openapi.yaml`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
 | Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `agent-images`: `docker/agents/**` and the agent runtime files that the agent image copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
+| Workflow lint → Scorecard image | `.github/workflows/scorecard.yml`, `scripts/check-scorecard-image.ts` and the files that this script imports |
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
 
 `docker/agents/**` is in both the tooling and the agent-image filters: `test:agents` and
@@ -2349,7 +2350,7 @@ public action pinned to a commit from `raw.githubusercontent.com`, without crede
 It checks that action's inputs and outputs, and fails when the file is unavailable.
 Thus, this check needs network access. Nothing it reads is stored in the repository.
 `vp run test:tooling` runs the validator's own tests.
-The job also verifies the pinned Scorecard image ([Scorecard image](./supply-chain-security.mdx#scorecard-image)).
+When the pin or its check changes, the job also verifies the pinned Scorecard image ([Scorecard image](./supply-chain-security.mdx#scorecard-image)).
 
 Pull request policy runs cancel earlier runs only when a new commit arrives.
 An edit therefore cannot replace a successful policy check on the same head with a cancelled check.
