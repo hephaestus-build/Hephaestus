@@ -535,7 +535,7 @@ class ProxyStandInLifecycleTest {
                     // Closing an exchange that sent no response headers closes its connection.
                     return;
                 }
-                if (reply == Reply.SERVER_ERROR || reply == Reply.NAMED_THEN_ERROR && receipt > 1) {
+                if (reply == Reply.SERVER_ERROR || (reply == Reply.NAMED_THEN_ERROR && receipt > 1)) {
                     exchange.getResponseHeaders().set("content-type", "application/json");
                     exchange.sendResponseHeaders(500, ERROR.length);
                     exchange.getResponseBody().write(ERROR);
