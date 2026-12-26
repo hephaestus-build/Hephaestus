@@ -12,6 +12,7 @@ import { bounded, howItEnded, output } from "./lib/process.ts";
 import { retryRegistryRead } from "./lib/registry.ts";
 import {
 	conversationBindingsEnabled,
+	publicPagesClosed,
 	restoreHolds,
 	seedRestoreProbe,
 } from "./lib/restore-probe.ts";
@@ -444,22 +445,14 @@ try {
 		throw new Error("restored database has no application migration history");
 	}
 	phase("locking the restored data down");
-	const lockdown = readFileSync(
-		path.join(
-			import.meta.dirname,
-			"..",
-			"deploy",
-			"chart",
-			"hephaestus",
-			"files",
-			"restore-clone-lockdown.sql",
-		),
-	);
-	run(
-		"docker",
-		["exec", "-i", container, "psql", "-U", "root", "-d", "hephaestus", "-v", "ON_ERROR_STOP=1"],
-		lockdown,
-	);
+	const files = path.join(import.meta.dirname, "..", "deploy", "chart", "hephaestus", "files");
+	const applyFile = (name: string) =>
+		run(
+			"docker",
+			["exec", "-i", container, "psql", "-U", "root", "-d", "hephaestus", "-v", "ON_ERROR_STOP=1"],
+			readFileSync(path.join(files, name)),
+		);
+	applyFile("restore-clone-lockdown.sql");
 	if (sql(restoreHolds) !== "t") {
 		throw new Error("restored instance did not engage Silent Mode and hold provider changes");
 	}
@@ -470,6 +463,10 @@ try {
 		) !== "hephaestus_app:PAUSED:false"
 	) {
 		throw new Error("restored workspace did not pause feedback delivery and conversation");
+	}
+	applyFile("restore-close-public-pages.sql");
+	if (sql(publicPagesClosed) !== "t") {
+		throw new Error("restored instance did not close every public page");
 	}
 	console.log(
 		`PITR passed: encrypted S3 repository verified; read-only restore and backup outage proved; restored target ${target} in ${restoreSeconds}s; pre-target WAL present; post-target row absent; application data locked down`,
