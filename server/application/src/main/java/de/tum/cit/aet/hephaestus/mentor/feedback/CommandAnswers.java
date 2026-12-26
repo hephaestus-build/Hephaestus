@@ -50,7 +50,7 @@ public class CommandAnswers {
      * comment requested the review, the answer is checked after the commit. So the last such change sees the others.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    void decidedOnWork(long workspaceId, UUID reviewId) {
+    public void decidedOnWork(long workspaceId, UUID reviewId) {
         if (reviews.target(workspaceId, reviewId)
                 .filter(target -> !target.commentAnswer().isMissingNode())
                 .isPresent()) events.publishEvent(new CommentedReviewDecided(reviewId, workspaceId));
@@ -103,7 +103,7 @@ public class CommandAnswers {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason) {
+    public void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason) {
         reply(workspaceId, itemId, command, "Hephaestus did not start a review: " + text(reason, command.kind()));
     }
 
