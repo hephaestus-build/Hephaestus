@@ -8,9 +8,8 @@
 CapturedPersonDataContributor#select ALL_ROWS NEVER_SERVED erasure and export select the person's derived jobs through the review items that copied their identities; job ids only
 ContentAudienceGuardRepository#findTeamObservations ALL_ROWS NEVER_SERVED the guard itself reads each observation's team to decide who may read it
 ConversationToolResultCopyPersonDataStore#feedbackWithoutWords ALL_ROWS NEVER_SERVED erasure finds the recorded feedback that is gone or was in an erased answer; ids only
-DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that findDelivered returned, whose SQL applies TeamAudience.FEEDBACK; result ids only
-DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA findDelivered reads the copies of pieces that its own query returned under TeamAudience.FEEDBACK
-DeliveredWorkFeedbackRepository#practices CHECKED_IN_JAVA findDelivered reads the practices of pieces that its own query returned under TeamAudience.FEEDBACK
+DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies TeamAudience.FEEDBACK; result and version ids only
+DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies TeamAudience.FEEDBACK
 EndedVersionRepository#holdingContent ALL_ROWS NEVER_SERVED the withdrawal job ends a withdrawn version's content in every review that holds it
 EndedVersionRepository#lockReviewAndReusers ALL_ROWS NEVER_SERVED the withdrawal job locks the review and every review that reuses its results
 EndedVersionRepository#resultIds ALL_ROWS NEVER_SERVED the withdrawal job deletes the results of a withdrawn version's review
@@ -83,7 +82,6 @@ FeedbackRepository#lineageStartedBy ALL_ROWS NEVER_SERVED repair and send admiss
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them
 FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it
 FeedbackRepository#lockCorrectionFamily ALL_ROWS NEVER_SERVED the send transaction locks a correction's family of pieces
-FeedbackRepository#lockIfFree ALL_ROWS NEVER_SERVED restore adoption locks the piece it replaces without waiting; it serves no row
 FeedbackRepository#lockIds ALL_ROWS NEVER_SERVED retention and erasure lock the feedback that deletion changes
 FeedbackRepository#namedOrCitingResults ALL_ROWS NEVER_SERVED erasure selects the pieces that cite erased results or copied the person
 FeedbackRepository#oldestWaitingOnWorkSeconds ALL_ROWS AGGREGATE_NO_TEXT a delivery freshness metric; a number, no text and no outcome

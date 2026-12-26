@@ -122,6 +122,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
@@ -2782,7 +2783,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
             var feedbackId = (UUID)
                     Objects.requireNonNull(onWorkFeedback(review).getFirst().get("id"));
-            jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", review.workspaceId());
+            PracticeSettingsFixtures.workCopyOff(review.workspaceId());
 
             ActionTestSupport.drain(executor, jdbc);
 
@@ -2909,7 +2910,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(workPlaces.silence(sealed)).contains(WorkPlaceCompositions.Silence.NOT_ENABLED);
         }
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
-            jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", review.workspaceId());
+            PracticeSettingsFixtures.workCopyOff(review.workspaceId());
             var sealed = workPlaceSealed(review);
 
             assertThat(handoffRows(review)).as("work copies are off").isZero();
@@ -4751,7 +4752,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .publicationContext();
             compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
-            jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", review.workspaceId());
+            PracticeSettingsFixtures.workCopyOff(review.workspaceId());
 
             ActionTestSupport.drain(executor, jdbc);
 
@@ -7043,9 +7044,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var workspace = scenario.workspace();
         // A workspace with no stored default posts no work copy, and an override cannot widen that, so the
         // scenario stores an Automatic default with work copies on and lets the practice override pick the mode.
-        jdbc.update(
-                "UPDATE workspace SET practice_default_feedback_mode='AUTOMATIC', work_copy_enabled=true WHERE id=?",
-                workspace.getId());
+        PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
                 mode.name(),

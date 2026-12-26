@@ -90,6 +90,8 @@ tags:
   name: Practice Results
 - description: Workspace-scoped practice-review policy
   name: Practice Review Settings
+- description: What a workspace sets for all its practices
+  name: Practice Settings
 - description: The current developer's standing in each practice
   name: Practice Standings
 - description: The authenticated developer's feedback
@@ -17287,6 +17289,88 @@ paths:
       summary: Get your results from a review
       tags:
       - practice-profile-review
+  /workspaces/{workspaceSlug}/practice-settings:
+    get:
+      operationId: getPracticeSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeSettings"
+          description: Settings returned
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the workspace's default feedback mode and its switch for the copy
+        on the work
+      tags:
+      - Practice Settings
+    patch:
+      operationId: updatePracticeSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePracticeSettingsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeSettings"
+          description: Settings updated
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Update the workspace's default feedback mode and its switch for the
+        copy on the work
+      tags:
+      - Practice Settings
   /workspaces/{workspaceSlug}/practice-trials:
     post:
       description: "Runs the practice on the item as a review does, but records no\
@@ -30582,6 +30666,13 @@ components:
         document:
           type: string
           format: byte
+        extent:
+          $ref: "#/components/schemas/CapturedExtent"
+          description: "Optional. How much of the page the document holds: WHOLE_PAGE\
+            \ for everything on the page that the board is on, PART_OF_PAGE for less,\
+            \ such as a selection. WHOLE_PAGE says nothing about the other pages of\
+            \ the file. Without it, the review states that it is not known whether\
+            \ the whole page was sent."
         itemId:
           type: integer
           format: int64
@@ -30685,6 +30776,13 @@ components:
         document:
           type: string
           format: byte
+        extent:
+          $ref: "#/components/schemas/CapturedExtent"
+          description: "Optional. How much of the page the document holds: WHOLE_PAGE\
+            \ for everything on the page that the board is on, PART_OF_PAGE for less,\
+            \ such as a selection. WHOLE_PAGE says nothing about the other pages of\
+            \ the file. Without it, the review states that it is not known whether\
+            \ the whole page was sent."
         itemId:
           type: integer
           format: int64
@@ -35154,7 +35252,6 @@ components:
       - DELIVER_TO_MERGED
       - COOLDOWN_MINUTES
       - REVIEW_SCOPE
-      - DEFAULT_FEEDBACK_MODE
     PracticeReviewScopePreview:
       type: object
       properties:
@@ -35223,17 +35320,6 @@ components:
           - integer
           format: int32
           description: Raw override; null = inheriting the fleet default
-        defaultFeedbackMode:
-          $ref: "#/components/schemas/FeedbackMode"
-          description: The default feedback mode when neither the practice nor its
-            group selects one.
-        defaultFeedbackModeOverride:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackMode"
-            description: Raw override; null inherits AUTOMATIC with no copy on the
-              work
-          - type: "null"
-          description: Raw override; null inherits AUTOMATIC with no copy on the work
         deliverToMerged:
           type: boolean
           description: "Effective: deliver feedback to merged PRs/MRs"
@@ -35262,16 +35348,9 @@ components:
             means nobody.
         scopeSummary:
           $ref: "#/components/schemas/PracticeReviewScopeSummary"
-        workCopyEnabled:
-          type: boolean
-          description: Whether the default lets a copy appear on the work. False keeps
-            Results and the private destinations. A default with no stored mode has
-            it off.
       required:
       - cooldownMinutes
       - cooldownMinutesOverride
-      - defaultFeedbackMode
-      - defaultFeedbackModeOverride
       - deliverToMerged
       - deliverToMergedOverride
       - deliveryStatus
@@ -35279,7 +35358,6 @@ components:
       - generatedPaths
       - reviewScope
       - scopeSummary
-      - workCopyEnabled
     PracticeScriptRun:
       type: object
       properties:
@@ -35355,6 +35433,39 @@ components:
       - startedAt
       - status
       - stopReason
+    PracticeSettings:
+      type: object
+      description: "What a workspace sets for all its practices: the default in force\
+        \ and the stored choice"
+      properties:
+        defaultFeedbackMode:
+          $ref: "#/components/schemas/FeedbackMode"
+          description: The default feedback mode when neither the practice nor its
+            group selects one.
+        defaultFeedbackModeOverride:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackMode"
+            description: Raw override; null inherits AUTOMATIC with no copy on the
+              work
+          - type: "null"
+          description: Raw override; null inherits AUTOMATIC with no copy on the work
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match when updating these settings
+        workCopyEnabled:
+          type: boolean
+          description: Whether the default lets a copy appear on the work. False keeps
+            Results and the private destinations. A default with no stored mode has
+            it off.
+      required:
+      - defaultFeedbackMode
+      - defaultFeedbackModeOverride
+      - etag
+      - workCopyEnabled
+    PracticeSettingsField:
+      type: string
+      enum:
+      - DEFAULT_FEEDBACK_MODE
     PracticeStanding:
       type: object
       properties:
@@ -44182,10 +44293,6 @@ components:
             the cooldown
           maximum: 1440
           minimum: 0
-        defaultFeedbackMode:
-          $ref: "#/components/schemas/FeedbackMode"
-          description: The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE
-            in reset restores inheritance.
         deliverToMerged:
           type: boolean
           description: Deliver feedback to already-merged PRs/MRs
@@ -44211,6 +44318,22 @@ components:
           $ref: "#/components/schemas/WorkspaceReviewScope"
           description: Replaces repository and person coverage wholesale. Null leaves
             it unchanged.
+    UpdatePracticeSettingsRequest:
+      type: object
+      description: Update what a workspace sets for all its practices. Null fields
+        unchanged; 'reset' removes a stored choice.
+      properties:
+        defaultFeedbackMode:
+          $ref: "#/components/schemas/FeedbackMode"
+          description: "The default feedback mode. Null leaves it unchanged; DEFAULT_FEEDBACK_MODE\
+            \ in reset removes the stored mode, and Automatic applies with no copy\
+            \ on the work."
+        reset:
+          type: array
+          description: Fields whose stored choice is removed
+          items:
+            $ref: "#/components/schemas/PracticeSettingsField"
+          uniqueItems: true
         workCopyEnabled:
           type: boolean
           description: "Whether the workspace default lets a copy appear on the work.\

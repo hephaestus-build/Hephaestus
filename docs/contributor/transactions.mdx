@@ -175,14 +175,16 @@ Add it when a transaction takes it together with a lock that is.
 | 7 | The connection row | `FOR SHARE`, or `FOR UPDATE` to end it | A sync, a webhook, a connect, a disconnect |
 | 8 | The rows of the source: channel, collection, document, or the removal locks of the repositories (`UnusedRepositories.lockForRemoval`) | Exclusive to remove, shared to write below them | A sync, a removal, an erasure |
 | 9 | The workspace's context fence (`ConversationContextFence`) | Exclusive to erase what turns read. A turn and a new review only try it. | An eraser, a turn, a review request |
-| 10 | Outbox actions, the sandbox, the turn, its run | Actions and the turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | The outbox, a turn, an erasure |
+| 10 | The sandbox, the turn, its run | The turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | A turn, an erasure |
 | 11 | The review and the reviews that reuse its results, the item and its children, the submitted versions, the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message or team guidance row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
-| 16 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
-| 17 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE`, or `FOR SHARE` to change an own milestone | A change by an admin (`MentoringPlans`), a contact who takes their own name off, a person who changes their own milestone (`OwnMentoringPlans`), the purge of a workspace, which holds the workspace row first |
+| 16 | Outbox actions | `FOR UPDATE`, after the row that the action serves | The start of a write, the end of an action, a change that cancels or repeats one, an erasure, a purge |
+| 17 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
+| 18 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE`, or `FOR SHARE` to change an own milestone | A change by an admin (`MentoringPlans`), a contact who takes their own name off, a person who changes their own milestone (`OwnMentoringPlans`), the purge of a workspace, which holds the workspace row first |
+| 19 | The row of the practice settings (`PracticeSettings`), after the workspace | Changed by its version | A new workspace, the installation of the catalog into a workspace, and a change of the default feedback mode by an admin, which holds the workspace row `FOR UPDATE` first |
 
 The lock of the ID of a deleted item (`DeletedItems`) comes after the connection row and before the row of that item.
 A write that stores the item shares it, and a deletion takes it exclusively.
@@ -219,8 +221,9 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   It skips a locked row and rolls back for a retry, so it never waits there (`LocalMentorAuthorization`).
   The commit of a review can wait for the membership row (`ReviewAuthority`). It holds the workspace row shared by then.
 - **The context fence, by a Slack opt-out.** It does not wait, because the person waits for it.
-  It deletes the person's outbox actions, messages and thread participation, then tries the fence (`ConversationContextFence.tryExclude`).
+  It deletes the person's messages and thread participation, then tries the fence (`ConversationContextFence.tryExclude`).
   If another transaction holds the fence, the opt-out commits without the conversation results.
+  It deletes the person's outbox actions last.
   A turn that prepares an answer shares the fence, so this also occurs during an answer.
   A listener of its stored publication then erases the results under the fence (`SlackPersonErasureService.onOptOutResultErasure`).
   The registry retries the listener after a lock timeout.
@@ -263,6 +266,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   So it can meet one of these writers in the opposite order, and PostgreSQL then rolls back one of the two.
   The person repeats the sign-in or the cancellation. The next pass of any other writer tries again.
 - **The native keys of a commit's people.** A GitHub commit write (`ErasedCommitActors.holdNoneErased`) knows them only after the commit is stored, so it shares them after the workspace and connection rows.
+  The commit list of a pull request (`ErasedCommitActors.holdAndFindErased`) shares them there too, before the row of the pull request.
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
   The intake of a message, a member's question and its withdrawal also wait for the owner row, and none of them holds a review by then.
@@ -271,9 +275,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - **The account of the admin who ends a connection.** Each way to end a connection locks the workspace row first, then the connection row.
   An admin's disconnect then share-locks the account row of the admin, and reads the role again.
   An OAuth completion takes that account row before the connection row. Both hold the workspace row first, so they take turns.
-- **The actions of a lane.** An outbox action locks before its domain row: its end moves that row in the same transaction ([The outbox](./outbox.mdx)).
-  A domain write that holds its row may cancel the pending actions of the row's lane.
-  It never touches an action that runs, and an end only locks an action that runs, so the two never wait on each other.
+- **The rows of the owner of an action.** The adapter locks the row that an action serves before the outbox locks the action ([The outbox](./outbox.mdx#the-lease-and-the-fence)).
+  The end of the action then writes more rows of that owner, such as the copies of the feedback or the entries of a conversation.
+  Each other writer of those rows holds the owner's row first, so it waits there.
 - **A workspace purge.** It holds the workspace row first, so each writer that shares that row waits there.
   Below it, the purge can hold its own context fence before the removal locks of the repositories.
   It runs its mentor step after the Slack content eraser and before the practices purge, and it locks the submitted versions before the reviews, so that a job that ends a version waits for the purge.
@@ -291,17 +295,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A transaction without the fence that locks a tree and then a copy in another tree can still meet such a holder in the opposite order.
   PostgreSQL then aborts one of them with `40P01`, and that transaction rolls back whole, so no redaction stays half done.
   Spring translates it to a `PessimisticLockingFailureException`, as it does a lock timeout (below).
-- **The end of a Slack connection.** It takes its outbox actions, then its channels, then the context fence (`SlackDataEraser`).
-  A delivery locks its action before the feedback that it sends, so the actions come first.
-  A turn that shares the fence and then waits for one of those actions meets it in the opposite order.
-  PostgreSQL then aborts one of them with `40P01`, and that transaction rolls back whole.
-- **The consent announcement of a Slack channel.** Its settlement locks the channel under its outbox action, as a workspace erasure does.
-  It never waits for the workspace row, because a purge holds that row while it waits for the action.
+- **The workspace row after a channel.** The end of a consent announcement locks the channel and never waits for the workspace row, because a purge holds that row while it waits for the channel.
   Its insert takes only `FOR KEY SHARE` there, which does not conflict with the lock of the purge.
-- **The recovery of an erasure.** The restored-participant cleanup deletes the outbox actions first and waits for the context fence after them.
-  A turn that shares the fence and then waits for one of those actions would meet it in the opposite order.
-  Recovery runs before the server takes requests, so no turn runs beside it.
-  The recovery of a repository removal takes no removal lock, because it runs with background work off.
+- **The recovery of a repository removal.** It takes no removal lock, because it runs with background work off.
 - **The seal post of a team.** Its commit writes the team's guidance after the commit's own locks and before the post.
   It holds the source versions and then the source results, shared.
   Then the seal takes the team redaction lock shared, once, before the first guidance entry row.
@@ -424,21 +420,21 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The webhook receiver shares the channel row after the connection, and before it stores the event of a new channel message.
 - The end of a connection erases the rows of several modules in one transaction (`ConnectionErasures`).
   Each module implements `ConnectionDataErasure` for its own rows, and Connections calls all of them in this order:
-  1. `hold` of each owner. Slack takes its outbox actions and its channels. Outline takes its collections, then its documents.
+  1. `hold` of each owner. Slack takes its channels. Outline takes its collections, then its documents.
      GitHub and GitLab take the removal locks of the repositories.
   2. The context fence.
   3. `erase` of the derived rows: the results and their feedback.
-  4. `erase` of the source rows: the mirrored work, documents or messages.
+  4. `erase` of the source rows: the mirrored work, documents or messages. Slack then deletes its outbox actions.
 
   `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.
 - A change that selects nothing, such as a paused channel, publishes its context change without the fence.
-- To admit a Slack reply, the outbox locks the action, and then the feedback rows of successful calls with `FOR SHARE`.
+- To admit a Slack reply, the start of the write locks the feedback rows of successful calls with `FOR SHARE`.
   An incorrect mark takes a write lock on the same row before `FeedbackMarkListener` withholds the feedback.
-  The outbox then shares the main conversation row and locks the question.
+  It then shares the main conversation row and locks the question.
   It checks for redacted messages and checks each quote against the reader's current access.
-  It holds the locks until the transaction commits the start of the write.
+  It locks the action last, and holds the locks until the transaction commits the start of the write.
 
 ### Advisory locks, waits and queues
 

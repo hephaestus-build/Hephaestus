@@ -89,6 +89,37 @@ values. An unknown note count cannot skip discussion sync.
 The commit, line and file counts are an exception. If one of them fails, the others are stored only when the row
 has known counts for the same head and target. Otherwise all of them are unknown until a read carries all four.
 
+### A sync reads all commits of a GitHub pull request
+
+A clone has only the commits that a branch or a tag reaches.
+GitHub names the pull requests of a commit only while they are open or merged.
+So a GitHub sync also asks for the commit list of a pull request (`GitHubPullRequestCommitSyncService`).
+
+- `commits_read_head` holds the head for which the whole list was read, stored and linked.
+  All commits of the pull request are known while this is still its head.
+- The list holds the commits that the target does not have. So another head or another target empties the column.
+  A move of the row to another repository also empties it, because the commits stay in the first one.
+  Each of these changes also empties `commits_unlisted_head`.
+- The sync writes it in the transaction that stores the list.
+  It writes nothing if GitHub gave fewer commits than it counts.
+  It also writes nothing if the head or the target changed during the read.
+- GitHub lists at most 250 commits. If it counts more, `commits_unlisted_head` holds the head.
+  The sync stores nothing from that list, and does not ask again for that head and target.
+
+After a complete pass, the sync reads the list of each pull request whose list is not read.
+A pull request counts if it changed since the last sync, or in the last `hephaestus.sync.timeframe-days` days.
+An older one counts if an event started a review of it in this workspace.
+A review that began without an event of the pull request does not count.
+
+A critical rate limit stops the reads, and so do three failed calls in a row. This does not fail the sync.
+A later sync reads the lists that are left, while their pull requests still count.
+Another pull request waits for its next change. Until then its commits are not known as complete.
+
+The sync stores a new commit from the list without its text, and does not publish `CommitCreated` for it.
+It links an author or committer who is a stored user.
+The author and commit enrichment runs later in the same sync. It brings the other people and the text.
+If a later capture finds no activity of the commit, it publishes `CommitCreated`.
+
 ### A provider limits requests
 
 For ordinary GitLab GraphQL requests, each server remembers the retry deadline for the endpoint and credential.

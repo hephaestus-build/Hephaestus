@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798194300000-1" author="hephaestus">
+        <comment>The head for which GitHub's whole commit list is stored, and the head for which GitHub gives no whole list. Both stay empty for each stored pull request until a sync reads its list.</comment>
+        <addColumn tableName="issue">
+            <column name="commits_read_head" type="VARCHAR(40)"/>
+            <column name="commits_unlisted_head" type="VARCHAR(40)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

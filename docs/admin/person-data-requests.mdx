@@ -294,9 +294,8 @@ A sync, a push or a local Git capture cannot write the erased message, author or
 If the person wrote or co-wrote the commit, they cannot write its file list again either.
 The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
 
-Hephaestus does not ask a provider who signed a commit.
-An earlier release stored the login of the signer.
-The erasure removes the login of the person from each commit that they signed, also from a commit of other people.
+Hephaestus does not ask a provider who signed a commit, and it does not store the login of the signer.
+An earlier release stored it. The upgrade deletes it from each commit.
 
 A stored commit can hold the person's email without a link to the person.
 GitHub names the accounts of a commit when Hephaestus asks for its details.
@@ -349,16 +348,12 @@ These limits apply:
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
 - On a commit whose message an erasure removed, Hephaestus does not store a co-author without a linked profile.
   Such a co-author can be the erased person, but also another person.
-- A signer's login from before the person changed it stays on commits of other people.
-  An erasure that an earlier release started or completed can leave the login there too.
-  The upgrade does not remove it.
 - The marks are part of the stored commit and go with it.
   If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
   Such a commit can hold the person's email, the message and the file list again.
   They go when the provider answers about the email, within the limits above.
 - While an erasure waits or is stopped, the provider can link a commit to another person.
   The erasure then keeps the commit of that person.
-  It removes the login of the signer, unless the login belongs to a linked author or committer.
   The erasure removes events in Activity before it removes commit data.
   Thus, the event of that commit stays only if the answer of the provider came before this.
   It still removes the message and the file list if an author or co-author of the commit has no link.
@@ -375,10 +370,6 @@ These limits apply:
   If the commit names another person as author or committer, this person stays there.
   The email of the erased person in that role goes only if a contributor record links them to that role.
   Without that record, the upgrade keeps the email.
-  The login of the signer also goes, even if another person signed the commit.
-  There are two exceptions.
-  In the first case, the erased person is only a co-author.
-  In the second case, the role has another person, and a linked author or committer signed the commit.
   The upgrade also deletes the file list of each commit that is linked to the person as author or co-author.
   If only the email of the committer shows that the person is also the author, the file list stays.
   An earlier release can also have written back the complete author, committer or message without a link to the person.

@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories.Stop;
 import java.util.List;
@@ -26,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ActiveGitLabStops {
     private final ConnectionLocks locks;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
+    private final RecordedConnections recorded;
     private final StoppedRepositories stops;
 
     /** Empty when the workspace has no active GitLab connection. */
@@ -62,7 +64,7 @@ public class ActiveGitLabStops {
      */
     @Transactional
     public boolean stopAgain(long workspaceId, long connectionId, long nativeId) {
-        var source = sources.find(workspaceId, connectionId).filter(named -> named.kind() == IntegrationKind.GITLAB);
+        var source = recorded.find(workspaceId, connectionId).filter(named -> named.kind() == IntegrationKind.GITLAB);
         source.ifPresent(
                 named -> stops.stop(workspaceId, IdentityProviderType.GITLAB, named.serverUrl(), nativeId, null));
         return source.isPresent();
@@ -81,7 +83,7 @@ public class ActiveGitLabStops {
         return source.isPresent();
     }
 
-    private Optional<SourceConnection> held(long workspaceId) {
+    private Optional<ActiveConnection> held(long workspaceId) {
         return locks.holdActive(workspaceId, IntegrationKind.GITLAB)
                 .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITLAB));
     }

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -56,6 +57,7 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -95,6 +97,12 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private ApplicationEventPublisher publisher;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -158,6 +166,35 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
                 responseHandler,
                 projectAdmission,
                 mock(ApplicationEventPublisher.class));
+    }
+
+    /** GitLab sends no webhook for a link and gives no date for it, so the sync that finds it is the only occasion. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldOfferTheOldParentForReviewWhenASyncFindsANewOrARemovedLink(boolean removed) {
+        parent.setUpdatedAt(Instant.now().minus(Duration.ofDays(30)));
+        issues.save(parent);
+        service = new GitLabSubIssueSyncService(
+                issues, repositories, clients, responseHandler, projectAdmission, publisher);
+        answers.add(
+                page(3, false, null, node(1, null, true), node(2, removed ? null : 1), node(3, removed ? null : 1)));
+
+        sync();
+
+        assertThat(parentId(removed ? existingChild : newChild).isEmpty()).isEqualTo(removed);
+        assertThat(jdbc.queryForList(
+                        """
+                        SELECT e.state FROM item_event e JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
+                        WHERE e.workspace_id=? AND i.kind=? AND i.source_id=? AND e.name=?
+                          AND (e.item_version IS NOT NULL OR e.pending_fence IS NOT NULL)
+                        """,
+                        String.class,
+                        scopeId,
+                        ScmItemEvents.ISSUE.value(),
+                        parent.getId(),
+                        ScmItemEvents.ISSUE_UPDATED.value()))
+                .singleElement()
+                .isNotEqualTo("EXPIRED");
     }
 
     @Test

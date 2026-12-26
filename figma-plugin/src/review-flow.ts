@@ -8,6 +8,7 @@ import type {
 import type { SelectionDocument } from "./capture.ts";
 import type { Answer, HostSession, Problem } from "./host-session.ts";
 import { isolated } from "./isolated.ts";
+import type { PageExtent } from "./previewer.ts";
 
 export const NEW_WORK = "new";
 const BOARD_KIND = "team.board";
@@ -61,6 +62,8 @@ export interface ReviewView {
 export interface PreviewToSend {
 	document: SelectionDocument;
 	tooLarge: boolean;
+	/** How much of the page the document held when the preview was made. It is sent as it was then. */
+	extent: PageExtent;
 	/** The one section, frame or table that the preview was captured from, if the selection was exactly that. */
 	root?: string;
 }
@@ -292,7 +295,7 @@ export function createReviewFlow({
 	let open: { reviewId: string; review?: HostReview; found?: string } | undefined;
 	/**
 	 * One per intended submission, with the source key that it offers for a new version. A retry of the same document,
-	 * team and target keeps both, also after the member connects again: the reply can be lost together with the
+	 * extent, team and target keeps both, also after the member connects again: the reply can be lost together with the
 	 * session.
 	 */
 	let attempt: { key: string; source: string; fingerprint: string } | undefined;
@@ -635,8 +638,8 @@ export function createReviewFlow({
 	}
 
 	/** The keys of this intended submission. Only one section, frame or table can keep a source key. */
-	function intend(chosen: HostTeam, document: string, root: string | undefined) {
-		const fingerprint = JSON.stringify([teamValue(chosen), target, document]);
+	function intend(chosen: HostTeam, document: string, { extent, root }: PreviewToSend) {
+		const fingerprint = JSON.stringify([teamValue(chosen), target, document, extent]);
 		if (attempt?.fingerprint !== fingerprint) {
 			attempt = { key: newKey(), source: newKey(), fingerprint };
 		}
@@ -662,12 +665,13 @@ export function createReviewFlow({
 		message = "Sending your preview to Hephaestus…";
 		emit();
 		const document = encode(sending.document);
-		const { key, source } = intend(chosen, document, sending.root);
+		const { key, source } = intend(chosen, document, sending);
 		const body: HostSubmitRequest = {
 			requestKey: key,
 			kind: BOARD_KIND,
 			normalizer: sending.document.normalizer,
 			document,
+			extent: sending.extent,
 			...(source === undefined ? {} : { sourceKey: source }),
 			...(target === NEW_WORK ? {} : { itemId: Number(target) }),
 		};

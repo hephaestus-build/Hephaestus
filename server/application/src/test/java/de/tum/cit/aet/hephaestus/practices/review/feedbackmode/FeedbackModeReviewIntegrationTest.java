@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Instant;
@@ -85,9 +85,6 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     PracticeGroupService groups;
 
     @Autowired
-    WorkspaceRepository workspaces;
-
-    @Autowired
     FeedbackModeRollupService rollups;
 
     @Test
@@ -138,8 +135,7 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldApplyAndClearEveryModeOverrideWithoutChangingThePracticeVersion() {
         var owner = persistUser("mode-owner");
         var workspace = createWorkspace("mode-inherit", "Modes", "mode-inherit-org", AccountType.ORG, owner);
-        workspace.getReviewSettings().setDefaultFeedbackMode("AUTOMATIC");
-        workspaces.saveAndFlush(workspace);
+        PracticeSettingsFixtures.defaultMode(workspace.getId(), "AUTOMATIC");
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var group = groups.createGroup(ctx, "mode-group", new GroupAttributes("Modes", null, null, null, null), true);
         var practice = versions.create(new PracticeVersionService.NewPractice(

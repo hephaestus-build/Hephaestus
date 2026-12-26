@@ -27,6 +27,7 @@
             "platform::tenancy",
             "platform::time",
             "platform::web",
+            "practices::contract",
             "workspaces::context",
             "workspaces::event",
             "workspaces::operator-statement",
