@@ -8,18 +8,21 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
 
@@ -70,10 +73,25 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
     Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** Those of the reviews that were created at {@code since} or later, without loading a review. */
-    @Query("SELECT r.id FROM Review r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.createdAt >= :since")
-    Set<UUID> findIdsCreatedSince(
-            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids, @Param("since") Instant since);
+    /**
+     * Those of the reviews whose results and feedback are context for a later review: the reviews created since the
+     * stored start of the review history, or all of them without a start. An earlier review can name people on its
+     * records whose words it did not copy, and a review that reads a record names its people again. So a later review
+     * reads none of them. Every other reader still finds them: an erasure, a withdrawal, a replacement, and the
+     * developer themselves.
+     *
+     * <p>Only an upgrade writes the start. Nothing else may write or delete that row: without it, reviews read the
+     * private records of the earlier reviews again.
+     *
+     * <p>The native query sees the pending changes of the named table. Without the hint it flushes the whole session of
+     * a caller that prepares feedback.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "review"))
+    @Query(
+            value = "SELECT r.id FROM review r WHERE r.workspace_id = :workspaceId AND r.id IN (:ids)"
+                    + " AND NOT EXISTS (SELECT 1 FROM review_history h WHERE r.created_at < h.since)",
+            nativeQuery = true)
+    Set<UUID> findIdsReadAsContext(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** Pins the first producer: the column is never written again, and the entity never writes it. */
     @Modifying

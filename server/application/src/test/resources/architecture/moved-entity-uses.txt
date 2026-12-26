@@ -4,12 +4,12 @@
 
 # Accounts owns accounts.identity.IdentityProvider. Pass its id or a value instead of the row.
 
-# Practices owns practices.model.Practice. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.model.Practice x2
+# Practices owns practices.practice.Practice. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.practice.Practice x2
 
-# Practices owns practices.model.PracticeVersion. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x1
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x4
+# Practices owns practices.version.PracticeVersion. Pass its id or a value instead of the row.
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.version.PracticeVersion x1
+de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.version.PracticeVersion x4
 
 # Reviews owns reviews.job.ReviewCompositionBasis. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x2
@@ -19,7 +19,7 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation$Custody -> de
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x1
 
 # Reviews owns reviews.job.ReviewJob. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x13
+de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x11
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x8
 de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x40
 de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x1

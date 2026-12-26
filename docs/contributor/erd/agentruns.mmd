@@ -33,6 +33,7 @@ erDiagram
         INTEGER reap_failures "NOT NULL"
         TIMESTAMPTZ reap_failed_at
         TIMESTAMPTZ reap_retry_at
+        BIGINT account_id FK,UK
     }
 
     AgentSandbox {
@@ -55,10 +56,12 @@ erDiagram
         BYTEA public_key "NOT NULL"
     }
 
+    Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-Many relationships
+    Account ||--o{ AgentRun : has
     Workspace ||--o{ AgentRun : has
     Workspace ||--o{ AgentSandbox : has
 
@@ -68,4 +71,5 @@ erDiagram
     classDef metadataEntity stroke-width:1px
     classDef referenceEntity stroke-dasharray:5 5
 
+    class Account referenceEntity
     class Workspace referenceEntity

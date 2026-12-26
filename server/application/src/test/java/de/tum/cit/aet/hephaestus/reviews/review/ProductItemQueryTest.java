@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -37,7 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ProductItemQueryTest extends BaseUnitTest {
-    final ProductItemRepository rows = mock(ProductItemRepository.class);
+    final WorkItems rows = mock(WorkItems.class);
     final ItemSource source = mock(ItemSource.class);
     final ProductItemQuery query = new ProductItemQuery(
             rows,
@@ -120,7 +121,7 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnItemOutsideTheWorkspaceWithoutReadingTheSource() {
-        when(rows.items(1, List.of(2L))).thenReturn(List.of());
+        when(rows.items(1, Set.of(2L))).thenReturn(List.of());
 
         assertThatThrownBy(() -> query.currentWorkVersion(1, 2)).isInstanceOf(NoSuchElementException.class);
         verifyNoInteractions(source);
@@ -148,38 +149,8 @@ class ProductItemQueryTest extends BaseUnitTest {
 
     /** Item 2 of workspace 1, stored with {@code kind}; the source supports it when it is read. */
     private ItemRef stored(String kind, @Nullable Instant removedAt) {
-        var row = new ProductItemRepository.ItemRow() {
-            @Override
-            public long getId() {
-                return 2;
-            }
-
-            @Override
-            public String getKind() {
-                return kind;
-            }
-
-            @Override
-            public @Nullable Long getSourceId() {
-                return 3L;
-            }
-
-            @Override
-            public @Nullable Long getParentId() {
-                return null;
-            }
-
-            @Override
-            public @Nullable String getPath() {
-                return null;
-            }
-
-            @Override
-            public @Nullable Instant getRemovedAt() {
-                return removedAt;
-            }
-        };
-        when(rows.items(1, List.of(2L))).thenReturn(List.of(row));
+        var row = new WorkItems.Stored(2, kind, 3L, null, null, removedAt);
+        when(rows.items(1, Set.of(2L))).thenReturn(List.of(row));
         lenient().when(source.supports(any())).thenReturn(true);
         return new ItemRef(1, 2, new ItemKind(kind), 3L, null, null);
     }

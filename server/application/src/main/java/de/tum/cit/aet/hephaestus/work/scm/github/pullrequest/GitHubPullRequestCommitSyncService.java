@@ -52,9 +52,7 @@ import org.springframework.stereotype.Service;
  * request or of a deleted branch.
  *
  * <p>A commit that is not stored yet is stored as a push stores it, without its text. {@code CommitAuthorEnrichmentService}
- * and {@code CommitMetadataEnrichmentService} run later in the same sync and bring its people and its text. The
- * commit is not published as created here: a later capture that finds no activity of it does that
- * ({@link CommitDetailsPersister}).
+ * and {@code CommitMetadataEnrichmentService} run later in the same sync and bring its people and its text.
  *
  * <p>GitHub is asked with no transaction open. Each pull request is stored in its own transaction.
  */

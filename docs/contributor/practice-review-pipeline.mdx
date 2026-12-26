@@ -1608,8 +1608,10 @@ The cutover gate is in ADR 0121 § Update — 2026-11-26.
 
 #### Review history start
 
-The upgrade to the first release with `instance_settings.review_history_since` stores its own time there.
-A review reads no result, feedback or note of another review that was created before that time (`ReviewHistoryStart`).
+`review_history.since` holds the time of the upgrade that stopped reviews from reading the records of earlier reviews.
+A review reads no result, feedback or note of another review that was created before that time.
+If the table has no row, no review is too old to be read.
+Only a migration writes the row.
 
 Records of those reviews can name people whose words no capture copied.
 A review that reads such a record names its people again on its own receipt, and so does the next review.
@@ -2622,6 +2624,14 @@ A merged GitLab merge request uses its recorded diff head for the delivery check
 If GitLab confirms that an open merge request has no source branch, delivery records `SOURCE_BRANCH_MISSING` and withholds the feedback.
 A work-state refusal does not erase the result.
 Practice-page and conversation feedback retain their own visibility checks.
+
+The feedback record and each copy can store a specific reason for a change.
+`WORK_CHANGED` identifies a change to the work.
+`PRACTICE_CHANGED` identifies a change to the question that the practice asks.
+`WORK_AND_PRACTICE_CHANGED` identifies both changes.
+
+The code `REVIEWED_VERSION_CHANGED` can also mean that Hephaestus could not read the version.
+For this code, the review history says that Hephaestus could not confirm that the result still applied.
 
 The checks at egress read this server's copy of the work, which can miss a push.
 An example is a push event that waits in the inbox, or one that a restart lost.

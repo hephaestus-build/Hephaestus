@@ -379,7 +379,6 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private void captureCopy(EventAttempt attempt, Workspace target, String copy, String sha) {
         var commits = mock(CommitRepository.class);
         when(commits.findByShaAndRepositoryId(sha, 42L)).thenReturn(Optional.of(TestEntities.commit(42L, sha)));
-        when(commits.hasActivity(42L, 42L)).thenReturn(true);
         var persister = new CommitDetailsPersister(
                 commits,
                 transactions,

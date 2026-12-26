@@ -1191,7 +1191,7 @@ final class PersonErasureAllStoresFixture {
                 workspace);
         UUID own = mentorSource(account, workspace, "SLACK", 7L, "PERSONAL", null, null);
         UUID ownRequest = mentorRequest(account, own, "PERSONAL", null, null, null);
-        mentorAttempt(ownRequest);
+        personalAnswer(account, mentorAttempt(ownRequest));
         mentorEffect(account, workspace, ownRequest, "PERSONAL", null);
         mentorPlace(account, workspace, ownRequest);
         UUID event = UUID.randomUUID();
@@ -1323,7 +1323,7 @@ final class PersonErasureAllStoresFixture {
         return request;
     }
 
-    private void mentorAttempt(UUID request) {
+    private UUID mentorAttempt(UUID request) {
         UUID attempt = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
@@ -1345,6 +1345,27 @@ final class PersonErasureAllStoresFixture {
                 FROM mentor_attempt_basis WHERE attempt_id = ?
                 """, CANARY, attempt);
         seeded.add(new SeededRow("mentor_attempt_basis_edge", Map.of("attempt_id", attempt, "ordinal", 0)));
+        return attempt;
+    }
+
+    private void personalAnswer(long account, UUID attempt) {
+        UUID run = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp,
+                    state, started_at, lease_epoch, leased_until)
+                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":0}',
+                    'LEASED', now(), 1, now() + interval '1 minute')
+                """, run, account, "place:" + UUID.randomUUID());
+        seeded.add(new SeededRow("agent_run", Map.of("id", run)));
+        owner.update("UPDATE mentor_attempt SET run_id = ? WHERE id = ?", run, attempt);
+        UUID call = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, run_id, lease_epoch,
+                    model_kind, funding_source, payer_account_id, call_state, cost_bound_usd, settle_after, occurred_at, started_at)
+                VALUES (?, 'PERSONAL_CONVERSATION', 'PERSONAL_CONVERSATION', ?, 1, ?, 1, 'CHAT', 'INSTANCE', ?,
+                    'OPEN', 1, now() + interval '1 minute', now(), now())
+                """, call, attempt, run, account);
+        seeded.add(new SeededRow("llm_usage_event", Map.of("id", call)));
     }
 
     /** The person's contact settings. Row-level security hides the row from an unbound application role. */
@@ -1888,6 +1909,8 @@ final class PersonErasureAllStoresFixture {
     void assertNoPersonalContentOrReferences(Subject person, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
+            if (row.table().equals("agent_run")) assertThat(remaining).isEmpty();
+            if (row.table().equals("llm_usage_event")) assertThat(remaining).hasSize(1);
             // A copied identity holds only a provider identity, so no canary or reference finds a kept one.
             if (row.table().endsWith("_copied_identity"))
                 assertThat(remaining).as("erased copied identity").isEmpty();
@@ -1896,6 +1919,14 @@ final class PersonErasureAllStoresFixture {
                         .as("personal content in seeded %s", row.table())
                         .doesNotContain(CANARY);
                 var data = mapper.readTree(json);
+                if (row.table().equals("llm_usage_event")
+                        && data.path("source_type").asString().equals("PERSONAL_CONVERSATION")) {
+                    assertThat(data.path("call_state").asString()).isEqualTo("SETTLED");
+                    assertThat(data.path("cost_bound_usd").asDouble()).isEqualTo(1);
+                    for (String link : List.of("run_id", "source_id", "payer_account_id")) {
+                        assertThat(data.path(link).isNull()).as(link).isTrue();
+                    }
+                }
                 if (row.table().equals("outline_document")) {
                     // The document is the team's work: the erasure takes the person off it and keeps its words.
                     for (String field : List.of("title", "slug", "body_markdown", "content_hash"))

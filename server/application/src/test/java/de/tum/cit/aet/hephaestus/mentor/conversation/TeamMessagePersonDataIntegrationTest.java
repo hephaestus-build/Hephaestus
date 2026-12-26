@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -79,7 +80,7 @@ class TeamMessagePersonDataIntegrationTest extends AbstractTeamDiscussionStorage
         insert(composed("ANSWER", 3));
         var store = store();
 
-        var records = store.export(store.select(scope(author)), scope(author));
+        var records = PersonDataBundles.records(store, store.select(scope(author)), scope(author));
 
         assertThat(records).singleElement().satisfies(record -> {
             assertThat(record.path("id").asString()).isEqualTo(mine.toString());

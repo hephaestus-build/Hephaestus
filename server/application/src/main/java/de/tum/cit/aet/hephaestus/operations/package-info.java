@@ -28,10 +28,10 @@
             "platform::time",
             "platform::web",
             "practices::contract",
+            "work::contract",
             "workspaces::context",
             "workspaces::event",
             "workspaces::operator-statement",
-            "workspaces::public-activity",
             "workspaces::spi",
             "workspaces::webapp-config",
         })

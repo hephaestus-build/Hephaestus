@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -136,6 +137,10 @@ class WaitingWorkTest extends BaseUnitTest {
             CLEANUP_ISSUE, GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
             MENTOR_EFFECT, GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
             MENTOR_EFFECT, PRESENT, 1, EARLIER, LOST, PASSED, NONE, read
+            # Its owner withdrew it before the write, so no attempt follows
+            FILE_ISSUE, NOT_SENT, 1, NONE,   LIVE, NONE,   NONE, wait spent
+            FILE_ISSUE, NOT_SENT, 1, NONE,   LOST, NONE,   NONE, CANCELLED WITHDRAWN
+            FILE_ISSUE, NOT_SENT, 3, NONE,   LOST, PASSED, NONE, CANCELLED WITHDRAWN
             """)
     void shouldDecideTheStepOfAMessageThatNoAttemptReportsOn(
             ActionKind kind,
@@ -255,6 +260,24 @@ class WaitingWorkTest extends BaseUnitTest {
             """)
     void shouldLookBeforeTheWriteOfALaterRevision(boolean mark, Seen seen, String expected) {
         assertThat(shown(MessageRule.begin(mark, seen))).isEqualTo(expected);
+    }
+
+    /**
+     * A withdrawn message has no mark, so its attempt wrote nothing and it ends, whatever the attempt reports. DONE can
+     * come from a look that found an earlier revision, so then nobody knows what is there.
+     */
+    @ParameterizedTest
+    @EnumSource(Answer.class)
+    void shouldEndAWithdrawnMessageWhateverItsAttemptReports(Answer answer) {
+        var withdrawn = message(ActionKind.FILE_ISSUE, Wanted.NOT_SENT, 1, Mark.NONE, null, null, Restore.NONE);
+
+        assertThat(MessageRule.after(withdrawn, answer.result()))
+                .isEqualTo(
+                        switch (answer) {
+                            case ABANDONED -> null;
+                            case DONE -> new Step.End(ActionState.CANCELLED, ActionStopReason.WITHDRAWN, Seen.UNKNOWN);
+                            default -> new Step.End(ActionState.CANCELLED, ActionStopReason.WITHDRAWN, Seen.NOTHING);
+                        });
     }
 
     private enum Mark {

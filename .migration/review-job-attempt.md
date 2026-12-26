@@ -4,6 +4,8 @@
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, run the migration, then start every role on the new release.
 
 The migration adds the column `attempt` to `review_job` and fills it from the runs of the jobs. You run no SQL.
+It rewrites the row of each job that a server ever claimed, all in one transaction.
+On a large installation, this can take longer, and every role stays stopped until it ends.
 A review that ran when you stopped the servers goes on after the upgrade, or runs again.
 
 A server of the previous release that still runs claims a review without this number.

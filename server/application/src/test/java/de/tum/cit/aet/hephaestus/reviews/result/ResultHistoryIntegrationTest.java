@@ -23,11 +23,11 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResponseService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -601,6 +601,11 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var later = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, start.plusSeconds(2));
         var foreign = data.result(data.scenario(), ResultOutcome.NOT_MET, start.plusSeconds(2));
         var reviews = List.of(crossing.getReviewId(), later.getReviewId(), foreign.getReviewId());
+
+        ReviewHistoryStartRows.set(jdbc, null);
+        assertThat(history.reviewsReadAsContext(workspaceId, UUID.randomUUID(), reviews))
+                .as("without a start")
+                .containsExactlyInAnyOrder(crossing.getReviewId(), later.getReviewId());
 
         ReviewHistoryStartRows.set(jdbc, start);
 

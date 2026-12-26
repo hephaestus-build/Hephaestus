@@ -15,12 +15,12 @@ import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultProofAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -77,7 +77,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final PersonIdentityResolver people;
     private final AccountDirectory accounts;
     private final ProblemRepository problems;
-    private final ProductItemRepository itemRows;
+    private final WorkItems itemRows;
     private final ResultWorkRefusals refusals;
 
     public HistoryCustody custody(ResultFacts result) {

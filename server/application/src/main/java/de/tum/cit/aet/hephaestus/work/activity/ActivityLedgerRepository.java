@@ -115,7 +115,7 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
                        'review' target_type
                 FROM pull_request_review r JOIN issue i ON i.id=r.pull_request_id
                 WHERE i.repository_id=:repositoryId AND i.deleted_at IS NULL
-                  AND r.state IN ('APPROVED','CHANGES_REQUESTED','COMMENTED','DISMISSED','UNKNOWN')
+                  AND r.state IN ('APPROVED','CHANGES_REQUESTED','COMMENTED','DISMISSED')
                   AND NOT (
                 """ + ActivityEventRepository.REPLY_ONLY_REVIEW + ")";
     String REPLY_REVIEW_ROWS = """

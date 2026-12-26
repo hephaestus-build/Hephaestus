@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { nothingPostedSentence } from "./withholding-defs";
+import {
+	nothingPostedSentence,
+	reasonsInFamilies,
+	withholdingFamily,
+	withholdingReasonSentence,
+} from "./withholding-defs";
 
 const withheld = (stopReason: "WORK_COPY_OFF" | "NOT_SENT_AGAIN") => ({
 	state: "WITHHELD",
@@ -37,5 +42,25 @@ describe("why a review posted nothing on the work", () => {
 
 	it("says nothing about a review with no feedback for the work", () => {
 		expect(nothingPostedSentence([])).toBeUndefined();
+	});
+});
+
+describe("feedback withheld after a version check", () => {
+	it("keeps a change to the practice out of the filter for changes to the work", () => {
+		expect(reasonsInFamilies(["RESULT_OUTDATED"])).toStrictEqual(
+			expect.arrayContaining([
+				"PRACTICE_CHANGED",
+				"WORK_AND_PRACTICE_CHANGED",
+				"REVIEWED_VERSION_CHANGED",
+			]),
+		);
+		expect(withholdingFamily("WORK_CHANGED")).toBe("WORK_MOVED_ON");
+		expect(reasonsInFamilies(["WORK_MOVED_ON"])).not.toContain("PRACTICE_CHANGED");
+	});
+
+	it("attributes no change to the work or practice without a specific reason", () => {
+		expect(withholdingReasonSentence("REVIEWED_VERSION_CHANGED")).toBe(
+			"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+		);
 	});
 });

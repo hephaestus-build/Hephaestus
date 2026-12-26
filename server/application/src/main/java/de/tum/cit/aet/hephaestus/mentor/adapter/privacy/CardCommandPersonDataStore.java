@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import java.util.List;
@@ -13,7 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 /** A request spans workspaces. It keeps its account binding throughout selection, export and erasure. */
 record CardCommandPersonDataStore(
         NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, PersonBindings bindings, String feedbackIds)
-        implements PersonDataContributor {
+        implements PersonDataCatalog.Store {
 
     @Override
     public String store() {

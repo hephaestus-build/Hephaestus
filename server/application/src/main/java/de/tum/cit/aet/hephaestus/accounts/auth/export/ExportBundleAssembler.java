@@ -1,15 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AccountAuditExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPreferencesQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyCredentialRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyJson;
@@ -23,11 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Maps account-owned data to the explicit field allowlist in {@link ExportBundle}. The conversation messages and the
- * feedback are left empty: another person's erasure can remove them, so {@link ExportGenerationWorker} reads them under
- * the owner's export fence when it publishes.
- */
+/** Reads the fields that belong to Accounts under the export source fence. */
 @ConditionalOnServerRole
 @Component
 public class ExportBundleAssembler {
@@ -39,25 +33,21 @@ public class ExportBundleAssembler {
     private final PasskeyJson passkeyJson;
     private final AccountService accountService;
     private final AccountFeatureRepository accountFeatureRepository;
-    private final AccountAuditExport audit;
-    private final AccountMembershipQuery workspaceMembershipQuery;
+    private final AuthEventRepository audit;
     private final AccountPreferencesQuery preferencesQuery;
     private final GitProviderRegistry gitProviderRegistry;
     private final Clock clock;
-    private final AccountAiChoiceExport aiChoiceExport;
+    private final AccountDirectoryService directory;
     private final ResearchParticipationQuery researchParticipation;
-    private final NotificationPreferencesExportQuery notificationPreferences;
 
     public ExportBundleAssembler(
             AccountService accountService,
             AccountFeatureRepository accountFeatureRepository,
-            AccountAuditExport audit,
-            AccountMembershipQuery workspaceMembershipQuery,
+            AuthEventRepository audit,
             AccountPreferencesQuery preferencesQuery,
             GitProviderRegistry gitProviderRegistry,
             Clock clock,
-            AccountAiChoiceExport aiChoiceExport,
-            NotificationPreferencesExportQuery notificationPreferences,
+            AccountDirectoryService directory,
             ResearchParticipationQuery researchParticipation,
             PasskeyCredentialRepository passkeys,
             PasskeyJson passkeyJson) {
@@ -66,12 +56,10 @@ public class ExportBundleAssembler {
         this.accountService = accountService;
         this.accountFeatureRepository = accountFeatureRepository;
         this.audit = audit;
-        this.workspaceMembershipQuery = workspaceMembershipQuery;
         this.preferencesQuery = preferencesQuery;
         this.gitProviderRegistry = gitProviderRegistry;
         this.clock = clock;
-        this.aiChoiceExport = aiChoiceExport;
-        this.notificationPreferences = notificationPreferences;
+        this.directory = directory;
         this.researchParticipation = researchParticipation;
     }
 
@@ -97,11 +85,6 @@ public class ExportBundleAssembler {
                 .map(identity -> toIdentity(identity, profiles.get(key(identity))))
                 .toList();
 
-        List<ExportBundle.Membership> memberships = workspaceMembershipQuery.membershipsForAccount(accountId).stream()
-                .map(m -> new ExportBundle.Membership(
-                        m.workspaceSlug(), m.workspaceName(), m.role().name()))
-                .toList();
-
         List<String> featureFlags = accountFeatureRepository.findFlagsByAccountId(accountId);
 
         boolean practiceFeedbackDelivery = preferencesQuery
@@ -122,33 +105,19 @@ public class ExportBundleAssembler {
         var authEvents = audit.portableEvents(accountId, since);
 
         return new ExportBundle(
-                ExportBundle.SCHEMA_VERSION,
-                Instant.now(clock),
                 profile,
                 identityViews,
-                memberships,
                 featureFlags,
                 preferences,
                 authEvents,
-                aiChoiceExport.choice(accountId),
-                notificationPreferences.preferences(accountId),
+                directory.choice(accountId),
                 passkeys.findByAccountId(accountId).stream()
                         .map(p -> {
                             var credential = passkeyJson.readCredential(p.getRecordJson());
                             return new ExportBundle.Passkey(
                                     credential.getLabel(), credential.getCreated(), credential.getLastUsed());
                         })
-                        .toList(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of());
+                        .toList());
     }
 
     private static GitProviderRegistry.IdentityKey key(Identity identity) {
