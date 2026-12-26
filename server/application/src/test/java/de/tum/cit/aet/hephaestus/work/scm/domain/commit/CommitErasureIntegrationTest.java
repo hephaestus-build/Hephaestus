@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -211,15 +213,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         commit(repository, "a", Place.AUTHOR);
         erasure.removeEmail(provider, ERASED);
         long theirs = commit(repository, "b", place);
-        switch (place) {
-            case AUTHOR -> jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, theirs);
-            case COMMITTER -> jdbc.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", other, theirs);
-            case CO_AUTHOR ->
-                jdbc.update(
-                        "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = 'CO_AUTHOR'",
-                        other,
-                        theirs);
-        }
+        link(theirs, place, other);
         long unlinked = commit(repository, "c", Place.AUTHOR);
 
         assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
@@ -258,6 +252,155 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("row_id", commit)
                 .containsEntry("new_user_id", null)
                 .containsEntry("outcome", "erased");
+    }
+
+    /** Two people can share an email, or it can get a new owner. The provider names only one account beside it. */
+    @ParameterizedTest
+    @EnumSource(Place.class)
+    void shouldLeaveACommitThatLinksAnotherPersonWhoHasTheEmailOnTheirProfile(Place place) {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED.toLowerCase(Locale.ROOT), other);
+        long theirs = commit(repository, "a", place);
+        link(theirs, place, other);
+        file(theirs);
+        long unlinked = commit(repository, "b", place);
+        long wronglyLinked = commit(repository, "c", place);
+        link(wronglyLinked, place, user(provider, 961_930_005L, "third"));
+
+        assertThat(erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED)).isTrue();
+        assertThat(new TransactionTemplate(transactionManager)
+                        .<Integer>execute(status -> erasure.removeEmailFrom(theirs, provider, ERASED)))
+                .isZero();
+
+        assertThat(emailsOf(theirs)).contains(ERASED);
+        assertThat(textOf(theirs)).isEqualTo("Headline Body");
+        assertThat(marksOf(theirs)).isEqualTo("false false false");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM commit_file_change WHERE commit_id = ?", Integer.class, theirs))
+                .isEqualTo(1);
+        assertThat(emailsOf(unlinked)).doesNotContain(ERASED);
+        assertThat(emailsOf(wronglyLinked)).doesNotContain(ERASED);
+    }
+
+    /** The other person has the email on their profile, but the commit links them under another one. */
+    @Test
+    void shouldRemoveTheEmailFromACommitThatLinksItsOtherOwnerOnlyUnderAnotherEmail() {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        long commit = commit(repository, "a", Place.AUTHOR);
+        link(commit, Place.COMMITTER, other);
+
+        erasure.removeEmail(provider, ERASED);
+
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(jdbc.queryForObject("SELECT committer_id FROM git_commit WHERE id = ?", Long.class, commit))
+                .isEqualTo(other);
+    }
+
+    /** An erasure step locks all commits of a person at once. A statement takes 65,535 parameters. */
+    @Test
+    void shouldLockMoreCommitsThanAStatementTakesParameters() {
+        var many = LongStream.rangeClosed(1, 70_000).map(id -> -id).boxed().toList();
+
+        assertThatCode(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> erasure.lockForMarks(many)))
+                .doesNotThrowAnyException();
+    }
+
+    /** GitHub can also name the erased account on the commit itself: it finds the account by the email. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepAnotherPersonWhoHasTheEmailWhenTheProviderNamesTheErasedOneOnTheirCommit(Place place) {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        long theirs = commit(repository, "a", place);
+        link(theirs, place, other);
+        long unlinked = commit(repository, "b", place);
+
+        for (long commit : List.of(theirs, unlinked)) mark(commit, place == Place.AUTHOR, place == Place.COMMITTER);
+
+        assertThat(marksOf(theirs)).isEqualTo("false false false");
+        assertThat(emailsOf(theirs)).contains(ERASED);
+        assertThat(emailsOf(unlinked)).doesNotContain(ERASED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepBothPlacesOfAnEmailWhenOneOfThemLinksItsOtherOwner(Place linked) {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        long commit = commit(repository, "a", Place.AUTHOR);
+        jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", ERASED, commit);
+        link(commit, linked, other);
+
+        mark(commit, true, true);
+
+        assertThat(marksOf(commit)).isEqualTo("false false false");
+        assertThat(textOf(commit)).isEqualTo("Headline Body");
+    }
+
+    /** An empty email is nobody's, so it is no evidence that the commit is also another person's. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldRemoveTheErasedPersonFromACommitWhoseOtherPersonAlsoHasNoEmail(Place named) {
+        jdbc.update("UPDATE \"user\" SET email = '' WHERE id = ?", other);
+        long commit = commit(repository, "a", null);
+        jdbc.update("UPDATE git_commit SET author_email = '', committer_email = '' WHERE id = ?", commit);
+        link(commit, named == Place.AUTHOR ? Place.COMMITTER : Place.AUTHOR, other);
+
+        mark(commit, named == Place.AUTHOR, named == Place.COMMITTER);
+
+        assertThat(marksOf(commit)).isEqualTo(named == Place.AUTHOR ? "true true false" : "false false true");
+    }
+
+    /** A sync can link the other person while the erasure waits for the commit. */
+    @Test
+    void shouldLeaveACommitThatAnotherTransactionLinkedWhileTheErasureWaited() throws Exception {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        long commit = commit(repository, "a", Place.AUTHOR);
+
+        var held = HeldTransaction.holdIn(
+                new TransactionTemplate(transactionManager), jdbc, () -> link(commit, Place.AUTHOR, other));
+        var erased = CompletableFuture.supplyAsync(() -> erasure.removeEmail(provider, ERASED));
+        held.commitAfter(erased);
+        erased.get(30, TimeUnit.SECONDS);
+
+        assertThat(emailsOf(commit)).contains(ERASED);
+        assertThat(textOf(commit)).isEqualTo("Headline Body");
+    }
+
+    /** The profile of the erased person can still hold the email while their erasure runs. */
+    @Test
+    void shouldNotTakeTheProfileOfTheErasedPersonForAnotherPersons() {
+        long commit = commit(repository, "a", Place.AUTHOR);
+        long person = user(provider, ERASED_NATIVE_ID, "erased");
+        jdbc.update("DELETE FROM identity_restriction WHERE provider_id = ?", provider);
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, person);
+        link(commit, Place.AUTHOR, person);
+        restrict();
+
+        erasure.removeEmail(provider, ERASED);
+
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+    }
+
+    private void mark(long commit, boolean author, boolean committer) {
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> erasure.markActors(commit, author, false, committer));
+    }
+
+    private void link(long commit, Place place, long person) {
+        switch (place) {
+            case AUTHOR -> jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", person, commit);
+            case COMMITTER -> jdbc.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", person, commit);
+            case CO_AUTHOR ->
+                jdbc.update(
+                        "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = 'CO_AUTHOR'",
+                        person,
+                        commit);
+        }
     }
 
     /** The contributor row and the commit can hold different emails. The other one belongs to somebody else. */

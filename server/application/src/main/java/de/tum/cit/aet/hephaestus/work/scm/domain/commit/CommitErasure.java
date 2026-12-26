@@ -65,8 +65,9 @@ public class CommitErasure {
     }
 
     /**
-     * Removes the email of an erased person from every commit of the provider, a batch in each transaction. In a caller's
-     * transaction, every batch runs in that one.
+     * Removes the email of an erased person from every commit of the provider, a batch in each transaction. A commit
+     * stays as it is if the email is there beside the link of another person who has it on their profile. Call it with
+     * no transaction open: two batches in one transaction would take their locks out of order.
      *
      * @return the number of links that this cleared
      */
@@ -75,15 +76,27 @@ public class CommitErasure {
     }
 
     /**
-     * As {@link #removeEmail}, but one commit keeps the email: the caller removes it there with the record of the answer,
-     * so a stop in between leaves a question that is asked again.
+     * As {@link #removeEmail}, but one commit keeps the email: the caller removes it there with the record of the answer
+     * ({@link #removeEmailFrom}), so a stop in between leaves a question that is asked again.
      */
     public int removeEmailExcept(long providerId, String email, long commitId) {
         if (email.isBlank()) return 0;
         int cleared = emails.remove(providerId, email, commitId);
-        // After the removal, which also ends each wrong link beside the email.
-        if (addresses.isNobodyElses(providerId, email)) erasedAddresses.keep(providerId, email);
+        keepIfNobodyElses(providerId, email);
         return cleared;
+    }
+
+    /** As {@link #removeEmail}, but only from this commit, in the caller's transaction. */
+    public int removeEmailFrom(long commitId, long providerId, String email) {
+        if (email.isBlank()) return 0;
+        int cleared = emails.removeFromOne(providerId, email, commitId);
+        keepIfNobodyElses(providerId, email);
+        return cleared;
+    }
+
+    /** Call it after the removal, which also ends each wrong link beside the email. */
+    private void keepIfNobodyElses(long providerId, String email) {
+        if (addresses.isNobodyElses(providerId, email)) erasedAddresses.keep(providerId, email);
     }
 
     /** Locks stored commits for {@link #markActors}, in the caller's transaction. Lock all of them at once. */

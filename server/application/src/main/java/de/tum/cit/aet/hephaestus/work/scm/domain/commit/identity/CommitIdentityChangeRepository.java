@@ -22,7 +22,7 @@ public interface CommitIdentityChangeRepository extends JpaRepository<CommitIden
           WHERE repository_id = :repositoryId
             AND author_email = :email
             AND author_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0)
-          FOR UPDATE),
+          FOR NO KEY UPDATE),
         moved AS (
           UPDATE git_commit c SET author_id = NULLIF(CAST(:newUserId AS bigint), 0)
           FROM target t WHERE c.id = t.id
@@ -48,7 +48,7 @@ public interface CommitIdentityChangeRepository extends JpaRepository<CommitIden
           WHERE repository_id = :repositoryId
             AND committer_email = :email
             AND committer_id IS DISTINCT FROM NULLIF(CAST(:newUserId AS bigint), 0)
-          FOR UPDATE),
+          FOR NO KEY UPDATE),
         moved AS (
           UPDATE git_commit c SET committer_id = NULLIF(CAST(:newUserId AS bigint), 0)
           FROM target t WHERE c.id = t.id

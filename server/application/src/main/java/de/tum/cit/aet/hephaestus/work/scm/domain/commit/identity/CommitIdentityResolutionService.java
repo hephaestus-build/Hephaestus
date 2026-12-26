@@ -28,52 +28,78 @@ public class CommitIdentityResolutionService {
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
+    /** The account that the provider named is erased by now. Nothing changed: apply {@link Answer.Erased}. */
+    static final Result PERSON_ERASED = new Result("person_erased", 0);
+
+    private static final Result SKIPPED = new Result("skipped", 0);
+
     public record Result(String outcome, int changedLinks) {}
 
-    /** Applies a provider's answer to the email of one queue row. */
+    /**
+     * Applies a provider's answer to the email of one queue row. An {@link Answer.Erased} changes only the commit of the
+     * question. Remove the email from the other commits first.
+     *
+     * <p>It takes its locks as an erasure does: the person, then all questions, then all commits, each in one order.
+     */
     @Transactional
     public Result apply(long resolutionId, long repositoryId, long providerId, String email, Answer answer) {
-        if (resolutions.lockById(resolutionId).isEmpty()) {
-            return new Result("skipped", 0);
-        }
         return switch (answer) {
-            case Answer.Account account -> {
-                var person = new PersonIdentity(providerId, Long.toString(account.nativeId()), null);
-                if (!removals.holdForWrite(List.of(person))) {
-                    yield erased(resolutionId, providerId, email);
-                }
-                int changed = write(repositoryId, email, account.userId(), "resolved");
-                yield finish(resolutionId, State.RESOLVED, "resolved", changed);
-            }
-            case Answer.NoAccount ignored -> {
-                int changed = write(repositoryId, email, NO_USER, "no_account");
-                var result = finish(resolutionId, State.NO_ACCOUNT, "no_account", changed);
-                // After the answer is applied, because it finds its email through the question. The delete can take the
-                // question along, if it points at one of these rows.
-                changes.deleteUnlinkedInErasedRoles(repositoryId, email);
-                yield result;
-            }
-            case Answer.Erased ignored -> erased(resolutionId, providerId, email);
+            case Answer.Account account -> applyAccount(resolutionId, repositoryId, providerId, email, account);
+            case Answer.NoAccount ignored -> applyNoAccount(resolutionId, repositoryId, email);
+            case Answer.Erased ignored -> applyErased(resolutionId, providerId, email);
         };
+    }
+
+    private Result applyAccount(
+            long resolutionId, long repositoryId, long providerId, String email, Answer.Account account) {
+        var person = new PersonIdentity(providerId, Long.toString(account.nativeId()), null);
+        if (!removals.holdForWrite(List.of(person))) return PERSON_ERASED;
+        if (!lock(resolutionId, repositoryId, email)) return SKIPPED;
+        int changed = write(repositoryId, email, account.userId(), "resolved");
+        return finish(resolutionId, State.RESOLVED, "resolved", changed);
+    }
+
+    private Result applyNoAccount(long resolutionId, long repositoryId, String email) {
+        if (!lock(resolutionId, repositoryId, email)) return SKIPPED;
+        int changed = write(repositoryId, email, NO_USER, "no_account");
+        var result = finish(resolutionId, State.NO_ACCOUNT, "no_account", changed);
+        // After the answer is applied, because it finds its email through the question. The delete can take the
+        // question along, if it points at one of these rows.
+        changes.deleteUnlinkedInErasedRoles(repositoryId, email);
+        return result;
+    }
+
+    private Result applyErased(long resolutionId, long providerId, String email) {
+        var commitId = resolutions.findCommitId(resolutionId);
+        if (commitId.isEmpty()) return SKIPPED;
+        // The removal locks each question of the commit, so also this one.
+        int cleared = erasure.removeEmailFrom(commitId.get(), providerId, email);
+        // The removal can take the question along, if it points at a contributor row.
+        if (resolutions.lockById(resolutionId).isEmpty()) return new Result("skipped", cleared);
+        return finish(resolutionId, State.RESOLVED, "erased", cleared);
+    }
+
+    /** Locks all that a correction of this email changes. {@code false} when another attempt finished the question. */
+    private boolean lock(long resolutionId, long repositoryId, String email) {
+        resolutions.lockQuestionsBesideEmail(resolutionId, repositoryId, email);
+        if (resolutions.lockById(resolutionId).isEmpty()) return false;
+        resolutions.lockCommitsWithEmail(repositoryId, email);
+        return true;
     }
 
     /** Ends the question of an email that an erasure removed while it waited. Nothing is left to ask about. */
     @Transactional
     public Result endErased(long resolutionId) {
         return resolutions.lockById(resolutionId).isEmpty()
-                ? new Result("skipped", 0)
+                ? SKIPPED
                 : finish(resolutionId, State.RESOLVED, "erased", 0);
-    }
-
-    private Result erased(long resolutionId, long providerId, String email) {
-        return finish(resolutionId, State.RESOLVED, "erased", erasure.removeEmail(providerId, email));
     }
 
     /** Ends a question that can never be answered, or counts one attempt. It changes no link. */
     @Transactional
     public Result miss(long resolutionId, int attempts, int maxAttempts) {
         if (resolutions.lockById(resolutionId).isEmpty()) {
-            return new Result("skipped", 0);
+            return SKIPPED;
         }
         if (attempts + 1 >= maxAttempts) {
             return finish(resolutionId, State.UNANSWERED, "unanswered", 0);
@@ -91,7 +117,8 @@ public class CommitIdentityResolutionService {
 
     private Result finish(long resolutionId, State state, String outcome, int changedLinks) {
         resolutions.finish(resolutionId, state.name(), clock.instant());
-        if (state == State.RESOLVED || state == State.NO_ACCOUNT) {
+        // The removal corrects the activity by itself. This event would take a person's fence after the commit locks.
+        if (!outcome.equals("erased") && (state == State.RESOLVED || state == State.NO_ACCOUNT)) {
             events.publishEvent(new ScmDomainEvent.CommitIdentityCorrected(resolutionId));
         }
         return new Result(outcome, changedLinks);
