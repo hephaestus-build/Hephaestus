@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +25,8 @@ public class ProductItemDirectoryQuery {
 
     public Page<ItemRefDTO> list(long workspaceId, @Nullable String kind, Pageable pageable) {
         var selected = kind == null ? null : new ItemKind(kind).value();
-        var result = items.directory(workspaceId, selected, pageable.getPageNumber(), pageable.getPageSize());
+        var request = pageable.isPaged() ? pageable : PageRequest.of(0, Integer.MAX_VALUE);
+        var result = items.directory(workspaceId, selected, request.getPageNumber(), request.getPageSize());
         var page = new PageImpl<>(result.ids(), pageable, result.total());
         var refs = references.items(workspaceId, page.getContent());
         return page.map(id -> Objects.requireNonNull(refs.get(id)));
