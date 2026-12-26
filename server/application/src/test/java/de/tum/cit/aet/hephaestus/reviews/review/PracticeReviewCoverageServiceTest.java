@@ -58,7 +58,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final ReviewScopeModes scope = mock(ReviewScopeModes.class);
     final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
             scope,
-            new WorkspaceCommandsAdapter(mock(WorkspaceRepository.class), targets),
+            new WorkspaceCommandsAdapter(targets),
             monitorQuery,
             new WorkspaceRepositoryMonitorsAdapter(monitors, mock(SyncedWorkspaces.class)),
             items,

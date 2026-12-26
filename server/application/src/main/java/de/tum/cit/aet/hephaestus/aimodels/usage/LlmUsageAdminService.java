@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.AdminLlmUsageReportDTO.Installat
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateInfoDTO;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
@@ -33,7 +31,7 @@ public class LlmUsageAdminService {
 
     private final LlmUsageEventRepository usageRepository;
     private final LlmBudgetRepository budgetRepository;
-    private final WorkspaceCommands workspaceCommands;
+    private final WorkspaceBudgets workspaceBudgets;
     private final AuditLog configAudit;
     private final AgentRuns runs;
 
@@ -43,13 +41,13 @@ public class LlmUsageAdminService {
     public LlmUsageAdminService(
             LlmUsageEventRepository usageRepository,
             LlmBudgetRepository budgetRepository,
-            WorkspaceCommands workspaceCommands,
+            WorkspaceBudgets workspaceBudgets,
             AuditLog configAudit,
             AgentRuns runs,
             FxRateLookup fxRateLookup) {
         this.usageRepository = usageRepository;
         this.budgetRepository = budgetRepository;
-        this.workspaceCommands = workspaceCommands;
+        this.workspaceBudgets = workspaceBudgets;
         this.configAudit = configAudit;
         this.runs = runs;
         this.fxRateLookup = fxRateLookup;
@@ -65,28 +63,31 @@ public class LlmUsageAdminService {
                 usageRepository.aggregateByWorkspace(window.from(), window.to()).stream()
                         .map(row -> toRollup(row, month, isCurrentMonth))
                         .toList();
-        var budget = budgetRepository.installationBudget().orElse(LlmBudget.Choice.NOT_CHOSEN);
-        var spend = usageRepository.installationSpend(window.from(), window.to());
+        var budget =
+                budgetRepository.installationBalance(window.from()).orElse(LlmBudget.Balance.empty("INSTALLATION"));
+        var history = isCurrentMonth ? null : usageRepository.installationSpend(window.from(), window.to());
         var installation = new InstallationUsageDTO(
                 budget.monthlyUsd(),
                 budget.origin() == null
                         ? InstallationBudgetChoice.NOT_CHOSEN
                         : InstallationBudgetChoice.valueOf(budget.origin()),
-                spend.getConfirmedUsd(),
-                new LlmUnmeasuredUsageDTO(spend.getUnmeasuredCalls(), spend.getUpperBoundUsd()),
-                spend.getUnknown(),
+                history == null ? budget.confirmedUsd() : history.getConfirmedUsd(),
+                history == null
+                        ? new LlmUnmeasuredUsageDTO(budget.unmeasuredCalls(), budget.upperBoundUsd())
+                        : new LlmUnmeasuredUsageDTO(history.getUnmeasuredCalls(), history.getUpperBoundUsd()),
+                history == null ? budget.unknown() : history.getUnknown(),
                 isCurrentMonth ? window.to() : null);
         return new AdminLlmUsageReportDTO(month.toString(), fx, workspaces, installation);
     }
 
     /**
-     * The workspace command resolves the team workspace before it checks the choice.
+     * The service resolves the team workspace before it checks the choice.
      * A hidden or missing workspace must return 404 even when the request has no choice.
      */
     @Transactional
     public void updateBudget(String workspaceSlug, UpdateLlmBudgetRequestDTO request) {
-        var change = workspaceCommands.updateInstanceLlmBudget(workspaceSlug, request::chosenAmountUsd);
-        var monthlyLlmBudgetUsd = request.monthlyBudgetUsd();
+        var change = workspaceBudgets.chooseShared(workspaceSlug, request::chosenAmountUsd);
+        var amountUsd = request.monthlyBudgetUsd();
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_INSTANCE_LLM_BUDGET,
                 change.workspaceId(),
@@ -94,7 +95,7 @@ public class LlmUsageAdminService {
                 new LlmBudgetSnapshot(
                         change.previousLimit(),
                         LlmBudgetChoice.of(change.previousLimit(), change.previousUnlimitedOrigin())),
-                new LlmBudgetSnapshot(monthlyLlmBudgetUsd, LlmBudgetChoice.chosen(monthlyLlmBudgetUsd))));
+                new LlmBudgetSnapshot(amountUsd, LlmBudgetChoice.chosen(amountUsd))));
         // A raised cap takes effect on the next claim rather than up to an hour later. A run released under a lowered
         // cap is held again at its next claim.
         runs.releaseHolds(change.workspaceId(), AgentRunHold.BUDGET);

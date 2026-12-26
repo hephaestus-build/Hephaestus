@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalResultAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettings;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository.PersonalCaps;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
@@ -134,12 +134,12 @@ class PersonalModelAdmissionAdapter implements PersonalModelAdmission {
 
     /** The person's own steps come first: only a route that the policy admits can still find no call to run on. */
     private PersonalAdmission decideWithFenceHeld(long accountId) {
-        InstanceLlmSettings instance = settings.get();
+        PersonalCaps instance = settings.personalCaps();
         PersonalAdmission decided = PersonalAdmissionPolicy.admit(
                 accountId,
                 consents.committedConsent(accountId).orElse(null),
-                instance.getPersonalMonthlyBudgetUsd(),
-                instance.getPersonalAccountMonthlyBudgetUsd(),
+                instance.shared(),
+                instance.account(),
                 slots());
         if (decided instanceof PersonalAdmission.Admitted && calls.getIfAvailable() == null)
             return new PersonalAdmission.Refused(PersonalReadiness.NOT_SET_UP);

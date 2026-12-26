@@ -27,9 +27,12 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private static final YearMonth CURRENT = YearMonth.now(ZoneOffset.UTC);
 
@@ -60,6 +63,9 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private WorkspaceBudgets budgets;
+
     private LlmUsageService usageService;
     private LlmUsageAdminService adminService;
 
@@ -73,18 +79,12 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
         usageService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),
-                WorkspacePortFixtures.commands(workspaceRepository),
+                budgets,
                 budgetService,
                 configAudit,
                 runs,
                 rates);
-        adminService = new LlmUsageAdminService(
-                usageRepository,
-                budgetRepository,
-                WorkspacePortFixtures.commands(workspaceRepository),
-                configAudit,
-                runs,
-                rates);
+        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, budgets, configAudit, runs, rates);
     }
 
     @Test
@@ -126,8 +126,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void shouldJudgeBudgetInUsdWhenDisplayRateWouldUndercutIt() {
         Workspace workspace = workspace("fx-verdict-usd");
-        workspace.chooseInstanceLlmBudget(new BigDecimal("8.00"));
-        workspaceRepository.save(workspace);
+        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("8.00"));
         seedEvent(workspace, "9.00");
         seedTodaysRate();
 

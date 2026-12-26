@@ -8,10 +8,14 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
@@ -29,8 +33,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyOutcome;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -50,11 +56,13 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
@@ -68,6 +76,18 @@ import tools.jackson.databind.JsonNode;
  * conversation copies it claimed by what its answer showed.
  */
 class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private ConversationDeletions deletions;
+
+    @Autowired
+    private TurnRunsAdapter runs;
+
+    @Autowired
+    private LlmUsageEventRepository usage;
+
+    @Autowired
+    private LlmBudgetService budget;
 
     @Autowired
     private AgentRunReaper reaper;
@@ -483,19 +503,23 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
 
     /** A claimed attempt admitted at {@link #ADMITTED}'s rates. */
     private ConversationTurn admittedTurn(Duration lease) {
-        turns.submit(
+        submit(main);
+        ConversationTurn turn = claims.claimNext().orElseThrow();
+        admit(turn);
+        if (lease.isNegative()) expire(turn);
+        return turn;
+    }
+
+    private ConversationTurnService.Submission submit(Conversation conversation) {
+        return turns.submit(
                 workspace.getId(),
-                main.getId(),
+                conversation.getId(),
                 new ConversationTurnService.Question(
                         ConversationTurn.Surface.APP,
                         "Question",
                         UUID.randomUUID().toString(),
                         null,
                         null));
-        ConversationTurn turn = claims.claimNext().orElseThrow();
-        admit(turn);
-        if (lease.isNegative()) expire(turn);
-        return turn;
     }
 
     private void expire(ConversationTurn turn) {
@@ -515,22 +539,86 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
     /** One proxied call of the attempt at its admitted rates, opened and measured as the proxy does. */
     private void proxyCall(ConversationTurn turn, long input) {
         transactionTemplate.executeWithoutResult(tx -> {
-            UUID call = recorder.open(new LlmUsageRecorder.OpenCall(
-                    turn.getWorkspaceId(),
-                    turn.getRunId(),
-                    turn.getAttempt(),
-                    UsageSourceType.CONVERSATION_TURN.name(),
-                    UsageSourceType.CONVERSATION_TURN,
-                    turn.getId(),
-                    turn.getAttempt(),
-                    null,
-                    ModelKind.CHAT,
-                    null,
-                    ADMITTED.upstreamModelId(),
-                    LlmPriceJson.read(ADMITTED.price()).orElseThrow(),
-                    null));
+            UUID call = openCall(turn, null);
             recorder.complete(call, turn.getWorkspaceId(), new LlmUsageRecorder.CallUsage(input, 10, 0, 0, 0, 0));
         });
+    }
+
+    private UUID openCall(ConversationTurn turn, @Nullable BigDecimal bound) {
+        return recorder.open(new LlmUsageRecorder.OpenCall(
+                turn.getWorkspaceId(),
+                turn.getRunId(),
+                turn.getAttempt(),
+                UsageSourceType.CONVERSATION_TURN.name(),
+                UsageSourceType.CONVERSATION_TURN,
+                turn.getId(),
+                turn.getAttempt(),
+                null,
+                ModelKind.CHAT,
+                null,
+                ADMITTED.upstreamModelId(),
+                LlmPriceJson.read(ADMITTED.price()).orElseThrow(),
+                bound));
+    }
+
+    /** Deletion waits for the second run or its call. The call must still be able to take the first run's budget. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDeleteHistoryWhileTheSecondTurnOpensOrCompletesACall(boolean opening) throws Exception {
+        long workspaceId = workspace.getId();
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, workspaceId);
+        var question = submit(main).question();
+        submit(conversations.openThread(workspaceId, question.getId()));
+        var first = claims.claimNext().orElseThrow();
+        var second = claims.claimNext().orElseThrow();
+        admit(first);
+        admit(second);
+        // History removal locks turns by PostgreSQL UUID order, independent of claim order.
+        boolean firstIsLast = first.getId().toString().compareTo(second.getId().toString()) > 0;
+        var last = firstIsLast ? first : second;
+        var other = firstIsLast ? second : first;
+        UUID call = Objects.requireNonNull(transactionTemplate.execute(tx -> {
+            openCall(other, BigDecimal.ONE);
+            return openCall(last, BigDecimal.ONE);
+        }));
+
+        var held = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> {
+                    if (opening) runs.requireCurrent(workspaceId, last.getId(), last.getRunId(), last.getAttempt());
+                    else assertThat(usage.lockCall(call, workspaceId)).isPresent();
+                },
+                () -> {
+                    if (opening) {
+                        var price = LlmPriceJson.read(ADMITTED.price()).orElseThrow();
+                        assertThat(budget.hold(
+                                        workspaceId,
+                                        UsageSourceType.CONVERSATION_TURN,
+                                        price.fundingSource(),
+                                        price.pricingState(),
+                                        BigDecimal.ONE))
+                                .isEqualTo(LlmBudgetHold.FITS);
+                        openCall(last, BigDecimal.ONE);
+                    } else {
+                        assertThat(recorder.complete(
+                                        call, workspaceId, new LlmUsageRecorder.CallUsage(100, 0, 0, 0, 0, 0)))
+                                .isTrue();
+                    }
+                });
+        var deletion =
+                CompletableFuture.runAsync(() -> deletions.delete(workspaceId, account), Thread::startVirtualThread);
+        held.commitAfter(deletion, () -> assertThat(deletion).isNotDone());
+        deletion.get(20, TimeUnit.SECONDS);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT call_state FROM llm_usage_event WHERE workspace_id = ? AND run_id IN (?, ?)",
+                        String.class,
+                        workspaceId,
+                        first.getRunId(),
+                        second.getRunId()))
+                .containsExactlyInAnyOrderElementsOf(
+                        opening ? List.of("SETTLED", "SETTLED", "SETTLED") : List.of("SETTLED", "ENDED"));
     }
 
     /** The call rows of one attempt in the usage ledger, summed. */

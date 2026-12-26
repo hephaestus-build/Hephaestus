@@ -71,6 +71,12 @@ class WorkspaceSummaryQueryAdapter implements WorkspaceSummaryQuery {
         return workspaceRepository.findByIdForUpdate(workspaceId).map(WorkspaceSummaryQueryAdapter::state);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<WorkspaceState> findTeamStateForUpdate(String slug) {
+        return workspaceRepository.findByWorkspaceSlugForUpdate(slug).map(WorkspaceSummaryQueryAdapter::state);
+    }
+
     private static WorkspaceState state(Workspace workspace) {
         return stateOf(workspace.getId(), workspace.getWorkspaceSlug(), workspace.getStatus());
     }

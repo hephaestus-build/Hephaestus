@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -34,10 +34,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @Tag("integration")
 class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @BeforeEach
     void setUpAdminIdentity() {
@@ -55,6 +58,9 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaceLifecycle;
 
     @Autowired
     private FxRateRepository fxRateRepository;
@@ -115,8 +121,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void adminSeesPerWorkspaceSpendIncludingZeroSpendWorkspaces() {
         Workspace spender = setupWorkspace("adm-spender");
-        spender.chooseInstanceLlmBudget(new BigDecimal("2.00"));
-        workspaceRepository.save(spender);
+        BudgetFixtures.choose(jdbc, spender.getId(), "INSTANCE", new BigDecimal("2.00"));
         Workspace idle = setupWorkspace("adm-idle");
         seedEvent(spender, "3.00");
 
@@ -135,11 +140,31 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
+    void shouldKeepThisMonthsSpendOfAPurgedWorkspace() {
+        Workspace workspace = setupWorkspace("adm-purged");
+        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("20.00"));
+        BudgetFixtures.choose(jdbc, workspace.getId(), "WORKSPACE", new BigDecimal("20.00"));
+        seedEvent(workspace, "3.00");
+        seedEvent(workspace, null, UsageFundingSource.INSTANCE, UsagePricingState.UNPRICED);
+        seedEvent(workspace, "4.00", UsageFundingSource.WORKSPACE, UsagePricingState.PRICED);
+
+        workspaceLifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+
+        var row = rollupFor(workspace);
+        assertThat(row.instanceMonthlyBudgetUsd()).isNull();
+        assertThat(row.instanceTotalCostUsd()).isEqualByComparingTo("3.00");
+        assertThat(row.ownProviderTotalCostUsd()).isEqualByComparingTo("4.00");
+        assertThat(row.instanceBudgetVerdict()).isEqualTo(LlmBudgetVerdict.UNVERIFIABLE);
+        assertThat(row.events()).isEqualTo(3L);
+    }
+
+    @Test
     void adminSeesTheWorkspacesOwnCapAndVerdictWithoutItAffectingTheInstanceVerdict() {
         Workspace workspace = setupWorkspace("adm-byo");
-        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00")); // host cap: nowhere near reached
-        workspace.chooseOwnProviderLlmBudget(new BigDecimal("5.00")); // workspace's own cap: reached
-        workspaceRepository.save(workspace);
+        BudgetFixtures.choose(
+                jdbc, workspace.getId(), "INSTANCE", new BigDecimal("100.00")); // host cap: nowhere near reached
+        BudgetFixtures.choose(
+                jdbc, workspace.getId(), "WORKSPACE", new BigDecimal("5.00")); // workspace's own cap: reached
         seedEvent(workspace, "1.00");
         seedEvent(workspace, "5.00", UsageFundingSource.WORKSPACE, UsagePricingState.PRICED);
 
@@ -158,9 +183,8 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void adminSeesTheChoiceOfEachBudgetApart() {
         Workspace workspace = setupWorkspace("adm-choice");
-        workspace.chooseInstanceLlmBudget(null);
-        workspace.chooseOwnProviderLlmBudget(new BigDecimal("5.00"));
-        workspaceRepository.save(workspace);
+        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", null);
+        BudgetFixtures.choose(jdbc, workspace.getId(), "WORKSPACE", new BigDecimal("5.00"));
 
         var row = rollupFor(workspace);
 
@@ -172,9 +196,8 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void anUnpricedOwnProviderEventLeavesTheInstanceVerdictUntouched() {
         Workspace workspace = setupWorkspace("adm-byo-unpriced");
-        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00"));
-        workspace.chooseOwnProviderLlmBudget(new BigDecimal("100.00"));
-        workspaceRepository.save(workspace);
+        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("100.00"));
+        BudgetFixtures.choose(jdbc, workspace.getId(), "WORKSPACE", new BigDecimal("100.00"));
         seedEvent(workspace, "1.00");
         seedEvent(workspace, null, UsageFundingSource.WORKSPACE, UsagePricingState.UNPRICED);
 
@@ -189,8 +212,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void theRollupShowsTheUpperBoundOfUnmeasuredCallsApartAndTheCapCountsIt() {
         Workspace workspace = setupWorkspace("adm-unmeasured");
-        workspace.chooseInstanceLlmBudget(new BigDecimal("1.50"));
-        workspaceRepository.save(workspace);
+        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("1.50"));
         seedEvent(workspace, "1.00");
         LlmUsageEvent unmeasured = new LlmUsageEvent();
         unmeasured.setId(UUID.randomUUID());
@@ -260,8 +282,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
-        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getMonthlyLlmBudgetUsd())
-                .isEqualByComparingTo("25.00");
+        assertThat(BudgetFixtures.limit(jdbc, workspace.getId(), "INSTANCE")).isEqualByComparingTo("25.00");
 
         webTestClient
                 .put()
@@ -274,8 +295,8 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .isNoContent()
                 .expectBody(Void.class);
         Workspace stored = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        assertThat(stored.getMonthlyLlmBudgetUsd()).isNull();
-        assertThat(stored.getMonthlyLlmBudgetUnlimitedOrigin()).isEqualTo(LlmBudgetOrigin.ADMIN);
+        assertThat(BudgetFixtures.limit(jdbc, stored.getId(), "INSTANCE")).isNull();
+        assertThat(BudgetFixtures.origin(jdbc, stored.getId(), "INSTANCE")).isEqualTo(LlmBudgetOrigin.ADMIN);
     }
 
     /** An older client that sends a null amount to remove a budget changes nothing, and learns why. */
@@ -289,8 +310,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
             })
     void aBodyWithoutOneChoiceIsRefusedWith422AndChangesNothing(String body) {
         Workspace workspace = setupWorkspace("adm-choice-" + body.length());
-        workspace.chooseInstanceLlmBudget(new BigDecimal("9.00"));
-        workspaceRepository.save(workspace);
+        BudgetFixtures.choose(jdbc, workspace.getId(), "INSTANCE", new BigDecimal("9.00"));
 
         webTestClient
                 .put()
@@ -305,8 +325,8 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.BUDGET_CHOICE_REQUIRED.uri().toString());
         Workspace stored = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        assertThat(stored.getMonthlyLlmBudgetUsd()).isEqualByComparingTo("9.00");
-        assertThat(stored.getMonthlyLlmBudgetUnlimitedOrigin()).isNull();
+        assertThat(BudgetFixtures.limit(jdbc, stored.getId(), "INSTANCE")).isEqualByComparingTo("9.00");
+        assertThat(BudgetFixtures.origin(jdbc, stored.getId(), "INSTANCE")).isNull();
     }
 
     /** A missing workspace takes precedence over a missing choice. */

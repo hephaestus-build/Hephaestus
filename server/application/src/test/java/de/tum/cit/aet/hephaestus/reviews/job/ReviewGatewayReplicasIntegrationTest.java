@@ -190,6 +190,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void leaseTheReview() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("gateway-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, workspace.getId());
         job = Objects.requireNonNull(transactions.execute(status -> {
             var created = new ReviewJob();
             RuntimeJobTestData.initialize(created, workspace.getId());

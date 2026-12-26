@@ -776,11 +776,11 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     /** {@link #settleOpenCalls} for every claim of a run that someone other than its holder ends. */
     @Modifying(flushAutomatically = true)
     @Query(value = SETTLE + """
-             WHERE run_id = :runId AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND call_state = 'OPEN'
+             WHERE run_id IN (:runIds) AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND call_state = 'OPEN'
             """, nativeQuery = true)
-    int settleOpenCallsOfRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
+    int settleCancelledCalls(@Param("runIds") Collection<UUID> runIds, @Param("workspaceId") long workspaceId);
 
-    /** {@link #settleOpenCallsOfRun} for sandbox runs that a fleet-wide verdict ends in every workspace. */
+    /** {@link #settleCancelledCalls} for sandbox runs that a fleet-wide verdict ends in every workspace. */
     @WorkspaceAgnostic("A fleet-wide verdict ends the runs it selected in every workspace")
     @Modifying(flushAutomatically = true)
     @Query(value = SETTLE + """

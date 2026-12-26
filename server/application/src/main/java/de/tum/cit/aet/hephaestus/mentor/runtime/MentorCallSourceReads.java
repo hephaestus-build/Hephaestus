@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MentorCallSourceReads implements MentorCallSources {
     private final MentorCallSourceRepository rows;
     private final PersonDataCopyFence copies;
+    private final WorkspaceLocks workspaces;
     private final Removals removals;
     private final Clock clock;
 
@@ -28,12 +30,15 @@ class MentorCallSourceReads implements MentorCallSources {
         copies.holdForCapture();
         var row = rows.source(attemptId, leaseEpoch, clock.instant()).orElse(null);
         if (row == null) return false;
+        // Before the budget: a purge locks the workspace first and deletes the budgets later.
+        Long workspace = row.getWorkspaceId();
+        if (workspace != null && !workspaces.holdActive(workspace)) return false;
         return switch (OwnerKind.valueOf(row.getOwnerKind())) {
             case PERSONAL ->
                 removals.holdForAccount(
                         Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"),
                         Removals.AccountWrite.CONTENT);
-            // A work place's attempt reads no person's row: the copy fence is all its call holds.
+            // A work place's attempt reads no person's row.
             case WORK_PLACE -> true;
             // A team's call names no account, so the copy fence alone holds an erasure back; one that admits later
             // selects the row through its review.

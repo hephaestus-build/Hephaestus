@@ -10,11 +10,9 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceCommandsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceMembershipsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Optional;
@@ -35,10 +33,6 @@ public final class WorkspacePortFixtures {
                 mock(MembershipService.class),
                 mock(MembershipByLink.class),
                 mock(AuditLog.class));
-    }
-
-    public static WorkspaceCommands commands(WorkspaceRepository repository) {
-        return new WorkspaceCommandsAdapter(repository, mock(ReviewScopeRepositoryRepository.class));
     }
 
     public static WorkspaceQueries.ReviewWorkspace reviewWorkspace(Workspace workspace) {

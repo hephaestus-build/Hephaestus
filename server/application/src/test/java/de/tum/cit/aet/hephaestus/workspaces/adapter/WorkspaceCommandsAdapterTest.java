@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import java.util.ArrayList;
@@ -30,8 +29,7 @@ class WorkspaceCommandsAdapterTest extends BaseUnitTest {
     private static final long STAYS = 9L;
 
     private final ReviewScopeRepositoryRepository targets = mock(ReviewScopeRepositoryRepository.class);
-    private final WorkspaceCommandsAdapter commands =
-            new WorkspaceCommandsAdapter(mock(WorkspaceRepository.class), targets);
+    private final WorkspaceCommandsAdapter commands = new WorkspaceCommandsAdapter(targets);
 
     static Stream<Arguments> scopes() {
         return Stream.of(

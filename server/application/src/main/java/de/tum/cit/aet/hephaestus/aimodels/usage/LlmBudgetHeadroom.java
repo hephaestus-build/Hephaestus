@@ -10,11 +10,7 @@ import org.jspecify.annotations.Nullable;
  * can tell the call that crossed a cap from the calls after it. The spend counts each open or unmeasured call at its
  * upper bound.
  *
- * <p>A {@code null} budget is an uncapped purse: never blocked, and its spend is never even queried,
- * so the matching {@code spent} field is {@code null} too.
- *
- * <p>{@code hasUnpricedSpend} may read {@code false} on a purse that is already exhausted on ledger
- * spend alone, because the producer skips the probe there. Harmless: EXHAUSTED outranks UNVERIFIABLE.
+ * <p>A {@code null} budget has no cap. Its matching {@code spent} field is also {@code null}.
  */
 public record LlmBudgetHeadroom(
         @Nullable BigDecimal instanceSpentUsd,
