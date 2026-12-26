@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations;
+package de.tum.cit.aet.hephaestus.operations.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
@@ -6,15 +6,22 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.Productfeedb
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosurePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-final class InstanceDataOwner extends OwnedStores implements DataOwner {
+final class InstanceDataOwner implements DataOwner {
+    private final OwnedStores local;
 
     InstanceDataOwner(
             ProductfeedbackPersonDataCatalog productfeedback, ResearchDisclosurePersonDataCatalog researchDisclosure) {
-        super(productfeedback, researchDisclosure);
+        local = OwnedStores.of(productfeedback, researchDisclosure);
+    }
+
+    @Override
+    public Set<String> stores() {
+        return local.names();
     }
 
     @Override
@@ -24,7 +31,7 @@ final class InstanceDataOwner extends OwnedStores implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (request instanceof Frozen frozen) return records(frozen);
+        if (request instanceof Frozen frozen) return local.records(frozen);
         // Product reports and research disclosures belong to access requests.
         return List.of();
     }

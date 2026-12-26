@@ -2,47 +2,26 @@ package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
-import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCheckInPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.adapter.MentorContactSettingsPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPlacePersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.TeamMessagePersonDataCatalog;
-import de.tum.cit.aet.hephaestus.mentor.slack.adapter.IntegrationSlackPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-final class MentorDataOwner extends OwnedStores implements DataOwner {
+final class MentorDataOwner implements DataOwner {
+    private final OwnedStores local;
     private final MentorExport mentor;
 
-    MentorDataOwner(
-            MentorCheckInPersonDataCatalog mentorCheckIn,
-            MentorContactSettingsPersonDataCatalog mentorContactSettings,
-            MentorPersonDataCatalog mentorCatalog,
-            MentorPlacePersonDataCatalog mentorPlace,
-            MentoringPlanPersonDataCatalog mentoringPlan,
-            TeamAdvicePersonDataCatalog teamAdvice,
-            ConversationPersonDataCatalog conversation,
-            ConversationToolResultCopyPersonDataCatalog conversationToolResultCopy,
-            TeamMessagePersonDataCatalog teamMessage,
-            IntegrationSlackPersonDataCatalog integrationSlack,
-            MentorExport mentor) {
-        super(
-                mentorCheckIn,
-                mentorContactSettings,
-                mentorCatalog,
-                mentorPlace,
-                mentoringPlan,
-                teamAdvice,
-                conversation,
-                conversationToolResultCopy,
-                teamMessage,
-                integrationSlack);
+    MentorDataOwner(PersonDataCatalog.MentorStores[] catalogs, MentorExport mentor) {
+        local = OwnedStores.of(catalogs);
         this.mentor = mentor;
+    }
+
+    @Override
+    public Set<String> stores() {
+        return local.names();
     }
 
     @Override
@@ -52,7 +31,7 @@ final class MentorDataOwner extends OwnedStores implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Frozen) request);
         return mentor.sections(current.accountId());
     }
 }

@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -11,13 +14,14 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 /** Erases a person's grants with their account, and puts them in the account's own export. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @ErasesColumns({"slack_personal_context_grant.account_id", "slack_personal_context_grant.slack_user_id"})
-public class SlackPersonalContextErasureAdapter implements AccountErasureContributor {
+public class SlackPersonalContextErasureAdapter implements AccountErasureContributor, MentorContent {
     private final SlackPersonalContextGrantRepository grants;
     private final WorkspaceSummaryQuery workspaces;
 
@@ -27,8 +31,13 @@ public class SlackPersonalContextErasureAdapter implements AccountErasureContrib
         var _ = grants.deleteByAccountId(accountId);
     }
 
+    @Override
     @Transactional(readOnly = true)
-    public List<Grant> grants(long accountId) {
+    public List<Section> sections(long accountId, ObjectMapper mapper) {
+        return List.of(new Section(PortableField.SLACK_PERSONAL_CONTEXT, mapper.valueToTree(grants(accountId))));
+    }
+
+    private List<Grant> grants(long accountId) {
         return grants.findByAccountId(accountId).stream()
                 .map(grant -> new Grant(
                         workspaces

@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkExportAdapter;
+import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -289,7 +289,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
             List<ConversationExportAdapter.Message> conversationMessages,
             List<FeedbackExportAdapter.Received> feedbackReceived,
             List<FeedbackExportAdapter.Response> feedbackResponses,
-            List<CapturedWorkExportAdapter.Version> capturedWork,
+            List<CapturedVersions.Version> capturedWork,
             List<PrivateReviewExportAdapter.Observation> privateReviewObservations) {}
 
     private JsonNode export(long account) {

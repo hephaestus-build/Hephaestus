@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -13,6 +16,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Feedback delivered to the account, in the states its developer may learn of, with what was posted of it. Withdrawn
@@ -29,10 +33,17 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class FeedbackExportAdapter {
+public class FeedbackExportAdapter implements MentorContent {
     private final FeedbackExportRepository feedback;
     private final Removals removals;
     private final PendingAnswerRedactions pendingAnswers;
+
+    @Override
+    public List<Section> sections(long accountId, ObjectMapper mapper) {
+        return List.of(
+                new Section(PortableField.FEEDBACK_RECEIVED, mapper.valueToTree(received(accountId))),
+                new Section(PortableField.FEEDBACK_RESPONSES, mapper.valueToTree(responses(accountId))));
+    }
 
     public List<Received> received(long accountId) {
         var received = feedback.findReceived(

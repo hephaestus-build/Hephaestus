@@ -4,14 +4,21 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
-final class AiDataOwner extends OwnedStores implements DataOwner {
+final class AiDataOwner implements DataOwner {
+    private final OwnedStores local;
 
     AiDataOwner(AgentPersonDataCatalog catalog) {
-        super(catalog);
+        local = OwnedStores.of(catalog);
+    }
+
+    @Override
+    public Set<String> stores() {
+        return local.names();
     }
 
     @Override
@@ -21,7 +28,7 @@ final class AiDataOwner extends OwnedStores implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (request instanceof Frozen frozen) return records(frozen);
+        if (request instanceof Frozen frozen) return local.records(frozen);
         // Model calls, job records and transcripts belong to access requests.
         return List.of();
     }

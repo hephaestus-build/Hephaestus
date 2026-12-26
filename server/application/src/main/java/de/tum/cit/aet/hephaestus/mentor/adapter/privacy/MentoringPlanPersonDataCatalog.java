@@ -30,7 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @PersonDataStores({"mentoring_plan_person", "mentoring_plan_person_milestone"})
 @ErasesColumns("mentoring_plan_person.account_id")
-public class MentoringPlanPersonDataCatalog implements PersonDataCatalog {
+public class MentoringPlanPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

@@ -1,26 +1,25 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.Held;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class CapturedWorkExportAdapter {
+class CapturedWorkExportAdapter implements CapturedVersions {
     private final CapturedVersionRepository captures;
     private final WorkspaceSummaryQuery workspaces;
 
     // ExportGenerationWorker binds the owner and holds the source fence before this read.
+    @Override
     public List<Version> versions(long accountId) {
         var held =
                 captures.findHeldBy(accountId).stream().filter(Held::available).toList();
@@ -42,21 +41,4 @@ public class CapturedWorkExportAdapter {
                                 content)))
                 .toList();
     }
-
-    /**
-     * One captured version, oldest first.
-     *
-     * @param extent WHOLE_PAGE when the owner sent the whole page, PART_OF_PAGE when they sent less
-     * @param content exactly the bytes that the owner sent
-     */
-    @SuppressWarnings("ArrayRecordComponent") // Written to the export once, never compared.
-    public record Version(
-            String workspace,
-            UUID versionId,
-            String kind,
-            @Nullable String title,
-            String extent,
-            Instant capturedAt,
-            Instant expiresAt,
-            byte[] content) {}
 }

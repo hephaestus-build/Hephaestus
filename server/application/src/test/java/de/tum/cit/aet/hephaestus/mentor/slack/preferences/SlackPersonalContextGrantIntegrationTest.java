@@ -79,6 +79,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 /** The owner's grant of ADR 0161, through the app's routes and the port that the mentor holds it with. */
 @TestPropertySource(
@@ -121,6 +122,9 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private SlackPersonalContextErasureAdapter export;
+
+    @Autowired
+    private ObjectMapper mapper;
 
     @Autowired
     private SlackAccountAbsorptionContributor absorption;
@@ -388,12 +392,14 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(recovery.revokeAllAgain()).isPositive();
 
         assertThat(hold("UOWNER")).isInstanceOf(Hold.Missing.class);
-        assertThat(export.grants(account))
-                .filteredOn(grant -> grant.slackTeamId().equals(team))
+        var section = export.sections(account, mapper).getFirst();
+        assertThat(section.name()).isEqualTo("slackPersonalContext");
+        assertThat(section.value())
+                .filteredOn(grant -> grant.path("slackTeamId").asString().equals(team))
                 .singleElement()
                 .satisfies(grant -> {
-                    assertThat(grant.termsVersion()).isEqualTo(1);
-                    assertThat(grant.revokedAt()).isNotNull();
+                    assertThat(grant.path("termsVersion").asInt()).isEqualTo(1);
+                    assertThat(grant.path("revokedAt").isString()).isTrue();
                 });
         // The record holds what the person set and no identity of Slack's: no Slack user.
         assertThat(Arrays.stream(SlackPersonalContextErasureAdapter.Grant.class.getRecordComponents())

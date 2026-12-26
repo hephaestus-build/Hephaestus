@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageExportRepository;
+import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
@@ -9,6 +12,7 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Leaving a team does not remove a person's own words from their file. Messages from other members or Hephaestus
@@ -17,9 +21,14 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class TeamMessageExportAdapter {
+public class TeamMessageExportAdapter implements MentorContent {
     private final TeamMessageExportRepository messages;
     private final WorkspaceSummaryQuery workspaces;
+
+    @Override
+    public List<Section> sections(long accountId, ObjectMapper mapper) {
+        return List.of(new Section(PortableField.TEAM_MESSAGES, mapper.valueToTree(messages(accountId))));
+    }
 
     public List<Message> messages(long accountId) {
         var written = messages.findOwnTeamMessages(accountId);

@@ -6,12 +6,14 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationP
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.adapter.NotificationPreferencesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
-final class DeliveryDataOwner extends OwnedStores implements DataOwner {
+final class DeliveryDataOwner implements DataOwner {
+    private final OwnedStores local;
     private final ObjectMapper mapper;
     private final NotificationPreferencesExportAdapter preferences;
 
@@ -20,9 +22,14 @@ final class DeliveryDataOwner extends OwnedStores implements DataOwner {
             ActionPersonDataCatalog action,
             NotificationPreferencesPersonDataCatalog notificationPreferences,
             NotificationPreferencesExportAdapter preferences) {
-        super(action, notificationPreferences);
+        local = OwnedStores.of(action, notificationPreferences);
         this.mapper = mapper;
         this.preferences = preferences;
+    }
+
+    @Override
+    public Set<String> stores() {
+        return local.names();
     }
 
     @Override
@@ -32,7 +39,7 @@ final class DeliveryDataOwner extends OwnedStores implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Frozen) request);
         return List.of(new Section(
                 PortableField.NOTIFICATION_PREFERENCES,
                 mapper.valueToTree(preferences.preferences(current.accountId()))));

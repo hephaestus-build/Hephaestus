@@ -6,12 +6,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
-final class AccountsDataOwner extends OwnedStores implements DataOwner {
+final class AccountsDataOwner implements DataOwner {
+    private final OwnedStores local;
     private final ObjectMapper mapper;
     private final ExportBundleAssembler accounts;
 
@@ -20,9 +22,14 @@ final class AccountsDataOwner extends OwnedStores implements DataOwner {
             CoreAccountPersonDataCatalog coreAccount,
             CorePrivacyPersonDataCatalog corePrivacy,
             ExportBundleAssembler accounts) {
-        super(coreAccount, corePrivacy);
+        local = OwnedStores.of(coreAccount, corePrivacy);
         this.mapper = mapper;
         this.accounts = accounts;
+    }
+
+    @Override
+    public Set<String> stores() {
+        return local.names();
     }
 
     @Override
@@ -32,7 +39,7 @@ final class AccountsDataOwner extends OwnedStores implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Frozen) request);
         var data = accounts.assemble(current.accountId());
         return List.of(
                 new Section(PortableField.ACCOUNT, mapper.valueToTree(data.account())),

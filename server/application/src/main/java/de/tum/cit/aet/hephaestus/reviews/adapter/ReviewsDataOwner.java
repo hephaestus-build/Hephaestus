@@ -4,12 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnServerRole
-final class ReviewsDataOwner extends OwnedStores implements DataOwner {
+final class ReviewsDataOwner implements DataOwner {
+    private final OwnedStores local;
     private final ObjectMapper mapper;
     private final PrivateReviewExportAdapter reviews;
 
@@ -18,9 +20,14 @@ final class ReviewsDataOwner extends OwnedStores implements DataOwner {
             EvidenceFolderPersonDataCatalog evidenceFolder,
             GrowthPointPersonDataCatalog growthPoint,
             PrivateReviewExportAdapter reviews) {
-        super(evidenceFolder, growthPoint);
+        local = OwnedStores.of(evidenceFolder, growthPoint);
         this.mapper = mapper;
         this.reviews = reviews;
+    }
+
+    @Override
+    public Set<String> stores() {
+        return local.names();
     }
 
     @Override
@@ -30,7 +37,7 @@ final class ReviewsDataOwner extends OwnedStores implements DataOwner {
 
     @Override
     public List<Section> export(ExportRequest request) {
-        if (!(request instanceof Current current)) return records((Frozen) request);
+        if (!(request instanceof Current current)) return local.records((Frozen) request);
         return List.of(new Section(
                 PortableField.PRIVATE_REVIEW_OBSERVATIONS,
                 mapper.valueToTree(reviews.observations(current.accountId()))));

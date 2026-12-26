@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
+import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.List;
@@ -9,6 +12,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Raw tool results can contain other people's data and stay out under Art. 15(4). Redacted messages stay out too.
@@ -19,9 +23,14 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ConversationExportAdapter {
+public class ConversationExportAdapter implements MentorContent {
     private final ConversationEntryRepository entries;
     private final PendingAnswerRedactions pending;
+
+    @Override
+    public List<Section> sections(long accountId, ObjectMapper mapper) {
+        return List.of(new Section(PortableField.CONVERSATION_MESSAGES, mapper.valueToTree(messages(accountId))));
+    }
 
     public List<Message> messages(long accountId) {
         var own = entries.findOwnMessages(accountId);

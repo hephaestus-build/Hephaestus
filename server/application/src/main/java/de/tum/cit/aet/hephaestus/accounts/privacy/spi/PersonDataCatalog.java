@@ -10,6 +10,10 @@ public interface PersonDataCatalog {
     /** Connection, inbox and provider adapters register independently. The shared owner names no provider. */
     interface ConnectionStores extends PersonDataCatalog {}
 
+    interface WorkStores extends PersonDataCatalog {}
+
+    interface MentorStores extends PersonDataCatalog {}
+
     /** A local store projects only the selected keys, using the original scope for redaction.
      * The removal registry only needs the contributor. */
     interface Store extends PersonDataContributor {
