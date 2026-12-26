@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -62,6 +63,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 public class FeedbackGate {
     private final FeedbackBasisRepository basis;
+    private final WorkItems work;
     private final FeedbackCopyRepository copies;
     private final ResultRepository results;
     private final Practices practices;
@@ -375,8 +377,8 @@ public class FeedbackGate {
 
     /** The work as it is now, or why it cannot be read: removed, no longer visible, or without consent. */
     private CurrentWork currentWork(long workspaceId, long itemId) {
-        var rows = basis.findItems(workspaceId, List.of(itemId));
-        if (rows.size() != 1 || rows.getFirst().getRemovedAt() != null)
+        var rows = work.items(workspaceId, Set.of(itemId));
+        if (rows.size() != 1 || rows.getFirst().removedAt() != null)
             return new CurrentWork.Unavailable(FeedbackStopReason.ITEM_GONE);
         var ref = ref(workspaceId, rows.getFirst());
         var matching = sources.stream().filter(source -> source.supports(ref)).toList();
@@ -398,20 +400,14 @@ public class FeedbackGate {
 
     /** Whether the tool refuses this server's access to the work for now. That is no missing evidence. */
     private boolean refusedForNow(long workspaceId, long itemId) {
-        return basis.findItems(workspaceId, List.of(itemId)).stream()
+        return work.items(workspaceId, Set.of(itemId)).stream()
                 .map(row -> ref(workspaceId, row))
                 .anyMatch(
                         ref -> sources.stream().anyMatch(source -> source.supports(ref) && source.refusedForNow(ref)));
     }
 
-    private static ItemRef ref(long workspaceId, FeedbackBasisRepository.ItemRow row) {
-        return new ItemRef(
-                workspaceId,
-                row.getId(),
-                new ItemKind(row.getKind()),
-                row.getSourceId(),
-                row.getParentId(),
-                row.getPath());
+    private static ItemRef ref(long workspaceId, WorkItems.Stored row) {
+        return new ItemRef(workspaceId, row.id(), new ItemKind(row.kind()), row.sourceId(), row.parentId(), row.path());
     }
 
     private sealed interface CurrentWork {

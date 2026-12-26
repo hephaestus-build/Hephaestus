@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -20,13 +19,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,12 +39,12 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.MissingNode;
 
 class FeedbackTargetResolverTest extends BaseUnitTest {
-    private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
+    private final WorkItems work = mock(WorkItems.class);
     private final FeedbackReviews reviews = mock(FeedbackReviews.class);
     private final ItemSource source = mock(ItemSource.class);
     private final Evidence evidence = mock(Evidence.class);
     private final FeedbackTargetResolver resolver =
-            new FeedbackTargetResolver(basis, reviews, new ItemSourceRegistry(List.of(source)), evidence);
+            new FeedbackTargetResolver(work, reviews, new ItemSourceRegistry(List.of(source)), evidence);
     private final UUID reviewId = UUID.randomUUID();
     private final Feedback feedback = Feedback.builder()
             .id(UUID.randomUUID())
@@ -55,15 +57,22 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var row = mock(FeedbackBasisRepository.ItemRow.class);
-        when(row.getKind()).thenReturn("scm.pull_request");
-        when(row.getSourceId()).thenReturn(3L);
-        when(row.getParentId()).thenReturn(4L);
-        when(basis.findItems(1L, List.of(2L))).thenReturn(List.of(row));
+        stored(new WorkItems.Stored(2, "scm.pull_request", 3L, 4L, null, null));
         when(reviews.target(1L, reviewId))
                 .thenReturn(Optional.of(new DeliveryTarget(
                         2L, "v1", null, ReviewOrigin.EVENT, ReviewKind.ITEM, MissingNode.getInstance())));
         when(source.supports(any())).thenReturn(true);
+    }
+
+    @Test
+    void shouldStopForWorkThatIsRemovedOrUnknownInTheWorkspace() {
+        stored(new WorkItems.Stored(2, "scm.pull_request", 3L, 4L, null, Instant.EPOCH));
+        assertReason(() -> resolver.resolve(feedback), FeedbackStopReason.ITEM_GONE);
+        assertReason(() -> resolver.resolveExisting(feedback), FeedbackStopReason.ITEM_GONE);
+
+        stored();
+        assertReason(() -> resolver.resolve(feedback), FeedbackStopReason.ITEM_GONE);
+        assertReason(() -> resolver.resolveExisting(feedback), FeedbackStopReason.ITEM_GONE);
     }
 
     @ParameterizedTest
@@ -142,6 +151,10 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
         else when(evidence.place(1, 2, "v1", null)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> resolver.current(target).reachable()).isInstanceOf(FeedbackNotSentException.class);
+    }
+
+    private void stored(WorkItems.Stored... rows) {
+        when(work.items(1L, Set.of(2L))).thenReturn(List.of(rows));
     }
 
     private void placedAt(String subject, IntegrationKind provider) {

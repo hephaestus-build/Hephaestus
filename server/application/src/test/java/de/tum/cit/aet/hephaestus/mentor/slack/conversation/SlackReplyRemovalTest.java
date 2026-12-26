@@ -13,8 +13,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -73,7 +74,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     private static final Duration BACKOFF = Duration.ofSeconds(30);
 
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private final ConnectionQueries connections = mock(ConnectionQueries.class);
+    private final MessageTeams teams = mock(MessageTeams.class);
     private final SlackReplyDeletion port = mock(SlackReplyDeletion.class);
     private final SlackMessageService client = mock(SlackMessageService.class);
     private final ErasureReplyRecord erasures = mock(ErasureReplyRecord.class);
@@ -97,7 +98,7 @@ class SlackReplyRemovalTest extends BaseUnitTest {
                         new SlackReplyRemoval(
                                 beans.getBeanProvider(SlackReplyDeletion.class),
                                 beans.getBeanProvider(SlackMessageService.class),
-                                connections,
+                                teams,
                                 erasures,
                                 meters),
                         beans.getBeanProvider(SlackOnboardingService.class),
@@ -246,8 +247,10 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     @CsvSource({"-1, false, true", "0, false, true", "1, false, false", "1, true, false"})
     void shouldDeleteOnlyThroughAConnectionThatWasActiveAtTheDeleteOfTheQuestion(
             int seconds, boolean started, boolean current) {
-        when(connections.activeSince(WORKSPACE, IntegrationKind.SLACK))
-                .thenReturn(Optional.of(DELETED.plusSeconds(seconds)));
+        var connection = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 0L, 0L);
+        when(teams.findActive(WORKSPACE))
+                .thenReturn(
+                        Optional.of(new MessageTeam(WORKSPACE, "T1", null, connection, DELETED.plusSeconds(seconds))));
 
         assertThat(adapter().sourceIsCurrent(WORKSPACE, payload(TS), started)).isEqualTo(current);
     }
@@ -346,6 +349,6 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     @Test
     void shouldEraseThroughAnyConnection() {
         assertThat(adapter().sourceIsCurrent(WORKSPACE, erased(), false)).isTrue();
-        verifyNoInteractions(connections);
+        verifyNoInteractions(teams);
     }
 }

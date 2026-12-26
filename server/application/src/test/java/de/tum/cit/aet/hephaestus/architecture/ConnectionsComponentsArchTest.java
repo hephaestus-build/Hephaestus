@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaConstructor;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
@@ -194,7 +194,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
                         StoredCredentials.class.getName(),
                         WebhookSignatureVerifier.class.getName());
         assertThat(foreignUses(PROVIDER, sample))
-                .containsExactlyInAnyOrder(ConnectionQueries.class.getName(), ConnectionRepository.class.getName());
+                .containsExactlyInAnyOrder(ConnectionLocks.class.getName(), ConnectionRepository.class.getName());
         assertThat(foreignUses(WORK, sample))
                 .containsExactlyInAnyOrder(
                         ConnectionRepository.class.getName(),
@@ -205,7 +205,7 @@ class ConnectionsComponentsArchTest extends HephaestusArchitectureTest {
 
     /** Never constructed. The rules read which types it uses. */
     private record Sample(
-            ConnectionQueries queries,
+            ConnectionLocks locks,
             ConnectionRepository repository,
             StoredCredentials credentials,
             WebhookSignatureVerifier verifier) {}

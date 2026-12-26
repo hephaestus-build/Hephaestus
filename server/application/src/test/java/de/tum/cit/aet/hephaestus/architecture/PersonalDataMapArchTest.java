@@ -66,6 +66,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * an operator's own action rather than a contributor's work. An association table qualifies only
      * when neither side of the link is a person: {@code issue_assignee} and
      * {@code pull_request_requested_reviewers} carry a {@code user_id} and are mapped.
+     *
+     * <p>{@code instance_settings} is an exception. It is here and in the map, because its texts can name a person but
+     * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
@@ -74,6 +77,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_namespace_erasure_connection",
             // The server origin, confirmation time and hold name no person. The audit event records the admin.
             "connection_public_address",
+            // The public usage switch, the last restore, and what an admin wrote for everybody: who runs the server and
+            // where people find help. These texts can name a person, but no column refers to an account or a
+            // contributor, so no erasure can select them. An instance admin changes them. The map describes them.
+            "instance_settings",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
             // Whether workspaces may publish their activity page: the choice and its version, no account.

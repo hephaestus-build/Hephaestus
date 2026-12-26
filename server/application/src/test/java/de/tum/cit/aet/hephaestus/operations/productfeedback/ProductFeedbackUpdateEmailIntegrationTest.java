@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotific
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent.Kind;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
@@ -73,17 +73,10 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    @Autowired
-    private InstanceSettingsService instanceSettings;
-
     /** Another class on this context can leave Silent Mode engaged, and it withholds every email. */
     @BeforeEach
     void releaseSilentMode() {
-        var current = instanceSettings.get();
-        if (current.isSilentModeEngaged()) {
-            instanceSettings.updateSilentMode(
-                    false, null, null, EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
+        SilentModeRows.turnOff(jdbc);
     }
 
     @AfterEach

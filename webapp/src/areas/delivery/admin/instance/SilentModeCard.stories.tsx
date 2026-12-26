@@ -1,25 +1,25 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { SilentMode } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { daysBefore, hoursBefore } from "@/stories/story-clock";
 
 import { SilentModeCard } from "./SilentModeCard";
 
-const released: InstanceSettings = {
+const released: SilentMode = {
 	etag: '"0"',
-	silentModeEngaged: false,
-	silentModeChangedAt: daysBefore(6),
-	silentModeChangedByAccountId: 42,
+	engaged: false,
+	changedAt: daysBefore(6),
+	changedByAccountId: 42,
 };
 
-const engaged: InstanceSettings = {
+const engaged: SilentMode = {
 	etag: '"0"',
-	silentModeEngaged: true,
-	silentModeReason: "Investigating incident #42",
-	silentModeChangedAt: hoursBefore(1),
-	silentModeChangedByAccountId: 42,
+	engaged: true,
+	reason: "Investigating incident #42",
+	changedAt: hoursBefore(1),
+	changedByAccountId: 42,
 };
 
 const meta = preview.meta({
@@ -27,7 +27,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		settings: released,
+		silentMode: released,
 		pending: false,
 		onEngage: fn(),
 		onRelease: fn(),
@@ -48,7 +48,7 @@ export const Released = meta.story({
 });
 
 export const Engaged = meta.story({
-	args: { settings: engaged },
+	args: { silentMode: engaged },
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /turn off silent mode/iu }));
 		const confirm = await screen.findByRole("button", { name: /^turn off silent mode$/iu });
@@ -65,12 +65,12 @@ export const Engaged = meta.story({
 });
 
 export const Pending = meta.story({
-	args: { settings: engaged, pending: true },
+	args: { silentMode: engaged, pending: true },
 });
 
 /** The latest read failed. The card shows the last known state, and silent mode can only be turned on. */
 export const ReleaseUnavailable = meta.story({
-	args: { settings: engaged, releaseDisabled: true },
+	args: { silentMode: engaged, releaseDisabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /turn off silent mode/iu })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: /turn on silent mode/iu })).toBeEnabled();
@@ -79,16 +79,16 @@ export const ReleaseUnavailable = meta.story({
 
 /** The first read has not answered. The brake does not wait for it. */
 export const Reading = meta.story({
-	args: { settings: undefined, reading: true, releaseDisabled: true },
+	args: { silentMode: undefined, reading: true, releaseDisabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Checking…")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /turn on silent mode/iu })).toBeEnabled();
 	},
 });
 
-/** The settings could not be read at all. Silent mode can still be turned on. */
+/** The state could not be read at all. Silent mode can still be turned on. */
 export const StateUnknown = meta.story({
-	args: { settings: undefined, releaseDisabled: true },
+	args: { silentMode: undefined, releaseDisabled: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Unknown")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /turn on silent mode/iu })).toBeEnabled();

@@ -57,13 +57,8 @@ export async function syntheticSession(
  * A new release starts with Silent Mode on, and it suppresses every outbound post.
  */
 export async function releaseSilentMode(base: string, token: string): Promise<boolean> {
-	const settings = async (
-		path: string,
-		method: string,
-		extra: Record<string, string> = {},
-		body?: string,
-	) => {
-		const response = await fetch(`${base}/admin/settings${path}`, {
+	const silentMode = async (method: string, extra: Record<string, string> = {}, body?: string) => {
+		const response = await fetch(`${base}/admin/settings/silent-mode`, {
 			method,
 			headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...extra },
 			...(body === undefined ? {} : { body }),
@@ -72,20 +67,19 @@ export async function releaseSilentMode(base: string, token: string): Promise<bo
 		if (!response.ok) {
 			throw new Error(`Silent Mode ${method}: HTTP ${response.status}`);
 		}
-		return asRecord(parseJson(raw), "instance settings");
+		return asRecord(parseJson(raw), "silent mode");
 	};
-	const current = await settings("", "GET");
-	if (current.silentModeEngaged !== false) {
+	const current = await silentMode("GET");
+	if (current.engaged !== false) {
 		// Releasing needs the current ETag, so that it cannot overwrite a change that it has not seen.
-		await settings(
-			"/silent-mode",
+		await silentMode(
 			"PATCH",
-			{ "if-match": asString(current.etag, "settings etag") },
+			{ "if-match": asString(current.etag, "silent mode etag") },
 			JSON.stringify({ engaged: false }),
 		);
 	}
-	const released = await settings("", "GET");
-	return released.silentModeEngaged !== false;
+	const released = await silentMode("GET");
+	return released.engaged !== false;
 }
 
 /**

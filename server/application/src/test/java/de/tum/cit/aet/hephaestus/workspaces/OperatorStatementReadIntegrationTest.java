@@ -87,8 +87,6 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.silentModeEngaged")
-                .doesNotExist()
                 .jsonPath("$.length()")
                 .isEqualTo(4);
     }
@@ -164,7 +162,7 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
                 "operator_not_employer = TRUE | ck_instance_settings_operator_not_employer",
             })
     void shouldKeepAnUnsetStatementNullAndTheDeclarationNamed(String assignment, String constraint) {
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, TRUE, 0)");
+        jdbc.update("INSERT INTO instance_settings (id) VALUES (1)");
 
         assertThatThrownBy(() -> jdbc.update("UPDATE instance_settings SET " + assignment + " WHERE id = 1"))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -180,9 +178,9 @@ class OperatorStatementReadIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private void setInstanceStatement() {
         jdbc.update(
-                "INSERT INTO instance_settings (id, silent_mode_engaged, version, operator_name,"
+                "INSERT INTO instance_settings (id, operator_name,"
                         + " operator_statement_url, operator_not_employer, support_resources)"
-                        + " VALUES (1, TRUE, 0, 'Example University', 'https://example.org/operator', TRUE, ?)",
+                        + " VALUES (1, 'Example University', 'https://example.org/operator', TRUE, ?)",
                 INSTANCE_TEXT);
     }
 

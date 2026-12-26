@@ -55,6 +55,11 @@ class StoredConnectionLocks implements ConnectionLocks {
     }
 
     @Override
+    public boolean shareActive(long workspaceId, long connectionId) {
+        return connections.shareActive(workspaceId, connectionId).isPresent();
+    }
+
+    @Override
     public boolean shareStored(long workspaceId, IntegrationKind kind, String providerAccountId) {
         shareWorkspace(workspaceId);
         return connections.shareStored(workspaceId, kind, providerAccountId).isPresent();

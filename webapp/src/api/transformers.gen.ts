@@ -11,12 +11,12 @@ import type {
 	AdminCreateLoginProviderResponse,
 	AdminDeliverPersonDataResponse,
 	AdminErasePersonDataResponse,
-	AdminGetInstanceSettingsResponse,
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
 	AdminGetPublicAddressResponse,
 	AdminGetReleaseResponse,
 	AdminGetRestoreBarrierResponse,
+	AdminGetSilentModeResponse,
 	AdminHoldProviderChangesResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
@@ -819,20 +819,6 @@ export const adminGetRestoreBarrierResponseTransformer = async (
 	return data;
 };
 
-const instanceSettingsSchemaResponseTransformer = (data: any) => {
-	if (data.silentModeChangedAt) {
-		data.silentModeChangedAt = new Date(data.silentModeChangedAt);
-	}
-	return data;
-};
-
-export const adminGetInstanceSettingsResponseTransformer = async (
-	data: any,
-): Promise<AdminGetInstanceSettingsResponse> => {
-	data = instanceSettingsSchemaResponseTransformer(data);
-	return data;
-};
-
 const publicAddressSchemaResponseTransformer = (data: any) => {
 	if (data.confirmedAt) {
 		data.confirmedAt = new Date(data.confirmedAt);
@@ -861,10 +847,24 @@ export const adminHoldProviderChangesResponseTransformer = async (
 	return data;
 };
 
+const silentModeSchemaResponseTransformer = (data: any) => {
+	if (data.changedAt) {
+		data.changedAt = new Date(data.changedAt);
+	}
+	return data;
+};
+
+export const adminGetSilentModeResponseTransformer = async (
+	data: any,
+): Promise<AdminGetSilentModeResponse> => {
+	data = silentModeSchemaResponseTransformer(data);
+	return data;
+};
+
 export const adminUpdateSilentModeResponseTransformer = async (
 	data: any,
 ): Promise<AdminUpdateSilentModeResponse> => {
-	data = instanceSettingsSchemaResponseTransformer(data);
+	data = silentModeSchemaResponseTransformer(data);
 	return data;
 };
 

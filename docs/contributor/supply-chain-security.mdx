@@ -268,7 +268,7 @@ Alternatively, run `node --test scripts/check-scorecard.test.ts` without network
 - The digest has a linux/amd64 image whose manifest, config and layers the registry serves.
 
 The `Pinned Scorecard image` job runs the check before Scorecard runs, so a broken pin fails by name.
-`Workflow lint` runs it on every pull request that changes CI configuration.
+`Workflow lint` runs it when a pull request or a merge group changes `scorecard.yml`, the script or a file that the script imports.
 Renovate moves the action and its image in their own pull request, so an update whose image does not pull cannot merge.
 Run it with `node scripts/check-scorecard-image.ts`, or `node --test scripts/check-scorecard-image.test.ts` without network access.
 

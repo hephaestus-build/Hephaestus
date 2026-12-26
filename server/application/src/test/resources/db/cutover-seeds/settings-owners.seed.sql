@@ -39,3 +39,20 @@ BEGIN
     END IF;
 END
 $$;
+
+-- Silent mode is on, with a reason and a time, and no admin.
+DO $$
+BEGIN
+    IF to_regclass('public.silent_mode') IS NOT NULL THEN
+        INSERT INTO silent_mode (id, engaged, reason, changed_at)
+        VALUES (1, TRUE, 'Seeded before the upgrade', '2026-12-23 12:15:30.123456+00')
+        ON CONFLICT (id) DO UPDATE SET engaged = TRUE, reason = EXCLUDED.reason, changed_at = EXCLUDED.changed_at,
+            changed_by_account_id = NULL;
+    ELSE
+        INSERT INTO instance_settings (id, silent_mode_engaged, silent_mode_reason, silent_mode_changed_at)
+        VALUES (1, TRUE, 'Seeded before the upgrade', '2026-12-23 12:15:30.123456+00')
+        ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = TRUE, silent_mode_reason = EXCLUDED.silent_mode_reason,
+            silent_mode_changed_at = EXCLUDED.silent_mode_changed_at, silent_mode_changed_by_account_id = NULL;
+    END IF;
+END
+$$;

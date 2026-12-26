@@ -209,7 +209,9 @@ function openOperatorSettings() {
 		http.get("*/admin/settings/public-activity", () =>
 			HttpResponse.json({ allowed: true, etag: '"1"' }),
 		),
-		http.get("*/admin/settings", () => HttpResponse.json({ etag: "1", silentModeEngaged: false })),
+		http.get("*/admin/settings/silent-mode", () =>
+			HttpResponse.json({ etag: "1", engaged: false }),
+		),
 		http.get("*/admin/workspaces", () => HttpResponse.json([tutors])),
 	);
 	return openPage(OPERATOR_SETTINGS);

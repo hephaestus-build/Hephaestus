@@ -3865,31 +3865,6 @@ paths:
       summary: End the pending restore checks as unproven
       tags:
       - Restore Barrier
-  /admin/settings:
-    get:
-      operationId: adminGetInstanceSettings
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/InstanceSettings"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get instance settings
-      tags:
-      - Instance Settings
   /admin/settings/operator:
     get:
       operationId: adminGetOperatorStatement
@@ -4294,10 +4269,34 @@ paths:
       tags:
       - public-usage-withdrawal
   /admin/settings/silent-mode:
+    get:
+      operationId: adminGetSilentMode
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SilentMode"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the instance-wide silent mode
+      tags:
+      - Instance Settings
     patch:
       operationId: adminUpdateSilentMode
       parameters:
-      - description: Current settings ETag; required when releasing Silent Mode
+      - description: ETag of the last read; required when releasing Silent Mode
         in: header
         name: If-Match
         required: false
@@ -4314,7 +4313,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/InstanceSettings"
+                $ref: "#/components/schemas/SilentMode"
           description: Silent Mode updated
         "412":
           content:
@@ -31040,24 +31039,6 @@ components:
           example: "api.openai.com, llm-gateway.example.com"
       required:
       - allowWorkspaceConnections
-    InstanceSettings:
-      type: object
-      properties:
-        etag:
-          type: string
-        silentModeChangedAt:
-          type: string
-          format: date-time
-        silentModeChangedByAccountId:
-          type: integer
-          format: int64
-        silentModeEngaged:
-          type: boolean
-        silentModeReason:
-          type: string
-      required:
-      - etag
-      - silentModeEngaged
     IntegrationCatalogEntry:
       type: object
       description: Integration kind availability + connection status for this workspace
@@ -42152,6 +42133,26 @@ components:
       - MAJOR
       - MINOR
       - TRIVIAL
+    SilentMode:
+      type: object
+      description: Silent mode with the tag that a request to turn it off must name
+        in <code>If-Match</code>.
+      properties:
+        changedAt:
+          type: string
+          format: date-time
+        changedByAccountId:
+          type: integer
+          format: int64
+        engaged:
+          type: boolean
+        etag:
+          type: string
+        reason:
+          type: string
+      required:
+      - engaged
+      - etag
     SlackChannelCandidate:
       type: object
       description: A Slack channel the app can offer in the workspace channel picker

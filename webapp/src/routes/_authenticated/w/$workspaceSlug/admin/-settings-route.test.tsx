@@ -1427,8 +1427,8 @@ describe("instance administrator workspace settings", () => {
 	it("opens a nonmember workspace's administration from Workspaces on its settings", async () => {
 		serveTarget();
 		server.use(
-			http.get("*/admin/settings", () =>
-				HttpResponse.json({ etag: "1", silentModeEngaged: false }),
+			http.get("*/admin/settings/silent-mode", () =>
+				HttpResponse.json({ etag: "1", engaged: false }),
 			),
 			http.get("*/admin/workspaces", () =>
 				HttpResponse.json([

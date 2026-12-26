@@ -4,8 +4,10 @@
  * one to turn off. Every public page is open, so `restore-close-public-pages.sql` has each to close.
  */
 export const seedRestoreProbe = `
-INSERT INTO instance_settings (id, silent_mode_engaged, public_usage_allowed) VALUES (1, FALSE, TRUE)
-ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE, public_usage_allowed = TRUE;
+INSERT INTO instance_settings (id, public_usage_allowed) VALUES (1, TRUE)
+ON CONFLICT (id) DO UPDATE SET public_usage_allowed = TRUE;
+INSERT INTO silent_mode (id, engaged) VALUES (1, FALSE)
+ON CONFLICT (id) DO UPDATE SET engaged = FALSE;
 INSERT INTO public_activity_policy (id, allowed) VALUES (1, TRUE)
 ON CONFLICT (id) DO UPDATE SET allowed = TRUE;
 INSERT INTO connection_public_address (id, public_address, provider_changes_held)
@@ -50,9 +52,9 @@ export const conversationBindingsEnabled = `(
 )`;
 
 /** A clone must keep the original address and stop both sends and changes at providers. */
-export const restoreHolds = `SELECT silent_mode_engaged AND provider_changes_held
+export const restoreHolds = `SELECT engaged AND provider_changes_held
     AND public_address = 'https://source.example.org'
-    FROM instance_settings JOIN connection_public_address USING (id) WHERE id = 1`;
+    FROM silent_mode JOIN connection_public_address USING (id) WHERE id = 1`;
 
 /** Whether every public page is closed, and the probe's person is asked again when one opens. */
 export const publicPagesClosed = `SELECT NOT allowed AND NOT public_usage_allowed

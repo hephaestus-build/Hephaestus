@@ -108,8 +108,9 @@ public class WorkspaceScopedTables {
             "login_provider",
             // The public origin and the hold apply to all providers and workspaces.
             "connection_public_address",
-            // Singleton instance-wide operator settings (silent-mode brake); no tenant
-            // dimension exists
+            // Silent mode stops the sends of every workspace; one row for the instance
+            "silent_mode",
+            // Singleton instance-wide operator settings; no tenant dimension exists
             "instance_settings",
             // Whether workspaces of this instance may publish their activity page; one row for the instance
             "public_activity_policy",

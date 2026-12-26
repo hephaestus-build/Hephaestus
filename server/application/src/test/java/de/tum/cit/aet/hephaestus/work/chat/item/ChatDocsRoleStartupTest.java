@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -97,7 +96,6 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                         "hephaestus.runtime.server.enabled=true",
                         "hephaestus.integration.slack.enabled=true",
                         "hephaestus.integration.outline.enabled=true")
-                .withBean(ConnectionQueries.class, () -> mock(ConnectionQueries.class))
                 .withBean(MessageTeams.class, () -> mock(MessageTeams.class))
                 .withBean(MessageHistory.class, () -> mock(MessageHistory.class))
                 .withBean(SlackThreadRepository.class, () -> mock(SlackThreadRepository.class))

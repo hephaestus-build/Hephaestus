@@ -2250,14 +2250,6 @@ export const zInstanceLlmSettings = z.object({
 	allowedEgressHosts: z.string().optional(),
 });
 
-export const zInstanceSettings = z.object({
-	etag: z.string(),
-	silentModeChangedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	silentModeChangedByAccountId: z.int().optional(),
-	silentModeEngaged: z.boolean(),
-	silentModeReason: z.string().optional(),
-});
-
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -6690,6 +6682,17 @@ export const zReviewTraceResult = z.object({
 export const zReviewTraceResults = z.object({
 	shown: z.array(zReviewTraceResult),
 	total: z.int(),
+});
+
+/**
+ * Silent mode with the tag that a request to turn it off must name in <code>If-Match</code>.
+ */
+export const zSilentMode = z.object({
+	changedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	changedByAccountId: z.int().optional(),
+	engaged: z.boolean(),
+	etag: z.string(),
+	reason: z.string().optional(),
 });
 
 export const zSlackChannelConsentTarget = z.enum(["ACTIVE", "PAUSED", "REVOKED"]);

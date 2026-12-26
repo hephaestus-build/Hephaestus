@@ -47,7 +47,6 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
                 providers,
                 workspaces,
                 sources,
-                mock(ConnectionQueries.class),
                 mock(ConnectionRepository.class),
                 mock(ErasedNamespaces.class));
 

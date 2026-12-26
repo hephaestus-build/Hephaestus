@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { appendFile, readdir, readFile, realpath } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -183,12 +184,27 @@ function checkScript(where: string, shell: string, script: string, shellcheck: s
 	);
 }
 
-/** `shellcheck` is the pinned ShellCheck of scripts/lib/shellcheck.ts. */
+const sha256 = (content: string) => createHash("sha256").update(content).digest("hex");
+
+/** A stored action file: its digest on the first line, then its content. A file that does not match is as good as none. */
+async function storedMetadata(file: string): Promise<string | undefined> {
+	const stored = await readFile(file, "utf8").catch(() => "");
+	const end = stored.indexOf("\n");
+	const content = stored.slice(end + 1);
+	return end !== -1 && stored.slice(0, end) === sha256(content) ? content : undefined;
+}
+
+/**
+ * `shellcheck` is the pinned ShellCheck of scripts/lib/shellcheck.ts. `metadataDirectory` keeps the
+ * files of pinned public actions between runs. The digest in a file finds damage, not a forgery, so
+ * only a trusted run may write the directory: docs/contributor/ci-cd.mdx § Workflow validation.
+ */
 export async function checkRepository(
 	language: ActionsLanguage,
 	root: string,
 	shellcheck: string,
 	metadataDelayMs = METADATA_DELAY_MS,
+	metadataDirectory = process.env.ACTION_METADATA_DIRECTORY,
 ): Promise<WorkflowCheck> {
 	const { isMapping, isSequence, isString, NoOperationTraceWriter } = language.parser;
 	const { DescriptionDictionary, FeatureFlags, data, isDescriptionDictionary } =
@@ -267,7 +283,7 @@ export async function checkRepository(
 			throw new Error(`${uses} names no action in this repository`);
 		});
 
-	/** A public action's template at an immutable commit, read once per run without credentials. */
+	/** A public action's template at an immutable commit, read at most once per run, without credentials. */
 	async function pinnedAction(
 		owner: string,
 		repository: string,
@@ -289,6 +305,15 @@ export async function checkRepository(
 		const [first = "", second = "", ...rest] = segments;
 		const base = `https://raw.githubusercontent.com/${[first, second, ref, ...rest].join("/")}`;
 		return cached(action, async () => {
+			const file =
+				metadataDirectory === undefined
+					? undefined
+					: path.join(metadataDirectory, action.replaceAll("/", "+"));
+			const stored = file === undefined ? undefined : await storedMetadata(file);
+			if (stored !== undefined) {
+				return templateOf(action, stored);
+			}
+			console.info(`Workflow validation: download the metadata of ${action}`);
 			for (const entry of ["action.yml", "action.yaml"]) {
 				const response = await requestArtifact(
 					`${base}/${entry}`,
@@ -304,7 +329,12 @@ export async function checkRepository(
 						`${base}/${entry} answered ${response.status} with ${content.length} characters`,
 					);
 				}
-				return templateOf(action, content);
+				const template = templateOf(action, content);
+				if (file !== undefined) {
+					await mkdir(path.dirname(file), { recursive: true });
+					await writeFile(file, `${sha256(content)}\n${content}`);
+				}
+				return template;
 			}
 			throw new Error(`${action} has no action.yml`);
 		});

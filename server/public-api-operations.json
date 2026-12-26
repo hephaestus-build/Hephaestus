@@ -415,13 +415,6 @@
 		]
 	},
 	{
-		"operation": "GET /admin/settings",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "GET /admin/settings/operator",
 		"access": "internal"
 	},
@@ -442,6 +435,13 @@
 		"callers": [
 			"webapp",
 			"operator"
+		]
+	},
+	{
+		"operation": "GET /admin/settings/silent-mode",
+		"access": "public",
+		"callers": [
+			"webapp"
 		]
 	},
 	{

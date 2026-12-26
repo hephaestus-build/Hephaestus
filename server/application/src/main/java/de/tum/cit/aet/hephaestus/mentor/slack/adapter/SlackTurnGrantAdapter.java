@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -19,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackTurnGrantAdapter implements ConversationTurnContextStore.PersonalContextGrant {
-    private final ConnectionQueries connections;
+    private final MessageTeams teams;
     private final SlackConversationIdentityResolver identities;
     private final PersonalContextGrants grants;
 
@@ -35,16 +34,14 @@ class SlackTurnGrantAdapter implements ConversationTurnContextStore.PersonalCont
         String team = parts[1];
         // A relink must not move an earlier ask to another direct message.
         if (!team.equals(audience.teamId()) || !parts[2].equals(audience.channelId())) return false;
-        var connection = connections
-                .findActive(workspaceId, IntegrationKind.SLACK)
-                .filter(active -> team.equals(active.providerAccountId()));
-        if (connection.isEmpty()) return false;
+        var connected = teams.findActive(workspaceId).filter(active -> team.equals(active.teamId()));
+        if (connected.isEmpty()) return false;
 
         if (identities
                 .resolveActiveAccountId(workspaceId, team, audience.userId())
                 .filter(linked -> linked == accountId)
                 .isEmpty()) return false;
-        return grants.holdActive(accountId, workspaceId, connection.get().id(), team, audience.userId())
-                instanceof Hold.Held<?>;
+        long connectionId = connected.get().connection().connectionId();
+        return grants.holdActive(accountId, workspaceId, connectionId, team, audience.userId()) instanceof Hold.Held<?>;
     }
 }

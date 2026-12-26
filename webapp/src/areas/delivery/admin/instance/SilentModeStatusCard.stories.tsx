@@ -9,7 +9,7 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		settings: { etag: '"0"', silentModeEngaged: false },
+		silentMode: { etag: '"0"', engaged: false },
 	},
 });
 
@@ -17,19 +17,19 @@ export const Delivering = meta.story();
 
 export const Engaged = meta.story({
 	args: {
-		settings: {
+		silentMode: {
 			etag: '"0"',
-			silentModeEngaged: true,
-			silentModeChangedAt: hoursBefore(2),
-			silentModeChangedByAccountId: 42,
+			engaged: true,
+			changedAt: hoursBefore(2),
+			changedByAccountId: 42,
 		},
 	},
 });
 
 export const Loading = meta.story({
-	args: { settings: undefined, loading: true },
+	args: { silentMode: undefined, loading: true },
 });
 
 export const Unavailable = meta.story({
-	args: { settings: undefined, isError: true },
+	args: { silentMode: undefined, isError: true },
 });

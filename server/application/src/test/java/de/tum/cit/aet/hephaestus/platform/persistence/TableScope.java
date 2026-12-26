@@ -91,6 +91,7 @@ enum TableScope {
                         "restore_barrier",
                         "review_history",
                         "shedlock",
+                        "silent_mode",
                         "system_secret",
                         "team",
                         "team_membership",

@@ -88,9 +88,6 @@ import type {
 	AdminGetConfigurationReadinessData,
 	AdminGetConfigurationReadinessErrors,
 	AdminGetConfigurationReadinessResponses,
-	AdminGetInstanceSettingsData,
-	AdminGetInstanceSettingsErrors,
-	AdminGetInstanceSettingsResponses,
 	AdminGetLlmSettingsData,
 	AdminGetLlmSettingsErrors,
 	AdminGetLlmSettingsResponses,
@@ -118,6 +115,9 @@ import type {
 	AdminGetRestoreBarrierData,
 	AdminGetRestoreBarrierErrors,
 	AdminGetRestoreBarrierResponses,
+	AdminGetSilentModeData,
+	AdminGetSilentModeErrors,
+	AdminGetSilentModeResponses,
 	AdminHoldProviderChangesData,
 	AdminHoldProviderChangesErrors,
 	AdminHoldProviderChangesResponses,
@@ -3843,28 +3843,6 @@ export const adminStopRestoreChecks = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Get instance settings
- */
-export const adminGetInstanceSettings = <ThrowOnError extends boolean = false>(
-	options?: Options<AdminGetInstanceSettingsData, ThrowOnError>,
-): RequestResult<AdminGetInstanceSettingsResponses, AdminGetInstanceSettingsErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		AdminGetInstanceSettingsResponses,
-		AdminGetInstanceSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings",
-		...options,
-	});
-
-/**
  * Get who runs this server, to edit it
  */
 export const adminGetOperatorStatement = <ThrowOnError extends boolean = false>(
@@ -4122,6 +4100,28 @@ export const withdrawPublicUsage = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Get the instance-wide silent mode
+ */
+export const adminGetSilentMode = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetSilentModeData, ThrowOnError>,
+): RequestResult<AdminGetSilentModeResponses, AdminGetSilentModeErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetSilentModeResponses,
+		AdminGetSilentModeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/silent-mode",
+		...options,
 	});
 
 /**

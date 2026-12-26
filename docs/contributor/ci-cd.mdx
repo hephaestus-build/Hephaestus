@@ -985,6 +985,7 @@ The required checks are job names, so a display name does not change them.
 | `ci-visual-review.yml` | `visual-review` label on a pull request from this repository | Publishes the Storybook preview, diffs the affected stories and posts the preview comment and status, outside CI Status Gate |
 | `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux x64, Linux arm64 and Windows install caches without repeating quality gates                                                                                                                                  |
 | `cache-gradle.yml`                    | Main push changing Gradle inputs, daily, or dispatch                          | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
+| `cache-action-metadata.yml` | Main push changing a workflow or an action, or dispatch | Writes the cache entry of the pinned actions' `action.yml` files that `Workflow lint` reads ([Workflow validation](#workflow-validation)) |
 | `cache-images.yml` | Main push changing the image actions or the job, daily, or dispatch | Writes the cache entries of the digest-pinned Docker Hub images that jobs run |
 | `ci-browser-tests.yml`              | Called by cicd.yml | Webapp and extension browser suites, and the test that restarts the server, from the packaged server |
 | `ci-build.yml`                        | Called by cicd.yml                                                            | Runs the OpenAPI, schema, database and PostgreSQL drill gates against the server artifact packaged by cicd.yml                                                                                                                        |
@@ -1104,7 +1105,7 @@ attestation verification, including rejection before alias publication. Signing 
 A run restores caches from its own branch and from `main`, never from a sibling branch. Task-cache
 entries are content-addressed, so a pull request saves them for its own reruns.
 
-Only a `main` run saves the pnpm store, the pnpm executable, the pinned CI tools and the Gradle caches.
+Only a `main` run saves the pnpm store, the pnpm executable, the pinned CI tools, the [action metadata](#workflow-validation) and the Gradle caches.
 Each merge group runs on a new `gh-readonly-queue/*` branch, so no later run can read an entry that it saves.
 Such entries filled the repository's 10 GB cache, and GitHub then evicted the `main` entries that every run restores.
 
@@ -1683,6 +1684,7 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality jobs that use the shared toolchain | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions. This includes Android, which uses the repository JDK. |
 | Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, `scripts/promises/**`, `server/openapi.yaml`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
 | Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `agent-images`: `docker/agents/**` and the agent runtime files that the agent image copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
+| Workflow lint → Scorecard image | `.github/workflows/scorecard.yml`, `scripts/check-scorecard-image.ts` and the files that this script imports |
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
 
 `docker/agents/**` is in both the tooling and the agent-image filters: `test:agents` and
@@ -2347,9 +2349,22 @@ A change elsewhere in `operations/release` does not select the drill. Its integr
 For a workflow that uses native steps, the first validator also reads the `action.yml` of each
 public action pinned to a commit from `raw.githubusercontent.com`, without credentials.
 It checks that action's inputs and outputs, and fails when the file is unavailable.
-Thus, this check needs network access. Nothing it reads is stored in the repository.
+Nothing it reads is stored in the repository.
+
+A file at a commit never changes, so CI keeps these files in the Actions cache.
+It downloads only a pin that the cache does not hold.
+`cache-action-metadata.yml` runs the same check on `main` after a workflow or an action changes, and only it saves the entry.
+`Workflow lint` restores the newest entry and saves nothing.
+
+Nothing compares a restored file with GitHub, so the entry must come from `main`.
+GitHub keeps the cache of a pull request in the scope of that pull request ([cache restrictions](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)). A merge group cannot read it.
+
+Each file starts with its SHA-256. The validator downloads a missing or damaged file again.
+It never replaces a file that matches its SHA-256. To start again from GitHub, increase the version in `key` and `restore-keys` in both workflows.
+Outside CI, the validator downloads every file, unless `ACTION_METADATA_DIRECTORY` names a directory to keep them in.
+
 `vp run test:tooling` runs the validator's own tests.
-The job also verifies the pinned Scorecard image ([Scorecard image](./supply-chain-security.mdx#scorecard-image)).
+When the pin or its check changes, the job also verifies the pinned Scorecard image ([Scorecard image](./supply-chain-security.mdx#scorecard-image)).
 
 Pull request policy runs cancel earlier runs only when a new commit arrives.
 An edit therefore cannot replace a successful policy check on the same head with a cancelled check.
