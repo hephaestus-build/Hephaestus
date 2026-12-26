@@ -5,15 +5,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCal
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -163,11 +160,11 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         GitHubAccountType accountType = "Organization".equalsIgnoreCase(account.type())
                 ? GitHubAccountType.ORGANIZATION
                 : GitHubAccountType.USER;
-        RepositorySelection selection = convertRepositorySelection(installation.repositorySelection());
+        String selection = installation.repositorySelection();
         log.info("Ensured installation workspace: installationId={}, selection={}", installationId, selection);
 
         // The sync of the connection reads the repositories of the installation, so the report names none.
-        var reported = binding.report(
+        var reported = binding.reportListed(
                 new InstallationData(
                         installationId, account.id(), account.login(), accountType, account.avatarUrl(), List.of()),
                 selection);
@@ -189,17 +186,6 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         if (!gitHubAppTokenService.isInstallationSuspended(installationId)) {
             binding.reportSuspension(installationId, false);
         }
-    }
-
-    private @Nullable RepositorySelection convertRepositorySelection(@Nullable String selection) {
-        if (selection == null) {
-            return null;
-        }
-        return switch (selection.toLowerCase(Locale.ROOT)) {
-            case "all" -> RepositorySelection.ALL;
-            case "selected" -> RepositorySelection.SELECTED;
-            default -> null;
-        };
     }
 
     // DTOs for GitHub REST API

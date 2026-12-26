@@ -61,6 +61,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -280,7 +281,9 @@ class WorkspaceProvisioningServiceTest {
 
         provisioningService.reconcile();
 
-        verify(followed).followFirst(1L, false, List.of());
+        ArgumentCaptor<List<SelectedRepository>> first = ArgumentCaptor.captor();
+        verify(followed).followFirst(eq(1L), eq(false), first.capture());
+        assertThat(first.getValue()).isEmpty();
     }
 
     @Test
