@@ -448,7 +448,7 @@ The loop ends with a stop on the composition row. The new values extend `Composi
 
 **The trace.** Each tool call, its arguments and its result are stored on the composition row, for audit and for the eval set.
 
-**Freshness at send.** The check refuses an entry whose result is no longer current. A package with no current result is withheld with `REVIEWED_VERSION_CHANGED`.
+**Freshness at send.** The check refuses an entry whose result is no longer current. The [delivery check](../contributor/practice-review-pipeline.mdx) records which changes it could verify.
 
 Missing current proof withholds feedback as `UNCORROBORATED`. It does not establish a source change.
 

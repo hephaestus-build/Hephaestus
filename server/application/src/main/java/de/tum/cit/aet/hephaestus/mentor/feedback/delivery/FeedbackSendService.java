@@ -310,7 +310,7 @@ public class FeedbackSendService {
                             head);
             }
             case MOVED -> {
-                transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+                transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.WORK_CHANGED);
                 return null;
             }
             case SOURCE_BRANCH_MISSING -> {
