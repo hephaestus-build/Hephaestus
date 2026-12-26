@@ -8,7 +8,7 @@ type Reference = (surface: string, file: string, name: string, from?: string, to
 const gradle = "server/application/build.gradle.kts";
 const sourceRoot =
 	/(?:(?:server\/application\/)?(?:src\/)?(?<scope>main|test|\*\*|\{main,test\})\/java\/)?/u;
-/** The test durations name each class of the split test tiers. */
+/** The files that record the seconds of test classes by name. */
 const TEST_DURATIONS: ReadonlySet<string> = new Set([
 	"server/application/integration-test-durations.json",
 	"server/application/database-test-durations.json",

@@ -3558,13 +3558,9 @@ void test("the CI outline has static names and one reusable level, including ski
 	for (const [index, name] of databaseWorkers.entries()) {
 		assert.equal(build.getIn(["jobs", name, "env", "DATABASE_SHARD"]), String(index + 1));
 		assert.equal(build.hasIn(["jobs", name, "continue-on-error"]), false);
-		assert.equal(
-			namedStep(build, ["jobs", name], "Run database contract tests").getIn([
-				"env",
-				"HEPHAESTUS_DATABASE_SHARD",
-			]),
-			`\${{ env.DATABASE_SHARD }}`,
-		);
+		const tests = namedStep(build, ["jobs", name], "Run database contract tests");
+		assert.equal(tests.has("continue-on-error"), false);
+		assert.equal(tests.getIn(["env", "HEPHAESTUS_DATABASE_SHARD"]), `\${{ env.DATABASE_SHARD }}`);
 	}
 	for (const [key, definition] of Object.entries(jobs)) {
 		const caller = asRecord(definition, key);
