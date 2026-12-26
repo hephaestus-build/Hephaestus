@@ -2623,8 +2623,8 @@ The feedback record and each copy can store a specific reason for a change.
 `PRACTICE_CHANGED` identifies a change to the question that the practice asks.
 `WORK_AND_PRACTICE_CHANGED` identifies both changes.
 
-The older code `REVIEWED_VERSION_CHANGED` does not identify what changed.
-The review history shows that the result was no longer current in that case.
+The code `REVIEWED_VERSION_CHANGED` can also mean that Hephaestus could not read the version.
+For this code, the review history says that Hephaestus could not confirm that the result still applied.
 
 The checks at egress read this server's copy of the work, which can miss a push.
 An example is a push event that waits in the inbox, or one that a restart lost.

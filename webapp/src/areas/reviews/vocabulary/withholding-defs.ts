@@ -34,7 +34,8 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		label: "Result out of date",
 		icon: HistoryIcon,
 		badgeVariant: "outline",
-		description: "The result no longer applied when Hephaestus checked the feedback.",
+		description:
+			"The practice changed, or Hephaestus could not confirm that the result still applied.",
 	},
 	POLICY: {
 		label: "Policy or settings",
@@ -143,7 +144,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
 	ISSUE_SNAPSHOT_CHANGED: "The issue changed before this feedback could be posted.",
 	REVIEWED_VERSION_CHANGED:
-		"The result behind this feedback was no longer current, so Hephaestus did not send it.",
+		"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
 	WORK_CHANGED: "The work changed before Hephaestus could send this feedback.",
 	PRACTICE_CHANGED: "The practice changed before Hephaestus could send this feedback.",
 	WORK_AND_PRACTICE_CHANGED:

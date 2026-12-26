@@ -372,7 +372,7 @@ export const WithheldWithoutASpecificChange = meta.story({
 		const events = history(await settledDrawerPanel());
 		await expect(
 			events.getAllByText(
-				"The result behind this feedback was no longer current, so Hephaestus did not send it.",
+				"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
 			),
 		).toHaveLength(1);
 		events.getByText("Summary withheld");

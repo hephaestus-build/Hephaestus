@@ -45,7 +45,7 @@ describe("why a review posted nothing on the work", () => {
 	});
 });
 
-describe("feedback that is no longer current", () => {
+describe("feedback withheld after a version check", () => {
 	it("keeps a change to the practice out of the filter for changes to the work", () => {
 		expect(reasonsInFamilies(["RESULT_OUTDATED"])).toEqual(
 			expect.arrayContaining([
@@ -60,7 +60,7 @@ describe("feedback that is no longer current", () => {
 
 	it("attributes no change to the work or practice without a specific reason", () => {
 		expect(withholdingReasonSentence("REVIEWED_VERSION_CHANGED")).toBe(
-			"The result behind this feedback was no longer current, so Hephaestus did not send it.",
+			"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
 		);
 	});
 });

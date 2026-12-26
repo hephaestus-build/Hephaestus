@@ -52,7 +52,7 @@ public enum FeedbackStopReason {
     WORK_COPY_OFF,
     BACKFILL_QUIET,
     RESULT_MARKED_INCORRECT,
-    /** The result is no longer current, but the available evidence does not establish a specific change. */
+    /** Hephaestus could not confirm that the result still applied. The reason can be a failed read. */
     REVIEWED_VERSION_CHANGED,
     WORK_CHANGED,
     PRACTICE_CHANGED,
