@@ -37,8 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The dispatch grant of one personal model call, in one transaction with its locks in a fixed order: the account's
- * person-data write fence and then its row, the attempt's lease, the instance settings row, then the frozen model and
- * its connection. The open usage row that it writes is the grant and the hold, and it commits before the call leaves.
+ * person-data write fence and then its row, the attempt's lease, the instance settings row, the frozen model and
+ * its connection, a reused usage row, then the personal budget. The open usage row that it writes is the grant and the hold, and it commits before the call leaves.
  * Which changes refuse the call, and the cutoff for each: docs/contributor/transactions.mdx § 6, Concurrent writers.
  */
 @Service
