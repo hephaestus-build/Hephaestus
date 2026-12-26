@@ -44,6 +44,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -129,8 +131,10 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, recipientAccountId, Membership.WorkspaceRole.MEMBER);
     }
 
-    @Test
-    void shouldKeepAThreadThatGetsAReplyBetweenTheTwoRetentionReads() {
+    // A reply can still arrive after the unlocked check and after the workspace lock, before the channel lock.
+    @ParameterizedTest
+    @ValueSource(strings = {"from slack_thread ", "ORDER BY id FOR SHARE"})
+    void shouldKeepAThreadThatGetsAReplyBetweenTheTwoRetentionReads(String pauseAfter) {
         long ws = workspace.getId();
         new SlackThreadTestSupport(jdbcTemplate).seedChannel(ws, "T1", "C1", "ACTIVE");
         Instant cutoff = Instant.ofEpochSecond(1_700_000_001);
@@ -144,8 +148,8 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         long inactive = insertThread("C1", other, other);
         insertMessage(other, other, before);
 
-        var outcome = meetings.meet(
-                Tx.stopping(() -> purger.purgeWorkspaceBefore(ws, cutoff), "from slack_thread "), Tx.running(() -> {
+        var outcome =
+                meetings.meet(Tx.stopping(() -> purger.purgeWorkspaceBefore(ws, cutoff), pauseAfter), Tx.running(() -> {
                     transactions.executeWithoutResult(status -> {
                         assertThat(channels.holdForWrite(ws, "C1")).isPresent();
                         insertMessage(tsOf(reply), root, reply);
