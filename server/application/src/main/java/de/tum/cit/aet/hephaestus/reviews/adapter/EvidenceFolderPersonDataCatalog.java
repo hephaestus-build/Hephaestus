@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
@@ -102,7 +103,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new PersonDataContributor() {
+                new PersonDataCatalog.Store() {
                     @Override
                     public String store() {
                         return "person_evidence_copy";
@@ -142,7 +143,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonEvidenceErasure, W
                         return clearErasedCopies(selection);
                     }
                 },
-                new PersonDataContributor() {
+                new PersonDataCatalog.Store() {
                     @Override
                     public String store() {
                         return "review_attempt_input";

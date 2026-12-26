@@ -1,12 +1,12 @@
-package de.tum.cit.aet.hephaestus.accounts.auth.spi;
+package de.tum.cit.aet.hephaestus.work.adapter;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Reads the work that the owner captured for a private review, also in a workspace that the owner left. */
-public interface AccountCapturedWorkExport {
+/** The versions of submitted work that the account can still retrieve. */
+public interface CapturedVersions {
     List<Version> versions(long accountId);
 
     /**
