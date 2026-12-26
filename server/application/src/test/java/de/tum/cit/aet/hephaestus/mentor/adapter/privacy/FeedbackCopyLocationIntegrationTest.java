@@ -116,7 +116,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
         long ws = result.getWorkspaceId();
         var review = result.getReviewId();
-        jdbc.update(
+        owner.update(
                 "INSERT INTO review_feedback(id, workspace_id, review_id, audience, state) VALUES (?, ?, ?, 'WORK', 'FEEDBACK')",
                 UUID.randomUUID(),
                 ws,
