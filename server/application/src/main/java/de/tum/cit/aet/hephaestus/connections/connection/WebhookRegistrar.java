@@ -481,7 +481,7 @@ public class WebhookRegistrar {
                 if (stopped != null) return stopped;
                 report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
                 conclude(null);
-                if (!syncFollows && endsGap()) problems.reportRestoredWebhooks(connectionId, workspaceId);
+                if (!syncFollows && endsGap()) problems.reportRestoredAccess(connection.fencingToken(), workspaceId);
                 return Outcome.COMPLETE;
             } finally {
                 discardWaiting();
