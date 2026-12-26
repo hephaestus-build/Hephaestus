@@ -57,13 +57,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## `@ui-sdk/core` 0.1.0-beta.25
+## `@ui-sdk/core` 0.1.0-beta.26
 
-Owned from: https://registry.npmjs.org/@ui-sdk/core/-/core-0.1.0-beta.25.tgz
-Package: pkg:npm/%40ui-sdk/core@0.1.0-beta.25
+Owned from: https://registry.npmjs.org/@ui-sdk/core/-/core-0.1.0-beta.26.tgz
+Package: pkg:npm/%40ui-sdk/core@0.1.0-beta.26
 License: Apache-2.0
 Changes: Keeps a drawer's content hidden while the drawer loads its sheet code, also when the drawer opens after its content binds.
-Files: ["@ui-sdk__core@0.1.0-beta.25.patch"]
+Files: ["@ui-sdk__core@0.1.0-beta.26.patch"]
 
 ### What changes and why
 
