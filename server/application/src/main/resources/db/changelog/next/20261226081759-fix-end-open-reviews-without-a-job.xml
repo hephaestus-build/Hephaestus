@@ -1,7 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798273079099-1" author="hephaestus">
-        <comment>An item review gets its job before commit. Only a scan can get a job later.</comment>
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists schemaName="public" tableName="review" columnName="id"/>
+            <columnExists schemaName="public" tableName="review" columnName="workspace_id"/>
+            <columnExists schemaName="public" tableName="review" columnName="kind"/>
+            <columnExists schemaName="public" tableName="review" columnName="status"/>
+            <columnExists schemaName="public" tableName="review" columnName="stop_reason"/>
+            <columnExists schemaName="public" tableName="review" columnName="completed_at"/>
+            <columnExists schemaName="public" tableName="review_job" columnName="workspace_id"/>
+            <columnExists schemaName="public" tableName="review_job" columnName="review_id"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="workspace_id"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="review_id"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="practice_id"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="state"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="reason"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="detail"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="attempted_at"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="staged_payload"/>
+            <columnExists schemaName="public" tableName="review_item" columnName="staged_attempt"/>
+            <columnExists schemaName="public" tableName="review_practice" columnName="workspace_id"/>
+            <columnExists schemaName="public" tableName="review_practice" columnName="review_id"/>
+            <columnExists schemaName="public" tableName="review_practice" columnName="practice_id"/>
+            <columnExists schemaName="public" tableName="review_practice" columnName="status"/>
+            <columnExists schemaName="public" tableName="review_practice" columnName="reason"/>
+            <columnExists schemaName="public" tableName="review_feedback" columnName="workspace_id"/>
+            <columnExists schemaName="public" tableName="review_feedback" columnName="review_id"/>
+            <columnExists schemaName="public" tableName="review_feedback" columnName="state"/>
+            <columnExists schemaName="public" tableName="review_feedback" columnName="reason"/>
+            <columnExists schemaName="public" tableName="review_feedback" columnName="changed_at"/>
+            <columnExists schemaName="public" tableName="mentor_event" columnName="workspace_id"/>
+            <columnExists schemaName="public" tableName="mentor_event" columnName="review_id"/>
+            <columnExists schemaName="public" tableName="mentor_event" columnName="kind"/>
+            <columnExists schemaName="public" tableName="mentor_event" columnName="disposition"/>
+            <columnExists schemaName="public" tableName="mentor_request" columnName="workspace_id"/>
+            <columnExists schemaName="public" tableName="mentor_request" columnName="review_id"/>
+            <columnExists schemaName="public" tableName="mentor_request" columnName="kind"/>
+            <columnExists schemaName="public" tableName="mentor_request" columnName="state"/>
+        </preConditions>
+        <comment>An open item review without a job cannot run or finish. An item review gets its job before the request commits. Only a scan can get a job later.</comment>
         <sql><![CDATA[
             WITH ended AS (
                 UPDATE public.review r
