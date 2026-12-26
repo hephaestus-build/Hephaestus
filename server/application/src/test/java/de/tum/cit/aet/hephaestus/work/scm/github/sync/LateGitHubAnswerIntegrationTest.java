@@ -78,7 +78,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;

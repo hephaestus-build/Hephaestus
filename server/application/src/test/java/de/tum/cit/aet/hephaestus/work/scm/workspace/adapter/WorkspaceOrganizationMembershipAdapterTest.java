@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
@@ -109,7 +108,6 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 roots,
                 new WorkspaceQueriesAdapter(
                         workspaceRepository,
-                        mock(RepositoryToMonitorRepository.class),
                         mock(ReviewScopeRepositoryRepository.class),
                         mock(WorkspaceQueryService.class)),
                 providerMembers,

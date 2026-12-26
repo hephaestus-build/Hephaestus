@@ -5,10 +5,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccount;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +21,8 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
@@ -26,6 +32,8 @@ class ConnectedRepositoriesAdapter implements ConnectedRepositories {
     private final WorkspaceScopeFilter scopeFilter;
     private final OrganizationService organizations;
     private final InstalledRepositories installed;
+    private final WorkspaceRoots workspaces;
+    private final RepositoryMonitorCommands commands;
 
     @Override
     public Set<Long> followedIds(long workspaceId) {
@@ -64,5 +72,12 @@ class ConnectedRepositoriesAdapter implements ConnectedRepositories {
             boolean storesProfile,
             List<FirstRepository> repositories) {
         installed.follow(installationId, account, workspaceId, storesProfile, repositories);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void followFirst(long workspaceId, boolean all, List<FirstSource.Repository> first) {
+        workspaces.selectRepositories(workspaceId, all ? RepositorySelection.ALL : RepositorySelection.SELECTED);
+        first.forEach(repository -> commands.add(workspaceId, repository.nameWithOwner(), repository.nativeId()));
     }
 }

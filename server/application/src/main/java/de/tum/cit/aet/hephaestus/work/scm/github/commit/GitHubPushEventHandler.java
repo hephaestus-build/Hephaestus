@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
+import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;

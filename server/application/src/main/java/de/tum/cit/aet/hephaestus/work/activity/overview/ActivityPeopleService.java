@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
 import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.time.Clock;
 import java.util.ArrayDeque;

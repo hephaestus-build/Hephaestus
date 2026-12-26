@@ -25732,11 +25732,6 @@ export const WorkspaceOnboardingSchema = {
 		workspaceName: {
 			type: "string",
 		},
-		workspaceSetupOpen: {
-			type: "boolean",
-			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
-		},
 	},
 	required: ["aiOptions", "enabled", "getStartedHidden", "links", "needsSetup", "workspaceName"],
 } as const;
@@ -25942,6 +25937,17 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceSetupSchema = {
+	type: "object",
+	properties: {
+		open: {
+			type: "boolean",
+			description:
+				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
+		},
+	},
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {

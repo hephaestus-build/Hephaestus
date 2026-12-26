@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class AccountLoginLookupArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> ALLOWED_CALLERS = Set.of(
-            "de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceContextResolverAdapter",
+            "de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter",
             "de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle");
 
     @Test
