@@ -230,11 +230,15 @@ class ReviewAttemptCustodyTest extends BaseUnitTest {
 
     private static AgentRunFacts leased(int epoch) {
         return new AgentRunFacts(
+                UUID.randomUUID(),
                 AgentRunKind.REVIEW,
                 AgentRunBand.BACKGROUND,
                 "review:1",
                 AgentRunState.LEASED,
                 epoch,
+                0,
+                Instant.EPOCH,
+                null,
                 null,
                 Instant.EPOCH,
                 Instant.EPOCH);

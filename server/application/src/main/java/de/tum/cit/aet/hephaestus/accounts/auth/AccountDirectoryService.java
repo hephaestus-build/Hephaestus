@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings;
@@ -43,8 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
 public class AccountDirectoryService
-        implements AccountAiChoiceExport,
-                AccountDirectory,
+        implements AccountDirectory,
                 AccountIssuanceHolds,
                 AccountStandings,
                 CommittedConsentQuery,
@@ -197,12 +195,11 @@ public class AccountDirectoryService
         return refs;
     }
 
-    @Override
     @Transactional(readOnly = true)
-    public AccountAiChoiceExport.@Nullable Choice choice(long accountId) {
+    public @Nullable Choice choice(long accountId) {
         return accounts.findById(accountId)
                 .filter(account -> account.getAiChoice() != null)
-                .map(account -> new AccountAiChoiceExport.Choice(
+                .map(account -> new Choice(
                         Objects.requireNonNull(account.getAiChoice()).name(),
                         Objects.requireNonNull(account.getAiChoiceAt()),
                         account.getAiChoiceWording()))
@@ -277,4 +274,8 @@ public class AccountDirectoryService
                 account.getAiChoiceAt(),
                 account.isFeedbackDeliveryEnabled());
     }
+
+    /** @param wordingVersion the version of the wording that the person saw; {@code null} when it was not recorded */
+    public record Choice(
+            String aiChoice, Instant updatedAt, @Nullable String wordingVersion) {}
 }

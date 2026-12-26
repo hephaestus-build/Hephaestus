@@ -646,8 +646,8 @@ public class ReviewIntegrationData {
         }
         var job = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at)
-            VALUES(:id,:review,:ws,'QUEUED',:run,'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now())
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at)
+            VALUES(:id,:review,:ws,'QUEUED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now())
             """)
                 .param("id", job)
                 .param("run", RuntimeJobTestData.insertRun(jdbc, s.workspace().getId(), review.getId(), "QUEUED", 3))
@@ -785,8 +785,8 @@ public class ReviewIntegrationData {
     public UUID job(Result result, @Nullable Instant availableAt, int attempt) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)
-            VALUES(:id,:review,:ws,'COMPLETED',:run,'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:at,:at)
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)
+            VALUES(:id,:review,:ws,'COMPLETED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:at,:at)
             """)
                 .param("id", id)
                 .param(
@@ -822,8 +822,8 @@ public class ReviewIntegrationData {
                     .param("run", run)
                     .update();
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)
-            VALUES(:id,:review,:ws,:status,:run,'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:started)
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)
+            VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:started)
             """)
                 .param("id", id)
                 .param("run", run)

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -76,7 +77,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     private final Map<UUID, List<ReviewAssignmentQuery.Retained>> attribution = new HashMap<>();
 
     private void listed(ReviewJob... retained) {
-        when(jobs.recent(eq(1L), any(), any()))
+        when(jobs.recent(eq(1L), any(), anyInt()))
                 .thenReturn(Arrays.stream(retained)
                         .map(ReviewAttemptsContentSourceTest::attempt)
                         .toList());
@@ -100,7 +101,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 job.getStatus(),
                 job.getAttempt(),
                 job.getProcessingStatus(),
-                job.getAvailableAt(),
+                job.getSubmittedAt(),
                 job.getStartedAt(),
                 job.getCompletedAt(),
                 job.getInput());
@@ -371,7 +372,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldAnswerOnlyItsOwnItemPathsAndSayNotFoundForWorkWithoutAttempts() {
-        when(jobs.recent(eq(1L), any(), any())).thenReturn(List.of());
+        when(jobs.recent(eq(1L), any(), anyInt())).thenReturn(List.of());
         var attempts = new ReviewAttemptsContentSource(
                 jobs, assignments, assessments, List.of(), labels, items, new JsonMapper());
 

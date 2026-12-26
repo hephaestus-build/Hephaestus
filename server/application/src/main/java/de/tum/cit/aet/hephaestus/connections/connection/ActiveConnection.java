@@ -1,0 +1,82 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
+
+/**
+ * The active GitHub or GitLab connection of a workspace, from one read of its row. It never holds a credential.
+ *
+ * @param fencingToken      the number of the connection. A write that follows a provider call checks it
+ * @param version           changes with every change of the connection, also with one of its settings. A write compares
+ *                          it with {@link LockedConnection#version} when the fencing token alone does not decide
+ * @param authMode          how the requests of the workspace sign in
+ * @param serverUrl         the server as the connection stores it
+ * @param providerAccountId the account at the provider that the connection stands for
+ * @param since             when it last became active; null when no record names the time
+ * @param problems          what is wrong with it now
+ * @param facts             what only its tool has; null when it has nothing, as for a connection to GitHub with a token
+ */
+@SourceControlContract
+@NamedInterface(name = "connection", propagate = false)
+public record ActiveConnection(
+        ConnectionFencingToken fencingToken,
+        long version,
+        AuthMode authMode,
+        String serverUrl,
+        @Nullable String providerAccountId,
+        @Nullable Instant since,
+        Set<ConnectionProblemType> problems,
+        @Nullable ToolFacts facts) {
+    public long connectionId() {
+        return fencingToken.connectionId();
+    }
+
+    public IntegrationKind kind() {
+        return fencingToken.kind();
+    }
+
+    /** What {@link #serverUrl} is compared by. Null when it names no comparable server. */
+    public @Nullable String origin() {
+        return ScmOrigin.of(serverUrl).orElse(null);
+    }
+
+    /** Whether the connection reads from the server at {@code url}. False when either names no comparable server. */
+    public boolean isAt(@Nullable String url) {
+        return ScmOrigin.same(serverUrl, url);
+    }
+
+    public boolean has(ConnectionProblemType problem) {
+        return problems.contains(problem);
+    }
+
+    /** The facts that one tool has and the other does not. */
+    @NamedInterface(name = "connection", propagate = false)
+    public sealed interface ToolFacts {}
+
+    /** @param installationId the installation of the App that the requests act for */
+    @NamedInterface(name = "connection", propagate = false)
+    public record InstallationFacts(long installationId) implements ToolFacts {
+        /** Empty for a connection without an installation. */
+        public static Optional<Long> installationOf(ActiveConnection connection) {
+            return connection.facts() instanceof InstallationFacts(long installationId)
+                    ? Optional.of(installationId)
+                    : Optional.empty();
+        }
+    }
+
+    /** @param groupId the native ID of the connected group */
+    @NamedInterface(name = "connection", propagate = false)
+    public record GroupFacts(long groupId) implements ToolFacts {
+        /** Empty for a connection without a group. */
+        public static Optional<Long> groupOf(ActiveConnection connection) {
+            return connection.facts() instanceof GroupFacts(long groupId) ? Optional.of(groupId) : Optional.empty();
+        }
+    }
+}

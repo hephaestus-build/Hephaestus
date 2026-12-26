@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
@@ -168,9 +169,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabHeadPipeline;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -213,6 +218,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -5326,6 +5332,38 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
+    void shouldNotSayThatNoReviewStartedWhenTheSameCommandNoteArrivesTwiceAtOnce() throws Exception {
+        var prepared = prepare(IdentityProviderType.GITLAB, false);
+        var author = Objects.requireNonNull(transactions.execute(ignored -> users.findById(
+                        Objects.requireNonNull(pulls.findById(Objects.requireNonNull(
+                                                prepared.item().sourceId()))
+                                        .orElseThrow()
+                                        .getAuthor())
+                                .getId())
+                .orElseThrow()));
+        long noteId = nativeId();
+        var together = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var deliveries = new ArrayList<Future<?>>();
+            for (int delivery = 0; delivery < 2; delivery++) {
+                deliveries.add(executor.submit(() -> {
+                    together.await(10, TimeUnit.SECONDS);
+                    command(prepared, author, noteId, "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc");
+                    return null;
+                }));
+            }
+            for (var delivery : deliveries) delivery.get(60, TimeUnit.SECONDS);
+        }
+
+        assertThat(itemReviews(prepared)).hasSize(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'",
+                        Integer.class,
+                        prepared.item().workspaceId()))
+                .isZero();
+    }
+
+    @Test
     void shouldStartNoReviewWhenACommenterHasNoStandingOnTheWork() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var provider = providers
@@ -5399,6 +5437,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void command(Prepared prepared, User commenter, long noteId) {
+        command(prepared, commenter, noteId, null);
+    }
+
+    private void command(Prepared prepared, User commenter, long noteId, @Nullable String address) {
         transactions.executeWithoutResult(ignored -> publisher.publishEvent(new BotCommandReceivedEvent(
                 IntegrationKind.GITLAB,
                 prepared.item().workspaceId(),
@@ -5406,7 +5448,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 providerId(commenter),
                 commenter.getNativeId(),
                 noteId,
-                null)));
+                address)));
     }
 
     private long account(User user) {
@@ -6584,6 +6626,531 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             assertThat(events.findById(merged).orElseThrow().getState())
                     .isNotIn(ItemEventState.RECORDED, ItemEventState.WAITING);
             assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WAITING);
+        }
+    }
+
+    /** What a sync or the backfill finds is judged by when it happened at the provider, not by when it was read. */
+    @Nested
+    class WorkFoundByASync {
+        private static final List<ItemEventName> EVERY_EVENT = List.of(
+                ScmItemEvents.PULL_REQUEST_READY,
+                ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
+                ScmItemEvents.PULL_REQUEST_EDITED,
+                ScmItemEvents.PULL_REQUEST_CLOSED,
+                ScmItemEvents.PULL_REQUEST_MERGED);
+
+        @Autowired
+        GitLabMergeRequestProcessor mergeRequestProcessor;
+
+        @Autowired
+        GitHubIssueProcessor gitHubIssues;
+
+        @Autowired
+        GitLabIssueProcessor gitLabIssues;
+
+        @Autowired
+        ProviderEventConsumerProperties inbox;
+
+        @ParameterizedTest
+        @EnumSource(
+                value = IdentityProviderType.class,
+                names = {"GITHUB", "GITLAB"})
+        void shouldReviewNothingWhenAFirstSyncFindsAnOldOpenPullRequest(IdentityProviderType type) {
+            var known = prepare(type, false);
+            var old = Found.open(ago(Duration.ofDays(90)));
+
+            sync(type, known, old);
+            sync(type, known, old);
+
+            assertExpired(known, old, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertThat(reviewsOf(known)).isZero();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = IdentityProviderType.class,
+                names = {"GITHUB", "GITLAB"})
+        void shouldTakeTheLimitOfLateWebhooksWhenASyncFindsAPullRequest(IdentityProviderType type) {
+            var known = prepare(type, false);
+            var limit = inbox.retry().transientWindow();
+            var outside = Found.open(ago(limit.plusMinutes(5)));
+            var inside = Found.open(ago(limit.minusMinutes(5)));
+
+            sync(type, known, outside);
+            assertExpired(known, outside, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertThat(reviewsOf(known)).isZero();
+
+            sync(type, known, inside);
+            sync(type, known, inside);
+            assertStarted(known, inside, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertThat(reviewsOf(known)).isOne();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = IdentityProviderType.class,
+                names = {"GITHUB", "GITLAB"})
+        void shouldTreatWorkAsOldWhenTheProviderGivesNoTimeOfIt(IdentityProviderType type) {
+            var known = prepare(type, false);
+            var undated = new Found(nativeId(), "open", null, ago(Duration.ofHours(1)), null, null, "d".repeat(40));
+
+            sync(type, known, undated);
+
+            assertExpired(known, undated, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertThat(reviewsOf(known)).isZero();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = IdentityProviderType.class,
+                names = {"GITHUB", "GITLAB"})
+        void shouldReviewOnlyTheRecentEndWhenASyncFirstFindsOldWorkThatEnded(IdentityProviderType type) {
+            var known = prepare(type, false, Map.of(), false, EVERY_EVENT);
+            var created = ago(Duration.ofDays(90));
+            var longAgo = ago(Duration.ofDays(80));
+            var today = ago(Duration.ofHours(1));
+            var mergedLongAgo = Found.merged(created, longAgo);
+            var closedLongAgo = Found.closed(created, longAgo);
+
+            sync(type, known, mergedLongAgo);
+            sync(type, known, closedLongAgo);
+            assertExpired(known, mergedLongAgo, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertExpired(known, mergedLongAgo, ScmItemEvents.PULL_REQUEST_MERGED);
+            assertExpired(known, closedLongAgo, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertExpired(known, closedLongAgo, ScmItemEvents.PULL_REQUEST_CLOSED);
+            assertThat(reviewsOf(known)).isZero();
+
+            var mergedToday = Found.merged(created, today);
+            var closedToday = Found.closed(created, today);
+            sync(type, known, mergedToday);
+            sync(type, known, closedToday);
+            assertExpired(known, mergedToday, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertStarted(known, mergedToday, ScmItemEvents.PULL_REQUEST_MERGED);
+            assertExpired(known, closedToday, ScmItemEvents.PULL_REQUEST_OPENED);
+            assertStarted(known, closedToday, ScmItemEvents.PULL_REQUEST_CLOSED);
+            assertThat(reviewsOf(known)).isEqualTo(2);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "GITHUB, scm.pull_request.edited",
+            "GITLAB, scm.pull_request.synchronized",
+        })
+        void shouldReviewACommitPushedTodayWhenASyncFindsItOnOldOpenWork(IdentityProviderType type, String pushed) {
+            // One event only: the edit that a push also records at the same head selects no practice.
+            var name = new ItemEventName(pushed);
+            var known = prepare(type, false, Map.of(), false, List.of(name));
+            var old = Found.open(ago(Duration.ofDays(90)));
+            sync(type, known, old);
+
+            sync(type, known, old.pushed("e".repeat(40), ago(Duration.ofDays(2))));
+            assertExpired(known, old, name);
+            assertThat(reviewsOf(known)).isZero();
+
+            sync(type, known, old.pushed("f".repeat(40), ago(Duration.ofHours(1))));
+            // The push joins the edit of the same head in one window, so either of them can carry the review.
+            assertThat(occasions(known, old, name))
+                    .extracting(occasion -> occasion.get("state") + " " + occasion.get("reason"))
+                    .hasSize(2)
+                    .containsOnlyOnce("EXPIRED PENDING_DEADLINE_EXCEEDED")
+                    .containsAnyOf("STARTED null", "WITHHELD COALESCED");
+            assertThat(reviewsOf(known)).isOne();
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = IdentityProviderType.class,
+                names = {"GITHUB", "GITLAB"})
+        void shouldExpireOldIssuesAndKeepNewActivityWhenASyncFindsThem(IdentityProviderType type) {
+            var known = prepare(type, false);
+            var old = Found.open(ago(Duration.ofDays(90)));
+            var closed = Found.closed(ago(Duration.ofDays(90)), ago(Duration.ofDays(80)));
+            var recent = Found.open(ago(Duration.ofHours(1)));
+
+            syncIssue(type, known, old, "Old issue");
+            syncIssue(type, known, closed, "Closed issue");
+            syncIssue(type, known, recent, "New issue");
+            assertExpired(known, old, ScmItemEvents.ISSUE_OPENED);
+            assertExpired(known, closed, ScmItemEvents.ISSUE_OPENED);
+            assertExpired(known, closed, ScmItemEvents.ISSUE_CLOSED);
+            assertThat(states(known, recent, ScmItemEvents.ISSUE_OPENED))
+                    .singleElement()
+                    .isNotEqualTo("EXPIRED");
+
+            syncIssue(type, known, old.pushed("", ago(Duration.ofHours(1))), "Old issue, edited today");
+            assertThat(states(known, old, ScmItemEvents.ISSUE_UPDATED))
+                    .singleElement()
+                    .isNotEqualTo("EXPIRED");
+        }
+
+        @ParameterizedTest
+        @EnumSource(
+                value = IdentityProviderType.class,
+                names = {"GITHUB", "GITLAB"})
+        void shouldStartNothingWhenAFirstSyncFindsAnOldIssueWithACommentOfToday(IdentityProviderType type) {
+            var known = prepare(type, false);
+            var commented = Found.open(ago(Duration.ofDays(90))).pushed("", ago(Duration.ofHours(1)));
+
+            syncIssue(type, known, commented, "Old issue, commented today");
+
+            assertExpired(known, commented, ScmItemEvents.ISSUE_OPENED);
+        }
+
+        /** Every other time of the pull request says the opposite, so only the act's own time gives the answer. */
+        @ParameterizedTest
+        @CsvSource({
+            "scm.pull_request.opened, false",
+            "scm.pull_request.opened, true",
+            "scm.pull_request.ready, false",
+            "scm.pull_request.ready, true",
+            "scm.pull_request.synchronized, false",
+            "scm.pull_request.synchronized, true",
+            "scm.pull_request.edited, false",
+            "scm.pull_request.edited, true",
+            "scm.pull_request.closed, false",
+            "scm.pull_request.closed, true",
+            "scm.pull_request.merged, false",
+            "scm.pull_request.merged, true",
+        })
+        void shouldMeasureEachEventByTheTimeOfItsOwnActWhenASyncReportsIt(String event, boolean old) {
+            var prepared = prepare(IdentityProviderType.GITHUB, false, Map.of(), false, EVERY_EVENT);
+            var name = new ItemEventName(event);
+            var acted = ago(Duration.ofHours(old ? 7 : 1));
+            var other = ago(Duration.ofHours(old ? 1 : 7));
+            var context = syncContext(prepared);
+            transactions.executeWithoutResult(ignored -> {
+                var pull = pulls.findById(Objects.requireNonNull(prepared.item().sourceId()))
+                        .orElseThrow();
+                boolean ended = name.equals(ScmItemEvents.PULL_REQUEST_CLOSED)
+                        || name.equals(ScmItemEvents.PULL_REQUEST_MERGED);
+                pull.setCreatedAt(name.equals(ScmItemEvents.PULL_REQUEST_OPENED) ? acted : other);
+                pull.setClosedAt(name.equals(ScmItemEvents.PULL_REQUEST_CLOSED) ? acted : other);
+                pull.setMergedAt(name.equals(ScmItemEvents.PULL_REQUEST_MERGED) ? acted : other);
+                pull.setUpdatedAt(ended || name.equals(ScmItemEvents.PULL_REQUEST_OPENED) ? other : acted);
+                var data = ScmEventPayload.PullRequestData.from(pull);
+                publisher.publishEvent(
+                        switch (event) {
+                            case "scm.pull_request.opened" -> new ScmDomainEvent.PullRequestCreated(data, context);
+                            case "scm.pull_request.ready" -> new ScmDomainEvent.PullRequestReady(data, context);
+                            case "scm.pull_request.synchronized" ->
+                                new ScmDomainEvent.PullRequestSynchronized(data, context);
+                            case "scm.pull_request.edited" ->
+                                new ScmDomainEvent.PullRequestUpdated(data, Set.of("title"), context);
+                            case "scm.pull_request.closed" ->
+                                new ScmDomainEvent.PullRequestClosed(data, false, context);
+                            default -> new ScmDomainEvent.PullRequestMerged(data, context);
+                        });
+            });
+
+            assertExpiredOnlyWhen(old, occasion(prepared, name));
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldMeasureTheChecksByTheEndOfTheirLastRunWhenASyncReadsThem(boolean old) {
+            var prepared = prepare(IdentityProviderType.GITHUB, false);
+            var readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+            var context = Objects.requireNonNull(transactions.execute(ignored -> ProcessingContext.forSync(
+                    prepared.item().workspaceId(), repositoryOf(prepared), IdentityProviderType.GITHUB)));
+            long repositoryId = Objects.requireNonNull(context.repository()).getId();
+            String head = storedHead(prepared);
+
+            checkRuns.observe(
+                    repositoryId,
+                    settled(
+                            head,
+                            List.of(
+                                    checkRun("lint", "success", ago(Duration.ofHours(9))),
+                                    checkRun("build", "success", ago(Duration.ofHours(old ? 7 : 1)))),
+                            readAt),
+                    context,
+                    EventAttempt.none());
+
+            assertExpiredOnlyWhen(old, occasion(prepared, ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"1, false", "7, true", ", true"})
+        void shouldMeasureASubmittedReviewByItsSubmissionWhenASyncReportsIt(@Nullable Integer hoursAgo, boolean old) {
+            var prepared = prepare(IdentityProviderType.GITHUB, true);
+            var context = syncContext(prepared);
+            transactions.executeWithoutResult(ignored -> {
+                var review = providerReviews
+                        .findById(Objects.requireNonNull(prepared.item().sourceId()))
+                        .orElseThrow();
+                review.setSubmittedAt(hoursAgo == null ? null : ago(Duration.ofHours(hoursAgo)));
+                publisher.publishEvent(new ScmDomainEvent.ReviewSubmitted(
+                        ScmEventPayload.ReviewData.from(review).orElseThrow(), context));
+            });
+
+            assertExpiredOnlyWhen(old, onlyEvent(prepared));
+            assertThat(reviewsOf(prepared)).isEqualTo(old ? 0 : 1);
+        }
+
+        private EventContext syncContext(Prepared prepared) {
+            return EventContext.forSync(
+                    prepared.item().workspaceId(), null, IdentityProviderType.GITHUB, Instant.now());
+        }
+
+        private void assertExpiredOnlyWhen(boolean old, ItemEvent occasion) {
+            if (old) {
+                assertThat(occasion.getState()).isEqualTo(ItemEventState.EXPIRED);
+                assertThat(occasion.getReason()).isEqualTo(ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
+            } else {
+                assertThat(occasion.getState()).isNotEqualTo(ItemEventState.EXPIRED);
+            }
+        }
+
+        private void assertExpired(Prepared known, Found found, ItemEventName name) {
+            assertThat(occasions(known, found, name))
+                    .singleElement()
+                    .satisfies(occasion -> assertThat(occasion)
+                            .containsEntry("state", "EXPIRED")
+                            .containsEntry("reason", "PENDING_DEADLINE_EXCEEDED"));
+        }
+
+        private void assertStarted(Prepared known, Found found, ItemEventName name) {
+            assertThat(states(known, found, name)).containsExactly("STARTED");
+        }
+
+        private List<String> states(Prepared known, Found found, ItemEventName name) {
+            return occasions(known, found, name).stream()
+                    .map(occasion -> String.valueOf(occasion.get("state")))
+                    .toList();
+        }
+
+        private List<Map<String, @Nullable Object>> occasions(Prepared known, Found found, ItemEventName name) {
+            return jdbc.queryForList(
+                    "SELECT e.state, e.reason FROM item_event e"
+                            + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
+                            + " JOIN issue w ON w.id = i.source_id"
+                            + " WHERE e.workspace_id = ? AND w.native_id = ? AND e.name = ?",
+                    known.item().workspaceId(),
+                    found.nativeId(),
+                    name.value());
+        }
+
+        private long reviewsOf(Prepared known) {
+            return Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT count(*) FROM review WHERE workspace_id = ?",
+                    Long.class,
+                    known.item().workspaceId()));
+        }
+
+        private Repository repositoryOf(Prepared known) {
+            var pull = pulls.findById(Objects.requireNonNull(known.item().sourceId()))
+                    .orElseThrow();
+            return repositories
+                    .findById(Objects.requireNonNull(pull.getRepository()).getId())
+                    .orElseThrow();
+        }
+
+        private User authorOf(Prepared known) {
+            var pull = pulls.findById(Objects.requireNonNull(known.item().sourceId()))
+                    .orElseThrow();
+            return users.findById(Objects.requireNonNull(pull.getAuthor()).getId())
+                    .orElseThrow();
+        }
+
+        /** Reads one page with this pull request, as the first sync and the backfill both do. */
+        private void sync(IdentityProviderType type, Prepared known, Found found) {
+            transactions.executeWithoutResult(ignored -> {
+                var context = ProcessingContext.forSync(known.item().workspaceId(), repositoryOf(known), type);
+                if (type == IdentityProviderType.GITHUB)
+                    pullRequestProcessor.process(gitHubPage(authorOf(known), found), context);
+                else mergeRequestProcessor.processFromSync(gitLabPage(authorOf(known), found), context);
+            });
+        }
+
+        private void syncIssue(IdentityProviderType type, Prepared known, Found found, String title) {
+            transactions.executeWithoutResult(ignored -> {
+                var author = authorOf(known);
+                var context = ProcessingContext.forSync(known.item().workspaceId(), repositoryOf(known), type);
+                if (type == IdentityProviderType.GITHUB) {
+                    gitHubIssues.process(
+                            new JsonMapper()
+                                    .readValue(
+                                            """
+                                            {"id": %d, "node_id": "I_%d", "number": %d, "title": "%s", "body": "Words",
+                                             "state": "%s", "html_url": "https://github.com/found/issues/%d",
+                                             "created_at": %s, "updated_at": %s, "closed_at": %s, "locked": false,
+                                             "user": {"id": %d, "login": "%s", "type": "User"}}
+                                            """.formatted(
+                                                            found.nativeId(),
+                                                            found.nativeId(),
+                                                            found.number(),
+                                                            title,
+                                                            found.state(),
+                                                            found.number(),
+                                                            json(found.createdAt()),
+                                                            json(found.updatedAt()),
+                                                            json(found.closedAt()),
+                                                            author.getNativeId(),
+                                                            author.getLogin()),
+                                            GitHubIssueDTO.class),
+                            context);
+                } else {
+                    gitLabIssues.processFromSync(
+                            new GitLabIssueProcessor.SyncIssueData(
+                                    "gid://gitlab/Issue/" + found.nativeId(),
+                                    Integer.toString(found.number()),
+                                    title,
+                                    "Words",
+                                    found.gitLabState(),
+                                    false,
+                                    "https://gitlab.example.test/found/-/issues/" + found.number(),
+                                    text(found.createdAt()),
+                                    text(found.updatedAt()),
+                                    text(found.closedAt()),
+                                    "gid://gitlab/User/" + author.getNativeId(),
+                                    author.getLogin(),
+                                    author.getLogin(),
+                                    null,
+                                    null,
+                                    false,
+                                    0,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    null),
+                            context);
+                }
+            });
+        }
+
+        private GitHubPullRequestDTO gitHubPage(User author, Found found) {
+            return new JsonMapper()
+                    .readValue(
+                            """
+                            {"id": %d, "node_id": "PR_%d", "number": %d, "title": "Found work", "body": "Words",
+                             "state": "%s", "html_url": "https://github.com/found/pull/%d",
+                             "created_at": %s, "updated_at": %s, "closed_at": %s, "merged_at": %s,
+                             "draft": false, "merged": %b, "locked": false, "commits": 1, "additions": 0,
+                             "deletions": 0, "changed_files": 0, "comments": 0, "review_comments": 0,
+                             "maintainerCanModify": false,
+                             "user": {"id": %d, "login": "%s", "type": "User"},
+                             "head": {"ref": "found", "sha": "%s"}, "base": {"ref": "main", "sha": "%s"}}
+                            """.formatted(
+                                            found.nativeId(),
+                                            found.nativeId(),
+                                            found.number(),
+                                            found.state(),
+                                            found.number(),
+                                            json(found.createdAt()),
+                                            json(found.updatedAt()),
+                                            json(found.closedAt()),
+                                            json(found.mergedAt()),
+                                            found.mergedAt() != null,
+                                            author.getNativeId(),
+                                            author.getLogin(),
+                                            found.head(),
+                                            "a".repeat(40)),
+                            GitHubPullRequestDTO.class);
+        }
+
+        private GitLabMergeRequestProcessor.SyncMergeRequestData gitLabPage(User author, Found found) {
+            boolean merged = found.mergedAt() != null;
+            String user = "gid://gitlab/User/" + author.getNativeId();
+            return new GitLabMergeRequestProcessor.SyncMergeRequestData(
+                    "gid://gitlab/MergeRequest/" + found.nativeId(),
+                    Integer.toString(found.number()),
+                    "Found work",
+                    "Words",
+                    found.gitLabState(),
+                    false,
+                    true,
+                    "MERGEABLE",
+                    false,
+                    "https://gitlab.example.test/found/-/merge_requests/" + found.number(),
+                    text(found.createdAt()),
+                    text(found.updatedAt()),
+                    text(found.closedAt()),
+                    text(found.mergedAt()),
+                    1,
+                    0,
+                    0,
+                    0,
+                    "found",
+                    "main",
+                    found.head(),
+                    "a".repeat(40),
+                    merged ? "9".repeat(40) : null,
+                    false,
+                    0,
+                    user,
+                    author.getLogin(),
+                    author.getLogin(),
+                    null,
+                    null,
+                    null,
+                    false,
+                    merged ? user : null,
+                    merged ? author.getLogin() : null,
+                    merged ? author.getLogin() : null,
+                    null,
+                    null,
+                    null,
+                    merged ? false : null,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    null,
+                    GitLabHeadPipeline.NO_PIPELINE,
+                    List.of(),
+                    null);
+        }
+
+        private static Instant ago(Duration age) {
+            return Instant.now().minus(age).truncatedTo(ChronoUnit.SECONDS);
+        }
+
+        private static String json(@Nullable Instant at) {
+            return at == null ? "null" : '"' + at.toString() + '"';
+        }
+
+        private static @Nullable String text(@Nullable Instant at) {
+            return at == null ? null : at.toString();
+        }
+    }
+
+    /** Work that a page of the provider lists, in the words of GitHub. */
+    private record Found(
+            long nativeId,
+            String state,
+            @Nullable Instant createdAt,
+            Instant updatedAt,
+            @Nullable Instant closedAt,
+            @Nullable Instant mergedAt,
+            String head) {
+        static Found open(Instant createdAt) {
+            return new Found(
+                    ScmEventReviewIntegrationTest.nativeId(), "open", createdAt, createdAt, null, null, "d".repeat(40));
+        }
+
+        static Found closed(Instant createdAt, Instant at) {
+            return new Found(
+                    ScmEventReviewIntegrationTest.nativeId(), "closed", createdAt, at, at, null, "d".repeat(40));
+        }
+
+        static Found merged(Instant createdAt, Instant at) {
+            return new Found(ScmEventReviewIntegrationTest.nativeId(), "closed", createdAt, at, at, at, "d".repeat(40));
+        }
+
+        Found pushed(String newHead, Instant at) {
+            return new Found(nativeId, state, createdAt, at, closedAt, mergedAt, newHead);
+        }
+
+        /** One number for each native ID, clear of the numbers that the fixtures use. */
+        int number() {
+            return 1_000 + (int) (nativeId % 1_000_000);
+        }
+
+        String gitLabState() {
+            if (mergedAt != null) return "merged";
+            return state.equals("open") ? "opened" : "closed";
         }
     }
 

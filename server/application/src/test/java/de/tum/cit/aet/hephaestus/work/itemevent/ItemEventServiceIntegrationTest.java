@@ -360,7 +360,8 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                sourceKey);
+                sourceKey,
+                null);
     }
 
     private long rows(ItemEventInput base, String name) {

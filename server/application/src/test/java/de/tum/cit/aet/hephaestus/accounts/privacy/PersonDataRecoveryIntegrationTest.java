@@ -2604,7 +2604,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(selection.rows())
                 .singleElement()
                 .satisfies(row -> assertThat(row.columns().get("id")).isEqualTo(target.toString()));
-        assertThat(store.export(selection, person)).hasSize(1);
+        assertThat(PersonDataBundles.records(store, selection, person)).hasSize(1);
         assertThat(store.erase(selection, person)).isEqualTo(1);
         assertThat(jdbc.queryForList(
                         "SELECT id FROM event_publication WHERE id IN (?,?)", UUID.class, target, unrelated))
@@ -3187,7 +3187,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     private record ReplyStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     /** The reply store: one row for each of Hephaestus's replies that the erasure deletes, added after admission. */
-    private static final class FrozenReplies implements PersonDataContributor {
+    private static final class FrozenReplies implements PersonDataCatalog.Store {
         private final List<ScopedReply> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
 
@@ -3254,7 +3254,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
      * marks a copy unresolved, the store refuses as a copy whose provider write nothing settled does.
      */
-    private static final class GrowingStore implements PersonDataContributor {
+    private static final class GrowingStore implements PersonDataCatalog.Store {
         static final String UNRESOLVED_COPY = "Copy 1: unresolved provider write. Check its delivery.";
         static final String UNRESOLVED_REASON = "Copy 1 has an unresolved provider write.";
 

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
@@ -92,6 +93,9 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
             }
 
             @Override
+            public void holdOwner(ActionRef action) {}
+
+            @Override
             public ActionVariants variants() {
                 return ActionVariants.one(ActionTestSupport.Untyped.class);
             }
@@ -168,7 +172,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         var contributor = catalog.contributors().getFirst();
         var selected = contributor.select(scope);
 
-        var exported = contributor.export(selected, scope);
+        var exported = PersonDataBundles.records(contributor, selected, scope);
 
         assertThat(exported).hasSize(1);
         assertThat(exported.getFirst().toString()).contains(id.toString(), recipient.subject());
@@ -284,7 +288,7 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
         var contributor = catalog.contributors().getFirst();
         var selected = contributor.select(scope);
 
-        var exported = contributor.export(selected, scope);
+        var exported = PersonDataBundles.records(contributor, selected, scope);
 
         assertThat(exportedRow(exported, own).has("payload")).isTrue();
         var nativeRow = exportedRow(exported, natives);

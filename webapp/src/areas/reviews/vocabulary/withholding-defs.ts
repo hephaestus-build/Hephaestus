@@ -1,5 +1,6 @@
 import {
 	ArchiveIcon,
+	HistoryIcon,
 	BrushCleaningIcon,
 	CircleSlashIcon,
 	EyeOffIcon,
@@ -11,6 +12,7 @@ import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 export type WithholdingReason = NonNullable<ReviewFeedback["stopReason"]>;
 export type WithholdingFamily =
 	| "WORK_MOVED_ON"
+	| "RESULT_OUTDATED"
 	| "POLICY"
 	| "NOT_SHOWN"
 	| "ADMIN_CORRECTION"
@@ -27,6 +29,13 @@ export const WITHHOLDING_FAMILY_DEFS: StatusDefs<WithholdingFamily> = {
 		icon: ArchiveIcon,
 		badgeVariant: "outline",
 		description: "The pull request, issue or document had moved past the point of being told.",
+	},
+	RESULT_OUTDATED: {
+		label: "Result out of date",
+		icon: HistoryIcon,
+		badgeVariant: "outline",
+		description:
+			"The practice changed, or Hephaestus could not confirm that the result still applied.",
 	},
 	POLICY: {
 		label: "Policy or settings",
@@ -67,7 +76,10 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	ITEM_MERGED: "WORK_MOVED_ON",
 	ITEM_STATE_INELIGIBLE: "WORK_MOVED_ON",
 	ISSUE_SNAPSHOT_CHANGED: "WORK_MOVED_ON",
-	REVIEWED_VERSION_CHANGED: "WORK_MOVED_ON",
+	REVIEWED_VERSION_CHANGED: "RESULT_OUTDATED",
+	WORK_CHANGED: "WORK_MOVED_ON",
+	PRACTICE_CHANGED: "RESULT_OUTDATED",
+	WORK_AND_PRACTICE_CHANGED: "RESULT_OUTDATED",
 	SOURCE_BRANCH_MISSING: "WORK_MOVED_ON",
 	REVIEW_CANCELLED: "POLICY",
 	VOLUME_CAPPED: "POLICY",
@@ -132,7 +144,11 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
 	ISSUE_SNAPSHOT_CHANGED: "The issue changed before this feedback could be posted.",
 	REVIEWED_VERSION_CHANGED:
-		"The work or the practice changed before this feedback could be posted.",
+		"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+	WORK_CHANGED: "The work changed before Hephaestus could send this feedback.",
+	PRACTICE_CHANGED: "The practice changed before Hephaestus could send this feedback.",
+	WORK_AND_PRACTICE_CHANGED:
+		"Both the work and the practice changed before Hephaestus could send this feedback.",
 	SOURCE_BRANCH_MISSING: "The open merge request’s source branch is missing.",
 	REVIEW_CANCELLED: "The review was cancelled before another write could start.",
 	VOLUME_CAPPED: "Over the limit on how much feedback one person gets from a single review.",
@@ -225,6 +241,7 @@ function isWithholdingReason(value: string): value is WithholdingReason {
 
 const WITHHOLDING_FAMILY_REASONS: Record<WithholdingFamily, WithholdingReason[]> = {
 	WORK_MOVED_ON: [],
+	RESULT_OUTDATED: [],
 	POLICY: [],
 	NOT_SHOWN: [],
 	ADMIN_CORRECTION: [],

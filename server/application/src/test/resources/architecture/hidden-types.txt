@@ -253,7 +253,7 @@ de.tum.cit.aet.hephaestus.mentor.handler.PublicHistoryReads -> de.tum.cit.aet.he
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x16
 de.tum.cit.aet.hephaestus.mentor.handler.composition.PinnedInlineAnchorQuery -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x3
 de.tum.cit.aet.hephaestus.mentor.job.CompositionInputsRelease -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x1
-de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x11
+de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x10
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob x37
 
 # Reviews has no interface with reviews.agent.job.ReviewJobRepository yet.
@@ -270,7 +270,7 @@ de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.h
 de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository$CompositionClaim x2
 
 # Reviews has no interface with reviews.agent.job.ReviewJobRepository$Resumable yet.
-de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository$Resumable x3
+de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionResume -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository$Resumable x2
 
 # Reviews has no interface with reviews.practices.review.model.Review yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x23

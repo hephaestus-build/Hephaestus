@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -136,7 +135,7 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
             owners.ofJob(owner);
             assertThat(goals.goalForAnswer(owner, other)).isEmpty();
             // The export keeps the words, and names no workspace that is gone.
-            assertThat(goals.goalForExport(owner)).isEqualTo(new AccountPersonalGoalExport.Goal(words, null));
+            assertThat(goals.goalForExport(owner)).isEqualTo(new PersonalGoalExportAdapter.Goal(words, null));
         });
     }
 
@@ -170,7 +169,7 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
         tx.executeWithoutResult(status -> {
             owners.ofJob(owner);
             assertThat(goals.goalForAnswer(owner, chosen)).isEmpty();
-            assertThat(goals.goalForExport(owner)).isEqualTo(new AccountPersonalGoalExport.Goal("Written there", null));
+            assertThat(goals.goalForExport(owner)).isEqualTo(new PersonalGoalExportAdapter.Goal("Written there", null));
         });
     }
 

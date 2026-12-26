@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -1416,14 +1417,14 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
                 .orElseThrow();
         var scope = new PersonScope(reporter, List.of(), List.of());
         var selected = store.select(scope);
-        var exported = store.export(selected, scope).stream()
+        var exported = PersonDataBundles.records(store, selected, scope).stream()
                 .filter(row -> row.path("feedback_id").asString().equals(id.toString()))
                 .findFirst()
                 .orElseThrow();
         assertThat(exported.path("issue_title").asString()).isEqualTo(own.issueTitle());
         assertThat(exported.path("issue_text").asString()).isEqualTo(own.issueText());
         var other = new PersonScope(Objects.requireNonNull(newReporter().getId()), List.of(), List.of());
-        assertThat(store.export(store.select(other), other)).isEmpty();
+        assertThat(PersonDataBundles.records(store, store.select(other), other)).isEmpty();
         store.erase(selected, scope);
         assertThat(filings.findById(id)).isEmpty();
     }

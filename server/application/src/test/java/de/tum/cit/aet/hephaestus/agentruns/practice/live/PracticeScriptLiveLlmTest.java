@@ -123,6 +123,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestExecutionListeners;
@@ -138,6 +139,9 @@ import tools.jackson.databind.node.ObjectNode;
 @LiveLlmTest
 @TestExecutionListeners(MockitoResetTestExecutionListener.class)
 class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @Autowired
     private ItemIndexService itemWriter;
 
@@ -595,7 +599,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 .getId());
         var capturedWork = LiveWorkRecords.capturedPullRequest(
                 pullRequestId, Objects.requireNonNull(repository.getId()), 1, head, TITLE, BODY, SOURCE_BRANCH);
-        @Nullable Instant admittedAt = job.getAvailableAt();
+        @Nullable Instant admittedAt = RuntimeJobTestData.availableAt(jdbc, job);
         byte[] record = Objects.requireNonNull(
                 transactions.execute(status -> LiveWorkRecords.staged(PullRequestContentSource.workRecord(
                         pullRequests.findById(pullRequestId).orElseThrow(), capturedWork, admittedAt))));

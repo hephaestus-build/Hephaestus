@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.stepup.RecentSignInPolicy;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyAssurancePolicy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -140,7 +139,6 @@ import tools.jackson.databind.ObjectMapper;
 public class OwnDoubles {
 
     private static final Set<Class<?>> REPLACEABLE = Set.of(
-            AccountPersonalGoalExport.class,
             BackupSchedules.class,
             CitedSourceAccess.class,
             ConnectionQueries.class,

@@ -5,8 +5,10 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -918,10 +920,11 @@ public class GitLabTeamSyncService {
      * @return whether another path was stored before
      */
     public boolean refreshGroupPath(long scopeId) {
-        SourceConnection source =
+        ActiveConnection source =
                 organizationLinkService.connectedGroup(scopeId).orElse(null);
-        if (source == null || source.groupId() == null || source.health().credentialRefused()) return false;
-        return fetchGroup(scopeId, source.groupId())
+        if (source == null || source.has(ConnectionProblemType.CREDENTIAL_REFUSED)) return false;
+        return GroupFacts.groupOf(source)
+                .flatMap(groupId -> fetchGroup(scopeId, groupId))
                 .map(GitLabDescendantGroupResponse::fullPath)
                 .map(path -> organizationLinkService.storeGroupPath(scopeId, source.fencingToken(), path))
                 .orElse(false);

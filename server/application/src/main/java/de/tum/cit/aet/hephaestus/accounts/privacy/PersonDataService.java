@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Frozen;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -52,7 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -141,22 +141,12 @@ public class PersonDataService implements AccountErasure {
      * The preview's frozen records, in the caller's transaction, for the store tests. No route returns them: an
      * instance admin never downloads a person's data (ADR 0164).
      */
-    JsonNode bundle(UUID id) {
+    Frozen previewRecords(UUID id) {
         PersonDataRequest r = require(id);
         requirePreview(r);
         var selected = selections(r);
         requireUnchanged(r, selected);
-        var frozenScope = scope(r);
-        var bundle = mapper.createObjectNode();
-        bundle.put("schemaVersion", "1.0");
-        bundle.put("generatedAt", Instant.now().toString());
-        bundle.set("scope", mapper.valueToTree(frozenScope));
-        var stores = bundle.putObject("stores");
-        for (var store : registry.stores())
-            stores.set(
-                    store.store(),
-                    mapper.valueToTree(store.export(Objects.requireNonNull(selected.get(store.store())), frozenScope)));
-        return bundle;
+        return new Frozen(scope(r), selected);
     }
 
     /**

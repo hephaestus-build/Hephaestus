@@ -38,7 +38,7 @@ import tools.jackson.databind.ObjectMapper;
     "slack_participant_consent.slack_user_id",
     "slack_personal_context_grant.slack_user_id"
 })
-public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
+public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;

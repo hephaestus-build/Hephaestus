@@ -692,8 +692,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             llmUsageService.updateOwnProviderBudget(workspace.getId(), new BigDecimal("50.00"));
 
             ReviewJob reloaded = jobRepository.findById(held.getId()).orElseThrow();
-            assertThat(reloaded.getHoldReason()).isNull();
-            assertThat(reloaded.getAvailableAt()).isBefore(heldUntil);
+            assertThat(RuntimeJobTestData.hold(jdbc, reloaded)).isNull();
+            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded)).isBefore(heldUntil);
             assertThat(reloaded.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         }
 
@@ -708,8 +708,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     workspace.getWorkspaceSlug(), new UpdateLlmBudgetRequestDTO(new BigDecimal("50.00"), null));
 
             ReviewJob reloaded = jobRepository.findById(held.getId()).orElseThrow();
-            assertThat(reloaded.getHoldReason()).isNull();
-            assertThat(reloaded.getAvailableAt()).isBefore(heldUntil);
+            assertThat(RuntimeJobTestData.hold(jdbc, reloaded)).isNull();
+            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded)).isBefore(heldUntil);
         }
 
         @Test
@@ -724,8 +724,9 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             llmUsageService.updateOwnProviderBudget(workspace.getId(), new BigDecimal("50.00"));
 
             ReviewJob reloaded = jobRepository.findById(backingOff.getId()).orElseThrow();
-            assertThat(reloaded.getAvailableAt()).isCloseTo(backoffUntil, within(1, ChronoUnit.MILLIS));
-            assertThat(reloaded.getHoldReason()).isNull();
+            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded))
+                    .isCloseTo(backoffUntil, within(1, ChronoUnit.MILLIS));
+            assertThat(RuntimeJobTestData.hold(jdbc, reloaded)).isNull();
         }
 
         @Test
@@ -740,8 +741,11 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             llmUsageService.updateOwnProviderBudget(workspace.getId(), new BigDecimal("50.00"));
 
             ReviewJob reloaded = jobRepository.findById(running.getId()).orElseThrow();
-            assertThat(reloaded.getAvailableAt()).isCloseTo(availableAt, within(1, ChronoUnit.MILLIS));
-            assertThat(reloaded.getHoldReason()).as("the claim ended the hold").isNull();
+            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded))
+                    .isCloseTo(availableAt, within(1, ChronoUnit.MILLIS));
+            assertThat(RuntimeJobTestData.hold(jdbc, reloaded))
+                    .as("the claim ended the hold")
+                    .isNull();
         }
 
         @Test
@@ -755,8 +759,9 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
             llmUsageService.updateOwnProviderBudget(mine.getId(), new BigDecimal("50.00"));
 
             ReviewJob reloaded = jobRepository.findById(otherTenantJob.getId()).orElseThrow();
-            assertThat(reloaded.getAvailableAt()).isCloseTo(heldUntil, within(1, ChronoUnit.MILLIS));
-            assertThat(reloaded.getHoldReason()).isEqualTo(AgentRunHold.BUDGET.name());
+            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded))
+                    .isCloseTo(heldUntil, within(1, ChronoUnit.MILLIS));
+            assertThat(RuntimeJobTestData.hold(jdbc, reloaded)).isEqualTo(AgentRunHold.BUDGET.name());
         }
 
         @Test
@@ -769,7 +774,8 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
             llmUsageService.updateOwnProviderBudget(workspace.getId(), null);
 
-            assertThat(jobRepository.findById(held.getId()).orElseThrow().getHoldReason())
+            assertThat(RuntimeJobTestData.hold(
+                            jdbc, jobRepository.findById(held.getId()).orElseThrow()))
                     .isNull();
             assertThat(workspaceRepository
                             .findById(workspace.getId())
@@ -944,6 +950,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         void shouldPriceTheReadTokenMeasurementWhenNoLateCallChangedIt() {
             Workspace workspace = setupWorkspace("reprice-search-units-control");
             ReviewJob job = queuedJob(workspace, Instant.now(), null);
+            RuntimeJobTestData.passAttempt(jdbc, job);
             LlmUsageEvent row = rerankingRow(workspace, job, 1_000_000, 0);
             UnpricedLedgerRow read = workList().stream()
                     .filter(candidate -> candidate.id().equals(row.getId()))
@@ -962,6 +969,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         void shouldNeverPriceAMeasurementOfSearchUnitsWithoutTokens() {
             Workspace workspace = setupWorkspace("reprice-search-units-only");
             ReviewJob job = queuedJob(workspace, Instant.now(), null);
+            RuntimeJobTestData.passAttempt(jdbc, job);
             LlmUsageEvent row = rerankingRow(workspace, job, 0, 5);
             UnpricedLedgerRow read = projection(row);
 

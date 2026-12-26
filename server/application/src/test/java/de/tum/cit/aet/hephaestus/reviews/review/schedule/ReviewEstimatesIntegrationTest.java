@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,12 +72,22 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
                 .isNull();
     }
 
+    @Test
+    void shouldEstimateNoCostWhenACallOfAReviewHasNoKnownCost() {
+        completed(ReviewOrigin.EVENT, "0.40");
+        completed(ReviewOrigin.EVENT, null);
+
+        assertThat(costs.estimateTotalUsd(
+                        scenario.workspace().getId(), scenario.item().getKind().value(), 10))
+                .isNull();
+    }
+
     private ReviewAdmissionData.Pending review(ReviewOrigin origin) {
         return admissions.pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), origin);
     }
 
-    /** A completed review whose only model call cost this much. */
-    private void completed(ReviewOrigin origin, String costUsd) {
+    /** A completed review whose only model call cost this much, or null for a call without a price and an upper bound. */
+    private void completed(ReviewOrigin origin, @Nullable String costUsd) {
         var pending = review(origin);
         jdbc.sql("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = :id")
                 .param("id", pending.review().getId())
@@ -86,11 +97,12 @@ class ReviewEstimatesIntegrationTest extends BaseIntegrationTest {
                     source_id, source_attempt, review_id, model_kind, pricing_state, funding_source, cost_usd,
                     usage_provenance, measurement_verification, started_at, occurred_at)
                 SELECT gen_random_uuid(), j.workspace_id, j.run_id, r.lease_epoch, 'ENDED', 'PRACTICE_REVIEW',
-                    'REVIEW_JOB', j.id, 0, j.review_id, 'CHAT', 'PRICED', 'INSTANCE', :cost, 'PROXY', 'VERIFIED',
+                    'REVIEW_JOB', j.id, 0, j.review_id, 'CHAT', :pricing, 'INSTANCE', CAST(:cost AS numeric), 'PROXY', 'VERIFIED',
                     now(), now()
                 FROM review_job j JOIN agent_run r ON r.id = j.run_id WHERE j.id = :job
                 """)
-                .param("cost", new BigDecimal(costUsd))
+                .param("pricing", costUsd == null ? "UNPRICED" : "PRICED")
+                .param("cost", costUsd == null ? null : new BigDecimal(costUsd))
                 .param("job", pending.jobId())
                 .update();
     }

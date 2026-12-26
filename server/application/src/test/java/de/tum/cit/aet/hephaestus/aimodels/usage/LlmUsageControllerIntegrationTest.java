@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEvent;
-import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEvent;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;

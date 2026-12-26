@@ -45,15 +45,15 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         consents.lockDecision(workspaceId, slackUserId);
         consents.decide(workspaceId, slackUserId, true, decidedAt);
         Optional<Long> provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
-        provider.ifPresent(id -> actions.eraseRecipient(workspaceId, new PersonIdentity(id, slackUserId, slackTeamId)));
-        // As the live opt-out: the outbox actions, then the context fence, then the messages and the derived results.
+        // As the live opt-out, but with the context fence first: no turn runs during a recovery.
         contextFence.exclude(List.of(workspaceId));
         messages.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
         Optional<Long> account = provider.flatMap(id -> accounts.resolveHolderAccountId(id, slackUserId, slackTeamId));
-        if (account.isEmpty()) return;
-        long accountId = account.get();
-        messages.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);
-        threads.pruneParticipant(workspaceId, accountId);
-        feedback.eraseConversationFeedbackAboutUser(workspaceId, accountId);
+        account.ifPresent(accountId -> {
+            messages.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);
+            threads.pruneParticipant(workspaceId, accountId);
+            feedback.eraseConversationFeedbackAboutUser(workspaceId, accountId);
+        });
+        provider.ifPresent(id -> actions.eraseRecipient(workspaceId, new PersonIdentity(id, slackUserId, slackTeamId)));
     }
 }

@@ -47,7 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * § Wire-proof locking, § Terminal settlement by outbox id). It binds the effect's owner first, through a resolver that
  * names only ids, because row-level security hides the effect until then.
  *
- * <p>{@link #check} runs after the transport holds the outbox action, and takes the request, the effect and the
+ * <p>{@link #check} runs before the outbox locks the action, and takes the request, the effect and the
  * person's notice {@code FOR SHARE}, then the authority guards and the basis, in that order. It answers
  * {@code DEADLINE_PASSED} before any refusal that waits ({@code HELD}, {@code NOTICE_UNCONFIRMED},
  * {@code OBSERVATION_STALE}): the outbox clears the expiry of a post once its write began, so only this answer ends a
@@ -150,7 +150,7 @@ public class MentorEffectProofs implements MentorEffectProof {
         MentorEffect fixed = effects.effectOf(ref.effectId(), ownerKind).orElse(null);
         if (fixed == null) return refused(ProofRefusal.STOPPED);
         if (fixed.getKind() == EffectKind.RETRACT) return checkRetract(ref, ownerKind, observed);
-        // The lock order after the outbox action: the request, the effect, the notice, the authority, the basis.
+        // The lock order: the request, the effect, the notice, the authority, the basis. The outbox action comes last.
         @Nullable MentorRequest request = null;
         @Nullable UUID requestId = fixed.getRequestId();
         if (requestId != null) {
@@ -262,6 +262,15 @@ public class MentorEffectProofs implements MentorEffectProof {
                 original.getOutcomeProviderRef(),
                 Objects.requireNonNull(effect.getRetractReason()));
         return new Proof.Allowed(intent(ref, effect), render);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdAction(UUID actionId) {
+        @Nullable EffectOwner owner = effects.ownerOfAction(actionId).orElse(null);
+        if (owner == null) return;
+        bind(owner);
+        var _ = effects.lockByAction(actionId, owner.getOwnerKind());
     }
 
     /** Records the action's outcome on its effect, once: a repeat, also a conflicting one, keeps the first. */

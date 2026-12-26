@@ -217,6 +217,11 @@ It starts no review from it, and it does not follow a `/hephaestus review` comma
 It neither answers nor stores a Slack direct message of that age.
 The 6 hours are `hephaestus.connections.inbox.retry.transient-window`. A replay starts them again.
 
+Work that a GitHub or GitLab sync finds has the same limit, counted from the time of the work at the provider.
+After a longer outage, the sync brings all the missed work, but it starts no review of the work that is older than the limit.
+A new or removed sub-issue link on GitLab is the exception.
+The sync can start a review of its parent issue, whatever the age of the link.
+
 Two things have no such limit. Hephaestus still sends the fixed reply about self-harm, normally once for each message.
 If a deletion of the message, or an edit without those words, follows before Hephaestus handles the message, it does not send the reply.
 Hephaestus also reviews a Slack thread as it is stored, also when its messages came late or from the history of the channel.

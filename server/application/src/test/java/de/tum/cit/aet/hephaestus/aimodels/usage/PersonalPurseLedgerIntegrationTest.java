@@ -6,6 +6,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
@@ -251,7 +252,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var store = ledgerStore();
 
         var selection = store.select(scope);
-        assertThat(store.export(selection, scope).toString())
+        assertThat(PersonDataBundles.records(store, selection, scope).toString())
                 .contains("\"cost_usd\":1.0", "\"cost_bound_usd\":0.5")
                 .doesNotContain(ended.toString(), open.toString(), source.toString());
         store.erase(selection, scope);
@@ -275,7 +276,8 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var scope = new PersonScope(account, List.of(), List.of());
         var store = ledgerStore();
 
-        String export = store.export(store.select(scope), scope).toString();
+        String export =
+                PersonDataBundles.records(store, store.select(scope), scope).toString();
         assertThat(export).contains("4.32").doesNotContain(source.toString());
     }
 
@@ -323,7 +325,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var store = ledgerStore();
 
         var selection = store.select(scope);
-        var exported = store.export(selection, scope);
+        var exported = PersonDataBundles.records(store, selection, scope);
         store.erase(selection, scope);
 
         assertSoftly(softly -> {
@@ -347,7 +349,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         var store = ledgerStore();
 
         var selection = store.select(scope);
-        var exported = store.export(selection, scope);
+        var exported = PersonDataBundles.records(store, selection, scope);
         store.erase(selection, scope);
 
         assertSoftly(softly -> {

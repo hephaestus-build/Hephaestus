@@ -909,6 +909,7 @@ The ledger schedules a retry when it records an occasion without a version.
 On each retry, the GitLab adapter reads the merge request again for its diff base.
 If the item leaves the workspace index, an unpinned occasion can stay open until its pending deadline.
 A ledger sweep after the deadline records `EXPIRED` with reason `PENDING_DEADLINE_EXCEEDED`.
+An occasion that comes too late gets the same state and reason when it is recorded: [A late event starts nothing](./ingest-durability.mdx#a-late-event-starts-nothing).
 If the initial publication runs again after withdrawal while the occasion is open, it records `WITHHELD` with reason `ITEM_NOT_VISIBLE`.
 
 An occasion whose source can read neither a version nor a fence is withheld at once.
@@ -2252,26 +2253,27 @@ It confirms that summary only if GitLab marks it as internal.
 Line notes stay public in both cases.
 If the command disappears after publication, readback accepts the original reply or a top-level summary and records no command discussion.
 
-If the review posts nothing on the work, `ReviewCommandListener` answers the comment once.
+If the review posts nothing on the work, `CommandAnswers` answers the comment once.
 It checks after each of these events:
 
 - The review ends.
+- The mentor records a [reason](#one-record-for-each-audience) for the work when it ends a request or refuses an event.
 - Feedback of the review for the work is withheld, or the reason for that changes.
-- The mentor decides about the work.
 
 Each check runs after the commit of its event, so the last one sees the others.
-The listener answers only when the review has ended and all of its feedback for the work is withheld, or there is none.
-If the mentor decides about the review, the listener waits for that decision before it treats missing feedback as none.
+There is no answer before the review has ended, and none while the record of the work is open.
+The answer does not wait for a record for a person.
 
-It does not answer while feedback is ready, unconfirmed, failed or replaced.
-It also does not answer when the removal of an incorrect mark can still post the feedback.
+There is also no answer while feedback for the work is ready, posted, unconfirmed, failed or replaced.
+The same applies when the removal of an incorrect mark can still post it.
 
 The key of the reply is the comment, so a second check adds no second answer.
-The answer is public. Thus, a review with withheld feedback gets the same sentence as a review with nothing to say.
+The answer says that Hephaestus could not write its comment if the record of the work says `NOT_WRITTEN`.
 
-The mentor reports its decision in the transaction that ends its request or stores the work's part.
-A refused request, an expired request and a refused review event are decisions too.
-The mentor takes a refused review event only after the review has ended, because an earlier report finds a review that still runs.
+`ReviewCommandListener` makes the request. If no review starts, it tells the mentor (`ReviewEnded.notStarted`) a reason that everybody may read.
+The mentor then queues the reply, and there is no feedback record.
+
+One comment can arrive twice at once. The listener reports no refusal when the comment already started a review.
 
 If the review has only line notes, the reply directs the reader to those notes.
 It uses the same evidence as the notes and goes through the checks for feedback on the work.
@@ -2341,7 +2343,7 @@ The server asks the model once more about each destination that is still open fo
 The row holds no text. Its state is one of these:
 
 - `OPEN`: the review ended, and its mentor still writes.
-- `FEEDBACK`: at least one feedback row was stored for this audience. For a person, a withheld one counts, because it holds its own reason. For the work, a row that was withheld when it was stored does not count.
+- `FEEDBACK`: at least one feedback row was stored for this audience. For a person, a withheld one counts, because it holds its own reason. For the work, a row that was withheld when it was stored does not count. For a team, it is the post in the discussion of the review, not a feedback row.
   On the work, this state does not say that a text is there now. The text can wait, or something can stop it later.
 - `SILENT`: the audience gets nothing, for the reason of the row (`SilenceReason`).
 
@@ -2355,8 +2357,10 @@ Each write runs in the transaction of the fact that it records:
 Feedback that is stored later replaces a reason. A reason never replaces feedback or an earlier reason.
 The row of a team project is the exception: once it ended, the database refuses each change.
 A trial and a repository review write no row, because neither gives anybody feedback.
-The upgrade that added this record kept the rows of team reviews and wrote no other row for a review that had ended.
-The mentor can still add one when it works on such a review later.
+
+The upgrade keeps the records of team reviews.
+For earlier reviews that a comment requested, it adds open records if the mentor still has to decide what to post.
+For other earlier reviews, the mentor can add a record when it works on the review again.
 
 A reason never says more than its reader may know.
 Two codes of the row of the work are easy to confuse:
@@ -2367,6 +2371,8 @@ Two codes of the row of the work are easy to confuse:
   There, the mentor cannot tell a failure from a private cause.
 
 A review that stopped has `NO_FEEDBACK` when its stop reason can hide a private cause.
+A review that closed with `COMPOSITION_UNCONFIRMED` has it too, because nobody knows whether a text was due on the work.
+There, a person with a practice that was not met has `NOT_WRITTEN`.
 
 `NO_FEEDBACK` never says which cause it was. When feedback is due, a setting or a private cause arises only after a practice was not met.
 Its own code would thus tell each reader of the work that a result went against its author.
@@ -2617,6 +2623,14 @@ If GitLab confirms that an open merge request has no source branch, delivery rec
 A work-state refusal does not erase the result.
 Practice-page and conversation feedback retain their own visibility checks.
 
+The feedback record and each copy can store a specific reason for a change.
+`WORK_CHANGED` identifies a change to the work.
+`PRACTICE_CHANGED` identifies a change to the question that the practice asks.
+`WORK_AND_PRACTICE_CHANGED` identifies both changes.
+
+The code `REVIEWED_VERSION_CHANGED` can also mean that Hephaestus could not read the version.
+For this code, the review history says that Hephaestus could not confirm that the result still applied.
+
 The checks at egress read this server's copy of the work, which can miss a push.
 An example is a push event that waits in the inbox, or one that a restart lost.
 Thus, before a send writes a package on a pull or merge request, it reads the head from GitHub or GitLab.
@@ -2793,7 +2807,8 @@ Before the first send, the copy goes out in that send, with the same deadline.
 A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
 While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
 When the other copies missed their deadline or failed, the copy joins them, so the next retry posts them together.
-A retry is refused while a read did not find one of the copies.
+A retry is refused when a read did not find a new comment of the feedback.
+An edit that a read did not find does not refuse the retry of the other copies.
 
 When newer feedback for the same person and work was queued, the removal posts nothing.
 Feedback that has no post yet then ends as replaced, also when a withdrawal ends.

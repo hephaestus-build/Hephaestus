@@ -155,7 +155,8 @@ A bean that starts background work carries `@ConditionalOnBackgroundWork`.
 
 ### Tests beside each other
 
-The classes in `concurrent-tests.txt` run beside each other: six at a time, in one process and one database, in a new order each time.
+The classes in `concurrent-tests.txt` run beside each other in one process and one database, in a new order each time.
+Six of them run at a time, or three in each of the two JVMs of a CI job.
 Every other class runs alone after them, and `cleanDatabase()` empties the database for it.
 
 A class can go on the list when each of its tests has these properties:

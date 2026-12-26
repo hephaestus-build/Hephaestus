@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -17,9 +17,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -50,7 +50,7 @@ import org.springframework.context.ApplicationEventPublisher;
 /** The sync targets that the Work-side provider builds over the Workspaces sync scope, as one unit. */
 class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
 
-    private static final SourceConnection GITLAB = gitLab(1L, 42L, "https://gitlab.example.com");
+    private static final ActiveConnection GITLAB = gitLab(1L, 42L, "https://gitlab.example.com");
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -62,7 +62,7 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
     private WorkspaceScopeFilter workspaceScopeFilter;
 
     @Mock
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     @Mock
     private WorkspaceSourceConnection sourceConnection;

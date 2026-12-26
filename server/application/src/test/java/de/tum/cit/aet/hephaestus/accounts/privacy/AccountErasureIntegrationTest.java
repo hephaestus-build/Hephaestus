@@ -170,6 +170,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class AccountErasureIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ExportRunner exportRunner;
+
     private static final String ADMIN_BROWSER = "admin-browser-agent";
 
     @Autowired
@@ -851,7 +854,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         var export = PersonDataBundles.of(
-                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+                exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("practice_version"))
                 .singleElement()
                 .satisfies(row -> {
@@ -1278,7 +1281,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         if (purgedFirst) workspaceLifecycle.purgeWorkspace(slug);
         UUID requestId = previewErasure();
         var export = PersonDataBundles.of(
-                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+                exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("installation_account"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("account_id").asString()).isEqualTo("4747"));
@@ -1309,7 +1312,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE \"user\" SET login='RENAMED_'||id WHERE native_id=4545");
         UUID requestId = previewErasure();
         var export = PersonDataBundles.of(
-                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+                exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("installation_account"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("id").asLong()).isEqualTo(connection));
@@ -1331,7 +1334,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(token);
         UUID requestId = previewErasure();
         var export = PersonDataBundles.of(
-                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+                exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("installation_account")).isEmpty();
 
         eraseAndComplete(requestId);
@@ -1375,7 +1378,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
         try {
             var export = PersonDataBundles.of(
-                    personData, Objects.requireNonNull(transactions.getTransactionManager()), previewErasure());
+                    exportRunner,
+                    personData,
+                    Objects.requireNonNull(transactions.getTransactionManager()),
+                    previewErasure());
 
             assertThat(export.path("stores").path("installation_account"))
                     .singleElement()
@@ -2204,7 +2210,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .as("the parts of the job's run and of the run that it handed off")
                 .isEqualTo(3L);
         var export = PersonDataBundles.of(
-                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+                exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("composer_transcript_part")).isEmpty();
         assertThat(export.toString()).doesNotContain("ANSWER-NAMES-THE-DEVELOPER-CANARY");
         // A claim that still runs adds a part after the preview; the erasure deletes it too.
@@ -2465,7 +2471,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var recorder = new ExactPersonDataCopyRecorder();
         var evidenceLayout = new FabricLayout(evidenceRoot.toString());
         var workerReceipts = new EvidenceReceipts(evidenceLayout, jdbc, mapper, copyFence);
-        var workerCaptures = new EvidenceCaptures(evidenceLayout, jdbc, mapper, recorder, copyFence, workerReceipts);
+        var workerCaptures = new EvidenceCaptures(
+                evidenceLayout,
+                jdbc,
+                mapper,
+                recorder,
+                copyFence,
+                workerReceipts,
+                new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class));
         var worker = new EvidenceFolderPersonDataCatalog(
                 evidenceLayout,
                 jdbc,
@@ -2679,8 +2692,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             for (var contributor : registry.stores())
                 rows.put(
                         contributor.store(),
-                        contributor.export(
-                                Objects.requireNonNull(otherSelection.get(contributor.store())), otherPrimaryScope));
+                        PersonDataBundles.records(
+                                contributor,
+                                Objects.requireNonNull(otherSelection.get(contributor.store())),
+                                otherPrimaryScope));
             return rows;
         });
         allStores.seedRoleChangeNotifications(subject.account(), Objects.requireNonNull(otherAccount.getId()));
@@ -2757,7 +2772,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         PersonScope frozen =
                 mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
         var export = PersonDataBundles.of(
-                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+                exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
         Set<String> nonPersonalProjections = Set.of(
                 "organization",
@@ -2779,7 +2794,22 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .toList())
                 .as("personal stores without a subject fixture")
                 .isEmpty();
-        assertThat(export.path("stores").propertyNames()).containsExactlyInAnyOrderElementsOf(counts.keySet());
+        assertThat(export.path("stores").propertyNames())
+                .containsExactlyElementsOf(registry.stores().stream()
+                        .map(PersonDataContributor::store)
+                        .toList());
+        // Before the runner the download serialized each store's projection directly, including empty arrays.
+        // Compare every field and the order of the rows against that projection on the populated inventory.
+        transactions.executeWithoutResult(status -> {
+            var request = personData.previewRecords(requestId);
+            for (var store : registry.stores()) {
+                var keys = Objects.requireNonNull(request.selections().get(store.store()));
+                var expected = PersonDataBundles.records(store, keys, request.scope());
+                assertThat(export.path("stores").path(store.store()).toString())
+                        .as(store.store())
+                        .isEqualTo(mapper.writeValueAsString(expected));
+            }
+        });
         assertThat(counts.get("oauth_state_nonce")).isEqualTo(1L);
         assertThat(counts.get("client_session")).isEqualTo(1L);
         // The person's own coverage row; another person's row stays out of the selection.
@@ -2805,11 +2835,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .extracting(row -> row.path("id").asString())
                 .containsExactlyInAnyOrderElementsOf(targetDerived.stream()
                         .flatMap(derived -> practiceResultRepository.findAllById(derived.practiceResultIds()).stream())
-                        .flatMap(result -> agentJobRepository
-                                .findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(
-                                        result.getReviewId(), result.getWorkspaceId())
-                                .stream())
-                        .map(job -> job.getId().toString())
+                        .flatMap(result ->
+                                RuntimeJobTestData.jobsOf(jdbc, result.getWorkspaceId(), result.getReviewId()).stream())
+                        .map(UUID::toString)
                         .toList());
         for (var row : export.path("stores").path("review_job")) {
             assertThat(row.has("capture")).isFalse();
@@ -2859,7 +2887,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(counts.get(ConversationEntryRepository.COPIES_PERSON_DATA_STORE))
                 .isEqualTo(3L);
         assertThat(counts.get("conversation_entry_feedback_copy")).isEqualTo(2L);
-        // A person export holds only the person's own data (PersonDataContributor#export).
+        // A person export holds only the person's own data.
         assertThat(export.path("stores").path("trial"))
                 .isNotEmpty()
                 .allSatisfy(row -> assertThat(row.has("report")).isFalse());
@@ -3142,7 +3170,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                             contributor.store(),
                             asJob(
                                     otherId,
-                                    () -> contributor.export(
+                                    () -> PersonDataBundles.records(
+                                            contributor,
                                             Objects.requireNonNull(otherSelection.get(contributor.store())),
                                             otherPrimaryScope)),
                             copiedFeedback,
@@ -3295,7 +3324,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .as("the request keeps the names, because the restriction removes the profile")
                 .contains("target");
         var export = PersonDataBundles.of(
-                personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
+                exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.toString())
                 .doesNotContain(
                         "Result title",
@@ -3907,7 +3936,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                             UUID.fromString(first.path("feedback_id").asString()),
                             first.path("workspace_id").asLong()))
                     .isOne();
-            assertThat(store.export(new PersonDataSelection(List.of(key)), frozen))
+            assertThat(PersonDataBundles.records(store, new PersonDataSelection(List.of(key)), frozen))
                     .singleElement()
                     .satisfies(row ->
                             assertThat(row.propertyNames()).containsExactlyInAnyOrder("operation_id", "workspace_id"));
@@ -3943,7 +3972,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                             + " WHERE r.id=? AND c.id=r.copy_id AND f.id=c.feedback_id AND f.workspace_id=c.workspace_id",
                     otherAccount,
                     UUID.fromString(first.path("id").asString()));
-            assertThat(store.export(new PersonDataSelection(List.of(key)), frozen))
+            assertThat(PersonDataBundles.records(store, new PersonDataSelection(List.of(key)), frozen))
                     .singleElement()
                     .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
         });

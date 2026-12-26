@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -21,13 +23,17 @@ public interface TeamGuidanceWrites {
 
     /**
      * Writes the next revision with {@code text}, which the writer stores as given. A first entry takes {@code seenVersion
-     * = 0}. A revise of a retired entry makes it current again.
+     * = 0}. A revise of a retired entry makes it current again. Supply the answer of the seal's single
+     * {@link Results#holdForTeam} for all revisions and the post.
      */
-    Receipt revise(long workspaceId, UUID teamId, long practiceId, String text, long seenVersion, Sources sources);
+    Receipt revise(long workspaceId, UUID teamId, long practiceId, String text, long seenVersion, HeldSources held);
 
     Receipt retire(long workspaceId, UUID teamId, long practiceId, RetireReason reason, long seenVersion);
 
     record Prior(UUID adviceId, long version, int latestNumber, UUID latestRevisionId) {}
+
+    /** One revision's sources and the state of all results that the seal holds for the team. */
+    record HeldSources(Sources sources, Map<UUID, Results.Held> results) {}
 
     /** The team results that the revision rests on, and the chain heads of the team decisions that it read. */
     record Sources(List<ResultSource> results, List<UUID> decisionRecordIds) {}
@@ -46,7 +52,7 @@ public interface TeamGuidanceWrites {
     }
 
     enum Reason {
-        /** A source result is gone, its review has neither a seal nor a close, or its version ended or expired. */
+        /** A source result is gone, marked incorrect or empty, its review has neither a seal nor a close, or its version ended or expired. */
         SOURCE_UNAVAILABLE,
         /** The revision names no result source. */
         NO_SOURCES,

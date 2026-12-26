@@ -47,6 +47,7 @@ public final class AgentMetrics {
 
     public static final String EVIDENCE_RECONCILE_LAST_SUCCESS = "evidence.reconcile.last.success";
     public static final String EVIDENCE_RECONCILE_FAILURES = "evidence.reconcile.failures";
+    public static final String AGENT_RUN_REAPER_FIRST_FAILURE = "agent.run.reaper.first.failure.timestamp.seconds";
     public static final String AGENT_RUN_REAPER_FAILURE = "agent.run.reaper.failure";
     /**
      * Sandboxes taken back, by reason: {@code expired}, {@code start_limit}, {@code held} for a review sandbox whose

@@ -24,6 +24,7 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
      * The inbox goes first, as its handlers lock an event before its rows. The Slack content eraser takes the channels
      * and the context fence before the mentor rows. The mentor rows go before a review or a team deletion could cascade
      * into them (transactions.mdx § 6). The practices go right after the reviews, results and setups that pin them.
+     * The outbox actions go after the rows that they serve, as in the lock order.
      */
     @Test
     void shouldEraseTheMentorRowsAfterTheSlackEraserAndBeforeTheReviewsAndTeamsWhateverTheBeanOrder() {
@@ -31,17 +32,17 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
         Collections.reverse(reversed);
 
         for (var injected : List.of(contributors, reversed)) {
-            assertThat(names(WorkspaceLifecycleService.purgeOrder(injected)))
+            assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
                     .containsSubsequence(
                             "ConsumerInboxPurge",
-                            "ActionPurgeContributor",
                             "ConnectionPurgeContributor",
                             "SlackPurgeContributor",
                             "MentorWorkspaceCleanup",
                             "PracticesWorkspacePurgeAdapter",
                             "PracticeWorkspacePurgeContributor",
-                            "ProjectTeamLifecycleAdapter");
-            assertThat(names(WorkspaceLifecycleService.purgeOrder(injected)))
+                            "ProjectTeamLifecycleAdapter",
+                            "ActionPurgeContributor");
+            assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
                     .containsSubsequence("PracticesWorkspacePurgeAdapter", "ItemEventEvidenceErasure");
         }
     }

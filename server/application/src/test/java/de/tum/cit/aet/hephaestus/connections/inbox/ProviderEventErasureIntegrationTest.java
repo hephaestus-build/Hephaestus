@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -544,7 +545,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         var selection = contributor.select(scope);
         assertThat(selection.rows()).hasSize(1);
         jdbc.update("UPDATE provider_event SET replayed_by=? WHERE id=?", other, event.id());
-        assertThat(contributor.export(selection, scope)).isEmpty();
+        assertThat(PersonDataBundles.records(contributor, selection, scope)).isEmpty();
         Long erased = transactions.execute(status -> contributor.erase(selection, scope));
         assertThat(erased).isZero();
         assertThat(jdbc.queryForObject("SELECT replayed_by FROM provider_event WHERE id=?", Long.class, event.id()))

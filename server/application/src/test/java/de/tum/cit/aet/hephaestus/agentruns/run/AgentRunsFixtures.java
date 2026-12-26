@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -11,17 +12,15 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import org.springframework.context.ApplicationContext;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Parts of the agent runs that a test builds for itself, on the real run rows. */
@@ -43,7 +42,7 @@ public final class AgentRunsFixtures {
 
     private static AgentRunReaper reaperOf(ApplicationContext beans, Predicate<AgentRunRef> own) {
         return new AgentRunReaper(
-                rowsOf(beans.getBean(AgentRunRepository.class), beans.getBean(JdbcTemplate.class), own),
+                rowsOf(beans.getBean(AgentRunRepository.class), beans.getBean(PlatformTransactionManager.class), own),
                 beans.getBean(TransactionTemplate.class),
                 beans.getBeanProvider(AgentRunHandler.class).orderedStream().toList(),
                 beans.getBean(MeterRegistry.class),
@@ -51,49 +50,48 @@ public final class AgentRunsFixtures {
     }
 
     /** The rows as a reaper reads them, without the runs that are not {@code own}. */
-    static AgentRunRepository rowsOf(AgentRunRepository runs, JdbcTemplate jdbc, Predicate<AgentRunRef> own) {
+    static AgentRunRepository rowsOf(
+            AgentRunRepository runs, PlatformTransactionManager manager, Predicate<AgentRunRef> own) {
         AgentRunRepository rows = mock(AgentRunRepository.class, delegatesTo(runs));
         doAnswer(call -> onlyOf(
                         own,
-                        jdbc,
+                        manager,
                         call.getArgument(1),
-                        skipped -> runs.findExpired(call.getArgument(0), skipped, call.getArgument(2))))
+                        offset -> runs.findExpired(call.getArgument(0), offset, call.getArgument(2))))
                 .when(rows)
-                .findExpired(anyString(), any(), any());
+                .findExpired(anyString(), anyInt(), any());
         doAnswer(call -> onlyOf(
                         own,
-                        jdbc,
+                        manager,
                         call.getArgument(1),
-                        skipped -> runs.findOverdueQueued(call.getArgument(0), skipped, call.getArgument(2))))
+                        offset -> runs.findOverdueQueued(call.getArgument(0), offset, call.getArgument(2))))
                 .when(rows)
-                .findOverdueQueued(anyString(), any(), any());
+                .findOverdueQueued(anyString(), anyInt(), any());
         return rows;
     }
 
-    /** The next row of an own run, once {@code next} has passed over the runs of others, or nothing. */
+    /**
+     * The own row behind {@code unwritten} other own rows, or nothing. One snapshot serves the whole search: a row that a
+     * test beside this one takes back would move the rows behind it, and the search would step over an own one.
+     */
     private static Optional<AgentRunRepository.ExpiredRow> onlyOf(
             Predicate<AgentRunRef> own,
-            JdbcTemplate jdbc,
-            Collection<UUID> failed,
-            Function<Collection<UUID>, Optional<AgentRunRepository.ExpiredRow>> next) {
-        Set<UUID> skipped = new HashSet<>(failed);
-        jdbc
-                .query(
-                        "SELECT id, COALESCE(workspace_id, 0) FROM agent_run WHERE state <> 'ENDED'",
-                        (row, number) ->
-                                new AgentRunRef(Objects.requireNonNull(row.getObject(1, UUID.class)), row.getLong(2)))
-                .stream()
-                .filter(own.negate())
-                .map(AgentRunRef::id)
-                .forEach(skipped::add);
-        Optional<AgentRunRepository.ExpiredRow> row = next.apply(skipped);
-        // A test beside this one can add a run after the read above.
-        while (row.isPresent()
-                && !own.test(new AgentRunRef(row.get().getId(), row.get().getWorkspaceId()))) {
-            skipped.add(row.get().getId());
-            row = next.apply(skipped);
-        }
-        return row;
+            PlatformTransactionManager manager,
+            int unwritten,
+            IntFunction<Optional<AgentRunRepository.ExpiredRow>> at) {
+        var snapshot = new TransactionTemplate(manager);
+        snapshot.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        snapshot.setReadOnly(true);
+        return Objects.requireNonNull(snapshot.execute(status -> {
+            int passed = 0;
+            for (int offset = 0; ; offset++) {
+                var row = at.apply(offset);
+                if (row.isEmpty()) return row;
+                if (own.test(new AgentRunRef(row.get().getId(), row.get().getWorkspaceId())) && passed++ == unwritten)
+                    return row;
+            }
+        }));
     }
 
     /** Without the installation-wide cap of one turn that the test profile sets. */

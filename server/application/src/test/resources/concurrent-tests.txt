@@ -31,7 +31,6 @@ de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageControllerIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsagePracticeScriptHistoryIntegrationTest
 de.tum.cit.aet.hephaestus.aimodels.usage.NewWorkspaceBudgetIntegrationTest
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueriesIntegrationTest
-de.tum.cit.aet.hephaestus.connections.connection.InstallationConnectionRepositoryIntegrationTest
 de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCredentialRefusalIntegrationTest
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubMissedUninstallsIntegrationTest
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabGroupsIntegrationTest

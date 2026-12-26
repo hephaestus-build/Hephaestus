@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,6 +109,19 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             FOR SHARE
             """, nativeQuery = true)
     Optional<UUID> shareTreeOfTurn(@Param("workspaceId") long workspaceId, @Param("turnId") UUID turnId);
+
+    /** As {@link #shareTreeOfTurn}, for the trees that hold the entries. */
+    @Query(value = """
+            SELECT c.id FROM conversation c
+            WHERE c.workspace_id = :workspaceId
+              AND c.id IN (
+                SELECT COALESCE(t.parent_conversation_id, t.id)
+                FROM conversation_entry e JOIN conversation t ON t.id = e.conversation_id
+                WHERE e.id IN (:entryIds) AND e.workspace_id = :workspaceId)
+            ORDER BY c.id FOR SHARE
+            """, nativeQuery = true)
+    List<UUID> shareTreesOfEntries(
+            @Param("workspaceId") long workspaceId, @Param("entryIds") Collection<UUID> entryIds);
 
     /** A transaction-scoped advisory lock on {@code key}; reads no rows. */
     @WorkspaceAgnostic("Takes an advisory lock and reads no table")

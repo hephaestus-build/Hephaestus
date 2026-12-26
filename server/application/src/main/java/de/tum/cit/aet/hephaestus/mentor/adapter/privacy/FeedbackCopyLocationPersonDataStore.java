@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -24,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 record FeedbackCopyLocationPersonDataStore(
         NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, PersonBindings bindings)
-        implements PersonDataContributor {
+        implements PersonDataCatalog.Store {
     static final String STORE = "feedback_copy_location";
 
     private static final String PLACES = "public.person_feedback_copy_locations(CAST(:copies AS jsonb))";

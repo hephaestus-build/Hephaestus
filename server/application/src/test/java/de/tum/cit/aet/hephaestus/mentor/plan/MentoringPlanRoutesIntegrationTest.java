@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMentoringPlanExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -82,7 +82,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
     private OwnMentoringPlans ownPlans;
 
     @Autowired
-    private AccountMentoringPlanExport ownExport;
+    private MentoringPlanExportAdapter ownExport;
 
     @Autowired
     private MentoringPlanPersonDataCatalog personStore;
@@ -612,13 +612,13 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(asOwner(ada, () -> ownExport.milestones(ada)))
                 .containsExactlyInAnyOrder(
-                        new AccountMentoringPlanExport.Milestone(
+                        new MentoringPlanExportAdapter.Milestone(
                                 course.getWorkspaceSlug(), here.id(), "merged", 3, false, done.doneAt()),
-                        new AccountMentoringPlanExport.Milestone(
+                        new MentoringPlanExportAdapter.Milestone(
                                 other.getWorkspaceSlug(), there, "release", 0, true, null));
         var store = personStore.contributors().getLast();
         var scope = new PersonScope(ada, List.of(), List.of());
-        assertThat(asOwner(ada, () -> store.export(store.select(scope), scope)))
+        assertThat(asOwner(ada, () -> PersonDataBundles.records(store, store.select(scope), scope)))
                 .extracting(row -> row.path("milestone").asString())
                 .containsExactlyInAnyOrder("merged", "release");
 
@@ -811,7 +811,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
             owners.ofJob(admin);
             var selection = store.select(scope);
             assertThat(selection.rows()).hasSize(3);
-            return store.export(selection, scope);
+            return PersonDataBundles.records(store, selection, scope);
         }));
 
         assertThat(exported)
