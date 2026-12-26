@@ -86,15 +86,16 @@ final class TableUses {
             "\\b(delete(?: from)?|insert(?: into)?|merge into|truncate(?: table)?|lock table|update(?: versioned)?|from|join|using) ",
             Pattern.CASE_INSENSITIVE);
     private static final Set<String> READING = Set.of("from", "join", "using", "lock table");
-    /**
-     * One table of a list, schema-qualified and quoted or not, with its alias and the comma before the next. Another word
-     * before a point is an alias: JPQL joins a field of an entity that way. The alias and the field can both have the name
-     * of a table.
-     */
+    /** One item of a list, with the word before its point, quoted or not, its alias and the comma before the next. */
     private static final Pattern LISTED_TABLE = Pattern.compile(
-            "\\s*(?:only\\s+)?(?:\"?(?:public|lifecycle_private)\"?\\s*\\.\\s*)?\"?([a-z_][a-z0-9_]*+)\"?+(?!\\s*\\.)"
+            "\\s*(?:only\\s+)?(?:\"?([a-z_][a-z0-9_]*)\"?\\s*\\.\\s*)?\"?([a-z_][a-z0-9_]*)\"?"
                     + "(?:\\s+(?:as\\s+)?(?!on\\b|where\\b|set\\b|using\\b)[a-z_][a-z0-9_]*)?(\\s*,)?",
             Pattern.CASE_INSENSITIVE);
+    /**
+     * Another word before the point is an alias: JPQL joins a field of an entity that way. The alias and the field can both
+     * have the name of a table.
+     */
+    private static final Set<String> SCHEMAS = Set.of("public", "lifecycle_private");
     /** Row locks, conflict clauses and trigger events name the word but update no table that follows. */
     private static final Pattern NO_UPDATE =
             Pattern.compile("\\b(?:for|no key|do|before|after|or|on) $", Pattern.CASE_INSENSITIVE);
@@ -158,9 +159,11 @@ final class TableUses {
             int from = keywords.end();
             boolean more = true;
             while (more && listed.region(from, sql.length()).lookingAt()) {
-                String table = tableOf.apply(listed.group(1));
-                if (!table.isEmpty()) found.add(new Named(table, !READING.contains(keyword)));
-                more = listed.group(2) != null;
+                String schema = listed.group(1);
+                String table = tableOf.apply(listed.group(2));
+                if (!table.isEmpty() && (schema == null || SCHEMAS.contains(schema.toLowerCase(Locale.ROOT))))
+                    found.add(new Named(table, !READING.contains(keyword)));
+                more = listed.group(3) != null;
                 from = listed.end();
             }
         }

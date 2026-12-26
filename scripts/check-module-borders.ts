@@ -67,6 +67,9 @@ export interface Side {
 export function borderProblems(now: Side, base: Side): string[] {
 	const modules = map(now.map);
 	const before = map(base.map);
+	const order = [...modules]
+		.filter(([, state]) => CLOSED_BY.has(state))
+		.map(([name]) => name.toLowerCase());
 	const problems = [...before]
 		.filter(([name, state]) => closure(modules.get(name)) < closure(state))
 		.map(([name, state]) => `${name} is ${state} and cannot open again.`);
@@ -89,10 +92,11 @@ export function borderProblems(now: Side, base: Side): string[] {
 				continue;
 			}
 			const permitted = previous.get(uses) ?? 0;
-			// The change that closes the classes or the tables of a module lists their uses. A write and a key are
-			// refused while a module is open, so no change may add one.
+			// The change that closes the classes or the tables of a module lists their uses by higher modules. A lower
+			// module may not use them before either, and a write or a key in a list was refused while the module was open.
 			const needed = kind === undefined ? 2 : 1;
 			const closes =
+				order.indexOf(other.toLowerCase()) < order.indexOf(path.parse(file).name) &&
 				(kind === undefined || kind.endsWith("reads)")) &&
 				closure(modules.get(other)) >= needed &&
 				closure(before.get(other)) < needed;

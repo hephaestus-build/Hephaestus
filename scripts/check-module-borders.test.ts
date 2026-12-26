@@ -58,6 +58,8 @@ void test("a module can close its tables first, and its classes later", () => {
 	assert.equal(problems(grown, tables).length, 1);
 	assert.match(problems(grown, tables).join(","), /Practices grew from 0 to 1/u);
 	assert.equal(problems(reads, tables, tables).length, 2);
+	const higher = map.replace("Mentor\topen", "Mentor\ttables-closed");
+	assert.equal(problems(`${list}Mentor answer reads x1`, higher).length, 1);
 	assert.deepEqual(problems(`${list}Practices Practice x1`, closed, tables), []);
 	assert.equal(problems(reads, closed, tables).length, 2);
 	assert.match(problems(list, map, tables).join(","), /tables-closed and cannot open again/u);

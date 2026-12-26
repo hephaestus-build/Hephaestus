@@ -47,6 +47,9 @@ class TableUsesTest {
         assertThat(tables("SELECT 1 FROM practice account JOIN account.author a"))
                 .as("an alias with the name of a table")
                 .containsExactly(read("practice"));
+        assertThat(tables("SELECT 1 FROM pg_catalog.pg_class c, account a"))
+                .as("a table after one of another schema")
+                .containsExactly(read("account"));
         assertThat(tables("DELETE FROM \"public\".\"account\" USING practice"))
                 .containsExactlyInAnyOrder(written("account"), read("practice"));
         assertThat(Stream.of(
