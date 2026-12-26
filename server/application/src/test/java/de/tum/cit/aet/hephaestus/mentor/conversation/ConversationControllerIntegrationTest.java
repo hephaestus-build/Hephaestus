@@ -250,6 +250,25 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(lastAnswerAt()).as("an erased answer is not shown").isEqualTo(stored(first));
     }
 
+    @Test
+    void shouldKeepTheThreadOfAnErasedSystemMessageWithoutItsWords() throws Exception {
+        var parent = entryService.append(
+                workspace.getId(), main().getId(), ConversationLedgerFixtures.serverMessage("weekly"));
+        var thread = conversations.openThread(workspace.getId(), parent.getId());
+        submit(thread, "What should I try?");
+        redaction.redact(List.of(parent.getId()));
+
+        get("/entries")
+                .jsonPath("$.content[0].id")
+                .isEqualTo(parent.getId().toString())
+                .jsonPath("$.content[0].deleted")
+                .isEqualTo(true)
+                .jsonPath("$.content[0].text")
+                .isEqualTo("")
+                .jsonPath("$.content[0].thread.replyCount")
+                .isEqualTo(1);
+    }
+
     private @Nullable Instant lastAnswerAt() {
         byte[] body = get("").returnResult().getResponseBody();
         JsonNode value = JsonMapper.shared().readTree(body).path("lastAnswerAt");

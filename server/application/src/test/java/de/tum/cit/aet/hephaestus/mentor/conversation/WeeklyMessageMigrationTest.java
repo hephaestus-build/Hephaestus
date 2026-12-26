@@ -3,17 +3,22 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCheckInPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import tools.jackson.databind.ObjectMapper;
 
 /** The date line replaces the old instruction. A separate recap and the reader's thread stay in place. */
 @Tag("database")
@@ -35,6 +40,17 @@ class WeeklyMessageMigrationTest {
 
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         jdbc.execute(file("expect"));
+
+        var scope = new PersonScope(976002L, List.of(), List.of());
+        var checkIns = new MentorCheckInPersonDataCatalog(new NamedParameterJdbcTemplate(jdbc), new ObjectMapper())
+                .contributors()
+                .getFirst();
+        assertThat(checkIns.export(checkIns.select(scope), scope))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("id").asString()).isEqualTo("eb510000-0000-4000-8000-000000000003");
+                    assertThat(row.path("state").asString()).isEqualTo("PAUSED");
+                });
 
         assertThat(jdbc.queryForList(
                         "SELECT e.seq FROM conversation_entry e WHERE e.conversation_id = ? AND "

@@ -48,9 +48,14 @@ class ConversationEntryViews {
                 .toList();
     }
 
-    /** A Hephaestus message shows only when it has text or shows feedback. */
+    /** Keep the thread on an erased system message reachable while its replies survive. */
     static boolean shows(ConversationEntryDTO entry) {
+        var thread = entry.thread();
         return entry.kind() != ConversationEntryDTO.Kind.ANSWER
+                || (entry.deleted()
+                        && entry.surface() == ConversationEntry.Surface.SYSTEM
+                        && thread != null
+                        && thread.replyCount() > 0)
                 || !entry.text().isEmpty()
                 || !entry.links().isEmpty();
     }

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.gen";
+import { isModelAnswer } from "@/areas/mentor/lib/conversation-entry";
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent } from "@/components/ui/marker";
@@ -98,7 +99,7 @@ function messageActions(
 			text={copyText(entry)}
 			onCopy={onCopy}
 			vote={
-				actions && entry.kind === "ANSWER"
+				actions && isModelAnswer(entry)
 					? { value: entry.vote, onChange: (vote) => actions.onVote(entry, vote) }
 					: undefined
 			}

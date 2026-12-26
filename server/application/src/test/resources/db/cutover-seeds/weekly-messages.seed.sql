@@ -14,6 +14,13 @@ BEGIN
     INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
     VALUES (976001, 'weekly-message-history', 'Weekly history', 'weekly-history', 'ORG', 'ACTIVE');
     INSERT INTO account (id, display_name) VALUES (976002, 'Weekly history');
+    INSERT INTO mentor_check_in (id, account_id, request_id, weekday, local_time, time_zone, state, revision, created_at, updated_at)
+    VALUES ('eb510000-0000-4000-8000-000000000003', 976002, gen_random_uuid(), 'WEDNESDAY', '10:00', 'Europe/Berlin',
+            'PAUSED', 2, sent, sent);
+    PERFORM pg_advisory_xact_lock(hashtext('account-export-sources'), hashtext('976002') & 63);
+    INSERT INTO account_export (id, account_id, status, payload, completed_at, expires_at)
+    VALUES (976003, 976002, CASE WHEN legacy THEN 'READY' ELSE 'EXPIRED' END,
+            CASE WHEN legacy THEN 'old instructions'::bytea END, now(), now() + interval '48 hours');
     INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)
     VALUES (main_id, sent, sent, 976002, 976001);
 

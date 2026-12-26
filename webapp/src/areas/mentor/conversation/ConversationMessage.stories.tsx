@@ -230,6 +230,7 @@ export const EarlierMessage = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Weekly digest for 5–11 October 2026.")).toBeVisible();
 		await expect(canvas.queryByText("What Hephaestus used")).toBeNull();
+		await expect(canvas.queryByText("AI")).toBeNull();
 	},
 });
 

@@ -2,6 +2,8 @@ DO $$
 DECLARE
     main_id uuid := 'eb510000-0000-4000-8000-000000000001';
 BEGIN
+    IF NOT EXISTS (SELECT FROM account_export WHERE id = 976003 AND status = 'EXPIRED' AND payload IS NULL)
+    THEN RAISE EXCEPTION 'The download with the old instructions is still available'; END IF;
     IF (SELECT array_agg(text ORDER BY seq) FROM conversation_entry
         WHERE conversation_id = main_id AND kind = 'ANSWER' AND created_at = '2026-10-12T09:00:00Z'
           AND payload IS NULL AND edited_at IS NULL AND (seq = 3 OR search_text = text)

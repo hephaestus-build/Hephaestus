@@ -855,3 +855,5 @@ Even without a repository load, a tool can leave a copy outside the folder or in
 The handoff marks the sandbox before it releases the context.
 The run end and the next claim use the existing retirement rule, including for a retry.
 A follow-up can wait for a new sandbox even when the previous turn loaded no repository.
+
+**2026-12-26.** The upgrade converts earlier digest runs to ended conversation runs. The sandbox and the server no longer have a digest run kind.

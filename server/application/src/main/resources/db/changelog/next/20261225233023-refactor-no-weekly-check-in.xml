@@ -53,6 +53,11 @@ BEGIN
  RETURN NULL;
 END $$;
 
+-- Use the same publication fence and deferred expiry as an edit. Nobody edited the message.
+CREATE TRIGGER expire_converted_message_exports AFTER UPDATE OF kind ON public.conversation_entry
+    FOR EACH ROW WHEN (OLD.kind = 'DIGEST' AND OLD.redacted_at IS NULL)
+    EXECUTE FUNCTION public.account_export_message_changed();
+
 -- Neither instruction was shown to the reader. A recap is a separate answer. Do not copy
 -- the payload into the message: feedback that is later withdrawn must leave no text here.
 WITH messages AS (
@@ -81,6 +86,7 @@ UPDATE public.agent_run SET kind = 'TURN', state = 'ENDED', stop_reason = 'CANCE
     leased_until = NULL, hold_reason = NULL, deferred_until = NULL
  WHERE kind = 'DIGEST';
 SET CONSTRAINTS ALL IMMEDIATE;
+DROP TRIGGER expire_converted_message_exports ON public.conversation_entry;
 ALTER TABLE public.agent_run ENABLE TRIGGER agent_run_transition;
 ALTER TABLE public.agent_run DROP CONSTRAINT ck_agent_run_kind,
     ADD CONSTRAINT ck_agent_run_kind CHECK (

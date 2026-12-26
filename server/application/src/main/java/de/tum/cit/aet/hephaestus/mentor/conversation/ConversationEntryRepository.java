@@ -94,7 +94,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * The entries the app can show, as a predicate on {@code e}: the developer's messages, deleted
      * ones included, and Hephaestus's messages that have text or call a link tool ({@code link_result}, {@code link_problem},
-     * {@code show_feedback}). Tool results, summaries, system entries and erased Hephaestus messages stay out. A Hephaestus message
+     * {@code show_feedback}). Tool results, summaries, system entries and erased answers stay out unless a system message has surviving replies. A Hephaestus message
      * without text whose calls show nothing matches, but the app does not show it ({@code ConversationEntryViews.shows}).
      * The placeholders that a delete of the whole conversation hides stay out too ({@link #CLEARED}).
      */
@@ -104,7 +104,12 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
              AND NOT EXISTS (SELECT 1 FROM conversation_turn t
                  WHERE (t.id,t.workspace_id)=(e.turn_id,e.workspace_id)
                    AND t.surface='SYSTEM' AND t.status<>'DONE')
-             AND (e.kind <> 'ANSWER' OR (e.redacted_at IS NULL AND (e.text <> '' OR EXISTS (
+             AND (e.kind <> 'ANSWER' OR (e.surface = 'SYSTEM' AND e.redacted_at IS NOT NULL AND EXISTS (
+                 SELECT 1 FROM conversation child JOIN conversation_entry reply
+                    ON (reply.workspace_id, reply.conversation_id) = (child.workspace_id, child.id)
+                 WHERE child.workspace_id = e.workspace_id AND child.parent_entry_id = e.id
+                   AND reply.redacted_at IS NULL AND reply.kind IN ('USER', 'ANSWER')))
+               OR (e.redacted_at IS NULL AND (e.text <> '' OR EXISTS (
                  SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload -> 'message' -> 'content') = 'array'
                      THEN e.payload -> 'message' -> 'content' ELSE '[]'::jsonb END) AS block(value)
                  WHERE block.value ->> 'type' = 'toolCall'
@@ -450,6 +455,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             UPDATE ConversationEntry e SET e.vote = :vote
             WHERE e.id = :id AND e.workspaceId = :workspaceId
               AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER
+              AND (e.surface <> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Surface.SYSTEM
+                   OR e.payload IS NOT NULL)
               AND e.redactedAt IS NULL
             """)
     int vote(

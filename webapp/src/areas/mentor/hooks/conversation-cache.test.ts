@@ -132,6 +132,16 @@ beforeEach(() => {
 });
 
 describe("applyEntry", () => {
+	it("keeps a date line out of the unread marker", () => {
+		conversation();
+		applyEntry(queryClient, SLUG, entry(1, { surface: "SYSTEM" }));
+		expect(queryClient.getQueryData<Conversation>(conversationKey)?.lastAnswerAt).toBeUndefined();
+		const answer = entry(2);
+		applyEntry(queryClient, SLUG, answer);
+		expect(queryClient.getQueryData<Conversation>(conversationKey)?.lastAnswerAt).toStrictEqual(
+			answer.createdAt,
+		);
+	});
 	it("puts a message that arrives out of order where its seq belongs", () => {
 		queryClient.setQueryData(
 			entriesKey,

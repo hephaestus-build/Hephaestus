@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
+import { isModelAnswer } from "@/areas/mentor/lib/conversation-entry";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { InlineLink } from "@/components/common/InlineLink";
 import { UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
@@ -216,7 +217,7 @@ export function ConversationMessage({
 						<span className="text-sm font-semibold text-foreground">
 							<bdi>{author.name}</bdi>
 						</span>
-						{message.kind === "ANSWER" && <Badge variant="muted">AI</Badge>}
+						{isModelAnswer(message) && <Badge variant="muted">AI</Badge>}
 						<time dateTime={message.createdAt.toISOString()}>{formatTime(message.createdAt)}</time>
 						<SurfaceMarker surface={message.surface} />
 						{message.editedAt && <span className="font-normal">(edited)</span>}

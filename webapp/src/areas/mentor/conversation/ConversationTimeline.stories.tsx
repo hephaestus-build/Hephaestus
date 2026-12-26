@@ -1350,6 +1350,30 @@ export const LinkedMessage = meta.story({
 	},
 });
 
+export const EarlierDateLine = meta.story({
+	args: {
+		state: ready({
+			entries: [
+				entry({
+					id: "weekly",
+					kind: "ANSWER",
+					surface: "SYSTEM",
+					text: "Weekly digest for 5–11 October 2026.",
+				}),
+			],
+			earlier: { status: "none" },
+		}),
+	},
+	play: async ({ canvas }) => {
+		const row = within(rowOf(canvas.getByText("Weekly digest for 5–11 October 2026.")));
+		row.getByRole("button", { name: /^Reply in thread/u });
+		await expect(
+			row.queryByRole("button", { name: /^(?:Helpful|Not helpful|Try again)/u }),
+		).toBeNull();
+		await expect(row.queryByText("What Hephaestus used")).toBeNull();
+	},
+});
+
 /** A link to a message that the whole conversation does not hold says it may have been deleted. */
 export const LinkedMessageNotFound = meta.story({
 	args: {
