@@ -436,7 +436,6 @@ const contentOf = (files: ReadonlyMap<string, string>, file: string) => {
 	return text;
 };
 
-/** Each contract file and each named chart template, as `reader` gives it. */
 async function identitiesAt(read: (file: string) => Promise<string>) {
 	const index = practiceIndex(await read(CATALOG));
 	const groups = await Promise.all(
@@ -457,6 +456,8 @@ async function identitiesAt(read: (file: string) => Promise<string>) {
 	);
 	return catalogIdentities(JSON.stringify({ ...index, groups }));
 }
+
+/** Each contract file and each named chart template, as `reader` gives it. */
 const contractFiles = async (reader: (file: string) => Promise<string>, templates: string[]) =>
 	new Map(
 		await Promise.all(

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
@@ -18,15 +17,13 @@ class CatalogFalseLapseLineTest extends BaseUnitTest {
     private static final Map<String, String> CRITERIA = new HashMap<>();
 
     @BeforeAll
-    static void loadCatalogue() throws IOException {
-        {
-            JsonNode catalogue = ShippedCatalogFixture.tree();
-            for (JsonNode group : catalogue.path("groups")) {
-                for (JsonNode practice : group.path("practices")) {
-                    CRITERIA.put(
-                            practice.path("slug").asString(),
-                            practice.path("definition").path("criteria").asString());
-                }
+    static void loadCatalogue() {
+        JsonNode catalogue = ShippedCatalogFixture.tree();
+        for (JsonNode group : catalogue.path("groups")) {
+            for (JsonNode practice : group.path("practices")) {
+                CRITERIA.put(
+                        practice.path("slug").asString(),
+                        practice.path("definition").path("criteria").asString());
             }
         }
     }

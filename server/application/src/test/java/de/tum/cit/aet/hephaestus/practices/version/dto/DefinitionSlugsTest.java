@@ -97,21 +97,19 @@ class DefinitionSlugsTest {
     }
 
     @Test
-    void shouldKeepTheBundledCatalogOnRoutablePracticeIdentifiers() throws Exception {
-        {
-            var catalog = ShippedCatalogFixture.tree();
-            int practices = 0;
-            for (var group : catalog.path("groups")) {
-                for (var practice : group.path("practices")) {
-                    String slug = practice.path("slug").asString();
-                    assertThat(Pattern.matches(DefinitionSlugs.PRACTICE_PATTERN, slug))
-                            .as(slug)
-                            .isTrue();
-                    practices++;
-                }
+    void shouldKeepTheBundledCatalogOnRoutablePracticeIdentifiers() {
+        var catalog = ShippedCatalogFixture.tree();
+        int practices = 0;
+        for (var group : catalog.path("groups")) {
+            for (var practice : group.path("practices")) {
+                String slug = practice.path("slug").asString();
+                assertThat(Pattern.matches(DefinitionSlugs.PRACTICE_PATTERN, slug))
+                        .as(slug)
+                        .isTrue();
+                practices++;
             }
-            assertThat(practices).isPositive();
         }
+        assertThat(practices).isPositive();
     }
 
     @Test

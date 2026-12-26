@@ -16,9 +16,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class BundledPracticeCatalogLoader {
     private final BundledPracticeCatalog catalog;
+    private final JsonNode index = ShippedPractices.index();
 
     public BundledPracticeCatalogLoader(JsonMapper mapper, PracticeDefinitionValidator validator) {
-        catalog = load(new PracticeFiles(mapper, validator), ShippedPractices.index(), ShippedPractices.folders());
+        catalog = load(new PracticeFiles(mapper, validator), index, ShippedPractices.folders());
     }
 
     static BundledPracticeCatalog load(PracticeFiles reader, JsonNode root, Map<String, Map<String, String>> folders) {
@@ -64,6 +65,10 @@ public class BundledPracticeCatalogLoader {
         if (!remaining.isEmpty())
             throw new IllegalArgumentException("Unlisted practice folders in practices/catalog.yaml: " + remaining);
         return new BundledPracticeCatalog(groups, practices);
+    }
+
+    public JsonNode index() {
+        return index.deepCopy();
     }
 
     public BundledPracticeCatalog catalog() {

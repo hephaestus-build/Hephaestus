@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
@@ -18,7 +17,7 @@ public final class ShippedCatalogFixture {
     private ShippedCatalogFixture() {}
 
     public static JsonNode tree() {
-        var index = ShippedPractices.index();
+        var index = LOADER.index();
         var entries = LOADER.catalog().practices().iterator();
         for (var group : index.path("groups")) {
             for (var practice : group.path("practices")) {

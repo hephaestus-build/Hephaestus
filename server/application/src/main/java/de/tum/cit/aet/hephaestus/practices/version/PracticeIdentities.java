@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
-import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -49,6 +49,7 @@ public class PracticeIdentities {
     /** Each identity under its key and under each of its former keys. */
     private final Map<String, Identity> byKey;
 
+    @Autowired
     public PracticeIdentities(BundledPracticeCatalogLoader loader) {
         this(bundledCatalog(loader));
     }
@@ -217,7 +218,7 @@ public class PracticeIdentities {
     }
 
     private static JsonNode bundledCatalog(BundledPracticeCatalogLoader loader) {
-        var index = ShippedPractices.index();
+        var index = loader.index();
         var entries = loader.catalog().practices().iterator();
         for (var group : index.path("groups")) {
             for (var item : group.path("practices")) {
