@@ -245,6 +245,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldFollowTheNamedRepositoriesOfAConnectedGitHubWorkspace() {
         databaseTestUtils.cleanDatabase();
+        gitHubProviderId();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         String login = "pat-" + UUID.randomUUID();
         var repository = new SelectedRepository(4711L, login + "/course");

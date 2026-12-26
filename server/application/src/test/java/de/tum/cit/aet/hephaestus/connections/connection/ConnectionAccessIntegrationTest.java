@@ -138,6 +138,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** The steps that a person takes before their workspace exists, and their own Slack choices. */
     private static final List<Operation> SIGNED_IN = List.of(
             read("/user/slack/preferences"),
+            write(HttpMethod.POST, "/workspaces", null),
             write(HttpMethod.POST, "/workspaces/gitlab/token-validation", null),
             write(HttpMethod.POST, "/workspaces/gitlab/groups", null),
             write(HttpMethod.POST, "/workspaces/gitlab/projects", null),

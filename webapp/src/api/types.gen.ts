@@ -2212,15 +2212,15 @@ export type CreateWorkspaceLlmModelRequest = {
  */
 export type CreateWorkspaceRequest = {
 	/**
-	 * A GitLab access token or a GitHub personal access token. Stored encrypted at rest.
+	 * An access token for this account. The server encrypts the token before it stores it.
 	 */
 	accessToken: string;
 	/**
-	 * GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.
+	 * For a tool that supports group IDs. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.
 	 */
 	accountId?: number;
 	/**
-	 * Git provider account login (GitHub org/user or GitLab group path)
+	 * Organization or user login, or full group path
 	 */
 	accountLogin: string;
 	/**
@@ -2232,15 +2232,15 @@ export type CreateWorkspaceRequest = {
 	 */
 	kind: IntegrationKind;
 	/**
-	 * GitLab only. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.
+	 * For tools that allow a choice of projects. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.
 	 */
 	repositorySelection?: RepositorySelection;
 	/**
-	 * GitLab project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.
+	 * Project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.
 	 */
 	selectedProjectIds?: Array<number>;
 	/**
-	 * The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.
+	 * The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.
 	 */
 	serverUrl?: string;
 	/**
