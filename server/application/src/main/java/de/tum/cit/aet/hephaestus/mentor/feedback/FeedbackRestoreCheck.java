@@ -117,9 +117,11 @@ public class FeedbackRestoreCheck {
             if (ownKey && (ownLane.equals(lane) || lane == null) && (started == null || started.matches(marker)))
                 exact.put(part, marker);
             // A package marker proves submission but has no copy row. Lane recovery uses the stored generation as
-            // its lower bound. Parts of a started write can only be recovered through their own marker.
+            // its lower bound. Parts of a started write can only be recovered through their own marker. An edit takes
+            // only a part that the action still plans.
             if (ownLane.equals(lane)
                     && !"package".equals(part)
+                    && snapshot.expectedParts().contains(part)
                     && started == null
                     && snapshot.ownGeneration() > 0
                     && Objects.requireNonNull(generation) >= snapshot.ownGeneration())
@@ -205,7 +207,7 @@ public class FeedbackRestoreCheck {
                             // No marker reader returns a provider link yet.
                             null))
                     .toList();
-            return result(new CheckResult.Located(), snapshot, floors, Map.of(), new Adoption(lane, maximum, parts));
+            return result(new CheckResult.Located(), snapshot, floors, recovered, new Adoption(lane, maximum, parts));
         }
         return result(new CheckResult.Absent(), snapshot, floors, recovered, null);
     }
