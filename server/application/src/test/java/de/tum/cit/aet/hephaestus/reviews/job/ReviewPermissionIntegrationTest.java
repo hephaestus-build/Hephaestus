@@ -114,8 +114,6 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
 
     @BeforeEach
     void setUp() {
-        // The claim offers the next run of every workspace, so no run of another test may wait.
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         author = Objects.requireNonNull(scenario.account().getId());

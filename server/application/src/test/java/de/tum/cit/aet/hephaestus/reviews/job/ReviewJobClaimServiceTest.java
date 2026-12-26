@@ -43,7 +43,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /** What the claim of a queued review does with each answer to whether the review may start. */
-class ReviewJobClaimPermissionTest extends BaseUnitTest {
+class ReviewJobClaimServiceTest extends BaseUnitTest {
     private static final May MAY = new May(EnumSet.allOf(DataHandlingTier.class));
 
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
