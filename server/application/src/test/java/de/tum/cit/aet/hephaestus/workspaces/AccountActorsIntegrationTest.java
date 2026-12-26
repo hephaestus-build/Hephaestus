@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -23,6 +24,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** An account's SCM actors come from one read of its links, whatever the number of links. */
 class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    @Autowired
+    private ScmMemberRepository members;
 
     @Autowired
     private GitProviderRegistry providers;
@@ -38,6 +42,46 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Test
+    void shouldResolveOnlyCurrentMembersWithAnEnabledLinkInTheSelectedWorkspace() {
+        var owner = persistUser("current-owner");
+        var workspace = createWorkspace("current-links", "Current links", "current-links", AccountType.ORG, owner);
+        var visible = persistUser("current-member");
+        var hidden = persistUser("current-hidden");
+        var former = persistUser("former-hidden");
+        var disabled = persistUser("disabled-link");
+        var other = persistUser("other-workspace");
+        ensureMembership(workspace, visible, Membership.WorkspaceRole.MEMBER);
+        var concealed = ensureMembership(workspace, hidden, Membership.WorkspaceRole.MEMBER);
+        concealed.setHidden(true);
+        var left = ensureMembership(workspace, former, Membership.WorkspaceRole.MEMBER);
+        left.setHidden(true);
+        left.setLeftAt(left.getJoinedAt());
+        workspaceMembershipRepository.saveAllAndFlush(List.of(concealed, left));
+        ensureMembership(workspace, disabled, Membership.WorkspaceRole.MEMBER);
+        var link = identities.findActiveByAccountId(accountId(disabled)).getFirst();
+        link.setDisabledAt(Instant.now());
+        identities.saveAndFlush(link);
+        createWorkspace("other-links", "Other links", "other-links", AccountType.ORG, other);
+
+        long id = Objects.requireNonNull(workspace.getId());
+        var page = reads.measure(() -> members.currentMembers(id, null, null));
+        assertThat(page.cost().statements()).isOne();
+        assertThat(page.value())
+                .extracting(ScmMemberRepository.Member::getUserId, ScmMemberRepository.Member::getHidden)
+                .containsExactlyInAnyOrder(
+                        tuple(owner.getId(), false), tuple(visible.getId(), false), tuple(hidden.getId(), true));
+        assertThat(members.findHiddenUserIdsByWorkspaceId(id)).containsExactly(hidden.getId());
+        var byLogin = reads.measure(() -> members.findMemberByLogin(id, "CURRENT-MEMBER", visible.getProviderId()));
+        assertThat(byLogin.value()).map(User::getId).contains(visible.getId());
+        assertThat(byLogin.cost().statements()).isEqualTo(2);
+        assertThat(members.findMemberByLogin(
+                        id,
+                        "current-member",
+                        Objects.requireNonNull(ensureGitLabProvider().getId())))
+                .isEmpty();
+    }
 
     @Test
     void shouldReadSeveralActorsAndTheirProviderInstancesInTheSameQueryCountAsOne() {
