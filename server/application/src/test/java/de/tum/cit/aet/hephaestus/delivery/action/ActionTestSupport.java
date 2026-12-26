@@ -252,6 +252,16 @@ public final class ActionTestSupport {
                 .isPresent();
     }
 
+    /** Ends one pending action as the barrier ends a kind that no provider can prove. */
+    public static void suppress(ApplicationContext context, UUID id) {
+        context.getBean(RestoreCheckStore.class).suppress(id, owners(context));
+    }
+
+    /** Ends one pending check as an instance admin who stops the checks of the barrier raised at {@code heldSince}. */
+    public static void stopCheck(ApplicationContext context, UUID id, Instant heldSince) {
+        context.getBean(RestoreCheckStore.class).stop(id, heldSince, owners(context));
+    }
+
     /** A payload that names no variant. */
     public record Untyped() {}
 

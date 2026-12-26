@@ -1,13 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.work.activity.metrics.ActivityMetrics;
-import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import io.micrometer.observation.annotation.Observed;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,11 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Records activity from authenticated provider events; performs no caller authorization.
- * Cross-module callers use {@link ActivityRecorder}, not controllers.
  */
 @Slf4j
 @Service
-public class ActivityEventService implements ActivityRecorder {
+public class ActivityEventService {
 
     private final ActivityEventRepository eventRepository;
     private final ActivityPersonWriteAdmission admission;
@@ -89,29 +86,9 @@ public class ActivityEventService implements ActivityRecorder {
     }
 
     /**
-     * @return false for a duplicate event key or missing workspace; true when inserted
-     */
-    @Override
-    @Transactional
-    @Observed(name = "activity.record", contextualName = "record-activity-event")
-    public boolean record(
-            Long workspaceId,
-            ActivityEventType eventType,
-            Instant occurredAt,
-            @Nullable Long actorId,
-            @Nullable Long repositoryId,
-            ActivityTargetType targetType,
-            Long targetId) {
-        return persist(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId, null);
-    }
-
-    /**
      * Records the act of one provider event in the transaction of its change. A workspace that does not follow the
      * repository gets no act, and neither does an erased person. Any other failure rolls the change back too, so the
      * inbox or the sync handles it as a change that was not stored.
-     *
-     * <p>A {@code sourceKey}, the event's own identity, keys the row in place of {@code occurredAt}, so a redelivery
-     * that names a later stored time is still the same row.
      *
      * @return true when inserted; false for a duplicate event key or an act that must not be recorded
      */
@@ -123,14 +100,13 @@ public class ActivityEventService implements ActivityRecorder {
             @Nullable Long actorId,
             @Nullable Long repositoryId,
             ActivityTargetType targetType,
-            Long targetId,
-            @Nullable String sourceKey) {
+            Long targetId) {
         try {
             if (repositoryId != null && !follows(workspaceId, repositoryId)) {
                 eventsFailedCounter.increment();
                 return false;
             }
-            return persist(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId, sourceKey);
+            return persist(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId);
         } catch (RuntimeException failure) {
             eventsFailedCounter.increment();
             throw failure;
@@ -150,8 +126,7 @@ public class ActivityEventService implements ActivityRecorder {
             @Nullable Long actorId,
             @Nullable Long repositoryId,
             ActivityTargetType targetType,
-            Long targetId,
-            @Nullable String sourceKey) {
+            Long targetId) {
         if (actorId != null && !admission.holdActor(actorId)) return false;
         if (!workspaceQueries.exists(workspaceId)) {
             eventsFailedCounter.increment();
@@ -169,9 +144,7 @@ public class ActivityEventService implements ActivityRecorder {
         if (eventType == ActivityEventType.REVIEW_COMMENT_CREATED) {
             eventRepository.deleteReplyOnlyReviewEvents(workspaceId, targetId);
         }
-        String eventKey = sourceKey == null
-                ? ActivityEvent.buildKey(eventType, targetId, occurredAt)
-                : eventType.getValue() + ":" + targetId + ":" + sourceKey;
+        String eventKey = ActivityEvent.buildKey(eventType, targetId, occurredAt);
 
         // ON CONFLICT handles concurrent deliveries without a check-then-insert race.
         Timer eventTimer = getTimerForEventType(eventType);
@@ -221,18 +194,5 @@ public class ActivityEventService implements ActivityRecorder {
         return authorId != null && admission.holdActor(authorId)
                 ? eventRepository.moveTargetEvents(target.getValue(), commentId, authorId)
                 : eventRepository.deleteTargetEvents(target.getValue(), commentId);
-    }
-
-    /** Records deletions without actor or repository context; the target may be gone. */
-    @Override
-    @Transactional
-    @Observed(name = "activity.record.deleted", contextualName = "record-deleted-activity-event")
-    public boolean recordDeleted(
-            Long workspaceId,
-            ActivityEventType eventType,
-            Instant occurredAt,
-            ActivityTargetType targetType,
-            Long targetId) {
-        return persist(workspaceId, eventType, occurredAt, null, null, targetType, targetId, null);
     }
 }
