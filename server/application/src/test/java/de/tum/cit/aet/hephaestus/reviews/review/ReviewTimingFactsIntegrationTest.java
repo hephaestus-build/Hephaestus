@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
@@ -68,23 +69,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     void shouldRetainEventDelayAndActualDomainMergeTime() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
-        var event = UUID.randomUUID();
-        jdbc.sql("INSERT INTO"
-                        + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)"
-                        + " VALUES(:id,:ws,:item,'scm.pull_request.merged',:version,:at,'WEBHOOK','STARTED',:at)")
-                .param("id", event)
-                .param("ws", scenario.workspace().getId())
-                .param("item", scenario.item().getId())
-                .param("at", Timestamp.from(at.minusSeconds(30)))
-                .param("version", Objects.requireNonNull(result.getItemVersion()))
-                .update();
-        jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event,ordered_at=:ordered"
-                        + " WHERE workspace_id=:ws AND id=:id")
-                .param("event", event)
-                .param("ordered", Timestamp.from(at.minusSeconds(30)))
-                .param("ws", result.getWorkspaceId())
-                .param("id", result.getReviewId())
-                .update();
+        linkMergeEvent(result, result.getItemId(), "WEBHOOK", at.minusSeconds(30));
         when(mergeTimes.mergedAt(anyLong(), anyList()))
                 .thenReturn(Map.of(scenario.item().getId(), at.minusSeconds(30)));
         var timeline = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
@@ -99,15 +84,50 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         assertThat(aggregate.finishedAskedReviews()).containsExactly(result.getReviewId());
         assertThat(aggregate.finishedAfterMerge()).containsExactly(result.getReviewId());
         assertThat(aggregate.finishedAfterMergeStartedByMerge()).containsExactly(result.getReviewId());
+    }
 
-        jdbc.sql("UPDATE item_event SET found_by='BACKFILL' WHERE workspace_id=:ws AND id=:id")
-                .param("ws", result.getWorkspaceId())
-                .param("id", event)
-                .update();
+    @Test
+    void shouldKeepTheMergeButOmitTheTimeOfABackfill() {
+        var at = Instant.parse("2026-10-14T07:00:00Z");
+        var result = data.result(scenario, ResultOutcome.MET, at);
+        linkMergeEvent(result, result.getItemId(), "BACKFILL", at.minusSeconds(30));
         var backfilled = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
                 .getFirst();
         assertThat(backfilled.eventAt()).isNull();
         assertThat(backfilled.startedByMerge()).isTrue();
+    }
+
+    @Test
+    void shouldIgnoreTheMergeOfAnotherItemInTheSameWorkspace() {
+        var at = Instant.parse("2026-10-14T07:00:00Z");
+        var result = data.result(scenario, ResultOutcome.MET, at);
+        var other = data.onOtherWork(scenario);
+        linkMergeEvent(result, Objects.requireNonNull(other.item().getId()), "SYNC", at.minusSeconds(30));
+        var timeline = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+                .getFirst();
+        assertThat(timeline.eventAt()).isNull();
+        assertThat(timeline.startedByMerge()).isFalse();
+    }
+
+    private void linkMergeEvent(Result result, long itemId, String foundBy, Instant at) {
+        var event = UUID.randomUUID();
+        jdbc.sql("INSERT INTO"
+                        + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)"
+                        + " VALUES(:id,:ws,:item,'scm.pull_request.merged',:version,:at,:foundBy,'STARTED',:at)")
+                .param("id", event)
+                .param("ws", scenario.workspace().getId())
+                .param("item", itemId)
+                .param("foundBy", foundBy)
+                .param("at", Timestamp.from(at))
+                .param("version", Objects.requireNonNull(result.getItemVersion()))
+                .update();
+        jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event,ordered_at=:ordered"
+                        + " WHERE workspace_id=:ws AND id=:id")
+                .param("event", event)
+                .param("ordered", Timestamp.from(at))
+                .param("ws", result.getWorkspaceId())
+                .param("id", result.getReviewId())
+                .update();
     }
 
     @Test

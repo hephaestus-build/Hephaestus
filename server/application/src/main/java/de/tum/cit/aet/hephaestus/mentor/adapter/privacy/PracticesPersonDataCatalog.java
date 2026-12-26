@@ -488,7 +488,7 @@ public class PracticesPersonDataCatalog
                                 "feedback",
                                 "t.id",
                                 FEEDBACK_IDS,
-                                "id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition",
+                                "id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition",
                                 -180) {
                             // The lineages are read again under their locks, so a quiet edit that came after the
                             // admission goes with the revisions that it edits. The selection also names feedback of

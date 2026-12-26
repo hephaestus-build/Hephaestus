@@ -43,7 +43,8 @@ public interface WorkItems {
             @Nullable String itemVersion,
             @Nullable Instant evidenceExpiresAt) {}
 
-    /** Event times in this workspace. Only a webhook or a sync supplies the time of a change at the tool. */
+    /** Unknown events and events of another workspace have no entry. Only a webhook or a sync supplies the time of
+     * a change at the tool. An event found another way still says whether it was a merge. */
     Map<UUID, EventTime> eventTimes(long workspaceId, Set<UUID> eventIds);
 
     record EventTime(long itemId, @Nullable Instant occurredAt, boolean merge) {}
