@@ -154,12 +154,17 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         long workspace = connection.getWorkspaceId();
         long id = connection.getId();
 
-        recorder.reportRestoredWebhooks(id, workspace + 1000000);
+        recorder.reportRestoredAccess(connection.fencingToken(), workspace + 1000000);
         assertThat(restored(id)).isEmpty();
 
-        recorder.reportRestoredWebhooks(id, workspace);
-        assertThat(restored(id))
-                .containsExactly(new ConnectionWebhooksRestoredEvent(id, workspace, IntegrationKind.GITLAB));
+        recorder.reportRestoredAccess(connection.fencingToken(), workspace);
+        assertThat(restored(id)).singleElement().satisfies(event -> {
+            assertThat(event.workspaceId()).isEqualTo(workspace);
+            assertThat(event.kind()).isEqualTo(IntegrationKind.GITLAB);
+            assertThat(event.initial()).isFalse();
+            assertThat(event.readAfter()).isNotNull();
+            assertThat(event.generation()).isEqualTo(current(connection).getLifecycleGeneration());
+        });
     }
 
     @Test
@@ -180,9 +185,42 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(restored(id)).hasSize(1);
     }
 
-    private List<ConnectionWebhooksRestoredEvent> restored(long connectionId) {
+    @Test
+    void shouldIgnoreAnOldWebhookCheckAndAnOldTokenAfterAReconnect() {
+        var connection = active(IntegrationKind.GITLAB);
+        var replacement = new ConnectionCredentialsReplacedEvent(
+                connection.getId(),
+                connection.getWorkspaceId(),
+                connection.getKind(),
+                ConnectionProblemType.CREDENTIAL_REFUSED,
+                Instant.EPOCH.plusSeconds(1));
+        recorder.reportRestoredAccess(replacement);
+        assertThat(restored(connection.getId()))
+                .singleElement()
+                .extracting(ConnectionAccessRestoredEvent::readAfter)
+                .isEqualTo(replacement.replacedAt());
+        transactions.executeWithoutResult(tx -> {
+            var stored = current(connection);
+            stored.end();
+            stored.connect(Instant.EPOCH.plusSeconds(2));
+        });
+        recorder.reportRestoredAccess(connection.fencingToken(), connection.getWorkspaceId());
+        recorder.reportRestoredAccess(replacement);
+        assertThat(restored(connection.getId())).hasSize(1);
+    }
+
+    @Test
+    void shouldReadOnceWhenTheProviderAcceptsTheSameTokenAgain() {
+        var connection = active(IntegrationKind.GITLAB);
+        refuse(connection);
+        for (int attempt = 0; attempt < 2; attempt++)
+            recorder.observeCredential(connection.getWorkspaceId(), connection.fencingToken(), Instant.MAX, false);
+        assertThat(restored(connection.getId())).hasSize(1);
+    }
+
+    private List<ConnectionAccessRestoredEvent> restored(long connectionId) {
         return events.of(
-                ConnectionWebhooksRestoredEvent.class, ConnectionWebhooksRestoredEvent::connectionId, connectionId);
+                ConnectionAccessRestoredEvent.class, ConnectionAccessRestoredEvent::connectionId, connectionId);
     }
 
     @Test
@@ -371,6 +409,26 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                         .map(ConnectionProblemChangedEvent::problem))
                 .containsExactlyInAnyOrder(
                         ConnectionProblemType.WEBHOOK_UNAVAILABLE, ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
+    @Test
+    void shouldWithholdAnEarlierRecoveryAfterAReconnect() {
+        var connection = connection();
+        move(connection, ConnectionState.ACTIVE);
+        refuse(connection);
+        end(connection, ConnectionProblemType.CREDENTIAL_REFUSED);
+        var recovered = events.of(
+                        ConnectionProblemChangedEvent.class,
+                        ConnectionProblemChangedEvent::connectionId,
+                        connection.getId())
+                .getLast();
+        assertThat(problems.isCurrent(recovered)).isTrue();
+        transactions.executeWithoutResult(tx -> {
+            var stored = current(connection);
+            stored.end();
+            stored.connect(recovered.occurredAt().plusSeconds(1));
+        });
+        assertThat(problems.isCurrent(recovered)).isFalse();
     }
 
     @Test

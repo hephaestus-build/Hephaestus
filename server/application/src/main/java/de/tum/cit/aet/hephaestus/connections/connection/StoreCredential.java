@@ -48,7 +48,12 @@ public class StoreCredential {
                 history.record(stored, ConnectionState.ACTIVE, ConnectionState.ACTIVE, cause);
             }
             events.publishEvent(new ConnectionCredentialsReplacedEvent(
-                    stored.getId(), stored.getWorkspaceId(), stored.getKind(), ended));
+                    stored.getId(),
+                    stored.getWorkspaceId(),
+                    stored.getKind(),
+                    ended,
+                    ended == null ? null : stored.getUpdatedAt()));
+            if (replaces && ended == null) events.publishEvent(stored.accessRestored(false, null));
             // The event ends a report of a shared token, and only then does the index see this row.
             connections.flush();
             return stored;

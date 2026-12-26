@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
@@ -127,6 +128,11 @@ public class SyncJobService implements SmartLifecycle {
 
     /** Creates a PENDING job after reaping a stale predecessor and enforcing the active-job guard. */
     public Started beginJob(SyncJobRequest request) {
+        return beginJob(request, null).orElseThrow();
+    }
+
+    /** Compare a repeated or late fact under the same locks that admit the job. */
+    public Optional<Started> beginJob(SyncJobRequest request, @Nullable ConnectionAccessRestoredEvent event) {
         long workspaceId = request.workspaceId();
         long connectionId = request.connectionId();
         // Before the reap reads the job table, which a migration may hold: the refusal does not wait for it.
@@ -153,6 +159,12 @@ public class SyncJobService implements SmartLifecycle {
                     throw new SyncStateConflictException(
                             "Cannot start sync for connection " + connectionId + " in state " + connection.state());
                 }
+                if (event != null
+                        && (event.generation() != connection.generation()
+                                || event.kind() != connection.kind()
+                                || event.readAfter() == null
+                                || syncJobRepository.hasReadSince(
+                                        workspaceId, connectionId, request.type(), event.readAfter()))) return null;
                 Optional<SyncJob> active =
                         syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
                                 workspaceId, connectionId, SyncJobStatus.ACTIVE);
@@ -182,8 +194,9 @@ public class SyncJobService implements SmartLifecycle {
             throw e;
         }
 
+        if (job == null) return Optional.empty();
         SyncJobHandle handle = new SyncJobHandle(job.getId(), this::persistProgress, clock);
-        return new Started(job, handle);
+        return Optional.of(new Started(job, handle));
     }
 
     /**
@@ -326,8 +339,11 @@ public class SyncJobService implements SmartLifecycle {
      */
     @EventListener
     public void onConnectionEnded(ConnectionLifecycleEvent.Deactivated event) {
-        transactionTemplate.executeWithoutResult(status -> syncJobRepository
-                .closeActiveJob(event.workspaceId(), event.connectionId(), CONNECTION_ENDED)
+        transactionTemplate.executeWithoutResult(status -> syncConnections
+                .findForSync(event.workspaceId(), event.connectionId())
+                .filter(row -> row.state() == ConnectionState.DISCONNECTED && row.generation() == event.generation())
+                .flatMap(row ->
+                        syncJobRepository.closeActiveJob(event.workspaceId(), event.connectionId(), CONNECTION_ENDED))
                 .ifPresent(jobId -> {
                     publish(event.workspaceId(), event.connectionId(), event.kind(), SyncStateChangedEvent.Scope.JOB);
                     TransactionCallbacks.afterCommit(() -> notifyLocalRunner(jobId));
@@ -394,13 +410,13 @@ public class SyncJobService implements SmartLifecycle {
      */
     public int reapAbandonedJobs() {
         Integer reaped = transactionTemplate.execute(
-                status -> reapAbandoned(syncJobRepository.findAbandoned(leaseTtlSeconds())));
+                status -> reapAbandoned(syncJobRepository.findAbandoned(ABANDON_THRESHOLD.toSeconds())));
         return reaped == null ? 0 : reaped;
     }
 
     private void reapAbandonedForConnection(long workspaceId, long connectionId) {
-        transactionTemplate.executeWithoutResult(status -> reapAbandoned(
-                syncJobRepository.findAbandonedForConnection(workspaceId, connectionId, leaseTtlSeconds())));
+        transactionTemplate.executeWithoutResult(status -> reapAbandoned(syncJobRepository.findAbandonedForConnection(
+                workspaceId, connectionId, ABANDON_THRESHOLD.toSeconds())));
     }
 
     private int reapAbandoned(List<SyncJob> stale) {
@@ -419,7 +435,7 @@ public class SyncJobService implements SmartLifecycle {
             int updated = syncJobRepository.markAbandoned(
                     job.getId(),
                     "Abandoned. The job sent no heartbeat, probably because the pod restarted.",
-                    leaseTtlSeconds());
+                    ABANDON_THRESHOLD.toSeconds());
             if (updated == 0) {
                 continue;
             }
@@ -433,10 +449,6 @@ public class SyncJobService implements SmartLifecycle {
             log.warn("Reaped {} abandoned sync job(s)", reaped);
         }
         return reaped;
-    }
-
-    private static long leaseTtlSeconds() {
-        return ABANDON_THRESHOLD.toSeconds();
     }
 
     @Override

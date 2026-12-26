@@ -37,6 +37,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
 
     /** A listener that is gone, and the events of listeners that are gone. A later move leaves these names as they are. */
     private static final Set<String> WITHOUT_LISTENER = Set.of(
+            ROOT + "work.scm.gitlab.workspace." + "GitLabConnectionStateListener",
             ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
             ROOT + "work.activity" + ".ActivityFact",
             ROOT + "work.activity" + ".ActivityFactDelivery");

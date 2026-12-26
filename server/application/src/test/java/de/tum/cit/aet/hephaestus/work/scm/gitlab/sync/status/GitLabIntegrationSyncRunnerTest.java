@@ -9,6 +9,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.util.Set;
@@ -31,6 +33,9 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 42L;
 
     @Mock
+    private GitLabInitializationService firstRead;
+
+    @Mock
     private GitLabScopeSync scopeSync;
 
     @Mock
@@ -43,7 +48,15 @@ class GitLabIntegrationSyncRunnerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        runner = new GitLabIntegrationSyncRunner(scopeSync, backfillService);
+        runner = new GitLabIntegrationSyncRunner(firstRead, scopeSync, backfillService);
+    }
+
+    @Test
+    void shouldDiscoverProjectsBeforeTheFirstSync() {
+        var ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", 1L);
+        runner.reconcile(ref, handle, SyncJobType.INITIAL);
+        verify(firstRead).syncNewConnection(WORKSPACE_ID, handle);
+        verifyNoInteractions(scopeSync);
     }
 
     /** A cancel that arrived after the scope sync's last checkpoint stopped nothing, so the runner does not report it. */

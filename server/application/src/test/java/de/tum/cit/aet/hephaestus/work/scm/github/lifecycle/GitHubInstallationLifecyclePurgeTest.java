@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent.Deactivated;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent.RemovedAtProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
@@ -27,7 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceClosingAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import java.time.Instant;
@@ -65,7 +62,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), mock());
-        var closing = new WorkspaceClosingAdapter(workspaceRepository);
         listener = new GitHubInstallationLifecycle(
                 roots,
                 installations,
@@ -75,8 +71,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 repositoryRepository,
                 mock(RepositoryObservationStore.class),
                 identityProviders,
-                connections,
-                closing);
+                connections);
         provisioning = new GitHubInstallationProvisioning(
                 roots,
                 roots,
@@ -87,39 +82,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 mock(),
                 mock(),
                 organizationService);
-    }
-
-    @Test
-    void shouldCloseTheWorkspaceWhenGitHubRemovedItsInstallation() {
-        Workspace workspace = workspace(11L, "acme");
-        locked(workspace);
-
-        listener.onRemovedAtProvider(new RemovedAtProvider(1L, 11L, IntegrationKind.GITHUB));
-
-        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-        assertThat(workspace.getClosingAt()).isNotNull();
-    }
-
-    @Test
-    void shouldKeepAnAdminsPauseWhenTheConnectionEnds() {
-        Workspace workspace = workspace(11L, "acme");
-        workspace.suspend();
-        workspace.suspendByProvider();
-        locked(workspace);
-
-        listener.onDeactivated(new Deactivated(1L, 11L, IntegrationKind.GITHUB));
-
-        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-        assertThat(workspace.getSuspendedByAdminAt()).isNotNull();
-        assertThat(workspace.getSuspendedByProviderAt()).isNull();
-    }
-
-    @Test
-    void shouldLeaveTheWorkspaceUnchangedWhenTheEventIsAboutAnotherProvider() {
-        listener.onRemovedAtProvider(new RemovedAtProvider(1L, 11L, IntegrationKind.SLACK));
-        listener.onDeactivated(new Deactivated(1L, 11L, IntegrationKind.GITLAB));
-
-        verifyNoInteractions(workspaceRepository);
     }
 
     @Test

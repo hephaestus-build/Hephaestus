@@ -22,7 +22,8 @@ public interface SyncConnections {
             long connectionId,
             IntegrationKind kind,
             ConnectionState state,
-            @Nullable String providerAccountId) {
+            @Nullable String providerAccountId,
+            long generation) {
         public WorkspaceConnectionRef toRef() {
             return new WorkspaceConnectionRef(kind, workspaceId, providerAccountId, connectionId);
         }

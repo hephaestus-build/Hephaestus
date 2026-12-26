@@ -103,7 +103,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null, 1)));
 
         lenient()
                 .when(syncJobRepository.findAbandonedForConnection(anyLong(), anyLong(), anyLong()))
@@ -211,7 +211,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     void beginJob_connectionNotActive_rejectsBeforeCreatingJob() {
         when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, null)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, null, 1)));
 
         assertThatThrownBy(() -> service.beginJob(defaultRequest()))
                 .isInstanceOf(SyncStateConflictException.class)
@@ -454,8 +454,16 @@ class SyncJobServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(started.job().getId()));
 
         service.executeBody(started, handle -> {
-            service.onConnectionEnded(
-                    new ConnectionLifecycleEvent.Deactivated(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB));
+            when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(Optional.of(new SyncConnections.Source(
+                            WORKSPACE_ID,
+                            CONNECTION_ID,
+                            IntegrationKind.GITHUB,
+                            ConnectionState.DISCONNECTED,
+                            null,
+                            2)));
+            service.onConnectionEnded(new ConnectionLifecycleEvent.Deactivated(
+                    CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 2, true));
             assertThat(handle.isCancellationRequested()).isTrue();
         });
     }

@@ -20,15 +20,13 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Service;
 
 /**
  * Initializes a GitLab PAT workspace by discovering all repositories in its group.
  *
  * <p>Encapsulates the GitLab-specific initialization sequence that runs both at
- * workspace creation time (async, fire-and-forget) and during startup activation.
+ * workspace creation time and during startup activation.
  * The sequence:
  * <ol>
  *   <li>Group project sync via GraphQL (discovers all projects in group + subgroups)</li>
@@ -63,57 +61,34 @@ public class GitLabInitializationService {
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabOrganizationLinkService organizationLinkService;
 
-    // Infrastructure
-    private final AsyncTaskExecutor monitoringExecutor;
-
     public GitLabInitializationService(
             WorkspaceLookup workspaceLookup,
             @Nullable GitLabGroupSyncService groupSyncService,
             ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider,
             SourceConnections sources,
             GitLabOrganizationLinkService organizationLinkService,
-            GitLabRepositoryMonitors repositoryMonitors,
-            @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
+            GitLabRepositoryMonitors repositoryMonitors) {
         this.workspaceLookup = workspaceLookup;
         this.groupSyncService = groupSyncService;
         this.dataSyncTriggerProvider = dataSyncTriggerProvider;
         this.sources = sources;
         this.organizationLinkService = organizationLinkService;
         this.repositoryMonitors = repositoryMonitors;
-        this.monitoringExecutor = monitoringExecutor;
     }
 
-    /**
-     * Triggers GitLab workspace initialization asynchronously. Returns immediately so the
-     * caller's HTTP response is not blocked; discovery and full sync run on
-     * the monitoring executor, in that order.
-     */
-    public void initializeAsync(Long workspaceId) {
-        monitoringExecutor.execute(() -> {
-            try {
-                Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
-                if (workspace == null) {
-                    log.warn(
-                            "Skipped async GitLab initialization: reason=workspaceNotFound, workspaceId={}",
-                            workspaceId);
-                    return;
-                }
-
-                // Set workspace context for entire lifecycle (init + sync).
-                // initialize() checks contextOwner and won't double-set/clear.
-                // GitLab workspaces never have a GitHub App installation id.
-                WorkspaceContext context =
-                        WorkspaceContext.fromWorkspace(workspace, Set.of(), /* installationId */ null);
-                WorkspaceContextHolder.setContext(context);
-                try {
-                    dataSyncTriggerProvider.getObject().syncAllRepositories(workspaceId);
-                } finally {
-                    WorkspaceContextHolder.clearContext();
-                }
-            } catch (Exception e) {
-                log.error("Failed async GitLab workspace initialization: workspaceId={}", workspaceId, e);
-            }
-        });
+    /** Keep the context for both discovery and the first sync. The listener already owns the job. */
+    public void syncNewConnection(long workspaceId, SyncExecutionHandle handle) {
+        Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
+        if (workspace == null) {
+            handle.reportCancelled();
+            return;
+        }
+        WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        try {
+            dataSyncTriggerProvider.getObject().syncInitial(workspaceId, handle);
+        } finally {
+            WorkspaceContextHolder.clearContext();
+        }
     }
 
     /**
@@ -121,7 +96,7 @@ public class GitLabInitializationService {
      * organization linking and monitor creation.
      *
      * <p>The lifecycle data sync trigger calls this before the full data sync, including activation
-     * submitted through {@link #initializeAsync(Long)}.
+     * through {@link #syncNewConnection}.
      *
      * <p>Each phase is isolated: a failed or partial discovery still monitors the repositories it found. The next
      * full sync discovers the others and links an organization that is not linked yet.

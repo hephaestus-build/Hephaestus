@@ -160,7 +160,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any());
         verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any(), anyBoolean());
-        verify(problems).reportRestoredAccess(5L, 1L);
+        verify(problems).reportRestoredAccess(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
     }
 
     /** The check of a token changes the connection, and a webhook that was created before that is not kept. */
@@ -194,7 +194,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         var order = inOrder(registrar, problems);
         order.verify(registrar).check(eq(1L), eq(gitlab), eq(false), any(), eq(true));
-        order.verify(problems).reportRestoredAccess(5L, 1L);
+        order.verify(problems).reportRestoredAccess(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
         verifyNoMoreInteractions(problems);
     }
 
@@ -204,7 +204,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_UNREADABLE));
 
-        verify(problems).reportRestoredAccess(5L, 1L);
+        verify(problems).reportRestoredAccess(replaced(ConnectionProblemType.CREDENTIAL_UNREADABLE));
     }
 
     @Test
@@ -288,6 +288,6 @@ class ConnectionUpkeepTest extends BaseUnitTest {
     }
 
     private static ConnectionCredentialsReplacedEvent replaced(@Nullable ConnectionProblemType endedProblem) {
-        return new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB, endedProblem);
+        return new ConnectionCredentialsReplacedEvent(5L, 1L, IntegrationKind.GITLAB, endedProblem, null);
     }
 }

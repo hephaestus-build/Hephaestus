@@ -70,6 +70,12 @@ public class ConnectionQuery
     }
 
     @Override
+    public boolean isCurrent(ConnectionLifecycleEvent.Deactivated event) {
+        return connections.existsByIdAndWorkspaceIdAndStateAndLifecycleGeneration(
+                event.connectionId(), event.workspaceId(), ConnectionState.DISCONNECTED, event.generation());
+    }
+
+    @Override
     public Optional<Instant> findErasureDate(long workspaceId, long connectionId) {
         return connections.findSummaryRow(workspaceId, connectionId).map(ConnectionRepository.SummaryRow::eraseAfter);
     }

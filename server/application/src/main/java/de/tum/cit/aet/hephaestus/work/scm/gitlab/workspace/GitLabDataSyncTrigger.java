@@ -122,17 +122,18 @@ public class GitLabDataSyncTrigger implements WorkspaceDataSyncTrigger {
                             SyncJobType.INITIAL,
                             SyncJobTrigger.LIFECYCLE,
                             null),
-                    handle -> {
-                        if (syncAllRepositoriesBody(workspaceId, handle).status() != SyncResult.Status.COMPLETED) {
-                            handle.reportWarnings();
-                        }
-                    });
+                    handle -> syncInitial(workspaceId, handle));
         } catch (SyncJobConflictException e) {
             log.info(
                     "Skipped GitLab lifecycle sync, already an active sync job: workspaceId={}, connectionId={}",
                     workspaceId,
                     connection.get().connectionId());
         }
+    }
+
+    void syncInitial(long workspaceId, SyncExecutionHandle handle) {
+        if (syncAllRepositoriesBody(workspaceId, handle).status() != SyncResult.Status.COMPLETED)
+            handle.reportWarnings();
     }
 
     /**

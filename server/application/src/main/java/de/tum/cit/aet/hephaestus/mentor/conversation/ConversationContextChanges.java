@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
@@ -27,7 +28,11 @@ public class ConversationContextChanges {
     private final ApplicationEventPublisher events;
     private final ConversationRepository conversations;
 
-    public ConversationContextChanges(ApplicationEventPublisher events, ConversationRepository conversations) {
+    private final ConnectionQueries.Removed removed;
+
+    public ConversationContextChanges(
+            ApplicationEventPublisher events, ConversationRepository conversations, ConnectionQueries.Removed removed) {
+        this.removed = removed;
         this.events = events;
         this.conversations = conversations;
     }
@@ -51,7 +56,7 @@ public class ConversationContextChanges {
     /** GitHub, GitLab, Slack or Outline: a running turn may hold what the connection made readable. */
     @EventListener
     public void connectionDeactivated(ConnectionLifecycleEvent.Deactivated change) {
-        changed(change.workspaceId());
+        if (removed.isCurrent(change)) changed(change.workspaceId());
     }
 
     @EventListener

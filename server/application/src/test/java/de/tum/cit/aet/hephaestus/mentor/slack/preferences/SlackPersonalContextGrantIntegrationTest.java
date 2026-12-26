@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -68,6 +69,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -101,6 +103,9 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -482,6 +487,18 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         reset(slackOAuthClient);
 
         assertThat(rows()).isZero();
+        var ended = connections.findById(connection).orElseThrow();
+        var event = new ConnectionLifecycleEvent.Deactivated(
+                connection, workspace.getId(), IntegrationKind.SLACK, ended.getLifecycleGeneration(), true);
+        transactions.executeWithoutResult(tx -> events.publishEvent(event));
+        assertThat(rows()).isZero();
+        ConnectionFixtures.reachState(ended, ConnectionState.ACTIVE);
+        ended.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
+        connections.saveAndFlush(ended);
+        put(1).expectStatus().isOk().expectBody(Void.class);
+        long choice = held();
+        transactions.executeWithoutResult(tx -> events.publishEvent(event));
+        assertThat(held()).isEqualTo(choice);
     }
 
     @Test

@@ -89,10 +89,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.concurrent.ConcurrentTaskExecutor;
 import reactor.core.publisher.Mono;
 
 /** Runs the lifecycle trigger over the one GitLab sync body and real job transactions; provider responses are controlled. */
@@ -795,8 +793,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 absent.getBeanProvider(GitLabDataSyncTrigger.class),
                 discoveryConfig,
                 organizationLinkService,
-                repositoryMonitors,
-                new ConcurrentTaskExecutor(new SyncTaskExecutor()));
+                repositoryMonitors);
         projects = mock(GitLabProjectSyncService.class);
         for (Repository repository : List.of(first, second)) {
             var metadata = new GitLabProjectResponse(

@@ -203,7 +203,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.SyncConnections$Source(
-                c.workspaceId, c.id, c.kind, c.state, c.providerAccountId)
+                c.workspaceId, c.id, c.kind, c.state, c.providerAccountId, c.lifecycleGeneration)
             FROM Connection c WHERE c.workspaceId = :workspaceId AND c.id = :connectionId
             """)
     Optional<SyncConnections.Source> findSyncSource(long workspaceId, long connectionId);

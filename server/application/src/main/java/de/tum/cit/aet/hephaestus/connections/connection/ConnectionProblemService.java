@@ -102,28 +102,27 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 && connection.fencingToken().equals(fencingToken);
     }
 
-    /** A webhook delivers again after a time in which it did not. The owner of the data fetches what was missed. */
+    /** The first read after a gap must start after the check of the webhooks. */
     @Transactional
-    public void reportRestoredWebhooks(long connectionId, long workspaceId) {
-        connections
-                .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .ifPresent(this::publishRestored);
+    public void reportRestoredAccess(ConnectionFencingToken token, long workspaceId) {
+        lockUnchanged(token, workspaceId).ifPresent(this::publishRestored);
     }
 
-    /** The syncs of the connection reach the provider again after a new credential, so one reads what was missed. */
     @Transactional
-    public void reportRestoredAccess(long connectionId, long workspaceId) {
+    public void reportRestoredAccess(ConnectionCredentialsReplacedEvent event) {
+        connections.acquireLifecycleLock(event.connectionId(), event.workspaceId());
         connections
-                .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .ifPresent(connection -> events.publishEvent(
-                        new ConnectionAccessRestoredEvent(connectionId, workspaceId, connection.getKind())));
+                .findByIdAndWorkspaceId(event.connectionId(), event.workspaceId())
+                .filter(row -> row.getState() == ConnectionState.ACTIVE)
+                .filter(row -> row.getActivatedAt() == null
+                        || event.replacedAt() == null
+                        || !row.getActivatedAt().isAfter(event.replacedAt()))
+                .ifPresent(row -> events.publishEvent(
+                        row.accessRestored(false, event.replacedAt() == null ? clock.instant() : event.replacedAt())));
     }
 
     private void publishRestored(Connection connection) {
-        events.publishEvent(new ConnectionWebhooksRestoredEvent(
-                connection.getId(), connection.getWorkspaceId(), connection.getKind()));
+        events.publishEvent(connection.accessRestored(false, clock.instant()));
     }
 
     @Override
@@ -177,7 +176,9 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                     .isEmpty()) {
                 return;
             }
-            recordChange(connection.getId(), workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
+            if (connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED) == refused) return;
+            change(connection, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
+            if (!refused) publishRestored(connection);
         });
     }
 
@@ -193,6 +194,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                     Objects.requireNonNull(entityManager).refresh(connection);
                     if (isNews(connection, fencingToken, askedAt, refused)) {
                         change(connection, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, !refused);
+                        if (!refused) publishRestored(connection);
                     }
                 });
     }
@@ -289,6 +291,8 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 .filter(connection -> {
                     var reported = connection.getProblems().get(event.problem());
                     // An end stores no revision, so the alerts about two ends in a row are both sent.
+                    if (connection.getActivatedAt() != null
+                            && event.occurredAt().isBefore(connection.getActivatedAt())) return false;
                     return event.recovered()
                             ? reported == null
                             : reported != null && reported.revision() == event.revision();

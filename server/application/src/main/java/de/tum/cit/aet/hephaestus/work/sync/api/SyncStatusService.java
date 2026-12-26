@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryAvailabilityProvider;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResourceState;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
@@ -242,18 +244,33 @@ public class SyncStatusService {
         }
     }
 
-    /**
-     * Starts a sync that reads what changed while no webhook of the connection delivered, or while its credential did
-     * not work. A connection that ended, or that no sync serves, has nothing to read.
-     *
-     * @throws SyncJobConflictException while another job of the connection runs. It can have read a change before the
-     *                                  gap ended, so its end does not replace this sync
-     */
-    public void syncMissedChanges(long workspaceId, long connectionId) {
-        var connection = syncConnections.findForSync(workspaceId, connectionId).orElse(null);
-        if (connection == null || connection.state() != ConnectionState.ACTIVE) return;
-        IntegrationSyncRunner runner = runnerFor(connection.kind());
-        if (runner != null) start(connection, runner, SyncJobType.RECONCILIATION, SyncJobTrigger.SYSTEM, null);
+    /** A connection read already runs on the monitoring executor. Its publication waits for the job. */
+    void syncAfterConnection(ConnectionAccessRestoredEvent event) {
+        if (event.readAfter() == null) return;
+        // A channel starts at its consent announcement. Connecting the workspace gives no such consent.
+        if (event.initial() && event.kind().family() == IntegrationFamily.MESSAGING) return;
+        var runner = runnerFor(event.kind());
+        if (runner == null) return;
+        var source = syncConnections
+                .findForSync(event.workspaceId(), event.connectionId())
+                .orElse(null);
+        if (source == null || source.generation() != event.generation()) return;
+        var type = event.initial() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION;
+        var trigger = event.initial() ? SyncJobTrigger.LIFECYCLE : SyncJobTrigger.SYSTEM;
+        var request = new SyncJobRequest(event.workspaceId(), event.connectionId(), event.kind(), type, trigger, null);
+        syncJobService
+                .beginJob(request, event)
+                .ifPresent(started ->
+                        syncJobService.executeBody(started, handle -> run(source.toRef(), runner, type, handle)));
+    }
+
+    private void run(
+            WorkspaceConnectionRef ref, IntegrationSyncRunner runner, SyncJobType type, SyncExecutionHandle handle) {
+        if (type == SyncJobType.RECONCILIATION && ref.family() == IntegrationFamily.SCM) {
+            repositoryAvailabilityProvider.recheckUnavailableRepositories(ref.workspaceId());
+        }
+        if (type == SyncJobType.BACKFILL) runner.backfill(ref, handle);
+        else runner.reconcile(ref, handle, type);
     }
 
     private SyncJob start(
@@ -266,16 +283,7 @@ public class SyncStatusService {
         SyncJobService.Started started = syncJobService.beginJob(new SyncJobRequest(
                 ref.workspaceId(), ref.connectionId(), connection.kind(), type, trigger, triggeredByAccountId));
         try {
-            taskExecutor.execute(() -> syncJobService.executeBody(started, handle -> {
-                if (type == SyncJobType.RECONCILIATION && ref.family() == IntegrationFamily.SCM) {
-                    repositoryAvailabilityProvider.recheckUnavailableRepositories(ref.workspaceId());
-                }
-                if (type == SyncJobType.BACKFILL) {
-                    runner.backfill(ref, handle);
-                } else {
-                    runner.reconcile(ref, handle, type);
-                }
-            }));
+            taskExecutor.execute(() -> syncJobService.executeBody(started, handle -> run(ref, runner, type, handle)));
         } catch (TaskRejectedException e) {
             // The row was created but no body will run — finalize it so it doesn't hold the slot.
             syncJobService.failStarted(started, "The server is busy and could not start the sync.");

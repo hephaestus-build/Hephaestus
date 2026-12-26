@@ -425,7 +425,7 @@ public class WebhookRegistrar {
             } finally {
                 discardWaiting();
                 // Also when the check stopped early: the next one finds the stored webhooks in order and no gap.
-                if (!syncFollows && endsGap()) problems.reportRestoredWebhooks(connectionId, workspaceId);
+                if (!syncFollows && endsGap()) problems.reportRestoredAccess(connection.fencingToken(), workspaceId);
             }
         }
 

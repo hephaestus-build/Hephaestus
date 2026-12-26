@@ -17,7 +17,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooksRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -100,7 +99,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, "100", 1)));
         lenient().when(githubProvider.kind()).thenReturn(IntegrationKind.GITHUB);
         lenient().when(githubProvider.describe(any(), anyLong())).thenReturn(ConnectionSyncDetails.empty());
         lenient().when(githubProvider.resources(any(), anyLong())).thenReturn(List.of());
@@ -133,7 +132,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void getStatus_disconnectedConnection_healthIsDisconnected() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100", 1)));
 
         assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DISCONNECTED);
     }
@@ -431,7 +430,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void triggerSync_notActiveConnection_throwsStateConflict() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100", 1)));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class);
@@ -522,46 +521,112 @@ class SyncStatusServiceTest extends BaseUnitTest {
                         eq(SyncJobType.RECONCILIATION));
     }
 
+    private ConnectionSync listener() {
+        return new ConnectionSync(service);
+    }
+
     @Test
     void shouldStartASystemSyncOfWhatTheWebhooksMissed() {
-        when(syncJobService.beginJob(any()))
-                .thenReturn(new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class)));
+        var event = new ConnectionAccessRestoredEvent(
+                CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, Instant.now());
+        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class));
+        when(syncJobService.beginJob(any(), eq(event))).thenReturn(Optional.of(started));
 
-        service.syncMissedChanges(WORKSPACE_ID, CONNECTION_ID);
+        listener().on(event);
 
         verify(syncJobService)
-                .beginJob(new SyncJobRequest(
-                        WORKSPACE_ID,
-                        CONNECTION_ID,
-                        IntegrationKind.GITHUB,
-                        SyncJobType.RECONCILIATION,
-                        SyncJobTrigger.SYSTEM,
-                        null));
-        verify(taskExecutor).execute(any());
+                .beginJob(
+                        new SyncJobRequest(
+                                WORKSPACE_ID,
+                                CONNECTION_ID,
+                                IntegrationKind.GITHUB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.SYSTEM,
+                                null),
+                        event);
+        verify(syncJobService).executeBody(eq(started), any());
     }
 
-    /** The running sync can have read a change before the gap ended. */
     @Test
     void shouldLeaveTheMissedChangesOpenWhileAnotherSyncRuns() {
-        when(syncJobService.beginJob(any())).thenThrow(new SyncJobConflictException(pendingJob()));
-        var gaps = new WebhookGapSync(service);
-        var restored = new ConnectionWebhooksRestoredEvent(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB);
-
-        var newKey = new ConnectionAccessRestoredEvent(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB);
-
-        assertThatThrownBy(() -> gaps.on(restored)).isInstanceOf(SyncJobConflictException.class);
-        assertThatThrownBy(() -> gaps.on(newKey)).isInstanceOf(SyncJobConflictException.class);
+        when(syncJobService.beginJob(any(), any())).thenThrow(new SyncJobConflictException(pendingJob()));
+        var event = new ConnectionAccessRestoredEvent(
+                CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, Instant.now());
+        var sync = listener();
+        assertThatThrownBy(() -> sync.on(event)).isInstanceOf(SyncJobConflictException.class);
     }
 
     @Test
-    void shouldReadNoMissedChangesOfAConnectionThatEnded() {
-        when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
-                .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, "100")));
+    void shouldSkipAnEarlierLifeAndANewGrantWithoutAGap() {
+        listener()
+                .on(new ConnectionAccessRestoredEvent(
+                        CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 0, true, Instant.now()));
+        listener()
+                .on(new ConnectionAccessRestoredEvent(
+                        CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, false, null));
+        verify(syncJobService, never()).beginJob(any(), any());
+    }
 
-        service.syncMissedChanges(WORKSPACE_ID, CONNECTION_ID);
+    @Test
+    void shouldWaitForChannelConsentWhenSlackConnects() {
+        var slack = mock(IntegrationSyncRunner.class);
+        lenient().when(slack.kind()).thenReturn(IntegrationKind.SLACK);
+        var syncs = new SyncStatusService(
+                syncConnections,
+                syncJobService,
+                syncJobRepository,
+                connectionActivityRepository,
+                taskExecutor,
+                List.of(),
+                List.of(slack),
+                syncTargetProvider);
+        new ConnectionSync(syncs)
+                .on(new ConnectionAccessRestoredEvent(
+                        CONNECTION_ID, WORKSPACE_ID, IntegrationKind.SLACK, 1, true, Instant.now()));
+        verify(syncJobService, never()).beginJob(any(), any());
+    }
 
-        verify(syncJobService, never()).beginJob(any());
+    @Test
+    void shouldUseAnInitialReadForOutline() {
+        var event = new ConnectionAccessRestoredEvent(
+                CONNECTION_ID, WORKSPACE_ID, IntegrationKind.OUTLINE, 1, true, Instant.now());
+        var outline = mock(IntegrationSyncRunner.class);
+        when(outline.kind()).thenReturn(IntegrationKind.OUTLINE);
+        var source = new SyncConnections.Source(
+                WORKSPACE_ID, CONNECTION_ID, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, "team", 1);
+        when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source));
+        var syncs = new SyncStatusService(
+                syncConnections,
+                syncJobService,
+                syncJobRepository,
+                connectionActivityRepository,
+                taskExecutor,
+                List.of(),
+                List.of(outline),
+                syncTargetProvider);
+        var started = new SyncJobService.Started(pendingJob(), mock(SyncJobHandle.class));
+        when(syncJobService.beginJob(any(), eq(event))).thenReturn(Optional.of(started));
+        doAnswer(call -> {
+                    Consumer<SyncJobHandle> body = call.getArgument(1);
+                    body.accept(started.handle());
+                    return null;
+                })
+                .when(syncJobService)
+                .executeBody(eq(started), any());
+
+        new ConnectionSync(syncs).on(event);
+
+        verify(syncJobService)
+                .beginJob(
+                        new SyncJobRequest(
+                                WORKSPACE_ID,
+                                CONNECTION_ID,
+                                IntegrationKind.OUTLINE,
+                                SyncJobType.INITIAL,
+                                SyncJobTrigger.LIFECYCLE,
+                                null),
+                        event);
+        verify(outline).reconcile(source.toRef(), started.handle(), SyncJobType.INITIAL);
     }
 
     @Test

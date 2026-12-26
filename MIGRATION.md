@@ -369,6 +369,10 @@ The new release cannot read these names, so it never delivers them.
 Then an account export stays pending, and a failed account deletion leaves no record for erasure recovery.
 This applies to every package move in the release.
 
+The migration also converts unfinished requests to read changes after a connection problem.
+It gives pending credential checks the time of the change and fills in the new fields of pending disconnects.
+Finished deliveries stay as they are. To undo the conversion, restore the database backup from before the upgrade.
+
 #### 🔴 Stop every role before sessions keep one id while their sign-in renews
 
 - **When:** in the window
