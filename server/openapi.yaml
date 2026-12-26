@@ -90,8 +90,6 @@ tags:
   name: Practice Profile
 - description: Read-only access to practice evaluation results
   name: Practice Results
-- description: Workspace-scoped practice-review policy
-  name: Practice Review Settings
 - description: What a workspace sets for all its practices
   name: Practice Settings
 - description: The current developer's standing in each practice
@@ -112,6 +110,8 @@ tags:
   name: Research
 - description: "The sends that a database restore held, and their checks"
   name: Restore Barrier
+- description: Workspace-scoped review settings
+  name: Review Settings
 - description: Current user's Slack privacy preferences
   name: Slack User Preferences
 - description: Per-workspace Slack channel consent + activation
@@ -10473,6 +10473,126 @@ paths:
       summary: Read a published version of a Mentoring Plan
       tags:
       - Mentoring plans
+  /workspaces/{workspaceSlug}/admin/review-settings:
+    get:
+      operationId: getReviewSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewSettings"
+          description: Policy returned
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the workspace's review settings
+      tags:
+      - Review Settings
+    patch:
+      operationId: updateReviewSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateReviewSettingsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewSettings"
+          description: Policy updated
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Update the workspace's review settings
+      tags:
+      - Review Settings
+  /workspaces/{workspaceSlug}/admin/review-settings/scope-preview:
+    post:
+      operationId: previewReviewScope
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceReviewScope"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeReviewScopePreview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - Review Settings
   /workspaces/{workspaceSlug}/admin/team-projects:
     get:
       operationId: listTeamProjects
@@ -19125,126 +19245,6 @@ paths:
       summary: Update a review schedule
       tags:
       - review-schedule
-  /workspaces/{workspaceSlug}/practices/review-settings:
-    get:
-      operationId: getPracticeReviewSettings
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PracticeReviewSettings"
-          description: Policy returned
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Get the workspace's practice-review policy
-      tags:
-      - Practice Review Settings
-    patch:
-      operationId: updatePracticeReviewSettings
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: header
-        name: If-Match
-        required: false
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdatePracticeReviewSettingsRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PracticeReviewSettings"
-          description: Policy updated
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Update the workspace's practice-review policy
-      tags:
-      - Practice Review Settings
-  /workspaces/{workspaceSlug}/practices/review-settings/scope-preview:
-    post:
-      operationId: previewReviewScope
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/WorkspaceReviewScope"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PracticeReviewScopePreview"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Practice Review Settings
   /workspaces/{workspaceSlug}/practices/reviewed:
     get:
       operationId: listReviewedPractices
@@ -35401,11 +35401,6 @@ components:
       - offered
       - offeredDigest
       - practiceSlug
-    PracticeReviewField:
-      type: string
-      enum:
-      - COOLDOWN_MINUTES
-      - REVIEW_SCOPE
     PracticeReviewScopePreview:
       type: object
       properties:
@@ -35459,45 +35454,6 @@ components:
       - recentReviewVolume
       - selectedPeople
       - selectedRepositories
-    PracticeReviewSettings:
-      type: object
-      description: "A workspace's practice-review policy: effective values plus raw\
-        \ overrides"
-      properties:
-        cooldownMinutes:
-          type: integer
-          format: int32
-          description: "Effective: minimum minutes between reviews for the same PR"
-        cooldownMinutesOverride:
-          type:
-          - "null"
-          - integer
-          format: int32
-          description: Raw override; null = inheriting the fleet default
-        etag:
-          type: string
-          description: Strong entity tag to send in If-Match when updating this rollout
-        generatedPaths:
-          type: object
-          additionalProperties:
-            type: array
-            items:
-              type: string
-          description: "Repository-root Ant-style generated-path patterns, keyed by\
-            \ monitored repository item ID"
-        reviewScope:
-          $ref: "#/components/schemas/WorkspaceReviewScope"
-          description: Explicit all-or-selected repository and person coverage. Selected-empty
-            means nobody.
-        scopeSummary:
-          $ref: "#/components/schemas/PracticeReviewScopeSummary"
-      required:
-      - cooldownMinutes
-      - cooldownMinutesOverride
-      - etag
-      - generatedPaths
-      - reviewScope
-      - scopeSummary
     PracticeScriptRun:
       type: object
       properties:
@@ -40852,6 +40808,32 @@ components:
       required:
       - baseBranches
       - repositoryItemId
+    ReviewSettings:
+      type: object
+      description: Who and what Hephaestus reviews in this workspace
+      properties:
+        etag:
+          type: string
+          description: Strong entity tag to send in If-Match when updating this rollout
+        generatedPaths:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: "Repository-root Ant-style generated-path patterns, keyed by\
+            \ monitored repository item ID"
+        reviewScope:
+          $ref: "#/components/schemas/WorkspaceReviewScope"
+          description: Explicit all-or-selected repository and person coverage. Selected-empty
+            means nobody.
+        scopeSummary:
+          $ref: "#/components/schemas/PracticeReviewScopeSummary"
+      required:
+      - etag
+      - generatedPaths
+      - reviewScope
+      - scopeSummary
     ReviewSetupRef:
       type: object
       description: "The review setup that started a review, as the review keeps a\
@@ -44477,36 +44459,6 @@ components:
       required:
       - definition
       - expectedVersionId
-    UpdatePracticeReviewSettingsRequest:
-      type: object
-      description: Update per-workspace practice-review policy. Null fields unchanged;
-        'reset' clears to inherit.
-      properties:
-        cooldownMinutes:
-          type: integer
-          format: int32
-          description: Minimum minutes between reviews for the same PR; 0 disables
-            the cooldown
-          maximum: 1440
-          minimum: 0
-        generatedPaths:
-          type: object
-          additionalProperties:
-            type: array
-            items:
-              type: string
-          description: Patch generated-path patterns per monitored repository. An
-            empty list clears that repository. Null leaves all unchanged.
-        reset:
-          type: array
-          description: Fields to reset back to inherit
-          items:
-            $ref: "#/components/schemas/PracticeReviewField"
-          uniqueItems: true
-        reviewScope:
-          $ref: "#/components/schemas/WorkspaceReviewScope"
-          description: Replaces repository and person coverage wholesale. Null leaves
-            it unchanged.
     UpdatePracticeSettingsRequest:
       type: object
       description: Update what a workspace sets for all its practices. Null fields
@@ -44595,6 +44547,21 @@ components:
           $ref: "#/components/schemas/ReviewBatchStatus"
       required:
       - status
+    UpdateReviewSettingsRequest:
+      type: object
+      properties:
+        generatedPaths:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Patch generated-path patterns per monitored repository. An
+            empty list clears that repository. Null leaves all unchanged.
+        reviewScope:
+          $ref: "#/components/schemas/WorkspaceReviewScope"
+          description: Replaces repository and person coverage wholesale. Null leaves
+            it unchanged.
     UpdateSilentModeRequest:
       type: object
       properties:

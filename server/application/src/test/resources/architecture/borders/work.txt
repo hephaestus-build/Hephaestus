@@ -18,7 +18,6 @@ Mentor team_message database-reads x1
 Mentor team_message database-writes x1
 Mentor team_message_source database-reads x1
 Mentor team_message_source database-writes x1
-Reviews PracticeReviewPolicy x1
 Reviews ReviewCompleted x1
 Reviews ReviewRepositoryScope x1
 Reviews ReviewRepositoryTarget x1

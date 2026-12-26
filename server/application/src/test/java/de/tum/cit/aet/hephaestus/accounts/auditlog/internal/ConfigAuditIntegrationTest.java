@@ -85,20 +85,15 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void practiceReviewPatchWritesExactlyOneRowNamingTheFieldThatChanged() {
         Workspace workspace = setupWorkspace("audit-a");
 
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        patchPracticeReview(workspace, scope("SELECTED"));
 
         List<ConfigAuditEvent> rows = configAuditEventRepository.findAll();
         assertThat(rows).hasSize(1);
         ConfigAuditEvent row = rows.getFirst();
         assertThat(row.getEntityType()).isEqualTo(ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS);
         assertThat(row.getWorkspaceId()).isEqualTo(workspace.getId());
-        assertThat(row.changedKeyList()).containsExactly("cooldownMinutes");
-        assertThat(row.getNewValue()).contains("45");
-        // Untouched fields must survive into the snapshot, or the "from what to what" is a lie.
-        // Present AND null, not absent: null is "inherit the fleet default", so a serializer that
-        // dropped null keys would make clearing an override indistinguishable from never setting
-        // one.
-        assertThat(row.getNewValue()).contains("\"cooldownMinutes\":45");
+        assertThat(row.changedKeyList()).containsExactly("reviewScope.repositoryMode");
+        assertThat(row.getNewValue()).contains("\"repositoryMode\":\"SELECTED\"", "\"generatedPaths\":{}");
         // Through the real filter chain (JWT -> CurrentAccount -> actor): USER, not SYSTEM, because
         // a
         // signed-in admin did this. The id stays null because the test harness mints a non-numeric
@@ -113,7 +108,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Account admin = persistInstanceAdmin("Elevation operator");
         long adminId = persistedId(admin);
 
-        patchPracticeReviewAs(workspace, token(adminId), Map.of("cooldownMinutes", 47));
+        patchPracticeReviewAs(workspace, token(adminId), scope("SELECTED"));
 
         ConfigAuditEvent row = reviewSettingsRowFor(workspace);
         assertThat(row.getActorAccountId()).isEqualTo(adminId);
@@ -137,7 +132,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         accountRepository.saveAndFlush(account);
         long accountId = persistedId(account);
 
-        patchPracticeReviewAs(workspace, token(accountId), Map.of("cooldownMinutes", 48));
+        patchPracticeReviewAs(workspace, token(accountId), scope("SELECTED"));
 
         ConfigAuditEvent row = reviewSettingsRowFor(workspace);
         assertThat(row.getActorAccountId()).isEqualTo(accountId);
@@ -249,27 +244,26 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Otherwise a settings page that re-submits its whole form buries real changes in noise.
         Workspace workspace = setupWorkspace("audit-noop");
 
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        patchPracticeReview(workspace, scope("SELECTED"));
+        patchPracticeReview(workspace, scope("SELECTED"));
 
         assertThat(configAuditEventRepository.findAll()).hasSize(1);
     }
 
     @Test
     @WithAdminUser
-    void clearingAnOverrideBackToInheritIsRecorded() {
-        // The null-versus-absent case: under NON_NULL serialization this change would vanish.
+    void restoringAllRepositoriesIsRecorded() {
         Workspace workspace = setupWorkspace("audit-reset");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        patchPracticeReview(workspace, scope("SELECTED"));
 
-        patchPracticeReview(workspace, Map.of("reset", List.of("COOLDOWN_MINUTES")));
+        patchPracticeReview(workspace, scope("ALL"));
 
         List<ConfigAuditEvent> rows = configAuditEventRepository.findAll().stream()
                 .sorted(Comparator.comparing(ConfigAuditEvent::getId))
                 .toList();
         assertThat(rows).hasSize(2);
-        assertThat(rows.get(1).changedKeyList()).containsExactly("cooldownMinutes");
-        assertThat(rows.get(1).getNewValue()).contains("\"cooldownMinutes\":null");
+        assertThat(rows.get(1).changedKeyList()).containsExactly("reviewScope.repositoryMode");
+        assertThat(rows.get(1).getNewValue()).contains("\"repositoryMode\":\"ALL\"");
     }
 
     @Test
@@ -277,8 +271,8 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void workspaceAdminSeesOnlyTheirOwnWorkspacesHistory() {
         Workspace mine = setupWorkspace("audit-mine");
         Workspace theirs = setupWorkspace("audit-theirs");
-        patchPracticeReview(mine, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(theirs, Map.of("cooldownMinutes", 15));
+        patchPracticeReview(mine, scope("SELECTED"));
+        patchPracticeReview(theirs, scope("SELECTED"));
 
         webTestClient
                 .get()
@@ -298,14 +292,14 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void filteringByChangedKeyNarrowsToOneControl() {
         Workspace workspace = setupWorkspace("audit-filter");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        patchPracticeReview(workspace, scope("SELECTED"));
         patchPracticeReview(
                 workspace,
                 Map.of(
                         "reviewScope",
                         Map.of(
                                 "repositories",
-                                "ALL",
+                                "SELECTED",
                                 "people",
                                 "SELECTED",
                                 "selectedRepositories",
@@ -337,8 +331,8 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // null-branch are compile-clean but runtime-fragile, so nothing else proves they work.
         Workspace a = setupWorkspace("audit-inst-a");
         Workspace b = setupWorkspace("audit-inst-b");
-        patchPracticeReview(a, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(b, Map.of("cooldownMinutes", 15));
+        patchPracticeReview(a, scope("SELECTED"));
+        patchPracticeReview(b, scope("SELECTED"));
 
         webTestClient
                 .get()
@@ -427,7 +421,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void eachFilterPredicateNarrowsIndependently(String name, String param, String value, int expected) {
         Workspace workspace = setupWorkspace("audit-matrix");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        patchPracticeReview(workspace, scope("SELECTED"));
         createConnection(workspace, "primary");
 
         assertFilterYields(workspace, uri -> uri.queryParam(param, value), expected);
@@ -437,7 +431,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void narrowingToOneResourceIsWhatMakesAPerResourceHistoryPossible() {
         Workspace workspace = setupWorkspace("audit-entity");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        patchPracticeReview(workspace, scope("SELECTED"));
 
         assertFilterYields(
                 workspace,
@@ -454,7 +448,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void aFilterOnACurrentTypeAlsoFindsRowsStoredUnderItsEarlierName() {
         Workspace workspace = setupWorkspace("audit-old-name");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        patchPracticeReview(workspace, scope("SELECTED"));
         Long renamed = Objects.requireNonNull(jdbcTemplate.queryForObject(
                 "SELECT id FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_REVIEW_SETTINGS'",
                 Long.class,
@@ -473,7 +467,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void repeatingAFilterParameterWidensItRatherThanReplacingIt() {
         Workspace workspace = setupWorkspace("audit-multi");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
+        patchPracticeReview(workspace, scope("SELECTED"));
         createConnection(workspace, "primary");
 
         assertFilterYields(
@@ -489,8 +483,8 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void newestRowsComeFirstEvenWhenTwoShareAnInstant() {
         // Equal timestamps exercise the id tie-break; normal writes rarely share a microsecond.
         Workspace workspace = setupWorkspace("audit-order");
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(workspace, Map.of("cooldownMinutes", 46));
+        patchPracticeReview(workspace, scope("SELECTED"));
+        patchPracticeReview(workspace, scope("ALL"));
         jdbcTemplate.update(
                 "UPDATE config_audit_event SET occurred_at = ? WHERE workspace_id = ?",
                 Timestamp.from(Instant.parse("2026-07-01T00:00:00Z")),
@@ -505,9 +499,11 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content[0].newValue")
-                .value((String value) -> MatcherAssert.assertThat(value, Matchers.containsString("46")))
+                .value((String value) ->
+                        MatcherAssert.assertThat(value, Matchers.containsString("\"repositoryMode\":\"ALL\"")))
                 .jsonPath("$.content[1].newValue")
-                .value((String value) -> MatcherAssert.assertThat(value, Matchers.containsString("45")));
+                .value((String value) ->
+                        MatcherAssert.assertThat(value, Matchers.containsString("\"repositoryMode\":\"SELECTED\"")));
     }
 
     @Test
@@ -547,10 +543,10 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void bothConsolesWalkTheTrailOnceAndCountOnlyTheirScope() {
         Workspace mine = setupWorkspace("audit-pages-mine");
         Workspace theirs = setupWorkspace("audit-pages-theirs");
-        patchPracticeReview(mine, Map.of("cooldownMinutes", 45));
-        patchPracticeReview(mine, Map.of("cooldownMinutes", 50));
-        patchPracticeReview(mine, Map.of("cooldownMinutes", 55));
-        patchPracticeReview(theirs, Map.of("cooldownMinutes", 15));
+        patchPracticeReview(mine, scope("SELECTED"));
+        patchPracticeReview(mine, scope("ALL"));
+        patchPracticeReview(mine, scope("SELECTED"));
+        patchPracticeReview(theirs, scope("SELECTED"));
 
         String path = "/workspaces/" + mine.getWorkspaceSlug() + "/config-audit";
         var first = auditPage(path, null);
@@ -626,6 +622,20 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(expected);
     }
 
+    private static Map<String, Object> scope(String repositories) {
+        return Map.of(
+                "reviewScope",
+                Map.of(
+                        "repositories",
+                        repositories,
+                        "people",
+                        "ALL",
+                        "selectedRepositories",
+                        List.of(),
+                        "accountIds",
+                        List.of()));
+    }
+
     private Workspace setupWorkspace(String slug) {
         User owner = persistUser(slug + "-owner");
         Workspace workspace = createWorkspace(slug, "Audit Workspace", slug + "-org", AccountType.ORG, owner);
@@ -641,7 +651,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String slug = workspace.getWorkspaceSlug();
         String version = webTestClient
                 .get()
-                .uri("/workspaces/{slug}/practices/review-settings", slug)
+                .uri("/workspaces/{slug}/admin/review-settings", slug)
                 .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .expectStatus()
@@ -653,7 +663,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         webTestClient
                 .patch()
-                .uri("/workspaces/{slug}/practices/review-settings", slug)
+                .uri("/workspaces/{slug}/admin/review-settings", slug)
                 .headers(headers -> {
                     headers.setBearerAuth(token);
                     headers.setIfMatch(etag);

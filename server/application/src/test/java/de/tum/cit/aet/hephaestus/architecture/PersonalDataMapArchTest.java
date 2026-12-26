@@ -189,6 +189,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_settings",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
             "feedback_settings",
+            // Scope modes and version only. The selections stay on memberships and repository targets.
+            "review_settings",
             // Configuration of reviews: practices, item kind, audience and budget, with no person.
             "review_setup",
             "review_setup_practice",

@@ -3,21 +3,14 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
+import de.tum.cit.aet.hephaestus.platform.errors.PreconditionRequiredException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewPreconditionRequiredException;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSettingsDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSnapshot;
-import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
-import de.tum.cit.aet.hephaestus.workspaces.review.UpdatePracticeReviewSettingsRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewField;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Instant;
@@ -27,25 +20,24 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Reads and writes a workspace's practice-review policy overrides, resolving each knob against the
- * fleet default in {@link PracticeReviewProperties}.
- */
 @Service
+@OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class PracticeReviewSettingsService {
+public class ReviewSettingsService {
 
     private final WorkspaceQueries workspaceRepository;
-    private final WorkspaceCommands workspaceCommands;
-    private final PracticeReviewProperties reviewProperties;
+    private final ReviewSettingsRepository settings;
+    private final OwnerScope owners;
     private final AuditLog configAudit;
     private final PracticeReviewCoverageService coverageService;
     private final PracticeReviewVolumeQuery volumeQuery;
 
-    public PracticeReviewSettingsDTO getSettings(WorkspaceContext workspaceContext) {
-        return toView(requireWorkspace(workspaceContext));
+    public ReviewSettingsDTO getSettings(WorkspaceContext workspaceContext) {
+        var workspace = requireWorkspace(workspaceContext);
+        owners.ofWorkspaceJob(workspace.id());
+        return toView(workspace, settings.findByWorkspaceId(workspace.id()).orElseThrow());
     }
 
     public PracticeReviewScopePreviewDTO previewCoverage(
@@ -56,46 +48,33 @@ public class PracticeReviewSettingsService {
     }
 
     @Transactional
-    public PracticeReviewSettingsDTO updatePracticeReview(
+    public ReviewSettingsDTO update(
             WorkspaceContext workspaceContext,
-            UpdatePracticeReviewSettingsRequestDTO req,
+            UpdateReviewSettingsRequestDTO req,
             @Nullable EntityTagPrecondition precondition) {
-        ReviewWorkspace workspace = requireWorkspaceForUpdate(workspaceContext);
-        PracticeReviewPolicy settings = workspace.reviewSettings();
-        if (precondition == null) {
-            throw new PracticeReviewPreconditionRequiredException();
-        }
-        if (!precondition.matches(Long.toString(settings.configVersion()))) {
-            throw new StalePracticeReviewSettingsException();
-        }
+        if (precondition == null) throw new PreconditionRequiredException();
+        var workspace = requireWorkspaceForUpdate(workspaceContext);
+        owners.ofWorkspaceJob(workspace.id());
+        var current = settings.hold(workspace.id()).orElseThrow();
+        if (!precondition.matches(Long.toString(current.getVersion()))) throw new PreconditionFailedException();
         var beforeScope = coverageService.scope(workspace);
-        PracticeReviewSnapshot before =
-                PracticeReviewSnapshot.of(settings, beforeScope, coverageService.generatedPaths(workspace));
-        // Reset-to-inherit first, then the value patch, so a field can be reset and re-set in one request.
-        settings = settings.reset(req.reset()).applyPatch(req.cooldownMinutes());
-        workspace = workspace.withReviewSettings(settings);
-        if (req.reset() != null && req.reset().contains(PracticeReviewField.REVIEW_SCOPE)) {
-            workspace = coverageService.replace(workspace, WorkspaceReviewScope.ALL);
-        }
+        var before = new ReviewSnapshot(beforeScope, coverageService.generatedPaths(workspace));
+        var scope = beforeScope;
         if (req.reviewScope() != null) {
-            workspace = coverageService.replace(
-                    workspace, coverageService.fromWire(workspaceContext.id(), req.reviewScope()));
+            scope = coverageService.fromWire(workspace.id(), req.reviewScope());
+            coverageService.replace(workspace, scope);
         }
-        if (req.generatedPaths() != null) {
-            coverageService.patchGeneratedPaths(workspace, req.generatedPaths());
-        }
-        settings = workspace.reviewSettings();
-        PracticeReviewSnapshot after = PracticeReviewSnapshot.of(
-                settings, coverageService.scope(workspace), coverageService.generatedPaths(workspace));
-        settings = workspaceCommands.saveReviewPolicy(workspace.id(), settings);
-        workspace = workspace.withReviewSettings(settings);
+        if (req.generatedPaths() != null) coverageService.patchGeneratedPaths(workspace, req.generatedPaths());
+        current.recordChange(scope);
+        settings.flush();
+        var after = new ReviewSnapshot(coverageService.scope(workspace), coverageService.generatedPaths(workspace));
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS,
                 workspaceContext.id(),
                 workspaceContext.id(),
                 before,
                 after));
-        return toView(workspace);
+        return toView(workspace, current);
     }
 
     private ReviewWorkspace requireWorkspace(WorkspaceContext workspaceContext) {
@@ -114,13 +93,10 @@ public class PracticeReviewSettingsService {
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceContext.slug()));
     }
 
-    private PracticeReviewSettingsDTO toView(ReviewWorkspace workspace) {
-        PracticeReviewPolicy s = workspace.reviewSettings();
+    private ReviewSettingsDTO toView(ReviewWorkspace workspace, ReviewSettings s) {
         int recentVolume = recentVolume(workspace);
-        return new PracticeReviewSettingsDTO(
-                EntityTagPrecondition.format(Long.toString(s.configVersion())),
-                s.resolveCooldownMinutes(reviewProperties.cooldownMinutes()),
-                s.cooldownMinutes(),
+        return new ReviewSettingsDTO(
+                EntityTagPrecondition.format(Long.toString(s.getVersion())),
                 coverageService.wireScope(workspace),
                 coverageService.summary(workspace, recentVolume),
                 coverageService.generatedPaths(workspace));

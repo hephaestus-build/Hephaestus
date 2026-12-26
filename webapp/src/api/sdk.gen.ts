@@ -239,7 +239,6 @@ export { getPracticeDefinitionOptions } from "./sdk/getPracticeDefinitionOptions
 export { getPracticeGroup } from "./sdk/getPracticeGroup.gen.js";
 export { getPracticeGuidance } from "./sdk/getPracticeGuidance.gen.js";
 export { getPracticeRelease } from "./sdk/getPracticeRelease.gen.js";
-export { getPracticeReviewSettings } from "./sdk/getPracticeReviewSettings.gen.js";
 export { getPracticeSettings } from "./sdk/getPracticeSettings.gen.js";
 export { getPracticeTrial } from "./sdk/getPracticeTrial.gen.js";
 export { getPracticeWorkspaceOverview } from "./sdk/getPracticeWorkspaceOverview.gen.js";
@@ -269,6 +268,7 @@ export { getReviewProblem } from "./sdk/getReviewProblem.gen.js";
 export { getReviewQueue } from "./sdk/getReviewQueue.gen.js";
 export { getReviewReport } from "./sdk/getReviewReport.gen.js";
 export { getReviewResult } from "./sdk/getReviewResult.gen.js";
+export { getReviewSettings } from "./sdk/getReviewSettings.gen.js";
 export { getReviewTabCounts } from "./sdk/getReviewTabCounts.gen.js";
 export { getReviewTiming } from "./sdk/getReviewTiming.gen.js";
 export { getReviewTrace } from "./sdk/getReviewTrace.gen.js";
@@ -481,7 +481,6 @@ export { updateOutlineCollectionState } from "./sdk/updateOutlineCollectionState
 export { updatePasskeyProtection } from "./sdk/updatePasskeyProtection.gen.js";
 export { updatePractice } from "./sdk/updatePractice.gen.js";
 export { updatePracticeGroup } from "./sdk/updatePracticeGroup.gen.js";
-export { updatePracticeReviewSettings } from "./sdk/updatePracticeReviewSettings.gen.js";
 export { updatePracticeSettings } from "./sdk/updatePracticeSettings.gen.js";
 export { updateProductFeedbackDestinations } from "./sdk/updateProductFeedbackDestinations.gen.js";
 export { updateProductFeedbackSharing } from "./sdk/updateProductFeedbackSharing.gen.js";
@@ -494,6 +493,7 @@ export { updateRepositoryVisibility } from "./sdk/updateRepositoryVisibility.gen
 export { updateResearchConsent } from "./sdk/updateResearchConsent.gen.js";
 export { updateReviewBatchStatus } from "./sdk/updateReviewBatchStatus.gen.js";
 export { updateReviewSchedule } from "./sdk/updateReviewSchedule.gen.js";
+export { updateReviewSettings } from "./sdk/updateReviewSettings.gen.js";
 export { updateSlackChannelConsent } from "./sdk/updateSlackChannelConsent.gen.js";
 export { updateSlackUserPreferences } from "./sdk/updateSlackUserPreferences.gen.js";
 export { updateStatus } from "./sdk/updateStatus.gen.js";

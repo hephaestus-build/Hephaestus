@@ -27,6 +27,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -76,6 +78,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticeReviewCoverageService coverage;
+
+    @Autowired
+    ReviewSettingsService reviewSettings;
 
     @Autowired
     private MembershipReviewSelection selections;
@@ -183,14 +188,16 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         var ids = List.of(firstId, secondId);
 
         // Saving all eligible members clears every selection flag, and every eligible member stays in scope.
-        var all = coverage.replace(
+        var all = ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.ALL, List.of(), List.of()));
         assertThat(memberships.findSelectedAccountIds(workspace.getId())).isEmpty();
         assertThat(inScope(workspace, ids)).containsExactlyInAnyOrder(firstId, secondId);
         assertThat(coverage.summary(all, 0).selectedPeople()).isEqualTo(2);
 
-        var selected = coverage.replace(
+        var selected = ReviewSettingsFixtures.replace(
+                reviewSettings,
                 all,
                 new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.SELECTED, List.of(), List.of(secondId)));
         assertThat(inScope(workspace, ids)).containsExactly(secondId);
@@ -545,14 +552,16 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         var member = membership(human, "selected-account-coverage");
         var workspace = member.getWorkspace();
         long accountId = Objects.requireNonNull(human.getId());
-        coverage.replace(
+        ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.SELECTED, List.of(), List.of(accountId)));
         assertThat(coverage.scope(WorkspacePortFixtures.reviewWorkspace(workspace))
                         .accountIds())
                 .containsExactly(accountId);
         assertThat(member.isReviewSelected()).isTrue();
-        coverage.replace(
+        ReviewSettingsFixtures.replace(
+                reviewSettings,
                 WorkspacePortFixtures.reviewWorkspace(workspace),
                 new WorkspaceReviewScope(ReviewScopeMode.ALL, ReviewScopeMode.SELECTED, List.of(), List.of()));
         assertThat(coverage.scope(WorkspacePortFixtures.reviewWorkspace(workspace))
@@ -588,6 +597,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin(slug);
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.saveAndFlush(workspace);
+        ReviewSettingsFixtures.row(jdbc, workspace.getId());
         var member = new Membership();
         member.setWorkspace(workspace);
         member.setId(new Membership.Id(workspace.getId(), account.getId()));

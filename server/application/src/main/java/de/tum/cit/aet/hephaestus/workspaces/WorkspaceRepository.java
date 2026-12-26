@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
@@ -114,9 +113,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         WHERE w.id IN :ids
         """)
     List<WorkspaceListData> findListDataByIds(@Param("ids") Collection<Long> ids);
-
-    @Query("SELECT w.reviewSettings.reviewScopePeople FROM Workspace w WHERE w.id = :id")
-    Optional<ReviewScopeMode> findReviewScopePeople(@Param("id") long id);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceIdData(w.id)

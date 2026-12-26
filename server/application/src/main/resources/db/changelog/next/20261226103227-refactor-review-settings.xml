@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798281147527-1" author="hephaestus">
+        <comment>Keep the scope and version for each workspace. The wait between requests for one item is now fixed.</comment>
+        <createTable tableName="review_settings">
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="review_settingsPK"/>
+            </column>
+            <column defaultValue="ALL" name="review_scope_people" type="VARCHAR(24)">
+                <constraints nullable="false"/>
+            </column>
+            <column defaultValue="ALL" name="review_scope_repositories" type="VARCHAR(24)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE public.review_settings
+    ADD CONSTRAINT ck_review_settings_scope_people CHECK (review_scope_people IN ('ALL', 'SELECTED')),
+    ADD CONSTRAINT ck_review_settings_scope_repositories CHECK (review_scope_repositories IN ('ALL', 'SELECTED')),
+    ADD CONSTRAINT sfk_review_settings_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace (id) ON DELETE CASCADE;
+ALTER TABLE public.review_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_settings_owner ON public.review_settings TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+INSERT INTO public.review_settings (workspace_id, version, review_scope_repositories, review_scope_people)
+SELECT id, practice_config_version, review_scope_repositories, review_scope_people FROM public.workspace;
+
+DO $$
+DECLARE
+    missing bigint;
+BEGIN
+    SELECT count(*) INTO missing FROM public.workspace w
+    WHERE NOT EXISTS (
+        SELECT FROM public.review_settings s
+        WHERE s.workspace_id = w.id
+          AND s.version = w.practice_config_version
+          AND s.review_scope_repositories = w.review_scope_repositories
+          AND s.review_scope_people = w.review_scope_people);
+    IF missing > 0 THEN
+        RAISE EXCEPTION '% workspaces have no review settings with matching scope and version', missing;
+    END IF;
+END
+$$;
+ALTER TABLE public.workspace
+    DROP COLUMN practice_config_version,
+    DROP COLUMN practice_cooldown_minutes,
+    DROP COLUMN review_scope_repositories,
+    DROP COLUMN review_scope_people;
+
+-- Reviews and feedback can run under a person or team binding. Never widen a missing scope to ALL.
+CREATE FUNCTION public.workspace_review_scope(p_workspace bigint)
+    RETURNS TABLE(repositories varchar, people varchar)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF p_workspace <> public.current_owner_workspace() THEN
+        RAISE EXCEPTION 'workspace_review_scope: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN QUERY SELECT s.review_scope_repositories, s.review_scope_people FROM public.review_settings s
+        WHERE s.workspace_id = p_workspace;
+    IF NOT FOUND AND EXISTS (SELECT FROM public.workspace w WHERE w.id = p_workspace) THEN
+        RAISE EXCEPTION 'workspace_review_scope: workspace % has no review settings', p_workspace
+            USING ERRCODE = 'no_data_found';
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.workspace_review_scope(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.workspace_review_scope(bigint) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+DROP FUNCTION public.workspace_review_scope(bigint);
+ALTER TABLE public.workspace
+    ADD COLUMN practice_config_version bigint DEFAULT 0 NOT NULL,
+    ADD COLUMN practice_cooldown_minutes integer,
+    ADD COLUMN review_scope_repositories varchar(24) DEFAULT 'ALL' NOT NULL
+        CONSTRAINT ck_workspace_scope_repositories CHECK (review_scope_repositories IN ('ALL', 'SELECTED')),
+    ADD COLUMN review_scope_people varchar(24) DEFAULT 'ALL' NOT NULL
+        CONSTRAINT ck_workspace_scope_people CHECK (review_scope_people IN ('ALL', 'SELECTED'));
+UPDATE public.workspace w
+SET practice_config_version = s.version, review_scope_repositories = s.review_scope_repositories,
+    review_scope_people = s.review_scope_people
+FROM public.review_settings s WHERE s.workspace_id = w.id;
+DROP TABLE public.review_settings;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

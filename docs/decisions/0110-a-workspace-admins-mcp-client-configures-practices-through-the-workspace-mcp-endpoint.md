@@ -32,7 +32,7 @@ The HTTP surface that an admin uses today, all of it on `@WorkspaceScopedControl
 | Practice groups | `PracticeGroupController` (`/practice-groups`) | CRUD, feedback mode, reorder, reset | admin | `PRACTICE_GROUP` |
 | Catalog adoption | `CatalogAdoptionController` (`/practice-catalog/adoption`) | list, preview, adopt practice, adopt group | admin | `PRACTICE_DEFINITION` |
 | Catalog updates | `PracticeReleaseController` (`/practices/releases`) | list, get, accept, decline | admin | `PRACTICE_DEFINITION` |
-| Review settings | `PracticeReviewSettingsController` (`/practices/review-settings`) | get, scope preview, update (`If-Match`): review scope, cooldown | admin | `PRACTICE_REVIEW_SETTINGS` |
+| Review settings | `ReviewSettingsController` (`/admin/review-settings`) | get, scope preview, update (`If-Match`): review scope, generated paths | admin | `PRACTICE_REVIEW_SETTINGS` |
 | Practice settings | `PracticeSettingsController` (`/practice-settings`) | get, update (`If-Match`): default feedback mode and its switch for the copy on the work (*[Update — 2026-12-25](#update--2026-12-25-the-default-feedback-mode-has-its-own-settings)*) | admin | `PRACTICE_REVIEW_SETTINGS` |
 | Feedback settings | `FeedbackSettingsController` (`/feedback-settings`) | get, update (`If-Match`): delivery `ACTIVE`/`PAUSED` (*[Update — 2026-12-25](#update--2026-12-25-sending-feedback-has-its-own-settings)*) | admin | `PRACTICE_REVIEW_SETTINGS` |
 | Items | `ItemController` (`/practices/items`) | list (the review scope editor reads repositories here) | admin | none |
@@ -145,7 +145,7 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `preview_practice_reset` | `PracticeReleaseController.get` | the catalog definition that a reset restores, and the `resetEtag` that the reset names |
 | `export_practice` | `PracticeFileController.download` | the practice's current version as the files of its folder ([practice files](/user/practice-files)) |
 | `check_practice_files` | `PracticeFileController.check` | for a folder that the client sends, whether it is valid, its name, kind and group, and each problem's file, line, column, code and message. It saves nothing and calls no model |
-| `get_review_settings` | `PracticeReviewSettingsController.get` | review scope (modes, repository ids and branches, account ids), cooldown, scope counts, `etag` |
+| `get_review_settings` | `ReviewSettingsController.get` | review scope (modes, repository ids and branches, account ids), scope counts, `etag` |
 | `get_practice_settings` | `PracticeSettingsController.getPracticeSettings` | default feedback mode, the workspace's own value or null, whether the default lets a copy appear on the work, `etag` (*[Update — 2026-12-25](#update--2026-12-25-the-default-feedback-mode-has-its-own-settings)*) |
 | `get_feedback_settings` | `FeedbackSettingsController.getFeedbackSettings` | delivery status, `etag` (*[Update — 2026-12-25](#update--2026-12-25-sending-feedback-has-its-own-settings)*) |
 | `list_repositories` | `ItemController.list` for repository items | repository item id, provider, `owner/name` built from the structured fields, removed at |
@@ -172,7 +172,7 @@ Every tool runs under the workspace of its endpoint and maps to one existing ser
 | `set_practice_state` | `PracticeCatalogController.setState` | admin | the same tool with the other state (*[Update — 2026-12-22](#update--2026-12-22-a-client-stops-and-resumes-a-practice)*) |
 | `set_practice_feedback_mode` | `PracticeFeedbackModeController.mode` | admin | the same tool with the earlier value; `null` inherits |
 | `move_practice_to_group` | `PracticeGroupPlacementController.bind` | admin | the same tool with the earlier group |
-| `set_review_scope` | `PracticeReviewSettingsController.update` | admin | the same tool with the scope that `get_review_settings` returned |
+| `set_review_scope` | `ReviewSettingsController.update` | admin | the same tool with the scope that `get_review_settings` returned |
 | `set_default_feedback_mode` | `PracticeSettingsController.updatePracticeSettings` | admin | the same tool with the earlier `defaultFeedbackModeOverride` from `get_practice_settings`, which is null when the workspace inherits |
 | `set_feedback_delivery` | `FeedbackSettingsController.updateFeedbackSettings` | admin | `PAUSED` and `ACTIVE` reverse each other |
 | `put_practice_in_use` | `PracticeDraftController.activate` | admin | `set_practice_state` with STOPPED. A practice in use cannot become a draft again (*[Update — 2026-12-09](#update--2026-12-09-a-client-lists-drafts-and-puts-one-in-use)*) |
@@ -199,7 +199,7 @@ Every field that a tool returns is in one of these classes:
 | Class | Fields | Why it is not sensitive |
 |---|---|---|
 | **Catalog content** | catalog slugs, names, kinds, why it matters, catalog definitions | The instance offers it to every workspace. Hephaestus ships most of it. |
-| **Workspace configuration** | practice and group slugs and names, definitions (criteria, guidance, practice script, reads, review on, applies when, about), feedback modes, review scope modes, delivery status, cooldown, positions, version numbers and ids, `etag` | Workspace admins write it, and only admins read it over HTTP today. It describes how to review, not anyone's work. |
+| **Workspace configuration** | practice and group slugs and names, definitions (criteria, guidance, practice script, reads, review on, applies when, about), feedback modes, review scope modes, delivery status, positions, version numbers and ids, `etag` | Workspace admins write it, and only admins read it over HTTP today. It describes how to review, not anyone's work. |
 | **Configuration identifiers of people** | account id, provider login, role, review selected | The review scope needs them, and admins see them today. A provider login is public at its provider and has a restricted character set. Personal data under the [data map](/admin/dsms/personal-data-map), not sensitive data. |
 | **Operational facts** | review, item and repository ids, item kind and provider, `owner/name` and `owner/name#n` built from structured fields, statuses, reason and stop codes, times, counts of practices and jobs | Codes and identifiers. A code outside the server's known list goes out as `UNKNOWN`, never as stored text. |
 

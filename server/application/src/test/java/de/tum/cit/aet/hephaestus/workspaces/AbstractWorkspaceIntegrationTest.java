@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.Configur
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -190,6 +191,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
                 Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
         PracticeSettingsFixtures.row(fixtureJdbc, workspace.getId());
         FeedbackSettingsFixtures.row(fixtureJdbc, workspace.getId());
+        ReviewSettingsFixtures.row(fixtureJdbc, workspace.getId());
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }

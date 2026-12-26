@@ -152,7 +152,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
 
     private static ReviewWorkspace snapshot(Workspace workspace) {
         var features = workspace.getFeatures();
-        var settings = workspace.getReviewSettings();
         return new ReviewWorkspace(
                 WorkspaceContext.fromWorkspace(workspace, Set.of(), null),
                 workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE,
@@ -160,7 +159,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
                         Boolean.TRUE.equals(features.getPracticesEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewEventEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewRequestEnabled()),
-                        Boolean.TRUE.equals(features.getTeamMentorEnabled())),
-                settings.snapshot());
+                        Boolean.TRUE.equals(features.getTeamMentorEnabled())));
     }
 }

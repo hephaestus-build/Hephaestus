@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
@@ -878,6 +879,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         long workspaceId = workspace.getId();
         PracticeSettingsFixtures.row(jdbc, workspaceId);
         FeedbackSettingsFixtures.row(jdbc, workspaceId);
+        ReviewSettingsFixtures.row(jdbc, workspaceId);
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);

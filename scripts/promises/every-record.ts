@@ -196,7 +196,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		status: "PUBLISHED",
 	});
 
-	const reviewSettings = await owner.json("GET", `${place}/practices/review-settings`);
+	const reviewSettings = await owner.json("GET", `${place}/admin/review-settings`);
 	const feedbackSettings = await owner.json("GET", `${place}/feedback-settings`);
 	const practiceSettings = await owner.json("GET", `${place}/practice-settings`);
 	const onboarding = await owner.json("GET", `${place}/onboarding/settings`);

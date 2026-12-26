@@ -683,7 +683,7 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
                 }
         });
         for (var token : List.of(elevated, memberOnly))
-            for (var path : List.of("/practices/reviews/queue", "/practices/review-settings"))
+            for (var path : List.of("/practices/reviews/queue", "/admin/review-settings"))
                 get(path, token).expectStatus().isOk().expectBody(Void.class);
 
         var mark = data.mark(shown, ResultMarkKind.INCORRECT, developer);

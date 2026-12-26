@@ -159,6 +159,7 @@ public class ReviewIntegrationData {
         workspaces.saveAndFlush(workspace);
         PracticeSettingsFixtures.row(jdbcTemplate, workspace.getId());
         FeedbackSettingsFixtures.row(jdbcTemplate, workspace.getId());
+        ReviewSettingsFixtures.row(jdbcTemplate, workspace.getId());
         var account = accounts.saveAndFlush(new Account("S5 developer"));
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));

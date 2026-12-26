@@ -665,9 +665,6 @@ import type {
 	GetPracticeReleaseErrors,
 	GetPracticeReleaseResponses,
 	GetPracticeResponses,
-	GetPracticeReviewSettingsData,
-	GetPracticeReviewSettingsErrors,
-	GetPracticeReviewSettingsResponses,
 	GetPracticeSettingsData,
 	GetPracticeSettingsErrors,
 	GetPracticeSettingsResponses,
@@ -755,6 +752,9 @@ import type {
 	GetReviewResultData,
 	GetReviewResultErrors,
 	GetReviewResultResponses,
+	GetReviewSettingsData,
+	GetReviewSettingsErrors,
+	GetReviewSettingsResponses,
 	GetReviewTabCountsData,
 	GetReviewTabCountsErrors,
 	GetReviewTabCountsResponses,
@@ -1391,9 +1391,6 @@ import type {
 	UpdatePracticeGroupErrors,
 	UpdatePracticeGroupResponses,
 	UpdatePracticeResponses,
-	UpdatePracticeReviewSettingsData,
-	UpdatePracticeReviewSettingsErrors,
-	UpdatePracticeReviewSettingsResponses,
 	UpdatePracticeSettingsData,
 	UpdatePracticeSettingsErrors,
 	UpdatePracticeSettingsResponses,
@@ -1430,6 +1427,9 @@ import type {
 	UpdateReviewScheduleData,
 	UpdateReviewScheduleErrors,
 	UpdateReviewScheduleResponses,
+	UpdateReviewSettingsData,
+	UpdateReviewSettingsErrors,
+	UpdateReviewSettingsResponses,
 	UpdateSlackChannelConsentData,
 	UpdateSlackChannelConsentErrors,
 	UpdateSlackChannelConsentResponses,
@@ -7200,6 +7200,75 @@ export const getMentoringPlanVersion = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Get the workspace's review settings
+ */
+export const getReviewSettings = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewSettingsData, ThrowOnError>,
+): RequestResult<GetReviewSettingsResponses, GetReviewSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewSettingsResponses, GetReviewSettingsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/admin/review-settings",
+			...options,
+		},
+	);
+
+/**
+ * Update the workspace's review settings
+ */
+export const updateReviewSettings = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateReviewSettingsData, ThrowOnError>,
+): RequestResult<UpdateReviewSettingsResponses, UpdateReviewSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateReviewSettingsResponses,
+		UpdateReviewSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/review-settings",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+export const previewReviewScope = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewReviewScopeData, ThrowOnError>,
+): RequestResult<PreviewReviewScopeResponses, PreviewReviewScopeErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewReviewScopeResponses,
+		PreviewReviewScopeErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/review-settings/scope-preview",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * List the workspace's team projects by name
  */
 export const listTeamProjects = <ThrowOnError extends boolean = false>(
@@ -10999,85 +11068,6 @@ export const updateReviewSchedule = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/review-schedules/{scheduleId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Get the workspace's practice-review policy
- */
-export const getPracticeReviewSettings = <ThrowOnError extends boolean = false>(
-	options: Options<GetPracticeReviewSettingsData, ThrowOnError>,
-): RequestResult<
-	GetPracticeReviewSettingsResponses,
-	GetPracticeReviewSettingsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetPracticeReviewSettingsResponses,
-		GetPracticeReviewSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/review-settings",
-		...options,
-	});
-
-/**
- * Update the workspace's practice-review policy
- */
-export const updatePracticeReviewSettings = <ThrowOnError extends boolean = false>(
-	options: Options<UpdatePracticeReviewSettingsData, ThrowOnError>,
-): RequestResult<
-	UpdatePracticeReviewSettingsResponses,
-	UpdatePracticeReviewSettingsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).patch<
-		UpdatePracticeReviewSettingsResponses,
-		UpdatePracticeReviewSettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/review-settings",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const previewReviewScope = <ThrowOnError extends boolean = false>(
-	options: Options<PreviewReviewScopeData, ThrowOnError>,
-): RequestResult<PreviewReviewScopeResponses, PreviewReviewScopeErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PreviewReviewScopeResponses,
-		PreviewReviewScopeErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/review-settings/scope-preview",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

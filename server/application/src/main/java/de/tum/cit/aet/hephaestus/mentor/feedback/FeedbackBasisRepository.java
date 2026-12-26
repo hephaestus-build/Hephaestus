@@ -145,10 +145,11 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
 
     @Query(value = """
         SELECT s.delivery_status AS deliveryStatus,s.pause_count AS pauseCount,
-          w.review_scope_repositories AS repositoryScope,w.review_scope_people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
+          r.repositories AS repositoryScope,r.people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
           a.refuses_ai AS refusesAi,a.feedback_delivery_enabled AS deliveryEnabled
         FROM workspace w JOIN membership m ON m.workspace_id=w.id JOIN account_view a ON a.account_id=m.account_id
           CROSS JOIN LATERAL public.workspace_feedback_sending(w.id) s
+          CROSS JOIN LATERAL public.workspace_review_scope(w.id) r
         WHERE w.id=:workspaceId AND a.account_id=:developerId
         """, nativeQuery = true)
     Optional<PolicyRow> policy(@Param("workspaceId") long workspaceId, @Param("developerId") long developerId);

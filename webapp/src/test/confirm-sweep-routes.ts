@@ -222,7 +222,6 @@ export const PRACTICE_REVIEW_ROUTES = {
 			"Start practice reviews",
 			"Start from work activity",
 			"Start requested reviews",
-			"Time between reviews (minutes)",
 		],
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;

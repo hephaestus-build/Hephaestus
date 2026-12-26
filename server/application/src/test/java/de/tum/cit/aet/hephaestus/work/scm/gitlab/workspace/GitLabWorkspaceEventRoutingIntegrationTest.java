@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -1800,9 +1801,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .findByWorkspaceIdAndNameWithOwner(workspaceId, REPOSITORY)
                 .orElseThrow()
                 .getId();
-        Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
-        selecting.getReviewSettings().setReviewScopeRepositories(ReviewScopeMode.SELECTED);
-        workspaceRepository.save(selecting);
+        ReviewSettingsFixtures.select(workspaceId, ReviewScopeMode.SELECTED, ReviewScopeMode.ALL);
         practiceReviewRepositoryTargetRepository.save(new ReviewScopeRepository(workspaceId, original, List.of()));
         String renamed = GROUP + "/renamed-repository";
         doReturn(Optional.of(reported(projectId, renamed)))

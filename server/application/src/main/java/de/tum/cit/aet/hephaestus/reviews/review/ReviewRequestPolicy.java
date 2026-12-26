@@ -36,8 +36,7 @@ public class ReviewRequestPolicy {
             return Optional.of(ReviewRequestReason.MEMBER_AI_DECLINED);
         var now = clock.instant();
         if (quotaExhausted(workspaceId, accountId)) return Optional.of(ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
-        int cooldown = workspace.reviewSettings().resolveCooldownMinutes(properties.cooldownMinutes());
-        if (cooldown > 0 && reviews.existsRequestSince(workspaceId, itemId, now.minus(Duration.ofMinutes(cooldown))))
+        if (reviews.existsRequestSince(workspaceId, itemId, now.minus(Duration.ofMinutes(15))))
             return Optional.of(ReviewRequestReason.REQUEST_COOLDOWN_ACTIVE);
         // A trial on the same work holds nothing that the developer's own request would.
         if (reviews.existsByWorkspaceIdAndItemIdAndStatusInAndKindNot(

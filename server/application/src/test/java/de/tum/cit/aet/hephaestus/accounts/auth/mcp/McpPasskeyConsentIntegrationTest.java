@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -106,6 +107,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAdminPasskeyRequired(true);
         workspace = workspaceRepository.save(workspace);
         FeedbackSettingsFixtures.row(jdbc, workspace.getId());
+        ReviewSettingsFixtures.row(jdbc, workspace.getId());
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));

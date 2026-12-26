@@ -1063,7 +1063,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practices/review-settings",
+		"operation": "GET /workspaces/{workspaceSlug}/admin/review-settings",
 		"access": "internal"
 	},
 	{
@@ -1421,7 +1421,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/practices/review-settings",
+		"operation": "PATCH /workspaces/{workspaceSlug}/admin/review-settings",
 		"access": "internal"
 	},
 	{
@@ -1895,7 +1895,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview",
+		"operation": "POST /workspaces/{workspaceSlug}/admin/review-settings/scope-preview",
 		"access": "internal"
 	},
 	{

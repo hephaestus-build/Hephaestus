@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
@@ -267,20 +266,6 @@ public class Workspace {
     @Column(name = "monthly_byo_llm_budget_unlimited_origin", length = 16)
     @Setter(AccessLevel.NONE)
     private @Nullable LlmBudgetOrigin monthlyByoLlmBudgetUnlimitedOrigin;
-
-    @Embedded
-    @Valid
-    private PracticeReviewSettings reviewSettings = new PracticeReviewSettings();
-
-    /**
-     * Null-safe accessor: Hibernate sets the embeddable to {@code null} when every column is null.
-     */
-    public PracticeReviewSettings getReviewSettings() {
-        if (reviewSettings == null) {
-            reviewSettings = new PracticeReviewSettings();
-        }
-        return reviewSettings;
-    }
 
     public boolean isPersonal() {
         return kind == WorkspaceKind.PERSONAL;

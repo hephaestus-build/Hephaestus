@@ -151,8 +151,6 @@ hephaestus:
         root: ${java.io.tmpdir}/hephaestus-test-git-repos
     git:
         enabled: false
-    practice-review:
-        cooldown-minutes: 0
 
 # Logging configuration for tests.
 # One flat key, not a nested tree: the package this raises above `root: WARN` was spelled out branch by

@@ -12,15 +12,26 @@ import { test } from "node:test";
 import { asRecord } from "../lib/json.ts";
 import { reviewedWorkspace } from "./reviewed-workspace.ts";
 import { marker, type Person } from "./server.ts";
-import { runsIn, stored } from "./state.ts";
+import { addProject } from "./stand-in.ts";
+import { openMergeRequest, runsIn, stored } from "./state.ts";
 
 const choose = async (person: Person, choice: "NO_AI" | "CLOUD") =>
 	person.json("PUT", "/user/ai-choice", { choice });
 
 void test('"No AI" means that no agent runs', async () => {
-	const { people, place, workspace, mergeRequest } = await reviewedWorkspace();
+	const { people, place, workspace } = await reviewedWorkspace();
 	const { developer, colleague, owner } = people;
-	await owner.change(`${place}/practices/review-settings`, { cooldownMinutes: 0 });
+	// Each request needs work with no review in the last 15 minutes.
+	const newWork = async (number: number) => {
+		const mergeRequest = await openMergeRequest(workspace, developer, number);
+		await addProject({
+			id: workspace.projectId,
+			path: workspace.project,
+			mergeRequest: mergeRequest.provider,
+			people: workspace.people,
+		});
+		return { itemId: mergeRequest.itemId };
+	};
 	/** How many runs `action` plans. This server plans one only for a question, so the status of a review counts instead. */
 	const planned = async (action: () => Promise<unknown>) => {
 		const before = await runsIn(workspace);
@@ -36,9 +47,9 @@ void test('"No AI" means that no agent runs', async () => {
 		assert.match(answer.text, /conversation-refused/u);
 	};
 	const requests = `${place}/practices/review-requests`;
-	const work = { itemId: mergeRequest.itemId };
-	const requestReview = async (person: Person) =>
-		asRecord(await person.json("POST", requests, work), "the answer to the review request");
+	const work = await newWork(5);
+	const requestReview = async (person: Person, item: typeof work) =>
+		asRecord(await person.json("POST", requests, item), "the answer to the review request");
 	/** Whether the review waits for an agent. */
 	const waits = async ({ reviewId }: Readonly<Record<string, unknown>>) => {
 		const review = await owner.json("GET", `${place}/practices/reviews/${String(reviewId)}`);
@@ -53,7 +64,7 @@ void test('"No AI" means that no agent runs', async () => {
 		assert.equal(own.status, 422);
 		assert.match(own.text, /review\.refused\.own-ai-choice/u);
 		// The owner is not told of the choice, but the review that they asked for has ended.
-		const ofTheOwner = await requestReview(owner);
+		const ofTheOwner = await requestReview(owner, work);
 		assert.equal(await waits(ofTheOwner), false);
 		// The colleague has made no choice yet.
 		await isRefused(colleague, refused.unasked);
@@ -66,5 +77,5 @@ void test('"No AI" means that no agent runs', async () => {
 	assert.equal(await planned(async () => ask(colleague)), 1);
 	await choose(developer, "CLOUD");
 	assert.equal(await planned(async () => ask(developer)), 1);
-	assert.equal(await waits(await requestReview(developer)), true);
+	assert.equal(await waits(await requestReview(developer, await newWork(6))), true);
 });

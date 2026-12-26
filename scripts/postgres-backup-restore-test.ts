@@ -288,11 +288,18 @@ try {
 		`DROP TABLE connection_public_address;
 		DROP FUNCTION workspace_feedback_sending(bigint);
 		DROP TABLE feedback_settings;
+        DROP FUNCTION workspace_review_scope(bigint);
+        DROP TABLE review_settings;
+        ALTER TABLE workspace
+            ADD COLUMN practice_config_version bigint DEFAULT 0 NOT NULL,
+            ADD COLUMN practice_cooldown_minutes integer,
+            ADD COLUMN review_scope_repositories varchar(24) DEFAULT 'ALL' NOT NULL,
+            ADD COLUMN review_scope_people varchar(24) DEFAULT 'ALL' NOT NULL;
 		ALTER TABLE workspace
 			ADD COLUMN practice_delivery_status varchar(16) DEFAULT 'ACTIVE' NOT NULL,
 			ADD COLUMN practice_rollout_revision bigint DEFAULT 0 NOT NULL,
 			ADD COLUMN practice_deliver_to_merged boolean;
-		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1', '1798240695716-1');
+		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1', '1798240695716-1', '1798281147527-1');
 		UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1`,
 	);
 	lockDown();
@@ -301,7 +308,11 @@ try {
 	}
 	const earlierPause =
 		"SELECT practice_delivery_status || ':' || practice_rollout_revision FROM workspace WHERE slug = 'restore-probe'";
-	if (sql(target, earlierPause) !== "PAUSED:1") {
+	if (
+		sql(target, earlierPause) !== "PAUSED:1" ||
+		sql(target, "SELECT practice_config_version FROM workspace WHERE slug = 'restore-probe'") !==
+			"1"
+	) {
 		throw new Error("the lockdown did not pause the feedback of a backup of an earlier release");
 	}
 	migrate(targetPort, credentials.DATABASE_OWNER_PASSWORD);
@@ -311,7 +322,13 @@ try {
 		throw new Error("the migration did not keep the pause of the lockdown");
 	}
 	lockDown();
-	if (sql(target, pause) !== "PAUSED:2") {
+	if (
+		sql(target, pause) !== "PAUSED:2" ||
+		sql(
+			target,
+			"SELECT s.version FROM review_settings s JOIN workspace w ON w.id=s.workspace_id WHERE w.slug='restore-probe'",
+		) !== "2"
+	) {
 		throw new Error("the lockdown after the migration did not pause the feedback");
 	}
 	if (sql(target, heldWithoutAddress) !== "t") {

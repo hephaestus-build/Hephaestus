@@ -36,9 +36,18 @@ END
 $$;
 
 UPDATE workspace
-SET practice_config_version = practice_config_version + 1,
-    practice_review_event_enabled = FALSE,
+SET practice_review_event_enabled = FALSE,
     practice_review_request_enabled = FALSE;
+
+DO $$
+BEGIN
+    IF to_regclass('public.review_settings') IS NOT NULL THEN
+        UPDATE review_settings SET version = version + 1;
+    ELSE
+        EXECUTE 'UPDATE workspace SET practice_config_version = practice_config_version + 1';
+    END IF;
+END
+$$;
 
 -- The pause of sending is a column of workspace in a backup from before the table feedback_settings.
 DO $$

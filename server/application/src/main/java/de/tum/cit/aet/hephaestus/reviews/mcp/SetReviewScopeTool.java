@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsController;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.HashMap;
@@ -19,8 +19,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** {@code set_review_scope}: the repositories and people that Hephaestus reviews, as the review settings update saves them. */
 @Component
 @McpToolFor(
-        controller = PracticeReviewSettingsController.class,
-        method = "updatePracticeReviewSettings",
+        controller = ReviewSettingsController.class,
+        method = "updateReviewSettings",
         scope = McpScope.PRACTICES_WRITE)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")

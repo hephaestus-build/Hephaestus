@@ -117,8 +117,8 @@ function runSentence(
 }
 
 /**
- * Such a practice needs no run. The end of a scan withholds it all the same, as one that the review did
- * not reach, so neither its status nor its reason says what became of it.
+ * Earlier scans could mark a practice as withheld even when every item reused a result.
+ * The counts also identify those reviews.
  */
 function reusedEverything({ itemCounts, results }: ReviewPractice): boolean {
 	return results !== null && itemCounts.reused > 0 && itemCounts.reused === itemCounts.listed;
