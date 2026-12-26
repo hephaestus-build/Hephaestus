@@ -49,6 +49,7 @@ void test("every spelling of a test selection selects the tests", () => {
 		["--project-prop=criteriaCases=dependency-label"],
 	]) {
 		assert.equal(selectsTests(["--continue", ...selection]), true, selection.join(" "));
+		assert.deepEqual(integrationTasks("review", true, selection), [":application:integrationTest"]);
 	}
 	for (const other of [["--profile"], ["-PprofileTests=true"], ["-P", "testJvmArgs=-Xlog:gc"]]) {
 		assert.equal(selectsTests(other), false, other.join(" "));

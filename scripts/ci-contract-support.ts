@@ -670,8 +670,9 @@ export function expandExpressions(value: unknown, context: Record<string, unknow
 /** The static workers that run a whole tier rather than an integration shard. */
 export const SERVER_TIERS = new Set(["unit", "architecture"]);
 
-/** The names that GitHub lists for the numbered integration jobs of a full run. */
 const shardCount = committedShards();
+
+/** The names that GitHub lists for the numbered integration jobs of a full run. */
 export const numberedIntegrationJobs = Array.from(
 	{ length: shardCount },
 	(_, index) => `Server tests / Integration (${index + 1} of ${shardCount})`,
