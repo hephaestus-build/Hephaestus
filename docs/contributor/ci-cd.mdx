@@ -2214,7 +2214,9 @@ A `@Nested` class stays with its top-level class.
 This is the idea of Develocity's [Test Distribution](https://docs.develocity.ai/test-distribution/), which balances partitions with historical test times, without its server.
 
 The number of shards and the default seconds live in `server/application/integration-test-durations.json`.
-The file also has a recorded context for most classes, the seconds of one boot of each recorded context, and the classes that close theirs.
+The file also has a recorded context for most classes and a list of the classes that close theirs.
+The `boots` entries estimate the seconds for one start of a context.
+They can use the same estimate for all contexts.
 The seconds of a class with a context do not include its boot.
 
 No run reports the context of a class, because a run would have to read every test class for that.
