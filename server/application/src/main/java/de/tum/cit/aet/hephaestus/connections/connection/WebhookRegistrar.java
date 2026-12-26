@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Binding;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Creation;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.NewWebhook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Plan;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
+import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -18,7 +21,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -68,24 +70,11 @@ public class WebhookRegistrar {
     private final ClusterLock locks;
     private final Clock clock;
 
-    /** The first wait before Hephaestus asks again about a webhook that is not confirmed. It doubles with each try. */
-    private static final Duration FIRST_WAIT = Duration.ofMinutes(5);
-
-    private static final Duration LONGEST_WAIT = Duration.ofHours(1);
-
     /**
      * The connections whose webhooks the last check did not confirm. It is in memory, so after a restart, and on another
      * server, the provider answers once more.
      */
     private final Map<Long, Waiting> unconfirmed = new ConcurrentHashMap<>();
-
-    /** @param monitoredProjects the projects that the last check asked about. With others, there is something new to ask */
-    private record Waiting(long credentialsGeneration, Set<Long> monitoredProjects, int tries, Instant next) {
-        boolean isAbout(Binding binding) {
-            return credentialsGeneration == binding.credentialsGeneration()
-                    && monitoredProjects.equals(binding.monitoredProjects());
-        }
-    }
 
     public enum Outcome {
         COMPLETE,
@@ -116,11 +105,13 @@ public class WebhookRegistrar {
         Connection connection = findActive(workspaceId, setup).orElse(null);
         if (connection == null || !hasUsableCredential(connection)) return false;
         Binding binding = bind(connection);
-        Waiting last = unconfirmed.get(connection.getId());
-        if (last != null) return !last.isAbout(binding) || !clock.instant().isBefore(last.next());
-        return connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
-                || connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS)
-                || !isStored(setup, binding);
+        return questionOf(binding)
+                .due(
+                        unconfirmed.get(connection.getId()),
+                        clock.instant(),
+                        connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
+                                || connection.hasReported(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS),
+                        isStored(setup, binding));
     }
 
     /**
@@ -158,11 +149,15 @@ public class WebhookRegistrar {
     /** Whether the connection stores each webhook that it needs, and no other. The provider can still have lost one. */
     private static boolean isStored(WebhookSetup setup, Binding binding) {
         WebhookSet stored = binding.stored();
-        if (stored.hooks().isEmpty()
-                || !stored.hooks().stream().allMatch(webhook -> setup.isCurrent(binding, webhook))) {
-            return false;
-        }
-        return stored.single().isPresent() || projectsOf(stored.projectHooks()).equals(binding.monitoredProjects());
+        return Upkeep.complete(
+                stored.hooks().stream().allMatch(webhook -> setup.isCurrent(binding, webhook)),
+                stored.single().isPresent(),
+                projectsOf(stored.projectHooks()),
+                binding.monitoredProjects());
+    }
+
+    private static Question questionOf(Binding binding) {
+        return new Question(binding.credentialsGeneration(), binding.monitoredProjects());
     }
 
     private static Set<Long> projectsOf(Collection<Hook> webhooks) {
@@ -356,18 +351,9 @@ public class WebhookRegistrar {
 
     private void postpone(Connection connection, Binding binding) {
         Waiting last = unconfirmed.get(connection.getId());
-        // While the credential is refused, nothing was learned about the webhooks. The next one starts from the
-        // beginning.
-        int tries = last != null && last.isAbout(binding) && hasUsableCredential(connection) ? last.tries() + 1 : 1;
-        // The fifth try reaches the longest wait, and a longer shift would overflow.
-        Duration wait = FIRST_WAIT.multipliedBy(1L << Math.min(tries - 1, 4));
         unconfirmed.put(
                 connection.getId(),
-                new Waiting(
-                        binding.credentialsGeneration(),
-                        binding.monitoredProjects(),
-                        tries,
-                        clock.instant().plus(wait.compareTo(LONGEST_WAIT) < 0 ? wait : LONGEST_WAIT)));
+                questionOf(binding).postpone(last, clock.instant(), hasUsableCredential(connection)));
     }
 
     /**

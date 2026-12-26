@@ -27,3 +27,4 @@ Webhook Verification	Provider Adapter	Webhook Receiver	provider.VerifiedEvent, p
 Webhook Paths	Provider Adapter	security configuration	provider.ConnectableTool
 # Plain code that decides. It loads, stores and calls nothing.
 Life of a Connection	Rules	Connection	rules.ConnectionLife
+Token and Webhook Care	Rules	Connection	rules.Upkeep

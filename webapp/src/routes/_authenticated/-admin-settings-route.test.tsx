@@ -773,7 +773,7 @@ describe("sends held after a restore", () => {
 
 		await screen.findByRole("cell", { name: "Feedback on the work" }, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("button", { name: "Show more sends" }));
-		await screen.findByRole("cell", { name: "Slack reply" });
+		await screen.findByRole("cell", { name: "Slack reply, or its removal" });
 		expect(
 			reads.requests.map(({ url }) => [
 				url.searchParams.get("cursor"),

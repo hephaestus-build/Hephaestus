@@ -11325,9 +11325,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The change would end submitted work earlier than planned and\
-            \ was sent without confirm (problem type retention-shortens), or another\
-            \ change got in the way (concurrent-modification)"
+          description: "The change would end submitted work earlier than planned,\
+            \ and confirm is absent or differs from the current values, which the\
+            \ answer carries (problem type retention-shortens), or another change\
+            \ got in the way (concurrent-modification)"
         "4XX":
           content:
             application/problem+json:
@@ -11482,9 +11483,10 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The change would end submitted work earlier than planned and\
-            \ was sent without confirm (problem type retention-shortens), or another\
-            \ change got in the way (concurrent-modification)"
+          description: "The change would end submitted work earlier than planned,\
+            \ and confirm is absent or differs from the current values, which the\
+            \ answer carries (problem type retention-shortens), or another change\
+            \ got in the way (concurrent-modification)"
         "4XX":
           content:
             application/problem+json:
@@ -42413,10 +42415,13 @@ components:
       type: object
       properties:
         confirm:
-          type: boolean
-          description: Set to true to apply a change that ends the project's submitted
-            work earlier than planned. Such a change cannot be undone; without it
-            the request answers 409 retention-shortens.
+          $ref: "#/components/schemas/TeamWorkShortening"
+          description: "Confirms a change that ends the project's submitted work earlier\
+            \ than planned, which cannot be undone. Omit it from the first request.\
+            \ To accept the change, send the three values from the 409 retention-shortens\
+            \ answer. If the change still ends work earlier and they differ from the\
+            \ current values, the request answers 409 again with the current ones.\
+            \ If the change ends no work earlier, a complete confirm is ignored."
         endsOn:
           type: string
           format: date
@@ -42427,10 +42432,13 @@ components:
       type: object
       properties:
         confirm:
-          type: boolean
-          description: Set to true to apply a change that ends submitted work earlier
-            than planned. Such a change cannot be undone; without it the request answers
-            409 retention-shortens.
+          $ref: "#/components/schemas/TeamWorkShortening"
+          description: "Confirms a change that ends submitted work earlier than planned,\
+            \ which cannot be undone. Omit it from the first request. To accept the\
+            \ change, send the three values from the 409 retention-shortens answer.\
+            \ If the change still ends work earlier and they differ from the current\
+            \ values, the request answers 409 again with the current ones. If the\
+            \ change ends no work earlier, a complete confirm is ignored."
         defaultProjectEndsOn:
           type: string
           format: date
@@ -43841,6 +43849,27 @@ components:
             \ end is set. A version never ends later than 365 days after it was submitted."
       required:
       - keepAfterProjectEnd
+    TeamWorkShortening:
+      type: object
+      description: "The submitted work that the change ends earlier than planned,\
+        \ with the values from the retention-shortens answer."
+      properties:
+        keepUntil:
+          type: string
+          format: date-time
+          description: The new end of these versions.
+        versionsEndedNow:
+          type: integer
+          format: int64
+          description: How many of them end at once.
+        versionsShortened:
+          type: integer
+          format: int64
+          description: How many submitted versions end earlier than planned.
+      required:
+      - keepUntil
+      - versionsEndedNow
+      - versionsShortened
     TimeBucketSize:
       type: string
       enum:

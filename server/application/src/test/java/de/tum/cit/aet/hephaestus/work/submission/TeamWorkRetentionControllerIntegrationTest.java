@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkRetentionDTO;
+import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkShorteningDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -93,7 +94,7 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(stored(course)).isNull();
         assertThat(audit(course)).isEmpty();
 
-        var set = Objects.requireNonNull(put(course, token(admin), defaultProjectEnd, true)
+        var set = Objects.requireNonNull(confirmed(defaultProjectEnd, 1)
                 .expectStatus()
                 .isOk()
                 .expectBody(TeamWorkRetentionDTO.class)
@@ -118,9 +119,9 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         UUID version = version(course, board, 1, student, "300 days");
         LocalDate later = today().plusDays(30);
         LocalDate earlier = today().plusDays(5);
-        put(course, token(admin), later, true).expectStatus().isOk().expectBody(Void.class);
+        confirmed(later, 1).expectStatus().isOk().expectBody(Void.class);
 
-        put(course, token(admin), earlier, true).expectStatus().isOk().expectBody(Void.class);
+        confirmed(earlier, 1).expectStatus().isOk().expectBody(Void.class);
 
         assertThat(expiresAt(version)).isEqualTo(keepUntil(earlier));
         assertThat(audit(course)).extracting(row -> row.get("action")).containsExactly("CREATED", "UPDATED");
@@ -134,7 +135,7 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         UUID version = version(course, board, 1, student, "300 days");
         LocalDate earlier = today().plusDays(5);
         LocalDate later = today().plusDays(30);
-        put(course, token(admin), earlier, true).expectStatus().isOk().expectBody(Void.class);
+        confirmed(earlier, 1).expectStatus().isOk().expectBody(Void.class);
 
         put(course, token(admin), later, null).expectStatus().isOk().expectBody(Void.class);
 
@@ -150,7 +151,7 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
     void shouldClearTheDefaultProjectEndKeepStoredEndsAndAnswerARepeatWithoutARecord() {
         UUID version = version(course, board, 1, student, "300 days");
         LocalDate defaultProjectEnd = today().plusDays(5);
-        put(course, token(admin), defaultProjectEnd, true).expectStatus().isOk().expectBody(Void.class);
+        confirmed(defaultProjectEnd, 1).expectStatus().isOk().expectBody(Void.class);
 
         delete(course, token(admin)).expectStatus().isNoContent().expectBody(Void.class);
         delete(course, token(admin)).expectStatus().isNoContent().expectBody(Void.class);
@@ -185,7 +186,10 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .expectBody()
                 .jsonPath("$.versionsEndedNow")
                 .isEqualTo(1);
-        put(course, token(admin), longAgo, true).expectStatus().isOk().expectBody(Void.class);
+        put(course, token(admin), longAgo, new TeamWorkShorteningDTO(1L, 1L, keepUntil(longAgo)))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
 
         assertThat(expiresAt(version)).isEqualTo(keepUntil(longAgo)).isBefore(Instant.now());
         assertThat(read(course, token(admin)).earliestStoredEnd()).isNull();
@@ -204,7 +208,7 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         UUID elsewhere = version(other, item(other, team(other, neighbour)), 1, neighbour, "300 days");
         Instant elsewhereEnd = expiresAt(elsewhere);
 
-        put(course, token(admin), today().plusDays(5), true)
+        put(course, token(admin), today().plusDays(5), null)
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
@@ -221,13 +225,13 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         LocalDate defaultProjectEnd = today().plusDays(5);
 
         read(course, token(student), 403);
-        put(course, token(student), defaultProjectEnd, true)
+        put(course, token(student), defaultProjectEnd, null)
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
         delete(course, token(student)).expectStatus().isForbidden().expectBody(Void.class);
         read(course, token(outsider), 404);
-        put(course, token(outsider), defaultProjectEnd, true)
+        put(course, token(outsider), defaultProjectEnd, null)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
@@ -235,7 +239,7 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
 
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(course));
         read(course, token(admin), 404);
-        put(course, token(admin), defaultProjectEnd, true)
+        put(course, token(admin), defaultProjectEnd, null)
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
@@ -249,7 +253,7 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldRefuseADefaultProjectEndOutsideTheSupportedRange() {
         for (LocalDate date : List.of(LocalDate.of(1999, 12, 31), LocalDate.of(2101, 1, 1))) {
-            put(course, token(admin), date, true).expectStatus().isBadRequest().expectBody(Void.class);
+            put(course, token(admin), date, null).expectStatus().isBadRequest().expectBody(Void.class);
         }
 
         assertThat(stored(course)).isNull();
@@ -290,7 +294,7 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
                 jdbc,
                 () -> jdbc.queryForList("SELECT id FROM team_item_version WHERE id = ? FOR UPDATE", version));
 
-        var refused = CompletableFuture.runAsync(() -> put(course, token(admin), today().plusDays(5), true)
+        var refused = CompletableFuture.runAsync(() -> confirmed(today().plusDays(5), 1)
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody()
@@ -303,8 +307,17 @@ class TeamWorkRetentionControllerIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(stored(course)).isNull();
     }
 
+    /** The admin's request with the confirmation of a later end that now shortens this many versions, none at once. */
+    private WebTestClient.ResponseSpec confirmed(LocalDate defaultProjectEndsOn, long versionsShortened) {
+        var confirm = new TeamWorkShorteningDTO(versionsShortened, 0L, keepUntil(defaultProjectEndsOn));
+        return put(course, token(admin), defaultProjectEndsOn, confirm);
+    }
+
     private WebTestClient.ResponseSpec put(
-            Workspace workspace, String token, LocalDate defaultProjectEndsOn, @Nullable Boolean confirm) {
+            Workspace workspace,
+            String token,
+            LocalDate defaultProjectEndsOn,
+            @Nullable TeamWorkShorteningDTO confirm) {
         Map<String, Object> body = new HashMap<>();
         body.put("defaultProjectEndsOn", defaultProjectEndsOn.toString());
         if (confirm != null) body.put("confirm", confirm);
