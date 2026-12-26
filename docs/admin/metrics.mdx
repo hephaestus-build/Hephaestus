@@ -140,7 +140,8 @@ histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_buc
 ```
 
 `stage-result` runs once for each practice, and `admit-results` runs once at the end of the sandbox.
-`check-result` runs once for each practice, before it stages, and once more when the first check gets no answer.
+`check-result` runs when a review session submits its first result, and once more when that check gets no answer.
+For a team's work, each [pass](../contributor/practice-review-pipeline.mdx#passes-over-a-teams-work) over a practice has its own check.
 
 ## Discussion reads before capture
 

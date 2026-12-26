@@ -1284,6 +1284,7 @@ The server grants one correction for each practice in an attempt.
 The passes over a team's work share it.
 It records the correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
 A check of the same result again gets the same answer, so an answer that a timeout lost does not cost the correction.
+A later pass over a team's work that submits exactly that result thus gets the correction too.
 The runner also records the codes in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
