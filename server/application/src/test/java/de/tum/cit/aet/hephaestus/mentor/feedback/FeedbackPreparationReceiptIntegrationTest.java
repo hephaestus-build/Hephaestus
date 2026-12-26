@@ -338,6 +338,38 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
+    void shouldKeepTheOriginalToolWhenPreparationIsReplayedAfterTheSourceDisappears() {
+        jdbc.update("""
+                WITH tool AS (
+                    INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB','https://feedback-origin.example.test')
+                    RETURNING id
+                ), repo AS (
+                    INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                        html_url,pushed_at,visibility)
+                    SELECT 1,id,'repo','group/repo',false,false,false,'https://feedback-origin.example.test/group/repo',
+                        now(),'PUBLIC' FROM tool RETURNING id,provider_id
+                )
+                INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,created_at,state,
+                    comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits,html_url)
+                SELECT i.source_id,'PULL_REQUEST',7,r.provider_id,r.id,7,now(),'OPEN',0,false,false,'Work',false,
+                    0,0,0,0,'https://feedback-origin.example.test/group/repo/-/merge_requests/7'
+                FROM item i CROSS JOIN repo r WHERE i.workspace_id=? AND i.id=?
+                """, workspace.getId(), itemId);
+        var first = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        assertThat(current().getItemKind()).isEqualTo("scm.pull_request");
+        assertThat(current().getItemTool()).isEqualTo("GITLAB");
+
+        assertThat(jdbc.update(
+                        "DELETE FROM issue WHERE id=(SELECT source_id FROM item WHERE workspace_id=? AND id=?)",
+                        workspace.getId(),
+                        itemId))
+                .isOne();
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft(false))))
+                .isEqualTo(first);
+        assertThat(current().getItemTool()).isEqualTo("GITLAB");
+    }
+
+    @Test
     void shouldReturnTheSameRecordedReceiptOnReplayWithoutAnotherCopyOrSend() {
         var first = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
         var second = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
