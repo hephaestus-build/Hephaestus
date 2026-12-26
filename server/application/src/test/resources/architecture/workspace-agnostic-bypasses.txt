@@ -392,6 +392,7 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.retry(long, int, 
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.store(java.util.List)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.waitForCredential(long, int)
 de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges.sample()
+de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter.find(java.util.List, java.util.List, java.util.List)
 de.tum.cit.aet.hephaestus.work.item.ItemRepository.findWorkspaceIdsHoldingSources(java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.item.ItemRepository.findWorkspaceIdsWithSources(java.util.Collection, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.claimDue(java.time.Instant, int)
