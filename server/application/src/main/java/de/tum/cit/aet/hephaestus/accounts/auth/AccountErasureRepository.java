@@ -98,7 +98,7 @@ interface AccountErasureRepository extends Repository<Account, Long> {
         """, nativeQuery = true)
     int unlinkConfigAuditEvents(@Param("accountId") Long accountId);
 
-    /** The changes of the person's own role keep who made them and what changed. */
+    /** A change of the person's role that another person made keeps who made it and what changed. */
     @WorkspaceAgnostic("Account erasure removes a person from the audit entries of every workspace")
     @Modifying
     @Query(value = """
