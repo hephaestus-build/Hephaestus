@@ -64,7 +64,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
     // Exact counts with the default methods, for published interfaces that are wide only because of them.
     private static final Map<String, Integer> PORT_METHODS = Map.of(
             "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 10);
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 9);
 
     // Exact counts: a contracted bean can only shrink.
     private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(

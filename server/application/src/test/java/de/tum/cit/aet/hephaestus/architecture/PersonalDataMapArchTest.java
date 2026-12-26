@@ -136,9 +136,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "person_data_external_removal",
             // What each practice script of a job did: a status, counts and model slots, no content or person.
             "review_job_script_run",
-            // A run's queue state: its kind, band, subject key, epoch and times, no content or person; an erasure
-            // deletes the runs of the jobs it deletes.
-            "agent_run",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
             // Which conversation entry an attempt read, and its revision: entry ids, no words and no person. A row

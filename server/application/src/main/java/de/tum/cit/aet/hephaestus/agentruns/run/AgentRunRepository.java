@@ -314,11 +314,15 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
         AgentRunKind getKind();
 
         AuthorizationStamp getStamp();
+
+        @Nullable
+        Long getAccountId();
     }
 
-    @Query("SELECT r.kind AS kind, r.authorizationStamp AS stamp FROM AgentRun r WHERE r.id = :id"
-            + " AND (r.workspaceId = :workspaceId OR (r.workspaceId IS NULL AND :workspaceId = 0))"
-            + " AND r.holder = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHolder.SERVER")
+    @Query(
+            "SELECT r.kind AS kind, r.authorizationStamp AS stamp, r.accountId AS accountId FROM AgentRun r WHERE r.id = :id"
+                    + " AND (r.workspaceId = :workspaceId OR (r.workspaceId IS NULL AND :workspaceId = 0))"
+                    + " AND r.holder = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHolder.SERVER")
     Optional<ServerStamp> findServerStamp(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     /** The kind of a server run; empty for a sandbox run. */
@@ -544,6 +548,22 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
              WHERE id IN (:runIds) AND state <> 'ENDED' AND holder = 'SANDBOX'
             """, nativeQuery = true)
     int cancelAll(@Param("runIds") Collection<UUID> runIds);
+
+    @WorkspaceAgnostic("An account's personal answers and their calls have no workspace")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            WITH cancelled AS (
+                UPDATE agent_run SET state = 'ENDED', leased_until = NULL, hold_reason = NULL, deferred_until = NULL,
+                       reap_failures = 0, reap_failed_at = NULL, reap_retry_at = NULL,
+                       stop_reason = 'CANCELLED', ended_at = clock_timestamp()
+                 WHERE workspace_id IS NULL AND account_id = :accountId AND state <> 'ENDED'
+                RETURNING id
+            )
+            """ + SETTLE + """
+             WHERE workspace_id IS NULL AND payer_account_id = :accountId AND call_state = 'OPEN'
+               AND run_id IN (SELECT id FROM cancelled)
+            """, nativeQuery = true)
+    int cancelPersonalAnswers(@Param("accountId") long accountId);
 
     /** Holds a queued run until {@code delaySeconds} from now; a leased or ended run has no hold. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
