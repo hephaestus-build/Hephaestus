@@ -163,6 +163,10 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
 
     /** As {@link #teamProblem(Place, UUID, long)}, with this problem identity. */
     Chosen teamProblem(Place in, UUID teamId, long member, String identity) {
+        return teamProblem(in, teamId, member, identity, true);
+    }
+
+    Chosen teamProblem(Place in, UUID teamId, long member, String identity, boolean ended) {
         long teamItem = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (?, ?, 'team.board', now()) RETURNING id",
@@ -209,9 +213,10 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
             jdbc.update("""
                     INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
                       'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'person_account_id', NULL,
-                      'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
+                      'ended_at', CASE WHEN ? THEN r.recorded_at END,
+                      'end_reason', CASE WHEN ? THEN 'REPLACED' END))).*
                     FROM result r WHERE r.id = ?
-                    """, result.toString(), review.toString(), item, base.getId());
+                    """, result.toString(), review.toString(), item, ended, ended, base.getId());
             jdbc.update("""
                     INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p) || jsonb_build_object(
                       'id', ?::text, 'result_id', ?::text, 'identity', ?::text))).*

@@ -45,6 +45,7 @@ public class AgentRunSampler {
     private final Map<Slot, AtomicLong> open = new HashMap<>();
     private final Map<Subject, AtomicLong> due = new HashMap<>();
     private final Map<Subject, AtomicLong> oldestDue = new HashMap<>();
+    private final AtomicLong firstFailure = new AtomicLong();
     private final Counter failures;
 
     AgentRunSampler(AgentRunRepository runs, MeterRegistry meters, AgentRunTiming timing) {
@@ -73,6 +74,9 @@ public class AgentRunSampler {
                                 subject));
             }
         }
+        Gauge.builder(AgentMetrics.AGENT_RUN_REAPER_FIRST_FAILURE, firstFailure, AtomicLong::get)
+                .description("First failure of the oldest pending reaper retry in Unix seconds, or zero")
+                .register(meters);
         failures = Counter.builder(AgentMetrics.AGENT_RUN_SAMPLER_FAILURE)
                 .description("Run sampler passes that failed; the gauges kept their last values")
                 .register(meters);
@@ -109,7 +113,10 @@ public class AgentRunSampler {
             Map<Slot, Long> counts = new HashMap<>();
             Map<Subject, Long> dueCounts = new HashMap<>();
             Map<Subject, Long> ages = new HashMap<>();
+            long earliest = 0;
             for (AgentRunRepository.OpenRow row : runs.open(timing.read())) {
+                long failedAt = row.getFirstFailureSeconds();
+                if (failedAt > 0 && (earliest == 0 || failedAt < earliest)) earliest = failedAt;
                 AgentRunKind kind = AgentRunKind.valueOf(row.getKind());
                 AgentRunBand band = AgentRunBand.valueOf(row.getBand());
                 String hold = row.getHoldReason();
@@ -125,6 +132,7 @@ public class AgentRunSampler {
                 ages.merge(subject, row.getOldestDueSeconds(), Math::max);
             }
             // Published only after the whole pass read, so no scrape sees a half-written backlog.
+            firstFailure.set(earliest);
             open.forEach((slot, count) -> count.set(counts.getOrDefault(slot, 0L)));
             due.forEach((subject, count) -> count.set(dueCounts.getOrDefault(subject, 0L)));
             oldestDue.forEach((subject, age) -> age.set(ages.getOrDefault(subject, 0L)));

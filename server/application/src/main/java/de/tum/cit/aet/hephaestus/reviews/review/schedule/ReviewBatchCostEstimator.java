@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCosts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import java.math.BigDecimal;
@@ -13,11 +14,13 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ReviewBatchCostEstimator {
     private final ReviewRepository reviews;
+    private final ReviewCosts costs;
     private final ReviewBatchProperties properties;
     private final Clock clock;
 
     public @Nullable BigDecimal meanCostPerReviewUsd(long ws, String itemKind) {
-        return reviews.meanCostPerReviewUsd(ws, itemKind, clock.instant().minus(properties.costHistoryWindow()));
+        var completed = reviews.findCompletedSince(ws, itemKind, clock.instant().minus(properties.costHistoryWindow()));
+        return costs.meanReviewCost(ws, completed);
     }
 
     public @Nullable BigDecimal estimateTotalUsd(long ws, String itemKind, int count) {

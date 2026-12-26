@@ -159,7 +159,7 @@ public class ReviewJobClaimService {
         Optional<ReviewJob> locked =
                 jobRepository.lockParentForQueuedClaim(fence.runId()).isEmpty()
                         ? Optional.empty()
-                        : jobRepository.lockQueuedByRun(fence.runId(), fence.workspaceId());
+                        : jobRepository.lockQueuedByRun(fence);
         if (locked.isEmpty()) {
             // A lifecycle write holds the review or its job; the run waits for a later pull.
             runs.defer(fence, AgentRuns.Deferral.LOCKED);
@@ -259,7 +259,8 @@ public class ReviewJobClaimService {
         if (refused == null) {
             if (!reviewRuns.retriesExhausted(job, assignments.hasStaged(job))) return ClaimOutcome.TEAM_CHECK_FAILED;
             job.fail(Instant.now());
-            job.setErrorMessage(RunnerEnd.retriesExhausted(job));
+            job.setErrorMessage(
+                    RunnerEnd.retriesExhausted(job, runs.requireFacts(job.run()).spentAttempts()));
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
@@ -313,12 +314,14 @@ public class ReviewJobClaimService {
                 // Its results stay. Settlement closes the review as partial: nothing confirms each destination.
                 job.dropReport(RefusalOutcome.COMPOSITION_UNCONFIRMED);
                 TransactionCallbacks.afterCommit(() -> jobTelemetry.compositionUnconfirmed(job, fence));
-            } else job.setErrorMessage(RunnerEnd.retriesExhausted(job));
+            } else
+                job.setErrorMessage(RunnerEnd.retriesExhausted(
+                        job, runs.requireFacts(job.run()).spentAttempts()));
             jobRepository.save(job);
             return new TerminalClaim(job, ReviewJobStatus.FAILED);
         }
         // Past the retry limit, a composition and a review with staged results withhold what is open, without a model.
-        if (job.spentAttempts() > maxRetries && (composing || retained))
+        if (runs.requireFacts(job.run()).spentAttempts() > maxRetries && (composing || retained))
             return claimToWithhold(job, fence, assigned, CompositionStop.RETRIES_EXHAUSTED);
 
         ModelRoute budgetRoute = memberAiPolicy.route(job, assigned).orElse(null);

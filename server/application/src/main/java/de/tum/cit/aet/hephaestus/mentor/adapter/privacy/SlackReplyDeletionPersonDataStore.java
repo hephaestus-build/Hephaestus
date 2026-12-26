@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
  * stores, and the request keeps each delete's outcome. With Slack off on this server, it freezes nothing, and the
  * replies stay the administrator's.
  */
-final class SlackReplyDeletionPersonDataStore implements PersonDataContributor {
+final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store {
     private final ExternalFeedbackPersonDataStore copies;
     private final PersonConversationReplies replies;
     private final FeedbackCopyLocationPersonDataStore places;

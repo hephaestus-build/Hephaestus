@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit.Days;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction.Days;
 import de.tum.cit.aet.hephaestus.operations.release.RunningRelease;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

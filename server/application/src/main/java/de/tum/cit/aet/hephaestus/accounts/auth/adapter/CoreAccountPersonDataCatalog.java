@@ -18,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"account"})
-class CoreAccountPersonDataCatalog implements PersonDataCatalog {
+public class CoreAccountPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final AccountPurger purger;

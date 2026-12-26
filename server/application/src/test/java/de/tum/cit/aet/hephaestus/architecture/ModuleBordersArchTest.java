@@ -16,8 +16,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Refuses a new use of a higher module, and of a closed one outside its contract, for the ten modules of
- * {@link TargetModules}. A use is one of a class, or of a table in the SQL of the source. The functions, the triggers
+ * Refuses a new use of a higher module, of a closed one outside its contract, and of the tables of one that closed only
+ * them, for the ten modules of {@link TargetModules}. A use is one of a class, or of a table in the SQL of the source. The functions, the triggers
  * and the foreign keys are in {@link ForeignKeyDirectionDatabaseTest}. {@link ModulithVerificationTest} checks the packages as they are today.
  */
 class ModuleBordersArchTest extends HephaestusArchitectureTest {

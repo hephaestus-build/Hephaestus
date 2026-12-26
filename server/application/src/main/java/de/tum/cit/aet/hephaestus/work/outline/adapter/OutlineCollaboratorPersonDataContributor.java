@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** A shared document is not owned by each of its collaborators. */
-final class OutlineCollaboratorPersonDataContributor implements PersonDataContributor {
+final class OutlineCollaboratorPersonDataContributor implements PersonDataCatalog.Store {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OutlinePersonSubjects subjects;

@@ -8,6 +8,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
@@ -26,7 +27,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.oauth.ProviderBoundToken;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -1905,7 +1905,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** #7445: the choice from after the backup counts, although the restored account holds the earlier one. */
     @Test
     void shouldKeepTheNarrowerAiChoiceThatAPersonMadeAfterTheBackup(
-            @Autowired AccountDirectory directory, @Autowired AccountAiChoiceExport exports) throws Exception {
+            @Autowired AccountDirectory directory, @Autowired AccountDirectoryService exports) throws Exception {
         long refused = member();
         long answeredLater = member();
         long firstRefusal = member();

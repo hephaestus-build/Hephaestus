@@ -50,7 +50,7 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
     }
 
     /** The four keys are the entire export. Recheck the frozen identities across workspaces before exporting. */
-    private final class Readers implements PersonDataContributor {
+    private final class Readers implements PersonDataCatalog.Store {
         @Override
         public String store() {
             return "resource_reader";

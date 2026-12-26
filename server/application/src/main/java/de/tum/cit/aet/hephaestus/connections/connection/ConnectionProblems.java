@@ -73,7 +73,7 @@ final class ConnectionProblems {
                 };
             case PROVIDER_SUSPENDED -> ConnectionProblemAction.RESTORE_AT_PROVIDER;
             case WEBHOOK_UNAVAILABLE -> ConnectionProblemAction.GRANT_WEBHOOK_ACCESS;
-            case WEBHOOK_AT_OTHER_ADDRESS, WEBHOOK_CONNECTION_ERROR, WEBHOOK_HTTP_ERROR ->
+            case PROVIDER_REFUSED, WEBHOOK_AT_OTHER_ADDRESS, WEBHOOK_CONNECTION_ERROR, WEBHOOK_HTTP_ERROR ->
                 ConnectionProblemAction.ASK_OPERATOR;
         };
     }

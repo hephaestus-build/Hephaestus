@@ -47,13 +47,14 @@ class ReviewProviderCloseTest {
         var jobs = mock(ReviewJobRepository.class);
         when(jobs.lockById(jobId)).thenReturn(Optional.of(job));
         when(jobs.findById(jobId)).thenReturn(Optional.of(job));
-        when(jobs.failCompositionUnconfirmed(eq(jobId), eq(fence.runId()), eq(job.getAttempt()), any(), any()))
+        when(jobs.failCompositionUnconfirmed(eq(jobId), eq(fence.runId()), eq(job.getAttempt()), any(), any(), any()))
                 .thenAnswer(call -> {
                     ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
-                    job.dropReport(call.getArgument(4, RefusalOutcome.class));
+                    job.dropReport(call.getArgument(5, RefusalOutcome.class));
                     return 1;
                 });
         var runs = mock(AgentRuns.class);
+        when(runs.requireFacts(fence.run())).thenReturn(RuntimeJobTestData.facts(job, 0));
         when(runs.end(fence, AgentRunStopReason.FAILED)).thenReturn(AgentRuns.EndOutcome.ENDED);
         var bases = mock(ReviewCompositionBasisRepository.class);
         when(bases.findTrace(workspaceId, jobId)).thenReturn(Optional.of("[{}]"));
@@ -82,6 +83,7 @@ class ReviewProviderCloseTest {
                 mock(ReviewAssignmentStore.class),
                 repairs,
                 capacity,
+                runs,
                 new ReviewCompositionResume(
                         receipts, jobs, mock(ReviewProducerPin.class), capacity, runs, mock(ReviewStart.class)));
         var release = new CompositionInputsRelease(jobs, continuation);

@@ -653,11 +653,18 @@ Its deadline is that due time plus the execution window.
 The domain relink commits with these writes or all roll back.
 
 A conditional fence that loses to another reaper or a renewal throws `StaleRunException`.
-The reaper treats that transaction's rollback as an expected no-op, without a failure signal.
-Other failures keep their failure signal.
+If the same claim is still expired after rollback, the reaper records the failure and schedules a retry.
+If another writer moved the run, the lost fence gives no failure signal.
 At the kind's limit, or past its deadline, a run ends.
 A queued run that passes either [time limit](#clocks) ends in the same transaction as its domain row.
-A run whose take-back fails is skipped until the next tick, so it cannot hold back the runs behind it.
+After a failed take-back rolls back, a separate transaction records the first failure, count and next try on the run.
+The write checks the state, lease epoch, failure count and expiry again.
+Two replicas that read the same failure count can schedule only one retry.
+The first wait is 30 seconds. Each failure doubles the wait up to 15 minutes.
+Each replica skips that run until the database clock reaches `reap_retry_at`.
+A new claim, a requeue or an end clears the retry. These retries spend no claim attempts.
+After an hour, [the alert](/admin/alert-rules) gives the first failure time.
+The `agent.run.reaper.failed` record names the run and the next try.
 
 `agent.run.continued` and the `continued` reaper outcome count a committed continuation. The event also names `run.next_id`.
 Each take-back writes one event that names `run.id`, `run.epoch` and `subject.key` ([Log records](/admin/log-records#agent-run-and-outbox-events)).
@@ -712,7 +719,21 @@ A received final usage block remains valid when the connection fails after it.
 
 ## Reviews
 
-`ReviewRunKind` is the handler of review jobs. A job's attempt number is its run's epoch less one (`ReviewRunKind.attempt`). For a waiting job, it is the number of its next claim.
+`ReviewRunKind` is the handler of review jobs. The number of an attempt is the epoch of its claim less one (`ReviewRunKind.attempt`).
+A person sees the number of the current or last attempt (`AgentRunFacts.reviewAttempt`). For a waiting job, it is the number of the next claim.
+
+`review_job.attempt` is the number of the last claim that took the job, or -1 before the first claim.
+Only the claim writes it (`ReviewJobRepository.lockForClaim`). A requeue, a hand-over and a resume keep it.
+Thus, a waiting job still has the number of an attempt that no longer holds it.
+`ReviewJob.isHeldBy` says whether an attempt holds the job: the job runs, on the run of the attempt, with its number.
+The runs of one job never repeat a number, so a caller that does not know the run compares the number only.
+A write that reports for an attempt or ends it checks this first. Other writes have their own condition.
+For example, the lease of a scan call has a random ID, `recordPreparationFailure` needs a failed job, and `expireCaptureInventory` needs a job that does not run.
+`ReviewJob.endedUnder` is for what an attempt reads or releases after its end.
+Only the run says if the lease of the holder is live, so a write that needs a live lease also asks `AgentRuns`. A write that locks both locks the job first.
+
+Reviews asks `AgentRuns` where a run stands. Only four queries of `ReviewJobRepository` that admit a claim still read `agent_run`:
+`poolLoad`, `findStartingModels`, `findDueModels` and `hasEarlierFirstMeasurement`.
 The constraint trigger `review_job_run_agrees` refuses a commit where a job and its run disagree:
 a queued job needs a queued run. A running job needs a leased run. An ended job needs an ended run.
 

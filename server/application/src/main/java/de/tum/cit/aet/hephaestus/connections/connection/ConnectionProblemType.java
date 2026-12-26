@@ -12,6 +12,8 @@ public enum ConnectionProblemType {
     /** The server's keys do not open the stored credential. */
     CREDENTIAL_UNREADABLE,
     PROVIDER_SUSPENDED,
+    /** The provider gives the installed app no token, although it did not suspend it. Each new token ends the problem. */
+    PROVIDER_REFUSED,
     CREDENTIAL_REFUSED,
     /** Another connection holds the same token, so Hephaestus renews it for neither. */
     CREDENTIAL_SHARED,
@@ -29,13 +31,15 @@ public enum ConnectionProblemType {
     WEBHOOK_HTTP_ERROR;
 
     /**
-     * Whether Hephaestus offers no sync until the problem ends. A scheduled Outline sync still runs, and ends a refusal
-     * when Outline accepts the key again. The other problems only delay changes, or warn before they do.
+     * Whether Hephaestus offers no sync until the problem ends. A refused app keeps its sync, because only the next
+     * request for a token shows that the refusal ended. A scheduled Outline sync still runs, and ends a refusal when Outline accepts the key
+     * again. The other problems only delay changes, or warn before they do.
      */
     public boolean stopsSync() {
         return switch (this) {
             case CREDENTIAL_UNREADABLE, PROVIDER_SUSPENDED, CREDENTIAL_REFUSED -> true;
-            case CREDENTIAL_SHARED,
+            case PROVIDER_REFUSED,
+                    CREDENTIAL_SHARED,
                     CREDENTIAL_EXPIRING,
                     WEBHOOK_UNAVAILABLE,
                     WEBHOOK_AT_OTHER_ADDRESS,

@@ -147,6 +147,7 @@ public class ConversationTurnService {
      * @param slackTs the Slack message's {@code ts}, for a question asked in Slack
      * @param pageContext the app page the question was asked from, as the app described it
      * @param anchors the team evidence attached to the question, already admitted ({@link ConversationAnchors#admit})
+     * @param withFile whether the Slack message also had a file, which Hephaestus does not read
      */
     public record Question(
             ConversationTurn.Surface surface,
@@ -154,19 +155,20 @@ public class ConversationTurnService {
             String requestId,
             @Nullable String slackTs,
             @Nullable String pageContext,
-            List<ConversationAnchors.Anchor> anchors) {
+            List<ConversationAnchors.Anchor> anchors,
+            boolean withFile) {
         public Question {
             anchors = List.copyOf(anchors);
         }
 
-        /** A question with nothing attached, as every question from Slack is. */
+        /** A question with nothing attached. */
         public Question(
                 ConversationTurn.Surface surface,
                 String text,
                 String requestId,
                 @Nullable String slackTs,
                 @Nullable String pageContext) {
-            this(surface, text, requestId, slackTs, pageContext, List.of());
+            this(surface, text, requestId, slackTs, pageContext, List.of(), false);
         }
     }
 
@@ -202,6 +204,7 @@ public class ConversationTurnService {
                 asked.surface(),
                 asked.pageContext(),
                 ConversationAnchors.stored(asked.anchors()),
+                asked.withFile(),
                 runId,
                 turns.databaseClock()));
         ConversationEntry question = entryService.insert(
@@ -554,7 +557,7 @@ public class ConversationTurnService {
         if (appended.isEmpty()) {
             return false;
         }
-        redaction.holdSources(turn);
+        boolean sourcesAvailable = redaction.holdSources(turn);
         Conversation conversation = entryService.lockWithTree(turn.getWorkspaceId(), turn.getConversationId());
         // A redaction locks this tree first, so the question cannot be erased after this read.
         ConversationEntry question = entries.findStimulus(turn.getWorkspaceId(), turn.getId());
@@ -584,7 +587,7 @@ public class ConversationTurnService {
         }
         entryService.appended(conversation, inserted);
         // Under the tree's lock, a redaction commits before this check, or after these rows and finds them.
-        return redaction.eraseStaleCopies(turn, inserted);
+        return redaction.eraseStaleCopies(turn, inserted, sourcesAvailable);
     }
 
     /**
