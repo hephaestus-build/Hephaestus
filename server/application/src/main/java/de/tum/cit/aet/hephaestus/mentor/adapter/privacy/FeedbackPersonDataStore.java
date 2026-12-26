@@ -61,12 +61,16 @@ class FeedbackPersonDataStore extends CopyingPersonDataStore {
         var own = Set.copyOf(jdbc.queryForList(
                 "SELECT t.id::text FROM " + table + " t WHERE " + personsOwn, bindings(frozenScope), String.class));
         var exported =
-                super.export(only(selection, row -> own.contains(row.columns().get("id"))), frozenScope);
+                exportOwn(only(selection, row -> own.contains(row.columns().get("id"))), frozenScope);
         var keys = querySelected(
                 "jsonb_build_object('id',t.id,'workspace_id',t.workspace_id)::text",
                 table + " t",
                 only(selection, row -> !own.contains(row.columns().get("id"))));
         return Stream.concat(exported.stream(), keys.stream()).toList();
+    }
+
+    List<JsonNode> exportOwn(PersonDataSelection selection, PersonScope scope) {
+        return super.export(selection, scope);
     }
 
     private static PersonDataSelection only(PersonDataSelection selection, Predicate<PersonDataSelection.RowKey> rows) {

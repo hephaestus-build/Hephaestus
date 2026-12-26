@@ -240,7 +240,9 @@ A write that the provider confirmed is not read back.
 The copy can have been there before a person removed it, so new feedback then stays Unconfirmed.
 
 `unknown` keeps the feedback Unconfirmed. A later attempt reads back again, up to eight attempts.
-The `feedback_copy.readback` column records only `absent` and `unknown`: a copy that readback found looks the same as a copy that its write confirmed.
+The `comment_placement.readback` column records `absent`, `unknown` and `transient`.
+A correction can record `transient` while it waits for confirmation.
+A copy that readback found looks the same as a copy that its write confirmed.
 
 The server registers each provider and outcome at zero when it starts.
 

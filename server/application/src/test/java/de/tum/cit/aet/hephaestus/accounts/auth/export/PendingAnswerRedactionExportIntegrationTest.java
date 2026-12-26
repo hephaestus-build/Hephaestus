@@ -524,8 +524,8 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
 
     private void postedReceipt(UUID feedback, UUID turn, UUID answer) {
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
-                        + "conversation_entry_id,created_at,posted_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'POSTED',?,?,?,?)",
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
+                        + "conversation_entry_id,created_at,chat_posted_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'POSTED',?,?,?,?)",
                 UUID.randomUUID(),
                 workspace.getId(),
                 feedback,
@@ -541,8 +541,8 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         UUID copy = UUID.randomUUID();
         if (settledUnconfirmed)
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_started_at,"
-                            + "conversation_turn_id,stop_reason,readback,last_error,created_at) VALUES (?,?,?,'CHAT_TURN',?,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,chat_write_started_at,"
+                            + "conversation_turn_id,stop_reason,chat_readback,chat_last_error,created_at) VALUES (?,?,?,'CHAT_TURN',?,"
                             + "'WRITE_STARTED',?,?,?,'DELIVERY_UNCONFIRMED','UNKNOWN','The turn stopped.',?)",
                     copy,
                     workspace.getId(),
@@ -554,7 +554,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
                     Timestamp.from(AT));
         else
             jdbc.update(
-                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,state,conversation_turn_id,"
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,chat_state,conversation_turn_id,"
                             + "created_at) VALUES (?,?,?,'CHAT_TURN',?,NULL,'PLANNED',?,?)",
                     copy,
                     workspace.getId(),

@@ -558,8 +558,12 @@ export async function finishReview(
 	const onWorkId = await feedback("ON_WORK", "FAILED", texts.onWork);
 	const copyId = randomUUID();
 	await query(
-		`INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, write_key, last_error, created_at)
-		VALUES ($1, $2, $3, 'SUMMARY', 0, 'FAILED', $4, 'GitLab did not answer.', now())`,
+		`WITH stored AS (
+			INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, created_at)
+			VALUES ($1, $2, $3, 'SUMMARY', 0, now()) RETURNING id, workspace_id, feedback_id
+		)
+		INSERT INTO comment_placement (copy_id, workspace_id, owner_id, wanted, seen, state, write_key, last_error)
+		SELECT id, workspace_id, feedback_id, 'PRESENT', 'UNKNOWN', 'FAILED', $4, 'GitLab did not answer.' FROM stored`,
 		[copyId, workspace, onWorkId, copyId],
 	);
 	// The server also records for whom the review has feedback: one row for the person, and one for the work.

@@ -100,6 +100,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
             // Product feedback and copies each carry the tenant independently.
             "Feedback", // direct workspace_id scalar
+            "CommentPlacement",
             "FeedbackCopy", // direct workspace_id scalar
             "FeedbackCopyLocation", // direct workspace_id scalar
             // Slack integration — every table carries a direct workspace_id scalar and is therefore

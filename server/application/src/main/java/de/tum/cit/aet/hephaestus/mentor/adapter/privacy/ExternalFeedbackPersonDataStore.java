@@ -82,7 +82,9 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
         });
         var claimed = claimedAnswers(selection, null);
         if (!claimed.isEmpty()) answers.redact(claimed);
-        return super.erase(selection, frozenScope);
+        return copyIds(selection).entrySet().stream()
+                .mapToLong(e -> custody.eraseSelected(e.getKey(), e.getValue()))
+                .sum();
     }
 
     /** The answers in the owner's conversations that {@link #erase} will redact (#5668). */
@@ -116,10 +118,21 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
         return selected.withExternalDeliveryFacts(inspectionRows(selected));
     }
 
+    @Override
+    List<JsonNode> exportOwn(PersonDataSelection selection, PersonScope scope) {
+        return querySelected(
+                        "jsonb_build_object('id',t.id,'workspace_id',t.workspace_id,'feedback_id',t.feedback_id,'kind',t.kind,'position',t.position,'body',t.body,'path',t.path,'start_line',t.start_line,'end_line',t.end_line,'side',t.side,'stop_reason',coalesce(cp.stop_reason,t.stop_reason),'last_error',coalesce(cp.last_error,t.chat_last_error),'state',coalesce(cp.state,t.chat_state),'write_started_at',coalesce(cp.write_started_at,t.chat_write_started_at),'write_sent_at',cp.write_sent_at,'write_key',coalesce(cp.write_key,t.chat_write_key),'write_marker',cp.write_marker,'external_ref',cp.external_ref,'thread_ref',cp.thread_ref,'external_url',cp.external_url,'edited_ref',cp.edited_ref,'edited_url',cp.edited_url,'removal_asked_at',t.removal_asked_at,'conversation_turn_id',t.conversation_turn_id,'conversation_entry_id',t.conversation_entry_id,'created_at',t.created_at,'posted_at',coalesce(cp.posted_at,t.chat_posted_at))::text",
+                        "feedback_copy t LEFT JOIN LATERAL public.comment_receipts(t.workspace_id,ARRAY[t.id]) cp ON cp.owner_id=t.feedback_id",
+                        selection)
+                .stream()
+                .sorted(java.util.Comparator.comparing(row -> row.path("id").asString()))
+                .toList();
+    }
+
     private List<JsonNode> inspectionRows(PersonDataSelection selection) {
         return querySelected(
-                "jsonb_build_object('id',t.id,'workspaceId',t.workspace_id,'state',t.state,'readback',t.readback,'lastError',t.last_error,'feedbackId',t.feedback_id,'writeStartedAt',t.write_started_at,'writeSentAt',t.write_sent_at,'writeMarker',t.write_marker,'externalRef',t.external_ref,'externalUrl',t.external_url,'postedAt',t.posted_at)::text",
-                "feedback_copy t",
+                "jsonb_build_object('id',t.id,'workspaceId',t.workspace_id,'state',coalesce(cp.state,t.chat_state),'readback',coalesce(cp.readback,t.chat_readback),'lastError',coalesce(cp.last_error,t.chat_last_error),'feedbackId',t.feedback_id,'writeStartedAt',coalesce(cp.write_started_at,t.chat_write_started_at),'writeSentAt',cp.write_sent_at,'writeMarker',cp.write_marker,'externalRef',cp.external_ref,'externalUrl',cp.external_url,'postedAt',coalesce(cp.posted_at,t.chat_posted_at))::text",
+                "feedback_copy t LEFT JOIN LATERAL public.comment_receipts(t.workspace_id,ARRAY[t.id]) cp ON cp.owner_id=t.feedback_id",
                 selection);
     }
 

@@ -339,6 +339,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         required.removeAll(SECURITY_RETENTION.keySet());
         // The personal goal uses account export and purge. A staff preview must not identify it.
         required.remove("personal_goal");
+        // The copy store exports and deletes both rows together. A second store would freeze a second selection.
+        assertThat(required).contains("comment_placement", "feedback_copy");
+        assertThat(registry.stores()).anySatisfy(store -> {
+            assertThat(store.store()).isEqualTo("feedback_copy");
+            assertThat(jdbcStore(store, 3).map(jdbc -> jdbc.getClass().getSimpleName()))
+                    .contains("ExternalFeedbackPersonDataStore");
+        });
+        required.remove("comment_placement");
         assertThat(declared).doesNotContain("personal_goal");
         assertThat(accountErasure.stream().flatMap(contributor -> declared(contributor).stream()))
                 .contains("personal_goal.account_id");

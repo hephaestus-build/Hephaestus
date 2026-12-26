@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.sql.Timestamp;
@@ -62,7 +63,8 @@ class FeedbackCopyDeliveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         // Hephaestus resolved the note's thread on a provider where it never reopens one: the problem came back.
         var note = children().get(1);
         String thread = "gid://gitlab/Discussion/" + note.getId();
-        jdbc.update("UPDATE feedback_copy SET thread_ref = ? WHERE id = ?", thread, note.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET thread_ref = ? WHERE copy_id = ?", thread, note.getId());
         jdbc.update("""
                 INSERT INTO feedback_thread_resolution (id, workspace_id, item_id, thread_ref, copy_id, generation,
                   resolved, resolve_written, reopens, provider, state, changed_at)

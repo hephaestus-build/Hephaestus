@@ -116,7 +116,7 @@ class DeliveredPullRequestCommentAdapterIntegrationTest extends AbstractWorkspac
                     RetainedFeedbackTestData.onWork(jdbc, feedback, item, recipientAccountId, FeedbackState.DELIVERED);
             copy(summary, FeedbackCopyKind.SUMMARY, scope.getWorkspaceSlug(), null);
             jdbc.update(
-                    "UPDATE feedback_copy SET state='RETRACTED' WHERE workspace_id=? AND feedback_id=?",
+                    "UPDATE comment_placement SET state='RETRACTED',seen='GONE',wanted='GONE' WHERE workspace_id=? AND owner_id=?",
                     scope.getId(),
                     summary.getId());
             copy(

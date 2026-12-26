@@ -1,0 +1,62 @@
+-- The old release can have comments without any remaining send.
+INSERT INTO workspace (id,slug,display_name,account_login,account_type,status)
+VALUES (984100,'comments-984100','Comments','comments-984100','ORG','ACTIVE');
+-- These reviews and results need no input from a provider.
+SET session_replication_role = replica;
+DO $$
+DECLARE
+    has_kind boolean := EXISTS (SELECT FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='feedback' AND column_name='item_kind');
+BEGIN
+EXECUTE format($seed$
+INSERT INTO feedback (id,workspace_id,review_id,item_id,person_account_id,destination,state,delivered_at%s)
+SELECT ('00000000-0000-0000-0000-00000098410'||n)::uuid,984100,'00000000-0000-0000-0000-000000984190',
+       984100+n,984100,'ON_WORK','DELIVERED',now()%s FROM generate_series(1,6) n;
+$seed$, CASE WHEN has_kind THEN ',item_kind' ELSE '' END, CASE WHEN has_kind THEN ',''test.item''' ELSE '' END);
+IF to_regclass('public.text_source') IS NULL THEN
+INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+VALUES ('00000000-0000-0000-0000-000000984180',984100,'00000000-0000-0000-0000-000000984102',
+        '00000000-0000-0000-0000-000000984181',984100,0);
+ELSE
+INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+VALUES ('00000000-0000-0000-0000-000000984180',984100,'00000000-0000-0000-0000-000000984102',
+        '00000000-0000-0000-0000-000000984181',984100,0);
+END IF;
+END $$;
+INSERT INTO result_mark(id,workspace_id,result_id,kind,reason)
+VALUES ('00000000-0000-0000-0000-000000984182',984100,'00000000-0000-0000-0000-000000984181','INCORRECT','Incorrect');
+INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,note,decided_at)
+VALUES ('00000000-0000-0000-0000-000000984183',984100,'00000000-0000-0000-0000-000000984104','WITHDRAW','Withdraw',now());
+RESET session_replication_role;
+DO $$
+BEGIN
+ IF to_regclass('comment_placement') IS NULL THEN
+INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,state,stop_reason,write_started_at,
+                           posted_at,external_ref,write_key)
+SELECT ('00000000-0000-0000-0000-00000098411'||n)::uuid,984100,('00000000-0000-0000-0000-00000098410'||n)::uuid,
+       'SUMMARY',0,CASE WHEN n IN (2,3) THEN 'RETRACTED' ELSE 'POSTED' END,
+       CASE WHEN n=2 THEN 'RESULT_MARKED_INCORRECT' WHEN n=3 THEN 'REACTED_DISAGREE' WHEN n=5 THEN 'ITEM_NOT_VISIBLE' END,
+       now(),now(),'provider:'||n,'key:'||n FROM generate_series(1,6) n;
+ ELSE
+    INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,stop_reason)
+    SELECT ('00000000-0000-0000-0000-00000098411'||n)::uuid,984100,('00000000-0000-0000-0000-00000098410'||n)::uuid,
+       'SUMMARY',0,
+       CASE WHEN n=2 THEN 'RESULT_MARKED_INCORRECT' WHEN n=3 THEN 'REACTED_DISAGREE' WHEN n=5 THEN 'ITEM_NOT_VISIBLE' END FROM generate_series(1,6) n;
+    INSERT INTO comment_placement(copy_id,workspace_id,owner_id,wanted,seen,state,stop_reason,write_started_at,
+                           posted_at,external_ref,write_key)
+    SELECT ('00000000-0000-0000-0000-00000098411'||n)::uuid,984100,('00000000-0000-0000-0000-00000098410'||n)::uuid,
+       CASE WHEN n IN (2,3,4) THEN 'GONE' ELSE 'PRESENT' END,
+       CASE WHEN n IN (2,3) THEN 'GONE' WHEN n=5 THEN 'UNKNOWN' ELSE 'PRESENT' END,
+       CASE WHEN n IN (2,3) THEN 'RETRACTED' ELSE 'POSTED' END,
+       NULL,
+       now(),now(),'provider:'||n,'key:'||n FROM generate_series(1,6) n;
+ END IF;
+    INSERT INTO agent_action
+    SELECT action.* FROM jsonb_populate_record(NULL::agent_action,jsonb_build_object(
+      'id',gen_random_uuid(),'workspace_id',984100,'kind','RETRACT_FEEDBACK','state','ADMITTED',
+      'lane_key','feedback:00000000-0000-0000-0000-000000984106',
+      'idempotency_key','feedback:00000000-0000-0000-0000-000000984106:1:RETRACT','delivery_key','v0:test:984106',
+      'payload','{"feedbackId":"00000000-0000-0000-0000-000000984106","onlyMarked":true}'::jsonb,
+      'attempts',0,'max_attempts',3,'checks',0,'lease_epoch',0,'next_attempt_at',now()+interval '1 year',
+      'created_at',now(),'updated_at',now(),'wanted','PRESENT','wanted_revision',1,'seen','NOTHING')) action;
+END $$;

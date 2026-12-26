@@ -25,11 +25,15 @@ interface ResultFeedbackRepository extends Repository<Feedback, UUID> {
 
     // A retracted copy is a note or summary edited to the withdrawal notice, or one that is gone, so it no longer
     // carries the feedback; only a posted copy is linked as the comment to read.
-    @Query(
-            value = "SELECT feedback_id AS feedbackId,id,kind,external_url AS externalUrl,posted_at AS postedAt"
-                    + " FROM feedback_copy WHERE workspace_id=:ws AND feedback_id IN (:ids) AND state='POSTED'"
-                    + " AND posted_at IS NOT NULL ORDER BY feedback_id,position,id",
-            nativeQuery = true)
+    @Query(value = """
+        SELECT c.feedback_id AS feedbackId,c.id,c.kind,cp.external_url AS externalUrl,
+               coalesce(cp.posted_at,c.chat_posted_at) AS postedAt
+        FROM feedback_copy c
+        LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
+        WHERE c.workspace_id=:ws AND c.feedback_id IN (:ids)
+          AND coalesce(cp.state,c.chat_state)='POSTED' AND coalesce(cp.posted_at,c.chat_posted_at) IS NOT NULL
+        ORDER BY c.feedback_id,c.position,c.id
+        """, nativeQuery = true)
     List<OwnCopy> ownCopies(long ws, Collection<UUID> ids);
 
     interface OwnFeedback {

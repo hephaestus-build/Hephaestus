@@ -50,6 +50,9 @@ import org.springframework.web.server.ResponseStatusException;
  */
 class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
+    private ResultFeedbackRepository resultFeedback;
+
+    @Autowired
     FeedbackContentDigest digests;
 
     @Autowired
@@ -438,6 +441,12 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                 .as("the bound answer shows the words of the call, never the answer's other text")
                 .isEqualTo("Try a focused test.");
         assertThat(chatCopy().getPostedAt()).isEqualTo(at);
+        assertThat(resultFeedback.ownCopies(workspace.getId(), List.of(conversationId)))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getId()).isEqualTo(copyId);
+                    assertThat(copy.getPostedAt()).isEqualTo(at);
+                });
         assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(conversation().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertThat(conversation().getDeliveredAt()).isEqualTo(at);

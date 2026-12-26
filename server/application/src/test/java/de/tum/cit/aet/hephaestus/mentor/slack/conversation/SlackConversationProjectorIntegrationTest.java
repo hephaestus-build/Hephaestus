@@ -671,7 +671,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
         ConversationReceipts.awaitSettled(jdbc);
         var settled = jdbc.queryForMap(
-                "SELECT f.state AS feedback, COALESCE(c.readback, '-') AS readback FROM feedback f"
+                "SELECT f.state AS feedback, COALESCE(c.chat_readback, '-') AS readback FROM feedback f"
                         + " JOIN feedback_copy c ON c.feedback_id = f.id WHERE f.id=?",
                 feedback);
         assertThat(settled.get("feedback")).isEqualTo("UNCONFIRMED");
@@ -2365,7 +2365,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(replies.delivery(workspace.getId(), key(asked)))
                 .isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
         assertThat(jdbc.queryForObject("""
-                SELECT f.state || '/' || c.state || '/' || (c.last_error IS NOT NULL)
+                SELECT f.state || '/' || c.chat_state || '/' || (c.chat_last_error IS NOT NULL)
                 FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
                 WHERE f.id=?
                 """, String.class, feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/true");

@@ -29,13 +29,13 @@ public interface FeedbackThreadResolutionRepository extends JpaRepository<Feedba
 
     /** The developer's threads on the item, each with the copy of the newest revision that owns it. */
     @Query(value = """
-        SELECT DISTINCT ON (c.thread_ref) c.id AS copyId, c.thread_ref AS threadRef, c.feedback_id AS feedbackId,
+        SELECT DISTINCT ON (cp.thread_ref) c.id AS copyId, cp.thread_ref AS threadRef, c.feedback_id AS feedbackId,
           f.review_id AS reviewId, c.position AS position
-        FROM feedback_copy c JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
+        FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
         WHERE c.workspace_id = :workspaceId AND f.item_id = :itemId AND f.person_account_id = :developerId
-          AND f.destination = 'ON_WORK' AND c.state = 'POSTED' AND c.thread_ref IS NOT NULL
+          AND f.destination = 'ON_WORK' AND cp.state = 'POSTED' AND cp.thread_ref IS NOT NULL
           AND c.kind IN ('LINE_NOTE', 'FILE_NOTE')
-        ORDER BY c.thread_ref, c.posted_at DESC NULLS LAST, c.created_at DESC, c.id
+        ORDER BY cp.thread_ref, cp.posted_at DESC NULLS LAST, c.created_at DESC, c.id
         """, nativeQuery = true)
     List<OwnedThread> findOwnedThreads(
             @Param("workspaceId") long workspaceId,
@@ -44,9 +44,9 @@ public interface FeedbackThreadResolutionRepository extends JpaRepository<Feedba
 
     /** Whether any revision of the feedback that owns the thread is human-controlled. */
     @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM feedback_copy c JOIN feedback f ON f.id = c.feedback_id
+        SELECT EXISTS (SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN feedback f ON f.id = c.feedback_id
             AND f.workspace_id = c.workspace_id
-          WHERE c.workspace_id = :workspaceId AND c.thread_ref = :threadRef AND f.item_id = :itemId
+          WHERE c.workspace_id = :workspaceId AND cp.thread_ref = :threadRef AND f.item_id = :itemId
             AND f.composition->>'humanControlled' = 'true')
         """, nativeQuery = true)
     boolean humanControlled(

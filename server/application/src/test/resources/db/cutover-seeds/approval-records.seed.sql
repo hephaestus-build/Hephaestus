@@ -5,6 +5,8 @@
 -- approval, and the checks of 4 have the mark of a refused approval, which stored no decision. The feedback names a
 -- review that this seed does not write, so the seed writes it with the foreign keys off. A release that has the change
 -- set stores the converted rows itself.
+INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
+VALUES (979600, 'approvals-979600', 'Approvals', 'approvals-979600', 'ORG', 'ACTIVE');
 SET session_replication_role = replica;
 INSERT INTO item (id, workspace_id, kind, source_id) VALUES (979600, 979600, 'test.item', 979600);
 DO $$
@@ -37,11 +39,21 @@ BEGIN
          AS seeded (n, destination, state, stop_reason, delivered_at)
     $seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
             CASE WHEN has_kind THEN ', ''test.item''' ELSE '' END) USING converted;
+    IF to_regclass('comment_placement') IS NULL THEN
     INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, stop_reason, write_key,
                                write_started_at, external_ref, posted_at)
     VALUES ('00000000-0000-0000-0000-000000979616', 979600, '00000000-0000-0000-0000-000000979606', 'SUMMARY', 0,
             'RETRACTED', 'RESULT_MARKED_INCORRECT', '00000000-0000-0000-0000-000000979616', '2026-10-02T00:00:00Z',
             'provider:979616', '2026-10-02T00:00:00Z');
+    ELSE
+    INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,stop_reason)
+    VALUES ('00000000-0000-0000-0000-000000979616',979600,'00000000-0000-0000-0000-000000979606','SUMMARY',0,'RESULT_MARKED_INCORRECT');
+    INSERT INTO comment_placement (copy_id, workspace_id, owner_id, wanted, seen, state, stop_reason, write_key,
+                               write_started_at, external_ref, posted_at)
+    VALUES ('00000000-0000-0000-0000-000000979616', 979600, '00000000-0000-0000-0000-000000979606', 'GONE', 'GONE',
+            'RETRACTED', NULL, '00000000-0000-0000-0000-000000979616', '2026-10-02T00:00:00Z',
+            'provider:979616', '2026-10-02T00:00:00Z');
+    END IF;
     INSERT INTO feedback_decision (id, workspace_id, feedback_id, action, note, content_digest, decided_at)
     SELECT ('00000000-0000-0000-0000-0000009796' || id)::uuid, 979600,
            ('00000000-0000-0000-0000-00000097960' || feedback)::uuid, action, action || ' note', digest,

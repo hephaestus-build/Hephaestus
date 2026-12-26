@@ -147,23 +147,16 @@ erDiagram
         INTEGER end_line
         VARCHAR(3) side
         VARCHAR(48) stop_reason
-        VARCHAR(16) readback
-        VARCHAR(512) last_error
-        VARCHAR(16) state "NOT NULL"
-        TIMESTAMPTZ write_started_at
-        TEXT write_key
-        TEXT write_marker
-        TEXT external_ref UK
-        TEXT external_url
+        VARCHAR(16) chat_readback
+        VARCHAR(512) chat_last_error
+        VARCHAR(16) chat_state
+        TIMESTAMPTZ chat_write_started_at
+        TEXT chat_write_key
         UUID conversation_entry_id FK
         TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ posted_at
+        TIMESTAMPTZ chat_posted_at
         UUID conversation_turn_id FK
-        TEXT thread_ref
         TEXT provenance
-        TIMESTAMPTZ write_sent_at
-        TEXT edited_ref
-        TEXT edited_url
         TIMESTAMPTZ removal_asked_at
     }
 

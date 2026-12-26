@@ -103,13 +103,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<UUID> namedOrCitingResults(
             @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("resultIds") UUID[] resultIds);
 
-    /** Its basis, copies, sends, decisions and responses go with it; a newer feedback that replaced it keeps no link. */
-    @Modifying
-    @Query(
-            value = "DELETE FROM feedback WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS uuid[]))",
-            nativeQuery = true)
-    int deleteByWorkspaceIdAndIds(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
-
     /** The feedback whose basis cites one of these results. */
     @Query(value = """
         SELECT DISTINCT f.id FROM feedback f JOIN text_source b ON b.feedback_id = f.id AND b.workspace_id = f.workspace_id
@@ -119,10 +112,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     @Query(value = "SELECT id FROM feedback WHERE workspace_id = :workspaceId ORDER BY id", nativeQuery = true)
     List<UUID> idsOfWorkspace(@Param("workspaceId") long workspaceId);
-
-    @Modifying
-    @Query(value = "DELETE FROM feedback WHERE workspace_id = :workspaceId", nativeQuery = true)
-    int deleteOfWorkspace(@Param("workspaceId") long workspaceId);
 
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
@@ -267,17 +256,17 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query(value = """
         WITH replaced AS (
           SELECT DISTINCT ON (c.feedback_id) c.feedback_id AS replaced_id,
-                 substring(c.write_marker from 'lane=([^ ]+) ') AS lane,
-                 CAST(substring(c.write_marker from ' gen=([0-9]+) ') AS integer) AS generation
-          FROM feedback_copy c WHERE c.workspace_id = :workspaceId AND c.feedback_id IN (:replacedIds)
-            AND c.write_marker ~ ' lane=[^ ]+ gen=[0-9]+ ' ORDER BY c.feedback_id, generation DESC)
+                 substring(cp.write_marker from 'lane=([^ ]+) ') AS lane,
+                 CAST(substring(cp.write_marker from ' gen=([0-9]+) ') AS integer) AS generation
+          FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id WHERE c.workspace_id = :workspaceId AND c.feedback_id IN (:replacedIds)
+            AND cp.write_marker ~ ' lane=[^ ]+ gen=[0-9]+ ' ORDER BY c.feedback_id, generation DESC)
         SELECT DISTINCT ON (replaced.replaced_id) replaced.replaced_id AS "replacedId", f.id AS "supersedingId"
-        FROM replaced, feedback f JOIN feedback_copy c ON c.workspace_id = f.workspace_id AND c.feedback_id = f.id
+        FROM replaced, feedback f JOIN feedback_copy c ON c.workspace_id = f.workspace_id AND c.feedback_id = f.id JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
         WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId AND f.destination = 'ON_WORK'
-          AND f.id <> replaced.replaced_id AND substring(c.write_marker from 'lane=([^ ]+) ') = replaced.lane
-          AND CAST(substring(c.write_marker from ' gen=([0-9]+) ') AS integer) > replaced.generation
+          AND f.id <> replaced.replaced_id AND substring(cp.write_marker from 'lane=([^ ]+) ') = replaced.lane
+          AND CAST(substring(cp.write_marker from ' gen=([0-9]+) ') AS integer) > replaced.generation
           AND\s""" + TeamAudience.FEEDBACK + """
-        ORDER BY replaced.replaced_id, CAST(substring(c.write_marker from ' gen=([0-9]+) ') AS integer) DESC, f.id DESC
+        ORDER BY replaced.replaced_id, CAST(substring(cp.write_marker from ' gen=([0-9]+) ') AS integer) DESC, f.id DESC
         """, nativeQuery = true)
     List<Superseded> findSuperseded(
             @Param("workspaceId") long workspaceId,
@@ -454,8 +443,8 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId AND f.item_id=:itemId AND f.person_account_id=:developerId
-         AND f.destination='ON_WORK' AND EXISTS(SELECT 1 FROM feedback_copy c WHERE c.feedback_id=f.id AND c.workspace_id=f.workspace_id
-           AND c.kind='SUMMARY' AND c.state='POSTED' AND c.posted_at IS NOT NULL)
+         AND f.destination='ON_WORK' AND EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id WHERE c.feedback_id=f.id AND c.workspace_id=f.workspace_id
+           AND c.kind='SUMMARY' AND cp.state='POSTED' AND cp.posted_at IS NOT NULL)
          ORDER BY f.delivered_at DESC NULLS LAST,f.created_at DESC,f.id::text DESC LIMIT 1
         """, nativeQuery = true)
     Optional<Feedback> findLastConfirmedSummary(
@@ -479,22 +468,22 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query(value = """
         SELECT EXTRACT(EPOCH FROM now()-min(f.created_at)) FROM feedback f
          WHERE f.destination='ON_WORK' AND f.delivered_at IS NULL
-           AND (f.state='READY' OR (f.state='UNCONFIRMED' AND EXISTS(SELECT 1 FROM feedback_copy c
-             WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND c.state IN ('PLANNED','WRITE_STARTED'))))
+           AND (f.state='READY' OR (f.state='UNCONFIRMED' AND EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
+             WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND cp.state IN ('PLANNED','WRITE_STARTED'))))
         """, nativeQuery = true)
     @Nullable
     Double oldestWaitingOnWorkSeconds();
 
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id=:workspaceId AND f.destination='CONVERSATION' AND f.state='READY' AND f.created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.write_started_at IS NOT NULL OR c.posted_at IS NOT NULL))
+          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
         """, nativeQuery = true)
     List<Feedback> findExpiredConversation(@Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff);
 
     @WorkspaceAgnostic("System-wide expiry discovers workspaces; every mutation remains tenant-scoped")
     @Query(value = """
         SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.destination='CONVERSATION' AND f.state='READY' AND f.created_at<:cutoff
-          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.write_started_at IS NOT NULL OR c.posted_at IS NOT NULL))
+          AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=f.workspace_id AND c.feedback_id=f.id AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
         """, nativeQuery = true)
     List<Long> expiredConversationWorkspaces(@Param("cutoff") Instant cutoff);
 
@@ -503,7 +492,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         UPDATE feedback SET state='WITHHELD',stop_reason='CONVERSATION_EXPIRED' WHERE workspace_id=:workspaceId AND id=:id
           AND destination='CONVERSATION' AND state='READY' AND created_at<:cutoff
           AND NOT EXISTS(SELECT 1 FROM feedback_copy c WHERE c.workspace_id=feedback.workspace_id AND c.feedback_id=feedback.id
-            AND (c.write_started_at IS NOT NULL OR c.posted_at IS NOT NULL))
+            AND (c.chat_write_started_at IS NOT NULL OR c.chat_posted_at IS NOT NULL))
         """, nativeQuery = true)
     int expireConversation(
             @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("cutoff") Instant cutoff);

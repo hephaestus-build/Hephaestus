@@ -2,14 +2,19 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -22,15 +27,27 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
+import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -41,6 +58,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
@@ -60,13 +78,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         assertThat(replacement).isNotEqualTo(original);
         assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_action WHERE id = ?", String.class, original))
                 .isEqualTo("SUPERSEDED");
-        var copyId = children().getFirst().getId();
-        assertThat(current()
-                        .getComposition()
-                        .path("restoreProvisional")
-                        .path(copyId.toString())
-                        .path("marker")
-                        .asString())
+        assertThat(children().getFirst().getObservedMarker())
                 .isEqualTo(DeliveryKeys.workMarker(lane(), 5, oldKey, "summary"));
         assertThat(DeliveryKeys.workMarkerOf(
                         Objects.requireNonNull(children().getFirst().getWriteMarker())))
@@ -92,16 +104,331 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
                         workspaceId, original, developerId, lane(), 5, List.of(review, summary)))
                 .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
 
-        var provisional = current().getComposition().path("restoreProvisional");
-        assertThat(provisional.size()).isEqualTo(1);
-        assertThat(provisional
-                        .path(children().getFirst().getId().toString())
-                        .path("nativeRef")
-                        .asString())
-                .isEqualTo(summary.nativeRef());
+        assertThat(children().getFirst().getEditedRef()).isEqualTo(summary.nativeRef());
         assertThat(DeliveryKeys.workMarkerOf(
                         Objects.requireNonNull(children().getFirst().getWriteMarker())))
                 .hasValueSatisfying(marker -> assertThat(marker.gen()).isEqualTo(6));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRememberADeletionEvenWhenTheMarkWasRemovedBeforeConfirmation(boolean started) {
+        prepare(false);
+        long ws = workspace.getId();
+        String key = DeliveryKeys.key(DeliveryKeys.Kind.WORK, ws, "previous comment");
+        var found = new WorkCopyGenerations.FoundPart("summary", "comment", null, key, 5, "https://example.test/old");
+        assertThat(generations.adoptAfterRestore(ws, newestAction(), developerId, lane(), 5, List.of(found)))
+                .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
+        UUID id = children().getFirst().getId();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            if (started) {
+                assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now(), "comment", null))
+                        .isOne();
+                assertThat(copies.recordError(ws, feedbackId, id, "DELIVERY_UNCONFIRMED", "UNKNOWN", "No answer"))
+                        .isOne();
+            }
+            context.getBean(CommentWishes.class).selectCorrections(current(), true);
+            context.getBean(CommentWishes.class).selectCorrections(current(), false);
+            assertThat(copies.confirmCorrection(ws, feedbackId, id, "RETRACTED"))
+                    .isOne();
+        });
+        var after = children().getFirst();
+        assertThat(after.getWanted()).isEqualTo("PRESENT");
+        assertThat(after.getSeen()).isEqualTo("GONE");
+        assertThat(after.located()).isFalse();
+        if (started) {
+            assertThat(after.getReadback()).isEqualTo(FeedbackCopyReadback.UNKNOWN);
+            assertThat(after.getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        } else {
+            assertThat(after.getState()).isEqualTo(FeedbackCopyState.PLANNED);
+            var reader = mock(FeedbackCopyReader.class);
+            when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
+            var editor = new FeedbackOwnCopyEditor(
+                    copies,
+                    feedback,
+                    List.of(reader),
+                    List.of(provider),
+                    List.of(provider),
+                    transactions,
+                    visibility,
+                    FeedbackTargetResolverMocks.unmoved(),
+                    Clock.systemUTC());
+            newSender(provider, mock(SilentModeQuery.class), editor).send(ws, feedbackId);
+            verify(reader, never()).read(any(), anyList());
+            assertThat(provider.updates).isZero();
+            assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
+            provider.summaryFailure = Failure.NOT_TAKEN;
+            newSender().send(ws, feedbackId);
+            var refused = children().getFirst();
+            assertThat(refused.getState()).isEqualTo(FeedbackCopyState.FAILED);
+            assertThat(refused.getSeen()).isEqualTo("GONE");
+            assertThat(refused.located()).isFalse();
+            store.retry(ws, feedbackId, developerId);
+            provider.summaryFailure = Failure.AFTER_CREATE;
+            newSender().send(ws, feedbackId);
+            var pending = children().getFirst();
+            assertThat(provider.summaryCreates).isOne();
+            assertThat(pending.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+            assertThat(pending.getEditedRef()).isNull();
+            assertThat(pending.getEditedUrl()).isNull();
+            var person = new PersonScope(developerId, List.of(), List.of());
+            var contributor = context.getBean(PracticesPersonDataCatalog.class).contributors().stream()
+                    .filter(c -> c.store().equals("feedback_copy"))
+                    .findFirst()
+                    .orElseThrow();
+            var selected = contributor.select(person);
+            var refusal = catchThrowableOfType(
+                    PersonDataCopyUnresolved.class, () -> contributor.externalDeliveries(selected));
+            assertThat(refusal.copies())
+                    .singleElement()
+                    .satisfies(delivery -> assertThat(delivery.locator())
+                            .contains(id.toString())
+                            .doesNotContain("https://example.test/old"));
+            assertThatThrownBy(() -> contributor.prepareErasure(selected, person))
+                    .isInstanceOf(PersonDataCopyUnresolved.class);
+        }
+    }
+
+    private UUID adoptSummaryAndDeletedNote() {
+        prepare(true);
+        long ws = workspace.getId();
+        UUID ref = UUID.randomUUID();
+        String key = DeliveryKeys.key(DeliveryKeys.Kind.WORK, ws, "previous comments");
+        provider.physical.put(ref, "Previous provider text");
+        provider.markers.put(ref, DeliveryKeys.workMarker(lane(), 5, key, "summary"));
+        var summary = new WorkCopyGenerations.FoundPart("summary", ref.toString(), null, key, 5, null);
+        var note = new WorkCopyGenerations.FoundPart(
+                "line-1", "old-note", "old-thread", key, 5, "https://example.test/old-note");
+        assertThat(generations.adoptAfterRestore(ws, newestAction(), developerId, lane(), 5, List.of(summary, note)))
+                .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
+        UUID id = children().get(1).getId();
+        assertThat(copies.confirmCorrection(ws, feedbackId, id, "RETRACTED")).isOne();
+        return ref;
+    }
+
+    private void queueCopies() {
+        long ws = workspace.getId();
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> sendQueue.queue(
+                        feedback.lockByIdAndWorkspaceId(feedbackId, ws).orElseThrow(),
+                        FeedbackSendAction.POST,
+                        FeedbackSendState.PENDING));
+    }
+
+    @Test
+    void shouldReadBackAReplacementPostBeforeEditingARestoredSummary() {
+        UUID ref = adoptSummaryAndDeletedNote();
+        long ws = workspace.getId();
+        var summary = children().getFirst();
+        var note = children().get(1);
+        assertThat(copies.withholdCopy(ws, feedbackId, summary.getId(), "RESULT_MARKED_INCORRECT"))
+                .isOne();
+        queueCopies();
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
+        jdbc.update("UPDATE agent_action SET attempts=max_attempts-1 WHERE id=?", newestAction());
+        provider.noteFailure = Failure.AFTER_CREATE;
+        newSender().send(ws, feedbackId);
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(provider.noteCreates).isOne();
+        assertThat(copies.restoreUnsent(ws, feedbackId)).isOne();
+        assertThat(children().getFirst().located()).isTrue();
+
+        store.recheck(ws, feedbackId, developerId);
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
+        newSender().send(ws, feedbackId);
+        assertThat(children().get(1).getExternalRef()).isEqualTo(note.getId().toString());
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.PLANNED);
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.EDIT);
+        var edit = newSender(provider, mock(SilentModeQuery.class), markerEditor());
+        edit.send(ws, feedbackId);
+        due();
+        edit.send(ws, feedbackId);
+        assertThat(children().getFirst().getExternalRef()).isEqualTo(ref.toString());
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.noteCreates).isOne();
+        assertThat(provider.updates).isOne();
+    }
+
+    private Sender limitSummaryEdit() {
+        adoptSummaryAndDeletedNote();
+        var edit = newSender(provider, mock(SilentModeQuery.class), markerEditor());
+        provider.updateFailure = Failure.LIMITED;
+        edit.send(workspace.getId(), feedbackId);
+        assertThat(provider.updates).isOne();
+        assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        provider.updateFailure = Failure.NONE;
+        due();
+        return edit;
+    }
+
+    private void refuseSummaryEdit() {
+        var edit = limitSummaryEdit();
+        long ws = workspace.getId();
+        provider.markers.clear();
+        edit.send(ws, feedbackId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(current().getDeliveredAt()).isNull();
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.PLANNED);
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
+    }
+
+    private UUID queueNewerFeedback() {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+            var next = onAnotherReview(FeedbackState.READY, FeedbackCopyState.PLANNED);
+            sendQueue.queue(next, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+            return next.getId();
+        }));
+    }
+
+    @Test
+    void shouldReplaceTheUnsentNoteWhenNewerFeedbackOvertakesItsPost() {
+        refuseSummaryEdit();
+        long ws = workspace.getId();
+        UUID post = newestAction();
+        UUID newer = queueNewerFeedback();
+
+        newSender().send(ws, feedbackId);
+        assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_action WHERE id=?", String.class, post))
+                .isEqualTo("SUPERSEDED");
+        assertThat(current().getState()).isEqualTo(FeedbackState.REPLACED);
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.WITHHELD);
+        assertThat(feedback.findSuperseding(ws, feedbackId, developerId))
+                .map(Feedback::getId)
+                .contains(newer);
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    private void sendAfterLosingAccess() {
+        var source = mock(ItemSource.class);
+        when(source.supports(any())).thenReturn(true);
+        when(source.pin(any(), isNull()))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unavailable"));
+        var targets = new FeedbackTargetResolver(
+                basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)), workEvidence);
+        newSender(provider, mock(SilentModeQuery.class), markerEditor(), targets)
+                .send(workspace.getId(), feedbackId);
+        verify(source).pin(any(), isNull());
+    }
+
+    private void requestRemovalDuringPost() {
+        long ws = workspace.getId();
+        var removal = context.getBean(CommentRemoval.class);
+        var post = newestAction();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            removal.lock(ws, feedbackId, developerId);
+            removal.ask(ws, feedbackId, developerId);
+        });
+        assertThat(newestAction()).isEqualTo(post);
+        assertThat(children().getFirst().needsRemoval()).isTrue();
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+    }
+
+    private void checkOneRemoval() {
+        long ws = workspace.getId();
+        UUID summary = children().getFirst().getId();
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
+        newSender().send(ws, feedbackId);
+        assertThat(provider.deleted).containsExactly(summary);
+        assertThat(children().getFirst().getSeen()).isEqualTo("GONE");
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id=? AND kind='RETRACT_FEEDBACK'",
+                        Long.class,
+                        ws))
+                .isOne();
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    @Test
+    void shouldRemoveTheSurvivingCommentWhenNewerFeedbackOvertakesThePost() {
+        refuseSummaryEdit();
+        requestRemovalDuringPost();
+        UUID post = newestAction();
+        queueNewerFeedback();
+
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(jdbc.queryForObject("SELECT stop_reason FROM agent_action WHERE id=?", String.class, post))
+                .isEqualTo("SUPERSEDED");
+        checkOneRemoval();
+    }
+
+    @Test
+    void shouldRemoveTheSurvivingCommentAfterItsEditFailed() {
+        limitSummaryEdit();
+        sendAfterLosingAccess();
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.FAILED);
+        assertThat(children().getFirst().getLastError()).isNotBlank();
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
+        requestRemovalDuringPost();
+
+        newSender().send(workspace.getId(), feedbackId);
+        checkOneRemoval();
+    }
+
+    @Test
+    void shouldWithholdTheReplacementWhenTheWorkDisappearsDuringAnEdit() {
+        limitSummaryEdit();
+        UUID edit = newestAction();
+        workIs(itemId, null);
+        sendAfterLosingAccess();
+
+        assertThat(current().getState()).isEqualTo(FeedbackState.FAILED);
+        assertThat(newestAction()).isEqualTo(edit);
+        assertThat(jdbc.queryForMap("SELECT state, attempts FROM agent_action WHERE id=?", edit))
+                .containsEntry("state", "DONE")
+                .containsEntry("attempts", 2);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.FAILED);
+        var note = children().get(1);
+        assertThat(note.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(note.getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
+        assertThat(provider.noteCreates).isZero();
+    }
+
+    @Test
+    void shouldEditTheSurvivingSummaryBeforePostingAReplacementNote() {
+        UUID ref = adoptSummaryAndDeletedNote();
+        long ws = workspace.getId();
+        UUID id = children().get(1).getId();
+        queueCopies();
+        var edited = newSender(provider, mock(SilentModeQuery.class), markerEditor());
+        edited.send(ws, feedbackId);
+        assertThat(provider.updates).isOne();
+        due();
+        edited.send(ws, feedbackId);
+        assertThat(children().getFirst().getExternalRef()).isEqualTo(ref.toString());
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.PLANNED);
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
+        newSender().send(ws, feedbackId);
+        var posted = children().get(1);
+        assertThat(posted.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(posted.getThreadRef()).isNotEqualTo("old-thread");
+        assertThat(posted.getExternalRef()).isEqualTo(id.toString());
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(provider.noteCreates).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"plan", "fail", "withhold"})
+    void shouldKeepADeletedCommentGoneWhenItsWriteIsRefused(String decision) {
+        prepare(false);
+        long ws = workspace.getId();
+        var copy = children().getFirst();
+        UUID id = copy.getId();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            copies.locate(copy, "comment", "https://example.test/comment", null, "marker", "key");
+            assertThat(copies.beginWrite(ws, feedbackId, id, Instant.now(), "comment", null))
+                    .isOne();
+            assertThat(copies.confirmCorrection(ws, feedbackId, id, "RETRACTED"))
+                    .isOne();
+            int changed = switch (decision) {
+                case "plan" -> copies.planRefused(ws, feedbackId, id);
+                case "fail" -> copies.recordNotWritten(ws, feedbackId, id, "Not sent");
+                default -> copies.withholdNotWritten(ws, feedbackId, id, "ITEM_NOT_VISIBLE");
+            };
+            assertThat(changed).isOne();
+        });
+        assertThat(children().getFirst().getSeen()).isEqualTo("GONE");
+        assertThat(children().getFirst().located()).isFalse();
     }
 
     @Test
@@ -114,7 +441,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
 
         assertThat(generations.adoptAfterRestore(workspaceId, original, developerId, lane(), 5, List.of(review)))
                 .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
-        assertThat(current().getComposition().path("restoreProvisional").size()).isZero();
+        assertThat(children().getFirst().getEditedRef()).isNull();
         assertThat(DeliveryKeys.workMarkerOf(
                         Objects.requireNonNull(children().getFirst().getWriteMarker())))
                 .hasValueSatisfying(marker -> assertThat(marker.gen()).isEqualTo(6));
@@ -478,7 +805,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         assertThatThrownBy(() -> generations.adoptAfterRestore(workspaceId, original, developerId, lane(), 5, found))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(newestAction()).isEqualTo(original);
-        assertThat(current().getComposition().has("restoreProvisional")).isFalse();
+        assertThat(current().getComposition().has("adopted")).isFalse();
     }
 
     private static WorkCopyGenerations.FoundPart part(
@@ -553,12 +880,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         assertThat(generations.adoptAfterRestore(workspace.getId(), original, claimed, oldLane, 5, List.of(found)))
                 .isEqualTo(WorkCopyGenerations.Adoption.REPLACED);
         assertThat(lane()).isNotEqualTo(oldLane);
-        assertThat(current()
-                        .getComposition()
-                        .path("restoreProvisional")
-                        .path(children().getFirst().getId().toString())
-                        .path("marker")
-                        .asString())
+        assertThat(children().getFirst().getObservedMarker())
                 .isEqualTo(DeliveryKeys.workMarker(oldLane, 5, oldKey, "summary"));
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isZero();

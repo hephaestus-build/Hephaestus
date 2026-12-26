@@ -1817,11 +1817,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     /** The piece's summary was posted on the work, so its words are public history. */
     private void deliveredOnTheWork(long workspaceId, UUID feedbackId) {
-        jdbc.update(
-                "UPDATE feedback_copy SET state = 'POSTED', write_started_at = now(), posted_at = now(),"
-                        + " external_ref = 'PRR_earlier' WHERE workspace_id = ? AND id = ?",
-                workspaceId,
-                FeedbackIds.copy(feedbackId, FeedbackCopyKind.SUMMARY, 0));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state = 'POSTED', write_started_at = now(), posted_at = now(),"
+                                + " external_ref = 'PRR_earlier' WHERE workspace_id = ? AND copy_id = ?",
+                        workspaceId,
+                        FeedbackIds.copy(feedbackId, FeedbackCopyKind.SUMMARY, 0));
         jdbc.update(
                 "UPDATE feedback SET state = 'DELIVERED', delivered_at = now() WHERE workspace_id = ? AND id = ?",
                 workspaceId,

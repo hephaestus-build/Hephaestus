@@ -227,7 +227,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, null);
         var summary = copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WRITE_STARTED);
-        jdbc.update("UPDATE feedback_copy SET readback='UNKNOWN' WHERE id=?", summary.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET readback='UNKNOWN' WHERE copy_id=?", summary.getId());
 
         var card = read(page);
 
@@ -237,7 +238,10 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(AT);
 
         // A complete read did not find the comment, so there is nothing left to check.
-        jdbc.update("UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id=?", summary.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='FAILED',readback='ABSENT' WHERE copy_id=?",
+                        summary.getId());
         var notFound = read(page);
         assertThat(notFound.path("copyState").asString()).isEqualTo("READBACK_FAILED");
         assertThat(notFound.path("checkable").asBoolean()).isFalse();
@@ -271,7 +275,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         var asked = read(page);
         assertThat(asked.path("copyState").asString()).isEqualTo("REMOVAL_ASKED");
 
-        jdbc.update("UPDATE feedback_copy SET state='RETRACTED' WHERE id=?", summary.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET state='RETRACTED' WHERE copy_id=?", summary.getId());
         var removed = read(page);
         assertThat(removed.path("copyState").asString()).isEqualTo("REMOVED");
     }
@@ -803,8 +808,11 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     /** Marks a copy as planned by the send of {@code generation} in the test's copy lane, before it writes. */
     private void generation(FeedbackCopy copy, int generation) {
-        jdbc.update(
-                "UPDATE feedback_copy SET write_marker=? WHERE id=?", marker(copy.getId(), generation), copy.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET write_marker=? WHERE copy_id=?",
+                        marker(copy.getId(), generation),
+                        copy.getId());
     }
 
     /**

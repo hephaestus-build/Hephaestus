@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -221,9 +222,18 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                 .param("checks", checks)
                 .param("at", Timestamp.from(at))
                 .update();
-        jdbc.sql("INSERT INTO"
-                        + " feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_started_at,external_ref,posted_at)"
-                        + " VALUES(:copy,:ws,:id,'SUMMARY',0,'POSTED',:key,:at,:key,:at)")
+        JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
+                .sql("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_key,write_started_at,external_ref,posted_at) AS (
+                 VALUES (CAST(:copy AS uuid),:ws,CAST(:id AS uuid),'SUMMARY',0,'POSTED',:key,CAST(:at AS timestamptz),:key,CAST(:at AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_started_at,external_ref,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_key,write_started_at,external_ref,posted_at FROM sample JOIN stored USING(id)
+                """)
                 .param("copy", UUID.randomUUID())
                 .param("ws", scenario.workspace().getId())
                 .param("id", id)

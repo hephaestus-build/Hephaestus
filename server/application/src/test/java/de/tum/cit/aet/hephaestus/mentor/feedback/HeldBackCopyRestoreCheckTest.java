@@ -10,9 +10,11 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -226,12 +228,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         prepareSeparateSupport(negativeResult());
         findOnlyLaterComments(basis.findProblemIds(workspace.getId(), feedbackId));
         assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
-        String found = current()
-                .getComposition()
-                .path("restoreProvisional")
-                .path(children().get(1).getId().toString())
-                .path("nativeRef")
-                .asString();
+        String found = Objects.requireNonNull(children().get(1).getEditedRef());
         summary(onAnotherReview(FeedbackState.DELIVERED), FeedbackCopyState.POSTED, null, found);
         askToRemove(children().get(1));
         due();
@@ -241,6 +238,190 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
         assertThat(liveSends())
                 .allSatisfy(id -> assertThat(action(id).get("kind")).isNotEqualTo("RETRACT_FEEDBACK"));
+    }
+
+    @Test
+    void shouldDeleteTheCommentOnceWhenTwoReviewsOnlyObservedIt() {
+        prepare(false);
+        findOnlyLaterComments(basis.findProblemIds(workspace.getId(), feedbackId));
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        var found = children().getFirst();
+        var other = summary(onAnotherReview(FeedbackState.READY), FeedbackCopyState.PLANNED);
+        copies.locate(
+                other,
+                Objects.requireNonNull(found.getEditedRef()),
+                null,
+                null,
+                Objects.requireNonNull(found.getObservedMarker()),
+                Objects.requireNonNull(found.getObservedKey()));
+
+        askToRemoveCard();
+        due();
+        ActionTestSupport.record(context, claimSend(feedbackId), new ActionResult.Done(null));
+        sendIfQueued();
+
+        assertThat(provider.deleted).containsExactly(found.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldIncludeAnAdoptedEditInRemovalUnlessItWasNotSent(boolean notSent) {
+        prepare(false);
+        long ws = workspace.getId();
+        newSender().send(ws, feedbackId);
+        var posted = children().getFirst();
+        String ref = Objects.requireNonNull(posted.getExternalRef());
+        var edit = summary(onAnotherReview(FeedbackState.READY), FeedbackCopyState.PLANNED);
+        copies.locate(edit, ref, null, null, Objects.requireNonNull(posted.getWriteMarker()), "key");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertThat(copies.beginWrite(ws, edit.getFeedbackId(), edit.getId(), Instant.now(), ref, null))
+                    .isOne();
+            if (notSent) {
+                assertThat(copies.recordNotWritten(ws, edit.getFeedbackId(), edit.getId(), "Not sent"))
+                        .isOne();
+            }
+        });
+
+        askToRemoveCard();
+
+        assertThat(children().getFirst().getRemovalAskedAt()).isNotNull();
+        var after = copies.findByWorkspaceIdAndIdIn(ws, List.of(edit.getId())).getFirst();
+        assertThat(after.getWriteStartedAt() == null).isEqualTo(notSent);
+        assertThat(after.getRemovalAskedAt() == null).isEqualTo(notSent);
+    }
+
+    private void askToRemoveCard() {
+        long ws = workspace.getId();
+        var removal = context.getBean(CommentRemoval.class);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            removal.lock(ws, feedbackId, developerId);
+            removal.ask(ws, feedbackId, developerId);
+        });
+    }
+
+    @Test
+    void shouldDeleteOnlyTheFoundNoteOfThisFeedbackWhenTheEditEnds() {
+        prepareSeparateSupport(negativeResult());
+        findOnlyLaterComments(basis.findProblemIds(workspace.getId(), feedbackId));
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        var left = children().get(1);
+        var ours = children().get(2);
+        summary(
+                onAnotherReview(FeedbackState.DELIVERED),
+                FeedbackCopyState.POSTED,
+                null,
+                Objects.requireNonNull(left.getEditedRef()));
+        askToRemove(left);
+        askToRemove(ours);
+        due();
+        ActionTestSupport.record(context, claimSend(feedbackId), new ActionResult.Done(null));
+
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.deleted).containsExactly(ours.getId());
+        assertThat(children().get(1).getWanted()).isEqualTo("PRESENT");
+    }
+
+    @Test
+    void shouldLeaveTheFoundWordsOfAnotherPostWhenASecondMarkArrives() {
+        var other = negativeResult();
+        prepareSeparateSupport(other);
+        findOnlyLaterComments(List.of(UUID.randomUUID()));
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        mark(supportingResult.getId());
+        endEditAndWithdrawItsFollowUp();
+
+        mark(other.getId());
+        sendIfQueued();
+
+        assertThat(provider.deleted).isEmpty();
+        assertThat(children()).extracting(FeedbackCopy::getWanted).containsOnly("PRESENT");
+    }
+
+    @Test
+    void shouldLeaveAnotherFeedbacksCommentWhenRemovalFollowsTheEdit() {
+        prepareSeparateSupport(negativeResult());
+        findOnlyLaterComments(List.of(UUID.randomUUID()));
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        var left = children().get(1);
+        summary(
+                onAnotherReview(FeedbackState.DELIVERED),
+                FeedbackCopyState.POSTED,
+                null,
+                Objects.requireNonNull(left.getEditedRef()));
+        mark(supportingResult.getId());
+        endEditAndWithdrawItsFollowUp();
+
+        askToRemoveCard();
+        sendIfQueued();
+
+        assertThat(provider.deleted)
+                .doesNotContain(left.getId())
+                .contains(children().getFirst().getId());
+        assertThat(children().get(1).getWanted()).isEqualTo("PRESENT");
+    }
+
+    @Test
+    void shouldLeaveAnotherFeedbacksCommentWhenAMarkArrivesWithoutASend() {
+        prepareSeparateSupport(negativeResult());
+        findOnlyLaterComments(basis.findProblemIds(workspace.getId(), feedbackId));
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        var left = children().get(1);
+        summary(
+                onAnotherReview(FeedbackState.DELIVERED),
+                FeedbackCopyState.POSTED,
+                null,
+                Objects.requireNonNull(left.getEditedRef()));
+        withdrawWaitingEdit();
+
+        mark(supportingResult.getId());
+        sendIfQueued();
+
+        assertThat(provider.deleted).isEmpty();
+        assertThat(children().get(1).getWanted()).isEqualTo("PRESENT");
+    }
+
+    @Test
+    void shouldCheckTheOwnerOfAFoundCommentAgainWhenAWithdrawalStarts() {
+        prepareSeparateSupport(negativeResult());
+        findOnlyLaterComments(basis.findProblemIds(workspace.getId(), feedbackId));
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        withdrawWaitingEdit();
+        withdraw();
+        sendQueue.queue(current(), FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        var left = children().get(1);
+        assertThat(left.needsRemoval()).isTrue();
+        summary(
+                onAnotherReview(FeedbackState.DELIVERED),
+                FeedbackCopyState.POSTED,
+                null,
+                Objects.requireNonNull(left.getEditedRef()));
+
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.deleted)
+                .doesNotContain(left.getId())
+                .contains(children().getFirst().getId());
+        assertThat(children().get(1).getWanted()).isEqualTo("PRESENT");
+    }
+
+    private void endEditAndWithdrawItsFollowUp() {
+        due();
+        ActionTestSupport.record(context, claimSend(feedbackId), new ActionResult.Done(null));
+        withdrawWaitingEdit();
+    }
+
+    private void withdrawWaitingEdit() {
+        sendQueue.queue(current(), FeedbackSendAction.EDIT, FeedbackSendState.DONE);
+        assertThat(liveSends()).isEmpty();
+    }
+
+    private void sendIfQueued() {
+        if (liveSends().isEmpty()) return;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
     }
 
     /** The note was withheld before the first send, so it had no marker of its own when a later send posted it. */
@@ -284,7 +465,7 @@ class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTes
     private void askToRemove(FeedbackCopy copy) {
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(
-                        status -> copies.askRemoval(workspace.getId(), feedbackId, List.of(copy.getId())));
+                        status -> context.getBean(CommentWishes.class).askRemoval(current(), List.of(copy.getId())));
     }
 
     /** Ends the check of the waiting send, which finds each comment from a later send about these problems. */

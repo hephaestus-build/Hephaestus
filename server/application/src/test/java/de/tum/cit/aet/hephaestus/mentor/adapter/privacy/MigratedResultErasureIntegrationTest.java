@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -384,7 +385,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
 
         // The delivery check proved the copy absent.
-        jdbc.update("UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id=?", copy);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET state='FAILED',readback='ABSENT' WHERE copy_id=?", copy);
         personData.requestErasure(request, administrator, false, false);
         personData.run(request);
 
@@ -654,12 +656,25 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     /** The feedback's summary comment, posted on the work. */
     private UUID startedCopy(UUID feedback, long workspaceId) {
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.LINE_NOTE, 0);
-        jdbc.update("""
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,
-                    state,write_key,write_marker,write_started_at,created_at)
-                VALUES (?,?,?,'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','WRITE_STARTED',?,?,CURRENT_TIMESTAMP,
-                    CURRENT_TIMESTAMP)
-                """, copy, workspaceId, feedback, COPY_BODY, copy.toString(), FeedbackTestMarkers.copyMarker(copy));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,state,write_key,write_marker,write_started_at,created_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','WRITE_STARTED',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker,write_started_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','UNKNOWN',
+                       state,write_key,write_marker,write_started_at FROM sample JOIN stored USING(id)
+                """,
+                        copy,
+                        workspaceId,
+                        feedback,
+                        COPY_BODY,
+                        copy.toString(),
+                        FeedbackTestMarkers.copyMarker(copy));
         return copy;
     }
 
@@ -672,20 +687,26 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     private UUID postedCopy(UUID feedback, long workspaceId) {
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.LINE_NOTE, 0);
-        jdbc.update(
-                """
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,
-                    state,write_key,write_marker,write_started_at,external_url,created_at,posted_at)
-                VALUES (?,?,?,'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','POSTED',?,?,CURRENT_TIMESTAMP,?,
-                    CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,state,write_key,write_marker,write_started_at,external_url,created_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','POSTED',?,?,CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,created_at)
+                 SELECT id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,created_at FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_key,write_marker,write_started_at,external_url,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_key,write_marker,write_started_at,external_url,posted_at FROM sample JOIN stored USING(id)
                 """,
-                copy,
-                workspaceId,
-                feedback,
-                COPY_BODY,
-                copy.toString(),
-                FeedbackTestMarkers.copyMarker(copy),
-                POSTED_COMMENT);
+                        copy,
+                        workspaceId,
+                        feedback,
+                        COPY_BODY,
+                        copy.toString(),
+                        FeedbackTestMarkers.copyMarker(copy),
+                        POSTED_COMMENT);
         return copy;
     }
 

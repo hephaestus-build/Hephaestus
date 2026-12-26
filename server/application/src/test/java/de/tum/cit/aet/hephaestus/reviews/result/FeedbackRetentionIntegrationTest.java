@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -72,13 +73,18 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         // Expired, but its post started and never confirmed: it waits for the copy's cleanup receipt.
         UUID unresolvedResult = result(scenario, days(now, 402));
         UUID unresolved = feedback(scenario, unresolvedResult, days(now, 402), days(now, 401));
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
-                        + " VALUES(?,?,?,'SUMMARY',0,'WRITE_STARTED',?)",
-                UUID.randomUUID(),
-                workspace,
-                unresolved,
-                Timestamp.from(days(now, 401)));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'WRITE_STARTED',CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','UNKNOWN',
+                       state,write_started_at FROM sample JOIN stored USING(id)
+                """, UUID.randomUUID(), workspace, unresolved, Timestamp.from(days(now, 401)));
         // A running review reuses this one, so it stays until that review ends; a completed review's reuse does not.
         UUID readByRunning = result(scenario, days(now, 403));
         reuse(scenario, readByRunning, now, true);
@@ -155,15 +161,25 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         UUID edit = edit(feedback(scenario, result, days(now, 8), days(now, 8)), original);
         UUID other = feedback(scenario, result, days(now, 8), days(now, 8));
         UUID copy = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at)"
-                        + " VALUES(?,?,?,'SUMMARY',0,?,?,?)",
-                copy,
-                workspace,
-                original,
-                thread ? "POSTED" : "WRITE_STARTED",
-                Timestamp.from(days(now, 9)),
-                thread ? Timestamp.from(days(now, 9)) : null);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        """
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,?,CAST(? AS timestamptz),CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT',CASE state WHEN 'POSTED' THEN 'PRESENT' WHEN 'RETRACTED' THEN 'GONE' WHEN 'WRITE_STARTED' THEN 'UNKNOWN' ELSE 'NOTHING' END,
+                       state,write_started_at,posted_at FROM sample JOIN stored USING(id)
+                """,
+                        copy,
+                        workspace,
+                        original,
+                        thread ? "POSTED" : "WRITE_STARTED",
+                        Timestamp.from(days(now, 9)),
+                        thread ? Timestamp.from(days(now, 9)) : null);
         if (thread)
             jdbc.update(
                     "INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,resolved,state,"
@@ -241,14 +257,18 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         UUID other = feedback(scenario, result, days(now, 8), days(now, 8));
         UUID copy = UUID.randomUUID();
         UUID thread = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at)"
-                        + " VALUES(?,?,?,'SUMMARY',0,'POSTED',?,?)",
-                copy,
-                workspace,
-                original,
-                Timestamp.from(days(now, 9)),
-                Timestamp.from(days(now, 9)));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,write_started_at,posted_at) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',CAST(? AS timestamptz),CAST(? AS timestamptz))
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,write_started_at,posted_at)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,write_started_at,posted_at FROM sample JOIN stored USING(id)
+                """, copy, workspace, original, Timestamp.from(days(now, 9)), Timestamp.from(days(now, 9)));
         if (reopen) resolution(scenario, thread, copy, "DONE");
 
         try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {

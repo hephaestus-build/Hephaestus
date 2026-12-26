@@ -635,8 +635,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
             assertThat(owner.queryForList(
-                            "SELECT id || ' ' || state || ' ' || external_ref FROM feedback_copy"
-                                    + " WHERE workspace_id = ? AND feedback_id = ?",
+                            "SELECT copy_id || ' ' || state || ' ' || external_ref FROM comment_placement"
+                                    + " WHERE workspace_id = ? AND owner_id = ?",
                             String.class,
                             review.workspaceId(),
                             delivered))
@@ -765,8 +765,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     /** The state and the provider reference of the feedback's one copy. */
     private @Nullable String copy(ClaimedReview review, UUID feedback) {
         return owner.queryForObject(
-                "SELECT state || ' ' || coalesce(external_ref, 'null') FROM feedback_copy"
-                        + " WHERE workspace_id = ? AND feedback_id = ?",
+                "SELECT state || ' ' || coalesce(external_ref, 'null') FROM comment_placement"
+                        + " WHERE workspace_id = ? AND owner_id = ?",
                 String.class,
                 review.workspaceId(),
                 feedback);
