@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

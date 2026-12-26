@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;

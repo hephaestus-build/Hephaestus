@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.feedbackmode.FeedbackModeResolver;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.practices.version.StalePracticeVersionException
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.PositiveOrZero;
