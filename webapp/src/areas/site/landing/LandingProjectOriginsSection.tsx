@@ -8,10 +8,7 @@ export function LandingProjectOriginsSection() {
 		<section aria-labelledby="project-origins-heading" className="border-y bg-muted/25">
 			<div className="mx-auto grid w-full max-w-6xl items-center gap-6 px-4 py-10 sm:px-6 sm:py-14 md:grid-cols-[minmax(0,1fr)_auto]">
 				<div className="max-w-2xl space-y-3">
-					<h2
-						id="project-origins-heading"
-						className="text-3xl font-bold tracking-tight sm:text-4xl"
-					>
+					<h2 id="project-origins-heading" className="type-display text-3xl sm:text-4xl">
 						Open source, from TUM
 					</h2>
 					<p className="text-muted-foreground">

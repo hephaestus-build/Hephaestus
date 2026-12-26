@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -19,20 +20,26 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 class ReviewBatchSubmitterTest extends BaseUnitTest {
+    private static final ItemRef PULL_REQUEST = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null, null);
+
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final ReviewService reviews = mock(ReviewService.class);
     final ReviewRepository ledger = mock(ReviewRepository.class);
@@ -129,6 +136,41 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldDeferWithoutARequestWhenTheProviderPausesTheTool() {
+        when(items.find(1, 7)).thenReturn(Optional.of(PULL_REQUEST));
+        when(items.toolPaused(PULL_REQUEST)).thenReturn(true);
+
+        assertThat(submitter.offer(batch(), 7, null)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Deferred());
+        verifyNoInteractions(reviews);
+    }
+
+    @ParameterizedTest
+    @MethodSource("unreadWork")
+    void shouldDeferWhenThePauseStartsWhileTheRequestReadsTheWork(RuntimeException unread) {
+        when(items.toolPaused(PULL_REQUEST)).thenReturn(false, true);
+
+        assertThat(offerRefusedWith(unread)).isEqualTo(new ReviewBatchSubmitter.SubmissionOutcome.Deferred());
+    }
+
+    static Stream<RuntimeException> unreadWork() {
+        return Stream.of(
+                new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"),
+                new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                        ReviewRefusal.NO_PRACTICE,
+                        ReviewRequestReason.COMMITS_UNREADABLE));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SOURCE_NOT_READY,false", "STORED_RECORD_INVALID,true"})
+    void shouldFailTheItemWhenAPauseDoesNotExplainTheUnreadWork(ItemCaptureCode code, boolean paused) {
+        when(items.toolPaused(PULL_REQUEST)).thenReturn(false, paused);
+        var unread = new ItemCaptureException(code, "The work cannot be read");
+
+        assertThatThrownBy(() -> offerRefusedWith(unread)).isSameAs(unread);
+    }
+
+    @Test
     void shouldPauseTheBatchWhenTheWorkspaceHasNoReadyModel() {
         assertThat(refusal(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE))
                 .isEqualTo(
@@ -145,10 +187,9 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
                 });
     }
 
-    private ReviewBatchSubmitter.SubmissionOutcome offerRefusedWith(ReviewRequestRejected refusal) {
+    private ReviewBatchSubmitter.SubmissionOutcome offerRefusedWith(RuntimeException refusal) {
         var batch = batch();
-        var ref = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 7L, null, null);
-        when(items.find(1, 7)).thenReturn(Optional.of(ref));
+        when(items.find(1, 7)).thenReturn(Optional.of(PULL_REQUEST));
         when(reviews.request(ArgumentMatchers.any())).thenThrow(refusal);
         return submitter.offer(batch, 7, null);
     }

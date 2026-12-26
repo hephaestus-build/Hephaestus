@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -41,6 +42,12 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
     private final ProductItemQuery items;
     private final WorkItems itemRows;
     private final JsonMapper json;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> requestedAt(long workspaceId, UUID reviewId) {
+        return reviews.findRequestedAt(workspaceId, reviewId);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -146,6 +153,13 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
         Map<UUID, List<PinnedPractice>> pinned = new HashMap<>();
         shown.forEach(id -> pinned.put(id, pinned(byReview.getOrDefault(id, List.of()), versionById)));
         return pinned;
+    }
+
+    String scanItemKind(long workspaceId, ReviewPractice practice) {
+        var pin = PracticeVersionFacts.pinned(
+                versionsOf(workspaceId, List.of(practice)), practice.getPracticeId(), practice.getPracticeVersionId());
+        if (pin == null) throw new IllegalArgumentException("The selected practice version is unavailable.");
+        return pin.definition().path("scan").path("itemKind").asString("");
     }
 
     private Map<Long, PracticeVersionFacts> versionsOf(long workspaceId, List<ReviewPractice> rows) {

@@ -108,6 +108,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private long ws;
     private long developer;
     private Instant at;
+    private Instant overviewFrom;
     private Result shown;
     private Result ofTeam;
 
@@ -122,7 +123,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         team = rows.team(ws, Objects.requireNonNull(data.member(ws).getId()));
         at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
         shown = data.operationalResult(scm, ResultOutcome.NOT_MET, at);
-        ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at.minusSeconds(60), at.plusSeconds(60));
+        var teamReviewAt = at.minusSeconds(60);
+        ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, teamReviewAt, at.plusSeconds(60));
+        // The team review can be on the previous UTC day. A hidden review counts at the start of that day
+        // (ADR 0125 decision 14).
+        overviewFrom = teamReviewAt.truncatedTo(ChronoUnit.DAYS);
         rows.readBy(ofTeam.getReviewId(), team);
     }
 
@@ -395,8 +400,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         fixtures.feedback(shown, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Shown feedback");
         fixtures.feedback(ofTeam, FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, "Team feedback");
         data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
-        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
-        var from = at.truncatedTo(ChronoUnit.DAYS);
+        var from = overviewFrom;
         var to = Instant.now().plusSeconds(60);
 
         for (var reader : List.of(Map.entry(TeamReaders.parameter(Set.of(team)), 2), Map.entry("{}", 1))) {
@@ -443,8 +447,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
             data.mark(result, ResultMarkKind.INCORRECT, developer);
             withheld(result);
         });
-        // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
-        var path = "/practices/reviews/overview?from=" + at.truncatedTo(ChronoUnit.DAYS) + "&to=" + at.plusSeconds(120);
+        var path = "/practices/reviews/overview?from=" + overviewFrom + "&to=" + at.plusSeconds(120);
         var outside = body(path);
         assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(10);
         assertThat(outside.path("resultsMarkedIncorrect").asInt()).isZero();

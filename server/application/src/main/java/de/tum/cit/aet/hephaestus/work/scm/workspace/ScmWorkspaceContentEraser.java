@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -111,9 +112,10 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(WorkspaceConnectionRef ref) {
+    public ErasureProgress erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
         eraseMirror(ref.workspaceId(), () -> sources.of(ref));
+        return ErasureProgress.DONE;
     }
 
     /**

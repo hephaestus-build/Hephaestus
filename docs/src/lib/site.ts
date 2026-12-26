@@ -4,13 +4,13 @@ export const PRODUCT_URL = "https://hephaestus.build";
 export const SITE_TITLE = "Hephaestus documentation";
 
 export const DESCRIPTION =
-	"An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues.";
+	"Hephaestus gets to know you and helps you grow. Talk through decisions and practice conversations with your personal AI mentor.";
 
 export const GUIDES = [
 	{
 		path: "user",
 		label: "User guide",
-		description: "Feedback on your work, and how to talk it through.",
+		description: "Set a goal, start a conversation and learn from your work.",
 	},
 	{ path: "admin", label: "Admin guide", description: "Install and run a deployment." },
 	{ path: "contributor", label: "Contributor guide", description: "Change the code and ship it." },

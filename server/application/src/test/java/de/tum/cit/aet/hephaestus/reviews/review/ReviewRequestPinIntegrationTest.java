@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -55,8 +56,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectRows;
+import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +71,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -79,6 +84,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -152,6 +158,94 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                         "review",
                         ModelKind.CHAT,
                         new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of()))));
+    }
+
+    @Test
+    void shouldRefuseARemovedTeamBeforeRecordingTheReview(@Autowired TeamProjectService projects) {
+        var team = new TeamProjectRows(jdbc).team(workspaceId, "Cups");
+        projects.remove(workspaceId, team);
+        assertTeamRefused(team);
+    }
+
+    @Test
+    void shouldRefuseAnotherWorkspacesTeamBeforeRecordingTheReview() {
+        var other = reviewData.scenario().workspace();
+        assertTeamRefused(new TeamProjectRows(jdbc).team(other.getId(), "Cups"));
+    }
+
+    @Test
+    void shouldRefuseAnUnknownTeamBeforeRecordingTheReview() {
+        assertTeamRefused(UUID.randomUUID());
+    }
+
+    private void assertTeamRefused(UUID team) {
+        var request = teamScan(team);
+        assertThatThrownBy(() -> service.request(request))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The team is not available in this workspace.");
+        assertThat(reviews.findByWorkspaceIdAndRequestKey(workspaceId, Objects.requireNonNull(request.requestKey())))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldHoldOffTeamRemovalUntilTheReviewCommits(@Autowired TeamProjectService projects) throws Exception {
+        var team = new TeamProjectRows(jdbc).team(workspaceId, "Cups");
+        var request = teamScan(team);
+        var removal = new AtomicReference<Future<?>>();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            // The request checks the budget before the pin and again in the recording transaction.
+            when(budget.canRequest(eq(workspaceId), eq(ReviewKind.SCAN), any()))
+                    .thenReturn(true)
+                    .thenAnswer(call -> {
+                        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                            @Override
+                            public void beforeCommit(boolean readOnly) {
+                                reviews.flush();
+                                var pending = executor.submit(() -> projects.remove(workspaceId, team));
+                                removal.set(pending);
+                                awaitBlocked(pending);
+                            }
+                        });
+                        return true;
+                    });
+            var id = service.request(request);
+            Objects.requireNonNull(removal.get()).get(30, TimeUnit.SECONDS);
+            assertThat(reviews.findById(id).orElseThrow().getAudienceTeamId()).isEqualTo(team);
+        }
+    }
+
+    @Test
+    void shouldRefuseAReviewThatWaitedForTeamRemoval(@Autowired TeamProjectService projects) throws Exception {
+        var team = new TeamProjectRows(jdbc).team(workspaceId, "Cups");
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var request = new TransactionTemplate(transactions).execute(status -> {
+                projects.remove(workspaceId, team);
+                var pending = executor.submit(() -> assertTeamRefused(team));
+                awaitBlocked(pending);
+                return pending;
+            });
+            Objects.requireNonNull(request).get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    private void awaitBlocked(Future<?> pending) {
+        await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(() -> {
+            // A connection opened after the first poll is absent from the transaction's first snapshot.
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            return pending.isDone()
+                    || Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid)))",
+                            Boolean.class));
+        });
+        assertThat(pending.isDone()).isFalse();
+    }
+
+    private ReviewRequest teamScan(UUID team) {
+        doReturn(pinned).when(productItems).pin(eq(repository), isNull());
+        return scanBuilder(UUID.randomUUID())
+                .audience(ReviewAudience.TEAM)
+                .audienceTeamId(team)
+                .build();
     }
 
     @Test
@@ -628,6 +722,13 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
     }
 
     private ReviewRequest scan(UUID key, @Nullable String scanRef, @Nullable String expectedVersion) {
+        return scanBuilder(key)
+                .scanRef(scanRef)
+                .expectedVersion(expectedVersion)
+                .build();
+    }
+
+    private ReviewRequest.ReviewRequestBuilder scanBuilder(UUID key) {
         return ReviewRequest.builder()
                 .workspaceId(workspaceId)
                 .itemId(repository.itemId())
@@ -638,9 +739,6 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .requestKey(key)
                 .requestDigest("d".repeat(64))
                 .practiceIds(List.of())
-                .reuse(true)
-                .scanRef(scanRef)
-                .expectedVersion(expectedVersion)
-                .build();
+                .reuse(true);
     }
 }

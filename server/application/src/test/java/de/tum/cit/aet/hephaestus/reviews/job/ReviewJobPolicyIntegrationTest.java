@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -91,6 +93,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -114,6 +117,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -763,6 +767,48 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(metrics.counter(AgentMetrics.AGENT_JOB_INFRA_RETRY_REQUEUED, "cause", "preparation")
                         .count())
                 .isEqualTo(1);
+    }
+
+    /** The evidence folder and the capture of the work each have their own answer for a source that is not ready. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldHoldAnAttemptThatCouldNotReadItsSourceBecauseTheProviderPausedTheTool(boolean captures) {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var fence = claimLeased(job).orElseThrow().fence();
+        var paused = mock(ReviewRunKind.class, delegatesTo(reviewRuns));
+        doReturn(true).when(paused).toolPaused(any());
+        var failure = captures
+                ? new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "the repository could not be read")
+                : new ReviewSourceNotReadyException("the repository could not be read");
+
+        results(new SimpleMeterRegistry(), null, mock(ResultAdmissionService.class), paused)
+                .unprepared(
+                        jobs.findById(job.getId()).orElseThrow(),
+                        fence,
+                        PreparationFailure.of(PreparationFailure.Stage.INPUTS, failure),
+                        failure);
+
+        var waiting = jobs.findById(job.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(RuntimeJobTestData.hold(jdbc, waiting)).isEqualTo(AgentRunHold.SOURCE_PAUSED.name());
+        assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
+        assertThat(RuntimeJobTestData.availableAt(jdbc, waiting))
+                .isAfter(Instant.now().plus(Duration.ofMinutes(50)));
+
+        gitHubSuspends(job.getWorkspaceId(), true);
+        assertThat(RuntimeJobTestData.hold(jdbc, job))
+                .as("a suspension that starts releases nothing")
+                .isEqualTo(AgentRunHold.SOURCE_PAUSED.name());
+
+        gitHubSuspends(job.getWorkspaceId(), false);
+        var released = jobs.findById(job.getId()).orElseThrow();
+        assertThat(RuntimeJobTestData.hold(jdbc, released)).isNull();
+        assertThat(RuntimeJobTestData.availableAt(jdbc, released)).isBeforeOrEqualTo(Instant.now());
+    }
+
+    private void gitHubSuspends(long workspaceId, boolean suspended) {
+        transactions.executeWithoutResult(status -> context.publishEvent(
+                new ConnectionLifecycleEvent.SuspensionChanged(0, workspaceId, IntegrationKind.GITHUB, suspended)));
     }
 
     @Test
@@ -1538,6 +1584,14 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
     private ReviewAttemptResults results(
             SimpleMeterRegistry metrics, @Nullable ModelCallFailure latestFailure, ResultAdmissionService admission) {
+        return results(metrics, latestFailure, admission, reviewRuns);
+    }
+
+    private ReviewAttemptResults results(
+            SimpleMeterRegistry metrics,
+            @Nullable ModelCallFailure latestFailure,
+            ResultAdmissionService admission,
+            ReviewRunKind runKind) {
         var preparation = mock(ReviewAttemptPreparation.class);
         when(preparation.owned(any(), any()))
                 .thenAnswer(call -> jobs.findById(call.getArgument(0)).orElseThrow());
@@ -1556,7 +1610,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 practiceAgent,
                 preparation,
                 terminal,
-                reviewRuns,
+                runKind,
                 outages(metrics, latestFailure),
                 new ReviewAttemptOutputs(
                         jobs,
@@ -2618,13 +2672,16 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         verifyNoInteractions(modelAdmission);
     }
 
-    @Test
-    void shouldHoldADueReviewForItsSourceBeforeItsSandboxStarts() {
+    @ParameterizedTest
+    @EnumSource(
+            value = AgentRunHold.class,
+            names = {"SOURCE", "SOURCE_PAUSED"})
+    void shouldHoldADueReviewForItsSourceBeforeItsSandboxStarts(AgentRunHold hold) {
         var pool = poolScenario();
         var job = queued(pool.selected());
         var starts = mock(ReviewStart.class);
-        when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
-                .thenReturn(true);
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId()))
+                .thenReturn(hold == AgentRunHold.SOURCE_PAUSED ? SourceWait.PAUSED : SourceWait.REFUSED);
         var admission = new ReviewPoolAdmission(
                 jobs,
                 pool.pools(),
@@ -2640,19 +2697,23 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.hold(jdbc, waiting)).isEqualTo(AgentRunHold.SOURCE.name());
+        assertThat(RuntimeJobTestData.hold(jdbc, waiting)).isEqualTo(hold.name());
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
         assertThat(RuntimeJobTestData.availableAt(jdbc, waiting))
                 .isAfter(Instant.now().plus(Duration.ofMinutes(50)));
     }
 
-    @Test
-    void shouldKeepAReviewQueuedAndItsAttemptsUnspentWhileTheToolRefusesItsWork() {
+    @ParameterizedTest
+    @EnumSource(
+            value = AgentRunHold.class,
+            names = {"SOURCE", "SOURCE_PAUSED"})
+    void shouldKeepAReviewQueuedAndItsAttemptsUnspentWhileTheToolRefusesItsWork(AgentRunHold hold) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var snapshots = mock(ReviewJobAssignments.class);
         when(snapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var starts = mock(ReviewStart.class);
-        when(starts.waitsForSource(anyLong(), anyLong())).thenReturn(true);
+        when(starts.sourceWait(anyLong(), anyLong()))
+                .thenReturn(hold == AgentRunHold.SOURCE_PAUSED ? SourceWait.PAUSED : SourceWait.REFUSED);
         var budgets = mock(RunModelBudgets.class);
         var modelAdmission = mock(RunModelAdmission.class);
         var claims = new ReviewJobClaimService(
@@ -2673,7 +2734,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.hold(jdbc, waiting)).isEqualTo(AgentRunHold.SOURCE.name());
+        assertThat(RuntimeJobTestData.hold(jdbc, waiting)).isEqualTo(hold.name());
         assertThat(RuntimeJobTestData.spent(jdbc, waiting)).isZero();
         assertThat(RuntimeJobTestData.availableAt(jdbc, waiting))
                 .isAfter(Instant.now().plus(Duration.ofMinutes(50)));

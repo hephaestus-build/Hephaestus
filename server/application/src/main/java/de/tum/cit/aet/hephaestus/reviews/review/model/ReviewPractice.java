@@ -106,6 +106,10 @@ public class ReviewPractice {
         reason = decisionReason;
     }
 
+    public boolean checksMembers() {
+        return level == PracticeLevel.MEMBER;
+    }
+
     public void start() {
         move(ReviewPracticeStatus.RUNNING);
     }

@@ -183,14 +183,27 @@ While an admin has a workspace suspended, Hephaestus still applies changes to th
 These are a new account name, and repositories that you add or remove.
 While the installation is suspended at GitHub, GitHub sends none of these changes.
 
-If someone deletes an issue, a comment or a repository in GitHub, Hephaestus deletes its copy at once.
-It stores no other event that arrives during the suspension. After the resume, the next sync brings the current work.
+If someone deletes an issue, a comment or a repository in GitHub while an admin has the workspace suspended, Hephaestus deletes its copy at once.
+It stores no other event that arrives while the workspace is suspended. After the resume, the next sync brings the current work.
 An event that arrived before the suspension and was not handled yet waits for the resume, for [at most 30 days](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event).
 
 When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
 If it cannot read them, it keeps the repositories that it has. The next sync reads them again.
 
-After the upgrade, an admin must resume a workspace that was already suspended because the previous version did not record who suspended it.
+After the upgrade from 1.0.0-rc.31, an admin must resume a workspace that was already suspended, also if GitHub suspended it. That release did not record who suspended it.
+
+### Suspended installations
+
+If someone suspends the GitHub App on GitHub, the workspace stays active. Only the work with GitHub waits:
+
+- Hephaestus syncs nothing from GitHub.
+- A review of work on GitHub waits. `agent_run_runs` counts it with `hold_reason="source_paused"`.
+- Feedback on work on GitHub waits.
+
+Questions, Slack channels and Outline documents go on. The page of the GitHub connection shows the suspension.
+When someone unsuspends the App on GitHub, Hephaestus starts a sync, the reviews continue, and Hephaestus posts the feedback that waited and still applies.
+While no server runs, the deadline of waiting feedback does not move, so Hephaestus can withhold that feedback.
+If an admin suspended the workspace too, nothing continues until an admin resumes it.
 
 ### Workspaces that GitHub refuses
 

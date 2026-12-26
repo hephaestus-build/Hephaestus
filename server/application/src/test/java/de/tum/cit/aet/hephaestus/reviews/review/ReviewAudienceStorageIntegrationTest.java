@@ -27,7 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * What the database keeps of a review's audience, kind of version and first seal (ADR 0167 decisions 2 and 3), and
- * what the read model makes of it. The rows are written with SQL, so that each one meets the database's own rules.
+ * what the read model makes of it. The recorder checks the team. SQL writes test the constraints on the stored audience.
  */
 class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
 
@@ -55,19 +55,11 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepATeamAudienceOnlyForAStandingTeamProjectOfTheReviewsOwnWorkspace() {
+    void shouldKeepATeamAudienceForAStandingTeamOfTheWorkspace() {
         UUID teamReview = review(course, repository, "SCAN", "REPOSITORY_COMMIT", "TEAM", team);
-        UUID removedTeam = team(course);
-        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removedTeam);
 
         assertThat(audienceOf(teamReview)).isEqualTo(new ReviewAudienceDTO(ReviewAudience.TEAM, team));
         assertThat(load(teamReview).getVersionKind()).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
-        for (var refused : List.of(team(otherCourse), removedTeam, UUID.randomUUID())) {
-            assertThatThrownBy(() -> review(course, repository, "SCAN", "REPOSITORY_COMMIT", "TEAM", refused))
-                    .as("team %s", refused)
-                    .isInstanceOf(DataIntegrityViolationException.class)
-                    .hasMessageContaining("a team review names a standing team project of its workspace");
-        }
     }
 
     @Test
@@ -164,6 +156,10 @@ class ReviewAudienceStorageIntegrationTest extends BaseIntegrationTest {
         for (var row : List.of(
                 new Change(
                         teamReview, "audience = 'OPERATIONAL', audience_team_id = NULL", "a review keeps the audience"),
+                new Change(
+                        teamReview,
+                        "workspace_id = " + id(otherCourse) + ", item_id = " + item(otherCourse, "scm.repository"),
+                        "a review keeps the audience"),
                 new Change(teamReview, "audience_team_id = '" + secondTeam + "'", "a review keeps the audience"),
                 new Change(
                         teamReview,

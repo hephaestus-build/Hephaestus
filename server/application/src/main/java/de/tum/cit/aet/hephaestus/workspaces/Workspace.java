@@ -141,9 +141,6 @@ public class Workspace {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant suspendedByAdminAt;
 
-    @Setter(AccessLevel.NONE)
-    private @Nullable Instant suspendedByProviderAt;
-
     /** When GitHub reported the uninstall of the installation that the workspace used. It holds the workspace paused. */
     @Setter(AccessLevel.NONE)
     private @Nullable Instant closingAt;
@@ -324,7 +321,7 @@ public class Workspace {
         monthlyByoLlmBudgetUnlimitedOrigin = amountUsd == null ? LlmBudgetOrigin.ADMIN : null;
     }
 
-    /** Records the admin pause even if the provider already paused the workspace. Returns whether status changed. */
+    /** Records the admin pause, also of a closed workspace. Returns whether status changed. */
     public boolean suspend() {
         boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
         if (suspendedByAdminAt == null) suspendedByAdminAt = Instant.now();
@@ -342,25 +339,8 @@ public class Workspace {
             throw new WorkspaceResumeBlockedException(
                     "The GitHub App was uninstalled. Install it again on the same GitHub organization or personal account to reopen this workspace.");
         }
-        if (suspendedByProviderAt != null) {
-            throw new WorkspaceResumeBlockedException(
-                    "The provider still suspends this workspace. Resume the installation at the provider first.");
-        }
         suspendedByAdminAt = null;
         return moveTo(WorkspaceStatus.ACTIVE, "resume");
-    }
-
-    /** A provider cannot release an admin pause, or lose its own pause when the admin acts. */
-    public boolean suspendByProvider() {
-        boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
-        if (suspendedByProviderAt == null) suspendedByProviderAt = Instant.now();
-        return changed;
-    }
-
-    public boolean resumeByProvider() {
-        if (suspendedByProviderAt == null) return false;
-        suspendedByProviderAt = null;
-        return activateIfUnpaused();
     }
 
     /** The uninstall of the installation in use pauses the workspace until it is installed again. Returns whether status changed. */
@@ -371,14 +351,14 @@ public class Workspace {
     }
 
     /**
-     * A new installation on the same account ends the closing. An admin or provider pause stays. Returns whether the
-     * workspace was closed.
+     * A new installation on the same account ends the closing. An admin pause stays. Returns whether the workspace
+     * was closed.
      */
     public boolean reopen() {
         if (closingAt == null) return false;
         closingAt = null;
         eraseAfter = null;
-        activateIfUnpaused();
+        if (suspendedByAdminAt == null) moveTo(WorkspaceStatus.ACTIVE, "resume");
         return true;
     }
 
@@ -425,8 +405,8 @@ public class Workspace {
     }
 
     /**
-     * An owner deletes the workspace. The admin pause closes it until the purge: neither {@link #resume} nor the provider
-     * ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
+     * An owner deletes the workspace. The admin pause closes it until the purge: neither {@link #resume} nor a new
+     * installation ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
      * deletion keeps the first time, so the overdue gauge measures the whole wait. Returns whether this call set the time.
      */
     boolean requestDeletion(Instant now) {
@@ -441,17 +421,9 @@ public class Workspace {
         return status != WorkspaceStatus.PURGED && deletionRequestedAt != null && deletionRequestedAt.isBefore(time);
     }
 
-    private boolean activateIfUnpaused() {
-        return suspendedByAdminAt == null
-                && suspendedByProviderAt == null
-                && closingAt == null
-                && moveTo(WorkspaceStatus.ACTIVE, "resume");
-    }
-
     /** Only {@link WorkspaceLifecycleService#purgeWorkspace}, which first runs every purge contributor, purges. */
     boolean markPurged() {
         suspendedByAdminAt = null;
-        suspendedByProviderAt = null;
         closingAt = null;
         eraseAfter = null;
         deletionRequestedAt = null;

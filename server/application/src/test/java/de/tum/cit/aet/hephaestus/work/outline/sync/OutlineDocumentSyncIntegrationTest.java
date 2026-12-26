@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
@@ -1363,6 +1364,21 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(collection.getDescription()).isEqualTo("Design docs");
         assertThat(collection.getDocumentsUpstream()).isEqualTo(2);
         assertThat(collection.getExportsSkippedForBudget()).isZero();
+    }
+
+    @Test
+    void shouldReadACollectionWhileGitHubSuspendsTheApp() {
+        var github = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(System.nanoTime(), null));
+        ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
+        long githubId =
+                Objects.requireNonNull(connectionRepository.saveAndFlush(github).getId());
+        problems.report(githubId, workspaceId, ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        stubCollection(List.of(DOC_ONE, DOC_TWO), T1, T2);
+
+        scheduler.syncAllNow();
+
+        assertThat(mirroredRows()).hasSize(2);
+        assertThat(onlyCollection().getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
     }
 
     /** #5834: a refused author rolled back the document and ended the pass, so no later document was written either. */
