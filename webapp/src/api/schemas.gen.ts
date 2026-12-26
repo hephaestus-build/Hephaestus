@@ -6080,6 +6080,23 @@ export const FileNoteSchema = {
 	required: ["body", "kind", "path"],
 } as const;
 
+export const FileSavedProductFeedbackSchema = {
+	type: "object",
+	properties: {
+		reportIds: {
+			type: "array",
+			description: "saved reports to file on GitHub",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+			maxItems: 500,
+			minItems: 1,
+		},
+	},
+	required: ["reportIds"],
+} as const;
+
 export const FilingReportRouteSchema = {
 	type: "string",
 	enum: ["PUBLIC", "PRIVATE", "ADMINS"],
@@ -13972,6 +13989,14 @@ export const ProductFeedbackDestinationsSchema = {
 		publicRepository: {
 			type: "string",
 		},
+		reportIdsToMove: {
+			type: "array",
+			description: "the next batch of saved reports to file on GitHub, oldest first",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
 		reportsToMove: {
 			type: "integer",
 			format: "int64",
@@ -13991,6 +14016,7 @@ export const ProductFeedbackDestinationsSchema = {
 		"paused",
 		"privateCheck",
 		"publicCheck",
+		"reportIdsToMove",
 		"reportsToMove",
 	],
 } as const;

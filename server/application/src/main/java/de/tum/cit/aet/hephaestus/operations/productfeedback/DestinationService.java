@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -78,6 +79,9 @@ class DestinationService {
         Optional<ProductFeedbackIssues.Repository> publicRepository = lookup(destination.getPublicRepository());
         Optional<ProductFeedbackIssues.Repository> privateRepository = lookup(destination.getPrivateRepository());
         Instant now = clock.instant();
+        List<UUID> reportIds = destination.getPrivateRepository() == null || destination.isPaused()
+                ? List.of()
+                : filings.savedForAdmins(FilingService.MOVE_BATCH);
         return new ProductFeedbackDestinationsDTO(
                 destination.getPublicRepository(),
                 destination.getPrivateRepository(),
@@ -92,9 +96,8 @@ class DestinationService {
                         .orElseGet(() ->
                                 check(destination.getPrivateRepository(), privateRepository, true, publicRepository)),
                 filings.countDraftedSince(now.truncatedTo(ChronoUnit.DAYS)),
-                destination.getPrivateRepository() == null || destination.isPaused()
-                        ? 0
-                        : filings.countSavedForAdmins(),
+                reportIds.size() < FilingService.MOVE_BATCH ? reportIds.size() : filings.countSavedForAdmins(),
+                reportIds,
                 filings.countByState(FilingState.STOPPED) + reports.countSteps(),
                 filings.lastFiledAt().orElse(null),
                 filings.oldestWaiting(true)

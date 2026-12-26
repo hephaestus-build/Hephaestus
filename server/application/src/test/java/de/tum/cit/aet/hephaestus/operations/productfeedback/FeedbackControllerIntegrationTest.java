@@ -22,6 +22,7 @@ import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +37,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -442,6 +444,31 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldRequireOneToFiveHundredReportIdsWhenFilingSavedReports() {
+        long adminId = Objects.requireNonNull(
+                persistInstanceAdmin("Feedback administrator").getId());
+        Consumer<HttpHeaders> admin = headers -> headers.setBearerAuth("mock-jwt-admin-" + adminId);
+        String id = UUID.randomUUID().toString();
+        for (String body : List.of(
+                "",
+                "{}",
+                "{\"reportIds\":[]}",
+                "{\"reportIds\":[null]}",
+                "{\"reportIds\":[\"abc\"]}",
+                "{\"reportIds\":[\"" + String.join("\",\"", Collections.nCopies(501, id)) + "\"]}")) {
+            webTestClient
+                    .post()
+                    .uri("/admin/product-feedback/file-saved")
+                    .headers(admin)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(body)
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest();
+        }
     }
 
     @Test

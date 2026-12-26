@@ -136,6 +136,12 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() - interval '1 second'");
         if (state.equals("LEASED")) lease(attempt, "now() + interval '1 minute'", 1);
 
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+        assertThat(lines(review)).isEmpty();
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
+        assertThat(listed()).contains(team);
         assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
 
         assertThat(row("mentor_request", review.request()))
@@ -721,6 +727,21 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
 
         assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
         assertThat(listed()).doesNotContain(team).contains(waiting);
+    }
+
+    @Test
+    void shouldListTheNextTeamWhileTheFirstWorkspaceIsPaused() {
+        var next = team(workspace());
+        var after = new ReviewScope.Team(workspace, new UUID(0, 0));
+        String deadline = "now() + interval '1 hour'";
+        attempt(request(team, deadline), WorkClass.BACKGROUND, deadline);
+        attempt(question(next, deadline), WorkClass.INTERACTIVE, deadline);
+
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        assertThat(attempts.teams(after, 1)).containsExactly(next);
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
+        assertThat(attempts.teams(after, 1)).containsExactly(team);
     }
 
     private List<ReviewScope.Team> listed() {
