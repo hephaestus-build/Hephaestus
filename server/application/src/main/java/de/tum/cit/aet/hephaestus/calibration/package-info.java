@@ -10,6 +10,7 @@
             "platform::errors",
             "platform::runtime",
             "practices::contract",
+            "practices::practice",
             "practices::spi",
             "reviews::admission",
             "reviews::review",

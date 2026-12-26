@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -54,7 +55,7 @@ class McpTrialTest extends BaseUnitTest {
                 "explain-the-change",
                 "41",
                 3,
-                "DRAFT",
+                PracticeState.DRAFT,
                 true,
                 "7",
                 "item-version",

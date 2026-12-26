@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.calibration.review.dto;
 
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -28,10 +29,7 @@ public record TrialDTO(
         String practiceVersionId,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int practiceVersionNumber,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, ref = "#/components/schemas/PracticeState")
-        String practiceState,
-
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) PracticeState practiceState,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean currentVersion,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, type = "string")
