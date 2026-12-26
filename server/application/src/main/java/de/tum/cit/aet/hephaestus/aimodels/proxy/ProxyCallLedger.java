@@ -217,7 +217,7 @@ class ProxyCallLedger {
         long modelId = Objects.requireNonNull(routing.modelId());
         try {
             return Objects.requireNonNull(ownTransaction.execute(status -> {
-                // The destination and filing precede the run lock, as in a claim and its end.
+                // The filing and then the destination precede the run lock, as the filing does in a claim and its end.
                 var admitted = drafts.admitCall(attempt.sourceId(), attempt.number(), modelId);
                 if (admitted != Admission.ADMITTED)
                     throw new BudgetHeld(

@@ -74,9 +74,10 @@ class DraftingService implements ProductFeedbackDrafts, ProductFeedbackDraftCall
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Admission admitCall(UUID feedbackId, int generation, long modelId) {
-        var destination = destinations.locked();
+        // The filing first: a wait for it must not hold the destination, which every draft and every change needs.
         var filing =
                 filings.lock(feedbackId).filter(row -> waits(row, generation)).orElse(null);
+        var destination = destinations.locked();
         var report = feedback.findById(feedbackId).orElse(null);
         if (filing == null
                 || report == null

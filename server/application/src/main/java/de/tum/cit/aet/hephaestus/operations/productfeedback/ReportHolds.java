@@ -15,9 +15,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Holds the person who writes about a report until the transaction ends. Call it before any other lock: the workspace
- * of the report comes first, if there is one, and then the account. A workspace purge holds its workspace first, then
- * deletes the filings, and updates the accounts of the members last.
+ * Holds the person who sends, resolves or reopens a report, or changes the destinations, until the transaction ends.
+ * Call it before any other lock: the workspace of the report comes first, if there is one, and then the account. A
+ * workspace purge holds its workspace first, then deletes the filings, and updates the accounts of the members last.
  */
 @Component
 @ConditionalOnServerRole
@@ -36,14 +36,14 @@ class ReportHolds {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot send a report now.");
     }
 
-    /** A change of a report by an admin needs an active account. The workspace of the report can be inactive. */
+    /** An admin needs an active account to resolve or reopen a report. The workspace of the report can be inactive. */
     void holdAdminOf(UUID report, long accountId) {
         workspaceLocks.holdForErasure(
                 feedback.findWorkspaceOfReport(report).map(List::of).orElse(List.of()));
         holdAdmin(accountId);
     }
 
-    /** A change by an admin needs an active account. */
+    /** An admin needs an active account to change the destinations. */
     void holdAdmin(long accountId) {
         if (!accounts.holdActiveAccount(accountId))
             throw new AccessDeniedException("The acting account is no longer active");

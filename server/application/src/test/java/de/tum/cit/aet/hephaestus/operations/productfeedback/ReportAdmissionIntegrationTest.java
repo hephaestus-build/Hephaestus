@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -29,11 +31,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * What a report, a sharing choice and a change by an admin need, and how they take turns with an erasure and a workspace
- * purge.
+ * What it needs to send a report, to change a sharing choice, to resolve or reopen a report and to change the
+ * destinations, and how these and the admission of a draft take turns with an erasure and a workspace purge.
  */
 class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
     private static final String SEND_HOLDS_THE_QUOTA = "product-feedback-submit";
@@ -58,6 +61,15 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
     @Autowired
     private FeedbackAccountErasureAdapter accountStep;
+
+    @Autowired
+    private FeedbackWorkspacePurgeAdapter workspaceStep;
+
+    @Autowired
+    private ProductFeedbackDraftCalls drafts;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private ProductFeedbackDestinationRepository destinations;
@@ -286,6 +298,30 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(met.secondWaited()).isTrue();
         assertThat(met.second()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(left()).isEqualTo(NOTHING);
+    }
+
+    /**
+     * The transaction of the purge step then takes the destinations, so the two stop each other if the waiting draft
+     * holds them. It stands for a purge that waits for an admin whose change waits for the destinations.
+     */
+    @Test
+    void shouldNotHoldTheDestinationsWhileADraftWaitsForAReportThatAPurgeHolds() {
+        Workspace workspace = workspaceOfAuthor();
+        UUID report = send(workspace, false);
+        Supplier<Boolean> purgeThenDestinations = () -> transactions.execute(status -> {
+            workspaceStep.deleteWorkspaceData(workspace.getId());
+            return destinations
+                    .findForUpdate(ProductFeedbackDestination.SINGLETON)
+                    .isPresent();
+        });
+
+        var met = meetings.meet(
+                Tx.stopping(purgeThenDestinations, REMOVAL_HOLDS_THE_FILINGS),
+                Tx.running(() -> transactions.execute(status -> drafts.admitCall(report, 1, 1))));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isTrue();
+        assertThat(met.second()).isEqualTo(Admission.INELIGIBLE);
     }
 
     /** An admin can triage only a report that does not go to GitHub. */

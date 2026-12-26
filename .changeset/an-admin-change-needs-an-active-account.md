@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A change by an instance admin to a report from **Send feedback**, or to the GitHub destinations of these reports, needs an active account.
+An instance admin needs an active account to resolve or reopen a report from **Send feedback**, or to change the GitHub destinations of these reports.
