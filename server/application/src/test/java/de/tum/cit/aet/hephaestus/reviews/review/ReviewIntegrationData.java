@@ -4,12 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -103,6 +102,7 @@ public class ReviewIntegrationData {
                 .id(UUID.randomUUID())
                 .workspaceId(target.workspace().getId())
                 .itemId(target.item().getId())
+                .itemKind(target.item().getKind().value())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
@@ -155,8 +155,7 @@ public class ReviewIntegrationData {
     private Scenario scenario(ItemKind kind, PracticeDefinition definition, long sourceId, String practiceSlug) {
         var workspace = WorkspaceTestFixtures.activeWorkspace("s5-" + UUID.randomUUID());
         workspace.getFeatures().setPracticesEnabled(true);
-        workspaces.saveAndFlush(workspace);
-        PracticeSettingsFixtures.row(jdbcTemplate, workspace.getId());
+        WorkspaceTestFixtures.saveWithSettings(workspaces, jdbcTemplate, workspace);
         var account = accounts.saveAndFlush(new Account("S5 developer"));
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));
@@ -420,6 +419,7 @@ public class ReviewIntegrationData {
                 .lineageSetupId(setup)
                 .workspaceId(s.workspace().getId())
                 .itemId(s.item().getId())
+                .itemKind(s.item().getKind().value())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
@@ -470,6 +470,8 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(s.practice().getId())
                 .itemId(s.item().getId())
+                .itemKind(s.item().getKind().value())
+                .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
                 .detail(
@@ -484,6 +486,8 @@ public class ReviewIntegrationData {
                 .practiceId(s.practice().getId())
                 .practiceVersionId(s.practice().getCurrentVersion().getId())
                 .itemId(s.item().getId())
+                .itemKind(s.item().getKind().value())
+                .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .developerId(person)
                 .lineageSetupId(setup)
@@ -541,6 +545,7 @@ public class ReviewIntegrationData {
                 .lineageSetupId(setup)
                 .workspaceId(s.workspace().getId())
                 .itemId(s.item().getId())
+                .itemKind(s.item().getKind().value())
                 .kind(ReviewKind.ITEM)
                 .origin(requester == null ? ReviewOrigin.EVENT : ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
@@ -568,6 +573,8 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(s.practice().getId())
                 .itemId(s.item().getId())
+                .itemKind(s.item().getKind().value())
+                .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
                 .detail(json.createObjectNode().put("developerId", subject))
@@ -611,6 +618,8 @@ public class ReviewIntegrationData {
                     .reviewId(review.getId())
                     .practiceId(practice.getId())
                     .itemId(s.item().getId())
+                    .itemKind(s.item().getKind().value())
+                    .itemPath(s.item().getPath())
                     .itemVersion(review.getItemVersion())
                     .state(ReviewItemState.LISTED)
                     .detail(json.createObjectNode().put("developerId", subject))
@@ -710,6 +719,8 @@ public class ReviewIntegrationData {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .itemId(s.item().getId())
+                .itemKind(s.item().getKind().value())
+                .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.WITHHELD)
                 .reason("OCCASION_EVIDENCE_UNAVAILABLE")

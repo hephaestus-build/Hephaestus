@@ -249,6 +249,9 @@ jobs:
           kubectl -n hephaestus logs -l app.kubernetes.io/component=postgresql --all-containers --tail=200 --prefix || true
           kubectl -n hephaestus logs -l app.kubernetes.io/component=server --tail=300 --prefix || true
           kubectl -n hephaestus get jobs,cronjobs -o wide || true
+          # A Pod that is gone left no log. The events name the node that the scheduler gave it.
+          kubectl -n hephaestus describe jobs || true
+          kubectl -n hephaestus get events --sort-by=.lastTimestamp || true
           kubectl -n hephaestus logs -l app.kubernetes.io/component=postgresql-backup --tail=200 --prefix || true
           kubectl -n hephaestus-sandboxes get pods,jobs -o wide || true
           kubectl -n hephaestus-sandboxes get sandboxtemplates,sandboxwarmpools,sandboxclaims,sandboxes -o wide || true

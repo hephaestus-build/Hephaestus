@@ -106,9 +106,13 @@ public class WorkspaceScopedTables {
             // Instance-scoped OAuth login providers (sign-in options); shared across all
             // workspaces
             "login_provider",
+            // The public origin and the hold apply to all providers and workspaces.
+            "connection_public_address",
             // Singleton instance-wide operator settings (silent-mode brake); no tenant
             // dimension exists
             "instance_settings",
+            // Whether workspaces of this instance may publish their activity page; one row for the instance
+            "public_activity_policy",
             // How far the next webhook redelivery run reads back in the delivery list of the instance's one GitHub
             // App; no tenant dimension exists
             "github_webhook_redelivery_position",
@@ -124,7 +128,6 @@ public class WorkspaceScopedTables {
             "notification_subscription",
             // Instance LLM-config catalog — app_admin-owned, curated, shared across all
             // workspaces
-            "llm_budget",
             "llm_connection",
             // Instance-curated models behind a catalog connection; global, not
             // tenant-scoped
@@ -136,12 +139,10 @@ public class WorkspaceScopedTables {
             "llm_call_pool",
             "llm_call_permit",
             // Product feedback goes to the instance's own repositories (ADR 0073): the destination singleton, each
-            // report's filing (deleted with its product_feedback row), account-owned sharing choices, and locators
-            // left after erasure
+            // report's filing (deleted with its product_feedback row) and account-owned sharing choices
             "product_feedback_destination",
             "product_feedback_filing",
             "product_feedback_consent",
-            "product_feedback_cleanup",
             // llm_model_workspace_grant is deliberately absent: it carries a workspace_id,
             // so the
             // inspector watches it and its cross-tenant admin reads opt out per method

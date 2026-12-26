@@ -2,13 +2,16 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Frozen;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,10 +39,12 @@ class PersonDataDelivery {
     private final PersonDataService personData;
     private final PersonDataScopeResolver scopes;
     private final PersonDataRegistry registry;
+    private final ExportRunner exports;
     private final PersonDataRequestRepository requests;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
+    private final Removals removals;
     private final AuthEventLogger audit;
 
     /** A delivery as its person's list shows it. */
@@ -110,12 +115,7 @@ class PersonDataDelivery {
         var current = currentScope(frozenScope, accountId).orElse(null);
         if (current == null) return Optional.empty();
         var frozen = personData.selections(r);
-        var bundle = mapper.createObjectNode();
-        bundle.put("schemaVersion", "1.0");
-        bundle.put("generatedAt", Instant.now().toString());
-        bundle.put("deliveredAt", Objects.requireNonNull(r.getDeliveredAt()).toString());
-        bundle.set("scope", mapper.valueToTree(frozenScope));
-        var stores = bundle.putObject("stores");
+        var visible = new HashMap<>(frozen);
         for (var store : registry.stores()) {
             // A store that the preview did not freeze shows nothing: its rows may all be newer than the preview.
             var keys = frozen.getOrDefault(store.store(), new PersonDataSelection(List.of()));
@@ -123,9 +123,10 @@ class PersonDataDelivery {
                     Set.copyOf(store.select(current).rows());
             var selection = new PersonDataSelection(
                     keys.rows().stream().filter(stillSelected::contains).toList(), keys.externalDeliveryRevision());
-            stores.set(store.store(), mapper.valueToTree(store.export(selection, frozenScope)));
+            visible.put(store.store(), selection);
         }
-        return Optional.of(mapper.writeValueAsBytes(bundle));
+        var file = exports.render(new Frozen(frozenScope, visible), Objects.requireNonNull(r.getDeliveredAt()));
+        return Optional.of(mapper.writeValueAsBytes(file));
     }
 
     /**
@@ -145,8 +146,8 @@ class PersonDataDelivery {
     }
 
     private boolean active(long accountId) {
-        return Boolean.TRUE.equals(
-                jdbc
+        return removals.removedAccounts(List.of(accountId)).isEmpty()
+                && Boolean.TRUE.equals(jdbc
                         .query(
                                 "SELECT status='ACTIVE' FROM account WHERE id=?",
                                 (rs, row) -> rs.getBoolean(1),

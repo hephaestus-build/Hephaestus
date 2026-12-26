@@ -162,7 +162,7 @@ Option 4.
 14. **Speed has measured targets.**
     - Acknowledgement: the question shows as stored, with its state, within 1 second.
     - First useful output: the first visible unit of the answer within 10 seconds at p95 for a warm turn. A queued state is measured on its own and does not count.
-    - Stop settles within its deadline ([ADR 0120](0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 9).
+    - Stop settles within its deadline ([ADR 0120](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0120-a-conversation-thread-has-one-inbox-and-runs-one-turn-at-a-time.md) decision 9).
     - The server measures queue wait, first visible unit, final reply and Stop, split by cold and warm start and by background load.
     - These are targets, not a promise to the person. A p95 above target opens a performance issue.
 15. **The first conversation answers a real question first.**

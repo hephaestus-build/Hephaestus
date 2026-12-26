@@ -2,12 +2,8 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings;
-import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -16,17 +12,14 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -141,9 +134,6 @@ public class Workspace {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant suspendedByAdminAt;
 
-    @Setter(AccessLevel.NONE)
-    private @Nullable Instant suspendedByProviderAt;
-
     /** When GitHub reported the uninstall of the installation that the workspace used. It holds the workspace paused. */
     @Setter(AccessLevel.NONE)
     private @Nullable Instant closingAt;
@@ -187,15 +177,6 @@ public class Workspace {
     @Column(name = "personal_account_id", unique = true, updatable = false)
     @Setter(AccessLevel.NONE)
     private @Nullable Long personalAccountId;
-
-    // Repository Monitoring
-
-    @OneToMany(
-            mappedBy = "workspace",
-            cascade = {CascadeType.PERSIST, CascadeType.REMOVE},
-            orphanRemoval = true)
-    @ToString.Exclude
-    private Set<RepositoryToMonitor> repositoriesToMonitor = new HashSet<>();
 
     // Git Provider Account
 
@@ -245,86 +226,22 @@ public class Workspace {
     @Valid
     private WorkspaceFeatures features = new WorkspaceFeatures();
 
-    // AI configuration
-
-    // Only instance admins set the cap on instance-funded spend. Null with an origin is no limit; null without one is
-    // no choice yet.
-    @Column(name = "monthly_llm_budget_usd", precision = 10, scale = 2)
-    @Setter(AccessLevel.NONE)
-    private @Nullable BigDecimal monthlyLlmBudgetUsd;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "monthly_llm_budget_unlimited_origin", length = 16)
-    @Setter(AccessLevel.NONE)
-    private @Nullable LlmBudgetOrigin monthlyLlmBudgetUnlimitedOrigin;
-
-    // Workspace admins control own-provider spend; its cap is separate from the instance-funded cap.
-    @Column(name = "monthly_byo_llm_budget_usd", precision = 10, scale = 2)
-    @Setter(AccessLevel.NONE)
-    private @Nullable BigDecimal monthlyByoLlmBudgetUsd;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "monthly_byo_llm_budget_unlimited_origin", length = 16)
-    @Setter(AccessLevel.NONE)
-    private @Nullable LlmBudgetOrigin monthlyByoLlmBudgetUnlimitedOrigin;
-
-    @Embedded
-    @Valid
-    private PracticeReviewSettings reviewSettings = new PracticeReviewSettings();
-
-    /**
-     * Null-safe accessor: Hibernate sets the embeddable to {@code null} when every column is null.
-     */
-    public PracticeReviewSettings getReviewSettings() {
-        if (reviewSettings == null) {
-            reviewSettings = new PracticeReviewSettings();
-        }
-        return reviewSettings;
-    }
-
     public boolean isPersonal() {
         return kind == WorkspaceKind.PERSONAL;
     }
 
-    /**
-     * The one way to build a team workspace: active, with public activity off until an admin turns it on, and with the
-     * instance's default shared-model budget. Without a default, nobody has chosen that budget yet. The budget of the
-     * workspace's own provider always starts without a choice: its admins choose it.
-     */
-    public static Workspace create(
-            String slug,
-            String displayName,
-            String accountLogin,
-            AccountType accountType,
-            NewWorkspaceBudget sharedModelBudget) {
+    /** Builds an active team workspace. Public activity stays off until an admin turns it on. */
+    public static Workspace create(String slug, String displayName, String accountLogin, AccountType accountType) {
         var workspace = new Workspace();
         workspace.workspaceSlug = slug;
         workspace.displayName = displayName;
         workspace.publicActivityEnabled = false;
         workspace.accountLogin = accountLogin;
         workspace.accountType = accountType;
-        if (sharedModelBudget.isSet()) {
-            workspace.chooseInstanceLlmBudget(sharedModelBudget.amountUsd());
-        }
         return workspace;
     }
 
-    /**
-     * A person's choice for the shared-model budget: a monthly amount in USD, zero pausing paid calls, or no limit when
-     * {@code amountUsd} is null.
-     */
-    public void chooseInstanceLlmBudget(@Nullable BigDecimal amountUsd) {
-        monthlyLlmBudgetUsd = amountUsd;
-        monthlyLlmBudgetUnlimitedOrigin = amountUsd == null ? LlmBudgetOrigin.ADMIN : null;
-    }
-
-    /** {@link #chooseInstanceLlmBudget} for the budget of the workspace's own provider. */
-    public void chooseOwnProviderLlmBudget(@Nullable BigDecimal amountUsd) {
-        monthlyByoLlmBudgetUsd = amountUsd;
-        monthlyByoLlmBudgetUnlimitedOrigin = amountUsd == null ? LlmBudgetOrigin.ADMIN : null;
-    }
-
-    /** Records the admin pause even if the provider already paused the workspace. Returns whether status changed. */
+    /** Records the admin pause, also of a closed workspace. Returns whether status changed. */
     public boolean suspend() {
         boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
         if (suspendedByAdminAt == null) suspendedByAdminAt = Instant.now();
@@ -342,25 +259,8 @@ public class Workspace {
             throw new WorkspaceResumeBlockedException(
                     "The GitHub App was uninstalled. Install it again on the same GitHub organization or personal account to reopen this workspace.");
         }
-        if (suspendedByProviderAt != null) {
-            throw new WorkspaceResumeBlockedException(
-                    "The provider still suspends this workspace. Resume the installation at the provider first.");
-        }
         suspendedByAdminAt = null;
         return moveTo(WorkspaceStatus.ACTIVE, "resume");
-    }
-
-    /** A provider cannot release an admin pause, or lose its own pause when the admin acts. */
-    public boolean suspendByProvider() {
-        boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
-        if (suspendedByProviderAt == null) suspendedByProviderAt = Instant.now();
-        return changed;
-    }
-
-    public boolean resumeByProvider() {
-        if (suspendedByProviderAt == null) return false;
-        suspendedByProviderAt = null;
-        return activateIfUnpaused();
     }
 
     /** The uninstall of the installation in use pauses the workspace until it is installed again. Returns whether status changed. */
@@ -371,14 +271,14 @@ public class Workspace {
     }
 
     /**
-     * A new installation on the same account ends the closing. An admin or provider pause stays. Returns whether the
-     * workspace was closed.
+     * A new installation on the same account ends the closing. An admin pause stays. Returns whether the workspace
+     * was closed.
      */
     public boolean reopen() {
         if (closingAt == null) return false;
         closingAt = null;
         eraseAfter = null;
-        activateIfUnpaused();
+        if (suspendedByAdminAt == null) moveTo(WorkspaceStatus.ACTIVE, "resume");
         return true;
     }
 
@@ -425,8 +325,8 @@ public class Workspace {
     }
 
     /**
-     * An owner deletes the workspace. The admin pause closes it until the purge: neither {@link #resume} nor the provider
-     * ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
+     * An owner deletes the workspace. The admin pause closes it until the purge: neither {@link #resume} nor a new
+     * installation ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
      * deletion keeps the first time, so the overdue gauge measures the whole wait. Returns whether this call set the time.
      */
     boolean requestDeletion(Instant now) {
@@ -441,17 +341,9 @@ public class Workspace {
         return status != WorkspaceStatus.PURGED && deletionRequestedAt != null && deletionRequestedAt.isBefore(time);
     }
 
-    private boolean activateIfUnpaused() {
-        return suspendedByAdminAt == null
-                && suspendedByProviderAt == null
-                && closingAt == null
-                && moveTo(WorkspaceStatus.ACTIVE, "resume");
-    }
-
     /** Only {@link WorkspaceLifecycleService#purgeWorkspace}, which first runs every purge contributor, purges. */
     boolean markPurged() {
         suspendedByAdminAt = null;
-        suspendedByProviderAt = null;
         closingAt = null;
         eraseAfter = null;
         deletionRequestedAt = null;

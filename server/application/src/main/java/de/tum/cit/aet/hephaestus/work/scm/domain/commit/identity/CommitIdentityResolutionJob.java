@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityR
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -413,19 +413,10 @@ public class CommitIdentityResolutionJob {
         try {
             boolean erased = answer instanceof Answer.NoAccount
                     && erasure.erasedAddress(repository.getProviderId(), Objects.requireNonNull(email.getEmail()));
-            Answer settled = erased ? new Answer.Erased() : answer;
-            if (settled instanceof Answer.Erased) {
-                // The commit of the question goes last, with the answer: a stop before it asks the provider again.
-                int cleared = erasure.removeEmailExcept(
-                        repository.getProviderId(), Objects.requireNonNull(email.getEmail()), email.getCommitId());
-                meterRegistry.counter(ScmMetrics.COMMIT_IDENTITY_LINK_CHANGES).increment(cleared);
+            result = settle(repository, email, erased ? new Answer.Erased() : answer);
+            if (result.equals(CommitIdentityResolutionService.PERSON_ERASED)) {
+                result = settle(repository, email, new Answer.Erased());
             }
-            result = service.apply(
-                    email.getId(),
-                    repository.getRepositoryId(),
-                    repository.getProviderId(),
-                    Objects.requireNonNull(email.getEmail()),
-                    settled);
         } catch (RuntimeException exception) {
             log.warn(
                     "Commit identity correction failed: resolutionId={}, cause={}",
@@ -437,6 +428,22 @@ public class CommitIdentityResolutionJob {
                     : new CommitIdentityResolutionService.Result("retry", 0);
         }
         count(result);
+    }
+
+    private CommitIdentityResolutionService.Result settle(
+            PendingRepository repository, PendingEmail email, Answer answer) {
+        if (answer instanceof Answer.Erased) {
+            // The commit of the question goes last, with the answer: a stop before it asks the provider again.
+            int cleared = erasure.removeEmailExcept(
+                    repository.getProviderId(), Objects.requireNonNull(email.getEmail()), email.getCommitId());
+            meterRegistry.counter(ScmMetrics.COMMIT_IDENTITY_LINK_CHANGES).increment(cleared);
+        }
+        return service.apply(
+                email.getId(),
+                repository.getRepositoryId(),
+                repository.getProviderId(),
+                Objects.requireNonNull(email.getEmail()),
+                answer);
     }
 
     private void miss(PendingEmail email) {

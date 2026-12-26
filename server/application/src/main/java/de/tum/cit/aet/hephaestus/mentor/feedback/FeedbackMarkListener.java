@@ -7,10 +7,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -42,7 +42,7 @@ public class FeedbackMarkListener {
     public void marked(ResultMarkChanged mark) {
         if (mark.kind() != ResultMarkKind.INCORRECT) return;
         var ids = basis.findByWorkspaceIdAndResultId(mark.workspaceId(), mark.resultId()).stream()
-                .map(FeedbackBasis::getFeedbackId)
+                .map(TextSource::getFeedbackId)
                 .distinct()
                 .sorted(Comparator.comparing(UUID::toString))
                 .toList();
@@ -132,7 +132,7 @@ public class FeedbackMarkListener {
         boolean correction = children.stream()
                 .anyMatch(copy ->
                         copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED);
-        var send = sendQueue.current(workspaceId, id);
+        var send = sendQueue.holdCurrent(workspaceId, id);
         boolean sendDone = send.isEmpty() || send.get().getState() == FeedbackSendState.DONE;
         if (!correction) {
             // The end of a send that runs restores the copies, and so does the end of a check that settles a write.

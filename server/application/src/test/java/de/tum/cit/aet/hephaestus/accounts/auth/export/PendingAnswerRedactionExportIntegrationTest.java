@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
@@ -12,8 +10,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -66,10 +66,10 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
     private PracticeModelTestFixtures modelFixtures;
 
     @Autowired
-    private AccountFeedbackExport feedbackExport;
+    private FeedbackExportAdapter feedbackExport;
 
     @Autowired
-    private AccountConversationExport conversations;
+    private ConversationExportAdapter conversations;
 
     @Autowired
     private PendingAnswerRedactions pendingAnswers;
@@ -138,6 +138,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         message(conversation, third, "USER", "Thanks.");
         message(conversation, third, "ANSWER", "You are welcome.");
 
+        assertThat(texts(teammate)).contains(DERIVED, "Do the same as for the release images.", "You are welcome.");
         failed(admit(erased));
 
         assertThat(texts(teammate))
@@ -400,7 +401,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
             ownerScope.ofJob(account);
             return conversations.messages(account).stream()
-                    .map(AccountConversationExport.Message::text)
+                    .map(ConversationExportAdapter.Message::text)
                     .toList();
         }));
     }
@@ -513,7 +514,7 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
     private void readBy(UUID reader, UUID source) {
         UUID basis = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                "INSERT INTO text_source (basis_id, entry_id, source_kind, source_revision, workspace_id)"
                         + " VALUES (?, ?, 'ENTRY', 0, ?)",
                 basis,
                 source,
@@ -566,18 +567,20 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
     private UUID delivered(Result result, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at) VALUES (?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                        + "created_at,delivered_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 teammate,
                 body,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),

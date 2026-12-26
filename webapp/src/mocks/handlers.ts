@@ -21,6 +21,7 @@ import type {
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
+	WorkspaceSetup,
 } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 
@@ -128,6 +129,9 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card", notFound),
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
+	),
+	http.get("*/workspaces/:workspaceSlug/setup", () =>
+		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),
 	// The account's AI choice: unanswered by default, so no story or test inherits an answer.
 	http.get("*/user/ai-choice", () =>

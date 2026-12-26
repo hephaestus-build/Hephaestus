@@ -10,12 +10,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
@@ -45,6 +48,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -52,6 +56,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
@@ -64,14 +70,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository;
-import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -145,6 +152,18 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ActiveGitLabStops gitLabStops;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private ConnectionLocks connectionLocks;
+
+    @Autowired
+    private ActiveConnections sourceConnections;
+
+    @Autowired
+    private RepositoryMonitorCommands repositoryMonitors;
 
     @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
@@ -384,6 +403,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
                         "person_data_external_removal", // The same applies to a mentor post.
+                        "review_settings", // The scope modes stay with the workspace and name no person.
+                        "feedback_settings", // It stays with the row of the workspace and names no person.
                         "practice_settings", // It stays with the row of the workspace and names no person.
                         "restore_target_read", // A restore records which provider targets it checked.
                         "support_share"); // The recipient record stays until the share expires.
@@ -450,6 +471,75 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(stoppedBy(owner, removed)).isEmpty();
         assertThat(stoppedBy(owner, kept)).containsExactly(7001L);
+    }
+
+    @Test
+    void shouldLeaveNoStopWhenAPurgeAndAStopMeet() {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        Workspace stoppedFirst = createGitLabWorkspaceWithData("stop-then-purge");
+        var purgeWaits = meetings.meet(
+                Tx.stopping(() -> stopProject(stoppedFirst), "INSERT INTO stopped_repository"),
+                Tx.running(() -> workspaceLifecycleService.purgeWorkspace(stoppedFirst.getWorkspaceSlug())));
+
+        assertThat(purgeWaits.secondWaited()).isTrue();
+        assertThat(purgeWaits.first()).isTrue();
+        assertThat(stoppedBy(owner, stoppedFirst)).isEmpty();
+
+        // The purge has already deleted the stops, so a stop that did not wait would stay.
+        Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-stop");
+        var stopWaits = meetings.meet(
+                Tx.stopping(
+                        () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
+                        "delete from stopped_repository sr1_0 where"),
+                Tx.running(() -> stopProject(purgedFirst)));
+
+        assertThat(stopWaits.secondWaited()).isTrue();
+        assertThat(stopWaits.second()).isFalse();
+        assertThat(stoppedBy(owner, purgedFirst)).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveNoFollowedRepositoryWhenAPurgeAndASyncMeet() {
+        Workspace syncedFirst = createGitLabWorkspaceWithData("sync-then-purge");
+        var purgeWaits = meetings.meet(
+                Tx.stopping(() -> followAsASyncDoes(syncedFirst), "insert into repository_to_monitor"),
+                Tx.running(() -> workspaceLifecycleService.purgeWorkspace(syncedFirst.getWorkspaceSlug())));
+
+        assertThat(purgeWaits.secondWaited()).isTrue();
+        assertThat(purgeWaits.first()).isTrue();
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(syncedFirst.getId()))
+                .isEmpty();
+
+        Workspace purgedFirst = createGitLabWorkspaceWithData("purge-then-sync");
+        var syncWaits = meetings.meet(
+                Tx.stopping(
+                        () -> workspaceLifecycleService.purgeWorkspace(purgedFirst.getWorkspaceSlug()),
+                        "delete from stopped_repository sr1_0 where"),
+                Tx.running(() -> followAsASyncDoes(purgedFirst)));
+
+        // A sync does not wait for a purge that holds the workspace. It gives up and follows nothing.
+        assertThat(syncWaits.secondWaited()).isFalse();
+        assertThat(syncWaits.second()).isFalse();
+        assertThat(repositoryToMonitorRepository.findByWorkspaceId(purgedFirst.getId()))
+                .isEmpty();
+    }
+
+    private boolean stopProject(Workspace workspace) {
+        return gitLabStops.stop(workspace.getId(), 7001L, UUID.randomUUID());
+    }
+
+    /** Discovery shares the connection, reads what is stopped, and follows a project that is new. */
+    private boolean followAsASyncDoes(Workspace workspace) {
+        long workspaceId = workspace.getId();
+        return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
+            var source = sourceConnections.findActive(workspaceId, IntegrationKind.GITLAB);
+            if (source.isEmpty()
+                    || !connectionLocks.tryShare(workspaceId, source.get().fencingToken())) return false;
+            assertThat(gitLabStops.find(workspaceId).orElseThrow().excludes(7002L))
+                    .isFalse();
+            repositoryMonitors.add(workspaceId, "my-group/new-project", 7002L);
+            return true;
+        }));
     }
 
     private static List<@Nullable Long> stoppedBy(JdbcTemplate owner, Workspace workspace) {
@@ -886,7 +976,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer A"));
             UUID basis = UUID.randomUUID();
             jdbcTemplate.update(
-                    "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                    "INSERT INTO text_source (basis_id, entry_id, source_kind, source_revision, workspace_id)"
                             + " VALUES (?, ?, 'ENTRY', 0, ?)",
                     basis,
                     question.getId(),
@@ -900,7 +990,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(conversationEntryRepository.findById(question.getId())).isEmpty();
             assertThat(conversationEntryRepository.findById(answer.getId())).isEmpty();
             assertThat(jdbcTemplate.queryForList(
-                            "SELECT source_id FROM basis_edge WHERE basis_id = ?", UUID.class, basis))
+                            "SELECT entry_id FROM text_source WHERE basis_id = ?", UUID.class, basis))
                     .isEmpty();
         }
     }
@@ -1105,7 +1195,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         private List<@Nullable UUID> boundFeedbackIds(DerivedConversation derived) {
             return jdbcTemplate.queryForList(
-                    "SELECT feedback_id FROM feedback_basis WHERE feedback_id IN (?, ?)",
+                    "SELECT feedback_id FROM text_source WHERE feedback_id IN (?, ?)",
                     UUID.class,
                     derived.preparedId(),
                     derived.deliveredId());

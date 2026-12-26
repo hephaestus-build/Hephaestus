@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -10,9 +11,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -60,7 +61,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
     private SlackChannelConsentEventRepository events;
 
     @Mock
-    private SlackConnections connections;
+    private MessageTeams connections;
 
     private SlackJoinAdapter adapter;
 
@@ -74,7 +75,7 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         lenient()
                 .when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL))
                 .thenReturn(Optional.of(channel));
-        lenient().when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
+        lenient().when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(messageTeam("T1", null)));
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackJoinAdapter(
                 beans.getBeanProvider(SlackMessageService.class), channels, events, connections, workspaces, mapper);
@@ -205,7 +206,8 @@ class SlackJoinAdapterTest extends BaseUnitTest {
                 mapper.valueToTree(new SlackChannelJoin(CHANNEL, "T1", 11L, 0L)),
                 null,
                 null,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                false);
     }
 
     private void lookup(SlackMessageService.ConversationLookup answer) {
@@ -328,9 +330,9 @@ class SlackJoinAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldEndTheJoinUnprovenWithoutAReadWhenTheWorkspaceHasNoSlackForItsTeam() {
-        when(connections.findActiveTeamId(WORKSPACE))
+        when(connections.findActive(WORKSPACE))
                 .thenReturn(Optional.empty())
-                .thenReturn(Optional.of("T2"));
+                .thenReturn(Optional.of(messageTeam("T2", null)));
         assertThat(adapter.check(restoreCheck()))
                 .isEqualTo(new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name()));
         assertThat(adapter.check(restoreCheck()))

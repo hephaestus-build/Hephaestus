@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -45,7 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
-    private WorkspaceClosing closing;
+    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private ClosedWorkspaces closed;
@@ -54,7 +54,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     private AccountContactQuery contacts;
 
     @Autowired
-    private AccountDirectory accounts;
+    private People accounts;
 
     @Autowired
     private AccountMembershipQuery memberships;
@@ -103,7 +103,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         workspaceMembershipService.createMembership(workspace, accountId(admin), WorkspaceRole.ADMIN);
         verified(accountId(owner));
         verified(accountId(admin));
-        transactionTemplate.executeWithoutResult(status -> closing.close(workspace.getId()));
+        transactionTemplate.executeWithoutResult(status -> accountWorkspaces.close(workspace.getId()));
 
         pass();
         pass();
@@ -150,7 +150,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         Workspace workspace =
                 createWorkspace("decided-notice", "Decided notice", "decided-notice", AccountType.ORG, owner);
         verified(accountId(owner));
-        transactionTemplate.executeWithoutResult(status -> closing.close(workspace.getId()));
+        transactionTemplate.executeWithoutResult(status -> accountWorkspaces.close(workspace.getId()));
         jdbc.update("UPDATE workspace SET erase_after = now() + interval '30 days' WHERE id = ?", workspace.getId());
 
         pass();
@@ -164,7 +164,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         Workspace workspace =
                 createWorkspace("deleted-notice", "Deleted notice", "deleted-notice", AccountType.ORG, owner);
         verified(accountId(owner));
-        transactionTemplate.executeWithoutResult(status -> closing.close(workspace.getId()));
+        transactionTemplate.executeWithoutResult(status -> accountWorkspaces.close(workspace.getId()));
         jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", workspace.getId());
 
         pass();

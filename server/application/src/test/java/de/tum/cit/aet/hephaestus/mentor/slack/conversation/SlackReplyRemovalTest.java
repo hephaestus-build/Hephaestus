@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -22,16 +23,19 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies.Removal;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.History;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Matches;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
+import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -75,30 +79,34 @@ class SlackReplyRemovalTest extends BaseUnitTest {
     private final ErasureReplyRecord erasures = mock(ErasureReplyRecord.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
-    private SlackPostAdapter adapter(Map<String, Object> slack) {
+    private SlackMessageAdapter adapter(Map<String, Object> slack) {
         var beans = new StaticListableBeanFactory(slack);
         var replies = mock(ConversationSlackReplies.class);
         when(replies.payload(any()))
                 .thenAnswer(invocation -> mapper.treeToValue(
                         invocation.<JsonNode>getArgument(0), ConversationSlackReplies.Payload.class));
-        return new SlackPostAdapter(
-                beans.getBeanProvider(SlackMessageService.class),
-                replies,
-                mock(ConversationSlackMessages.class),
-                mock(ConversationTurnCompletion.class),
-                mock(ModelLinkHosts.class),
-                mapper,
-                mock(WorkspaceSummaryQuery.class),
-                EgressGuards.open(),
-                new SlackReplyRemoval(
-                        beans.getBeanProvider(SlackReplyDeletion.class),
+        return new SlackMessageContent(
                         beans.getBeanProvider(SlackMessageService.class),
-                        connections,
-                        erasures,
-                        meters));
+                        replies,
+                        mock(ConversationSlackMessages.class),
+                        mock(ConversationTurnCompletion.class),
+                        mock(ModelLinkHosts.class),
+                        mapper,
+                        mock(WorkspaceSummaryQuery.class),
+                        EgressGuards.open(),
+                        new SlackReplyRemoval(
+                                beans.getBeanProvider(SlackReplyDeletion.class),
+                                beans.getBeanProvider(SlackMessageService.class),
+                                connections,
+                                erasures,
+                                meters),
+                        beans.getBeanProvider(SlackOnboardingService.class),
+                        mock(MessageTeams.class),
+                        mock(SlackChannelActivation.class))
+                .adapter(ActionKind.SLACK_POST);
     }
 
-    private SlackPostAdapter adapter() {
+    private SlackMessageAdapter adapter() {
         return adapter(Map.of("deletion", port, "slack", client));
     }
 
@@ -111,11 +119,11 @@ class SlackReplyRemovalTest extends BaseUnitTest {
         return mapper.valueToTree(new ConversationSlackReplies.Payload(QUESTION, null, null, null, FROZEN));
     }
 
-    private ActionResult attempt(SlackPostAdapter adapter, @Nullable String ts) {
+    private ActionResult attempt(SlackMessageAdapter adapter, @Nullable String ts) {
         return attempt(adapter, payload(ts), 1);
     }
 
-    private ActionResult attempt(SlackPostAdapter adapter, JsonNode payload, int number) {
+    private ActionResult attempt(SlackMessageAdapter adapter, JsonNode payload, int number) {
         return adapter.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 WORKSPACE,

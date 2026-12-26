@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
@@ -115,9 +114,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     List<WorkspaceListData> findListDataByIds(@Param("ids") Collection<Long> ids);
 
-    @Query("SELECT w.reviewSettings.reviewScopePeople FROM Workspace w WHERE w.id = :id")
-    Optional<ReviewScopeMode> findReviewScopePeople(@Param("id") long id);
-
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceIdData(w.id)
         FROM Workspace w
@@ -154,8 +150,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(
             "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
-
-    Optional<Workspace> findByRepositoriesToMonitor_NameWithOwner(String nameWithOwner);
 
     Optional<Workspace> findByOrganizationId(Long organizationId);
 

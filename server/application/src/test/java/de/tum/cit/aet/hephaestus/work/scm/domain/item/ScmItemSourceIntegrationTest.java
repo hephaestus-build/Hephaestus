@@ -33,13 +33,14 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -126,12 +127,11 @@ import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -2178,6 +2178,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(result.getReviewId())
+                .itemKind(item.kind().value())
                 .itemId(item.itemId())
                 .developerId(Objects.requireNonNull(scenario.account().getId()))
                 .destination(FeedbackDestination.ON_WORK)

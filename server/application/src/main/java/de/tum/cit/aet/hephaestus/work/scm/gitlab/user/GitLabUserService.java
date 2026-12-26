@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.user;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -63,7 +63,7 @@ public class GitLabUserService {
 
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
-    private final GitLabInstance gitLabInstance;
+    private final GitLabCalls gitLabInstance;
     private final GitLabSyncProperties gitLabProperties;
     private final ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider;
     private final ObjectProvider<GitLabGraphQlResponseHandler> responseHandler;
@@ -71,7 +71,7 @@ public class GitLabUserService {
     public GitLabUserService(
             UserRepository userRepository,
             ErasedScmPeople erased,
-            GitLabInstance gitLabInstance,
+            GitLabCalls gitLabInstance,
             GitLabSyncProperties gitLabProperties,
             ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider,
             ObjectProvider<GitLabGraphQlResponseHandler> responseHandler) {

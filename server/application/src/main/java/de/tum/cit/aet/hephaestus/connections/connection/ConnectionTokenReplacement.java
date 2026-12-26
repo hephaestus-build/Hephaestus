@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
@@ -44,7 +44,7 @@ public class ConnectionTokenReplacement {
     private final ConnectedRepositories repositories;
     private final WorkspaceLocks workspaces;
     private final WorkspaceAdmins admins;
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
     private final Clock clock;
     private final TransactionTemplate transactions;
 
@@ -55,7 +55,7 @@ public class ConnectionTokenReplacement {
             ConnectedRepositories repositories,
             WorkspaceLocks workspaces,
             WorkspaceAdmins admins,
-            ConfigAuditPort configAudit,
+            AuditLog configAudit,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.connections = connections;

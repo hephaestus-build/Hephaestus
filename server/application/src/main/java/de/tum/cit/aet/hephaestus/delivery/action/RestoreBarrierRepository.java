@@ -52,7 +52,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
      * cannot decode is left to a release that can, and does not hold the lift. For a kind that this build lacks, the
      * decoding test is NULL, not false, so it counts as undecodable explicitly. It locks the rows in id order, as a
      * claim does that moves the actions of an account, so the two never wait for each other in a cycle. The removal of a
-     * Slack reply repeats, although a reply is checked ({@link ActionKind#restoreScopeRule(Wanted)}).
+     * Slack reply repeats, although a reply is checked ({@link ActionKind#restoreScopeRule(Wanted)}). A withdrawn action
+     * can never have written, so it needs no check and ends after the lift.
      */
     @WorkspaceAgnostic("A restore affects the live actions of every workspace")
     @Modifying
@@ -60,7 +61,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
             value = """
             WITH locked AS MATERIALIZED (
               SELECT id, kind IN (:repeat) OR (kind = 'SLACK_POST' AND wanted = 'GONE') AS repeats
-                FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') ORDER BY id FOR UPDATE)
+                FROM agent_action WHERE state IN ('ADMITTED', 'EXECUTING') AND wanted <> 'NOT_SENT'
+               ORDER BY id FOR UPDATE)
             UPDATE agent_action SET restore_barrier_at = :heldSince,
                    restore_outcome = CASE WHEN NOT COALESCE(\s""" + AgentActionRepository.DECODABLE + """
                      , false) THEN 'NOT_DECODED' WHEN locked.repeats THEN 'REPEATS' ELSE 'PENDING' END,
@@ -268,6 +270,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
         UUID getToken();
 
         int getChecks();
+
+        boolean getMayHaveWritten();
     }
 
     /**
@@ -295,7 +299,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
               c.idempotency_key AS "idempotencyKey", c.delivery_key AS "deliveryKey",
               c.payload::text AS "payload", c.readback_ref AS "readbackRef",
               c.native_recipient::text AS "nativeRecipient", c.restore_barrier_at AS "barrierHeldSince",
-              c.check_token AS "token", c.checks AS "checks"
+              c.check_token AS "token", c.checks AS "checks",
+              (c.write_started_at IS NOT NULL OR c.seen = 'UNKNOWN') AS "mayHaveWritten"
             """, nativeQuery = true)
     List<CheckRow> claim(
             @Param("limit") int limit,

@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedReviewQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
@@ -56,7 +57,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -176,6 +176,8 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                                 List.of(note(0, first), note(1, second)), List.of(), null, current.resultId()),
                         null)),
                 true,
+                null,
+                null,
                 null);
 
         var admitted = new AdmittedResultProjectionService.Admitted(rows, Set.of(), anchors);

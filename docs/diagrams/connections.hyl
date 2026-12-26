@@ -1,7 +1,7 @@
 // Connections from the inside: its five parts.
 // Left border: the other modules and the web app. Right border: the providers.
 // The interfaces are in server/application/src/test/resources/architecture/connections-interfaces.tsv.
-// The view leaves out Workspace Setup and Webhook Paths, and the page Connections says so.
+// The view leaves out Webhook Paths, and the page Connections says so.
 umlDiagram(showComponentKeyword = false) {
     // @shared-style
     // Larger circles than the HyLiMo default: a reader must see which end of a contract is which at 836 px.

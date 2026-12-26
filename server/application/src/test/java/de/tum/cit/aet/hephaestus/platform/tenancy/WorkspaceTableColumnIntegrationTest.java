@@ -31,6 +31,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",
+            // From when a review is context for later reviews: one row for the instance, which only an upgrade writes.
+            "review_history",
             // A person's earlier support share: it belongs to the person and its one recipient (ADR 0197).
             "support_share",
             // The Spring Modulith event registry: the library owns its shape, and completed events are deleted.
@@ -50,6 +52,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "workspace_id is NULL only for a curated practice change, which belongs to the instance",
             "product_feedback",
             "workspace_id is NULL only for product feedback sent outside a workspace",
+            "llm_budget",
+            "ck_llm_budget_purse permits only installation and personal budgets without a workspace",
             "llm_usage_event",
             "ck_llm_usage_event_scope allows no workspace for an instance draft, probe or personal conversation");
 

@@ -8,8 +8,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -39,7 +40,10 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
-    private SlackStoredConnections workspaceResolver;
+    private MessageTeams teams;
+
+    @Mock
+    private MessageHistory history;
 
     @Mock
     private SlackChannelConsentService consentService;
@@ -48,8 +52,9 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new SlackChannelLifecycleService(workspaceResolver, consentService);
-        lenient().when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
+        service = new SlackChannelLifecycleService(teams, history, consentService);
+        lenient().when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
+        lenient().when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
     }
 
     @Test
@@ -89,8 +94,7 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void aRemovedApp_takesOnlyTheDeletionOfAChannel() {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.empty());
-        when(workspaceResolver.resolveRemovedWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE));
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.empty());
 
         service.onBotRemoved(TEAM, stringChannelEvent(CHANNEL), EventAttempt.none());
         service.onArchived(TEAM, stringChannelEvent(CHANNEL), EventAttempt.none());
@@ -116,7 +120,8 @@ class SlackChannelLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void unresolvedTeam_isANoOpForEveryEvent() {
-        when(workspaceResolver.resolveWorkspaceId("T-unknown")).thenReturn(Optional.empty());
+        when(teams.findWorkspaceId("T-unknown")).thenReturn(Optional.empty());
+        when(history.findStoredWorkspaceId("T-unknown")).thenReturn(Optional.empty());
         JsonNode event = stringChannelEvent(CHANNEL);
 
         service.onBotRemoved("T-unknown", event, EventAttempt.none());

@@ -16,12 +16,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -288,9 +288,19 @@ public class CompositionSessions {
             ReviewJob job, CompositionPlans.Plan plan, CompositionPlans.Basis basis, Scoped scoped) {
         var state = plan.state();
         PrivateFeedback.stageHistory(state, basis.files());
-        var review = priorReview(job, state);
+        var prior = state.publicReviewed()
+                ? compositionAdmissions.preparedReview(job)
+                : Optional.<CompositionAdmissions.PreparedReview>empty();
+        var review = prior.map(ComposerTurns::review).orElse(null);
+        var sources = PrivateRead.of(
+                state,
+                basis.files(),
+                scoped.request(),
+                prior.map(CompositionAdmissions.PreparedReview::id).orElse(null),
+                mapper);
         String turn = ComposerTurns.privateTurn(
                 basis.files(), basis.captured(), scoped.request(), state, review, scoped.routes(), basis.notReached());
+        toolTrace.recordSources(plan.identity(), scoped.destination(), sources);
         var tools = List.of(
                 new Tool(
                         "check_package",
@@ -517,8 +527,8 @@ public class CompositionSessions {
                 }
                 context = Js.string(mapper.valueToTree(compositionAdmissions.publicFeedbackHistory(identity))
                         .path("publicationContext"));
-                proposal =
-                        new FeedbackPackage(proposal.basisResultIds(), proposal.composition(), true, context, target);
+                proposal = new FeedbackPackage(
+                        proposal.basisResultIds(), proposal.composition(), true, context, target, null);
             }
             if (accepted && proposal.editOf() == null)
                 throw new IllegalArgumentException(
@@ -647,7 +657,8 @@ public class CompositionSessions {
         try {
             var pending = current.state().nothingNew().getOrDefault(destination, List.of());
             var batch = CompositionPackages.withPrivateWithholdings(proposal, destination, pending);
-            var receipt = compositionAdmissions.publishPackage(identity, batch);
+            var receipt = compositionAdmissions.publishPackage(
+                    identity, batch.withSources(toolTrace.sources(identity, destination)));
             // The atomic batch can also contain quiet decisions the server made outside this session: the receipt
             // names only the authored pieces and no digest.
             return new Answered(
@@ -822,15 +833,6 @@ public class CompositionSessions {
             if (destinations.contains(destination)) scopedRoutes.put(practice, List.of(destination));
         });
         return new Scoped(FeedbackDestination.valueOf(destination), scopedRequest, scopedRoutes);
-    }
-
-    /** The review on the work that this or an earlier attempt prepared, which the private feedback follows. */
-    private ReviewOnWork.@Nullable ComposedReview priorReview(ReviewJob job, Admission state) {
-        if (!state.publicReviewed()) return null;
-        return compositionAdmissions
-                .preparedReview(job)
-                .map(ComposerTurns::review)
-                .orElse(null);
     }
 
     private ReviewCompositionTurn reviewTurn(

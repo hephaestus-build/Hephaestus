@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures.groupHook;
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,7 +48,7 @@ import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -172,12 +173,12 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                         resources,
                         new InstanceWebhooksFixture(new PublicApiUrls(
                                 AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))),
-                () -> true,
+                changesWhen(() -> true),
                 Clock.systemUTC());
         registrations = services.registrations;
         cleanups = services.cleanups;
         registrar = services.registrar();
-        dispatcher = services.dispatcher(() -> true, new SimpleMeterRegistry());
+        dispatcher = services.dispatcher(changesWhen(() -> true), new SimpleMeterRegistry());
         transactions = new TransactionTemplate(manager);
     }
 

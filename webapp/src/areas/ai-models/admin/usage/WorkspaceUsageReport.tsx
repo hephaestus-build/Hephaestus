@@ -24,6 +24,7 @@ import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
 import { BudgetPaceAlert } from "./BudgetPaceAlert";
 import { CapIsNotMonthScoped } from "./CapIsNotMonthScoped";
 import { CapMeter, capState } from "./CapMeter";
+import { ExpiredDetailsNote } from "./ExpiredDetailsNote";
 import {
 	type Fx,
 	FxApprox,
@@ -38,6 +39,8 @@ import { usageAlerts } from "./usage-alerts";
 import {
 	budgetUsedPercent,
 	formatMonthLabel,
+	hasBreakdown,
+	hasExpiredDetails,
 	projectBudget,
 	purseCap,
 	pursesOf,
@@ -77,8 +80,8 @@ export function WorkspaceUsageReport({
 	const sharedPaused = isCurrentMonth && shared.paused;
 	const providerState = capState(providerPercent, providerPaused, isCurrentMonth);
 	const sharedState = capState(sharedPercent, sharedPaused, isCurrentMonth);
-	const hasUsage =
-		report.byJobType.length > 0 || report.byDay.length > 0 || sharedSpend > 0 || providerSpend > 0;
+	const hasTables = hasBreakdown(report);
+	const hasUsage = hasTables || sharedSpend > 0 || providerSpend > 0;
 	const purses = pursesOf(report);
 	const usesOwnProvider = purses.includes("OWN_PROVIDER");
 	const providerUnchosen = unchosenState(provider.choice);
@@ -205,10 +208,13 @@ export function WorkspaceUsageReport({
 						</StatTile>
 					)}
 				</div>
+				{hasExpiredDetails(report, purses, isCurrentMonth) && (
+					<ExpiredDetailsNote hasTables={hasTables} />
+				)}
 				{!isCurrentMonth && <CapIsNotMonthScoped subject="cap" />}
 			</Section>
 
-			{hasUsage ? (
+			{hasTables && (
 				<>
 					<Section title="By use">
 						<LlmUsageByJobTypeTable report={report} purses={purses} />
@@ -229,7 +235,8 @@ export function WorkspaceUsageReport({
 						)}
 					</Section>
 				</>
-			) : (
+			)}
+			{!hasUsage && (
 				<Empty variant="outlined">
 					<EmptyHeader>
 						<EmptyMedia variant="icon">

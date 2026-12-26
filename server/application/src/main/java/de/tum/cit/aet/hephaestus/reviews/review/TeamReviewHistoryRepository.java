@@ -26,7 +26,8 @@ interface TeamReviewHistoryRepository extends Repository<Review, UUID> {
             COALESCE(q.sealed_at, q.completed_at, q.created_at) AS "orderedBy"
           FROM review q
           WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.audience_team_id = :teamId
-            AND q.origin <> 'TRIAL'
+            AND q.""" + ReviewRepository.REVIEWED_WORK + """
+
         ) h
         """;
 
@@ -55,7 +56,8 @@ interface TeamReviewHistoryRepository extends Repository<Review, UUID> {
                   q.id AS "reviewId", q.item_version AS "itemVersion", q.created_at AS "requestedAt"
                 FROM review q
                 WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.audience_team_id = :teamId
-                  AND q.item_version IS NOT NULL AND q.origin <> 'TRIAL'
+                  AND q.item_version IS NOT NULL AND q.""" + ReviewRepository.REVIEWED_WORK + """
+
                 ORDER BY q.item_version, q.created_at DESC, q.id DESC
                 """, nativeQuery = true)
     List<VersionReviewRow> findNewestOfEachVersion(

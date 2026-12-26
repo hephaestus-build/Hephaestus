@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -18,12 +18,34 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
-public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UUID> {
+public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID> {
+
+    /** Keep a call's other inputs apart from the citations that decide a piece's order, digest and marks. */
+    @Modifying
+    @Query(value = """
+        INSERT INTO text_source (workspace_id, composed_id, source_kind, read_id, source_revision)
+        SELECT :workspaceId, :piece, 'WORK_ITEM', CAST(:item AS varchar), CAST(:version AS text)
+        UNION ALL
+        SELECT :workspaceId, :piece, 'FEEDBACK', CAST(t.id AS varchar), NULL
+          FROM unnest(CAST(:texts AS uuid[])) AS t(id)
+        UNION ALL
+        SELECT :workspaceId, :piece, 'RESULT', CAST(r.id AS varchar), NULL
+          FROM unnest(CAST(:results AS uuid[])) AS r(id)
+          WHERE NOT EXISTS (SELECT 1 FROM text_source b WHERE b.workspace_id = :workspaceId
+                            AND b.feedback_id = :piece AND b.result_id = r.id)
+        """, nativeQuery = true)
+    void bindComposition(
+            @Param("workspaceId") long workspaceId,
+            @Param("piece") UUID piece,
+            @Param("item") long item,
+            @Param("version") @Nullable String version,
+            @Param("results") UUID[] results,
+            @Param("texts") UUID[] texts);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository$ReadRow(
             b.feedbackId, b.resultId, b.problemId, b.ordinal)
-        FROM FeedbackBasis b WHERE b.workspaceId = :workspaceId AND b.feedbackId IN :feedbackIds
+        FROM TextSource b WHERE b.workspaceId = :workspaceId AND b.feedbackId IN :feedbackIds
         ORDER BY b.feedbackId, b.ordinal, b.id
         """)
     List<ReadRow> findReadRows(long workspaceId, Collection<UUID> feedbackIds);
@@ -31,7 +53,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     record ReadRow(UUID feedbackId, UUID resultId, @Nullable UUID problemId, int ordinal) {}
 
     @Query("""
-        SELECT DISTINCT p.id FROM FeedbackBasis b
+        SELECT DISTINCT p.id FROM TextSource b
         JOIN Problem p ON p.resultId = b.resultId AND p.workspaceId = b.workspaceId
             AND (b.problemId IS NULL OR b.problemId = p.id)
         WHERE b.workspaceId = :workspaceId AND b.feedbackId = :feedbackId
@@ -42,7 +64,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository$StatedProblem(p.id, p.summary)
         FROM Problem p WHERE p.workspaceId = :workspaceId AND EXISTS (
-            SELECT 1 FROM FeedbackBasis b WHERE b.workspaceId = p.workspaceId AND b.feedbackId = :feedbackId
+            SELECT 1 FROM TextSource b WHERE b.workspaceId = p.workspaceId AND b.feedbackId = :feedbackId
                 AND b.resultId = p.resultId AND (b.problemId IS NULL OR b.problemId = p.id))
         ORDER BY p.resultId, p.position, p.id
         """)
@@ -50,16 +72,16 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
 
     record StatedProblem(UUID id, String summary) {}
 
-    List<FeedbackBasis> findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(long workspaceId, UUID feedbackId);
+    List<TextSource> findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(long workspaceId, UUID feedbackId);
 
-    List<FeedbackBasis> findByWorkspaceIdAndResultId(long workspaceId, UUID resultId);
+    List<TextSource> findByWorkspaceIdAndResultId(long workspaceId, UUID resultId);
 
     /**
      * The pieces among {@code feedbackIds} with nothing left to say. A mark ends a private piece, which has one text. On
      * reviewed work it ends only the copies that rest on the marked result, so such a piece ends with its last copy.
      */
     @Query(value = """
-        SELECT DISTINCT b.feedback_id FROM feedback_basis b
+        SELECT DISTINCT b.feedback_id FROM text_source b
           JOIN result_mark m ON m.result_id = b.result_id AND m.workspace_id = b.workspace_id
           JOIN feedback f ON f.id = b.feedback_id AND f.workspace_id = b.workspace_id
          WHERE b.feedback_id IN (:feedbackIds) AND b.workspace_id = :workspaceId
@@ -85,7 +107,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         SELECT f.id AS feedbackId, f.destination AS destination, b.result_id AS resultId,
           COALESCE(jsonb_array_length(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') > 0, true)
             AS delivering
-        FROM feedback f JOIN feedback_basis b ON b.feedback_id=f.id AND b.workspace_id=f.workspace_id
+        FROM feedback f JOIN text_source b ON b.feedback_id=f.id AND b.workspace_id=f.workspace_id
           JOIN review r ON r.id=f.review_id AND r.workspace_id=f.workspace_id
         WHERE f.workspace_id=:workspaceId AND f.review_id=:reviewId AND f.person_account_id=:developerId
           AND f.destination IN ('PRACTICE_PAGE','CONVERSATION') AND b.result_id IN (:resultIds)
@@ -106,8 +128,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         boolean getDelivering();
     }
 
-    List<FeedbackBasis> findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(
-            long workspaceId, Collection<UUID> feedbackIds);
+    List<TextSource> findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(long workspaceId, Collection<UUID> feedbackIds);
 
     @Query(value = """
         SELECT i.id AS id, i.kind AS kind, i.source_id AS sourceId, i.parent_id AS parentId,
@@ -137,18 +158,19 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     @WorkspaceAgnostic("Verified account absorption moves the same person across all workspaces")
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
-            value = "UPDATE feedback_basis SET person_account_id = :claimedAccountId WHERE person_account_id"
+            value = "UPDATE text_source SET person_account_id = :claimedAccountId WHERE person_account_id"
                     + " = :unclaimedAccountId",
             nativeQuery = true)
     int absorbDeveloper(
             @Param("claimedAccountId") long claimedAccountId, @Param("unclaimedAccountId") long unclaimedAccountId);
 
     @Query(value = """
-        SELECT w.practice_delivery_status AS deliveryStatus,w.practice_rollout_revision AS rolloutRevision,
-          w.review_scope_repositories AS repositoryScope,w.review_scope_people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
-          a.refuses_ai AS refusesAi,a.feedback_delivery_enabled AS deliveryEnabled,
-          w.practice_deliver_to_merged AS deliverToMerged
+        SELECT s.delivery_status AS deliveryStatus,s.pause_count AS pauseCount,
+          r.repositories AS repositoryScope,r.people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
+          a.refuses_ai AS refusesAi,a.feedback_delivery_enabled AS deliveryEnabled
         FROM workspace w JOIN membership m ON m.workspace_id=w.id JOIN account_view a ON a.account_id=m.account_id
+          CROSS JOIN LATERAL public.workspace_feedback_sending(w.id) s
+          CROSS JOIN LATERAL public.workspace_review_scope(w.id) r
         WHERE w.id=:workspaceId AND a.account_id=:developerId
         """, nativeQuery = true)
     Optional<PolicyRow> policy(@Param("workspaceId") long workspaceId, @Param("developerId") long developerId);
@@ -156,7 +178,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     interface PolicyRow {
         PracticeDeliveryStatus getDeliveryStatus();
 
-        long getRolloutRevision();
+        long getPauseCount();
 
         ReviewScopeMode getRepositoryScope();
 
@@ -170,10 +192,6 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         boolean getRefusesAi();
 
         boolean getDeliveryEnabled();
-
-        /** The workspace's "Post feedback after merge" choice; null inherits the instance default. */
-        @Nullable
-        Boolean getDeliverToMerged();
     }
 
     /**
@@ -193,7 +211,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
            AND prior.item_id=current_result.item_id AND prior.person_account_id=current_result.person_account_id
          JOIN problem old ON old.result_id=prior.id AND old.workspace_id=prior.workspace_id
            AND (old.key=fresh.key OR (CAST(:reviewId AS uuid) IS NULL AND old.id=fresh.id))
-         JOIN feedback_basis b ON b.result_id=prior.id AND b.workspace_id=prior.workspace_id AND (b.problem_id IS NULL OR b.problem_id=old.id)
+         JOIN text_source b ON b.result_id=prior.id AND b.workspace_id=prior.workspace_id AND (b.problem_id IS NULL OR b.problem_id=old.id)
          JOIN feedback f ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id AND f.person_account_id=current_result.person_account_id AND f.delivered_at IS NOT NULL
            AND (CAST(:reviewId AS uuid) IS NULL OR f.review_id<>CAST(:reviewId AS uuid))
          JOIN LATERAL (SELECT r.resolution, r.created_at FROM feedback_response r WHERE r.feedback_id=f.id AND r.workspace_id=f.workspace_id
@@ -204,7 +222,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
           AND (answer.resolution IN ('DISAGREE','NOT_APPLICABLE') OR (CAST(:reviewId AS uuid) IS NOT NULL
             AND EXISTS (SELECT 1 FROM feedback_response earlier WHERE earlier.workspace_id=f.workspace_id
               AND earlier.feedback_id=f.id AND earlier.resolution='DISAGREE' AND earlier.created_at<:asOf)
-            AND EXISTS (SELECT 1 FROM feedback_basis rests JOIN feedback_copy c ON c.feedback_id=rests.feedback_id
+            AND EXISTS (SELECT 1 FROM text_source rests JOIN feedback_copy c ON c.feedback_id=rests.feedback_id
                 AND c.workspace_id=rests.workspace_id
               WHERE rests.workspace_id=prior.workspace_id AND rests.result_id=prior.id AND c.removal_asked_at<:asOf
                 AND EXISTS (SELECT 1 FROM\s""" + FeedbackCopyRepository.SUPPORT_OF_COPY + """
@@ -229,9 +247,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
     @WorkspaceAgnostic("Verified account absorption defers both owner-specific person-equality constraints")
     @Modifying
     @Query(
-            value = "SET CONSTRAINTS"
-                    + " sfk_feedback_basis_result_person,sfk_feedback_basis_feedback_person"
-                    + " DEFERRED",
+            value = "SET CONSTRAINTS" + " sfk_text_source_result_person,sfk_text_source_feedback_person" + " DEFERRED",
             nativeQuery = true)
     void deferDeveloperConstraints();
 
@@ -239,9 +255,7 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
             "Verified account absorption validates both person-equality constraints before source" + " cleanup")
     @Modifying
     @Query(
-            value = "SET CONSTRAINTS"
-                    + " sfk_feedback_basis_result_person,sfk_feedback_basis_feedback_person"
-                    + " IMMEDIATE",
+            value = "SET CONSTRAINTS" + " sfk_text_source_result_person,sfk_text_source_feedback_person" + " IMMEDIATE",
             nativeQuery = true)
     void validateDeveloperConstraints();
 }

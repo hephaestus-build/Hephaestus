@@ -17,15 +17,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -164,7 +164,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         var reported = binding.report(
                 new InstallationData(
-                        installationId, organization, login, WorkspaceSetup.AccountType.ORGANIZATION, null, List.of()),
+                        installationId, organization, login, GitHubAccountType.ORGANIZATION, null, List.of()),
                 RepositorySelection.SELECTED);
 
         assertThat(reported.workspaceId()).isEqualTo(workspace.getId());
@@ -515,6 +515,8 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     /** The sessions that wait for {@code holder}, also behind another one that waits for it. */
     private @Nullable Integer sessionsWaitingFor(@Nullable Integer holder) {
+        // The statistics view keeps the sessions of its first read in a transaction, and the waiter can open a new one.
+        jdbc.execute("SELECT pg_stat_clear_snapshot()");
         return jdbc.queryForObject("""
                 WITH direct AS (SELECT pid FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))
                 SELECT count(*) FROM pg_stat_activity

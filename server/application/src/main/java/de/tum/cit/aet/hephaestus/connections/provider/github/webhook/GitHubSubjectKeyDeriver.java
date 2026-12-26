@@ -4,13 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,7 +22,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Builds the event subject, the delivery key and the stored headers of a GitHub delivery. Subjects have the
+ * Builds the event subject, the delivery key and the resources of a GitHub delivery. Subjects have the
  * shape {@code github.<org>.<repo>.<event>} where {@code <org>} and {@code <repo>}
  * are sourced from {@code repository.full_name} (or {@code organization.login} for
  * org-tier events) and {@code <event>} comes from the {@code X-GitHub-Event} header.
@@ -48,9 +47,6 @@ public class GitHubSubjectKeyDeriver {
     private static final String PLACEHOLDER = "?";
     private static final String SUBJECT_PREFIX = "github.";
     private static final String SERVER = PersonSourceNamespace.GITHUB_DEFAULT_URL;
-
-    /** The installation that sent the event, as the inbox stores it. The key never changes. */
-    public static final String INSTALLATION_ID = "Hephaestus-GitHub-Installation-Id";
 
     /** The events whose {@code deleted} action removes stored words. Their handlers ask GitHub nothing for it. */
     private static final Set<GitHubEventType> DELETING = Set.of(
@@ -81,8 +77,6 @@ public class GitHubSubjectKeyDeriver {
         String eventSegment = sanitize(event == null || event.isBlank() ? PLACEHOLDER : event);
         JsonNode id = payload.path("installation").path("id");
         String installation = positiveId(id) ? Long.toString(id.asLong()) : null;
-        var stored = new HashMap<String, String>();
-        if (installation != null) stored.put(INSTALLATION_ID, installation);
 
         // The three events of an installation keep one order, also when the payload names its organization.
         if (isInstallationControl(payload, eventSegment)) {
@@ -90,7 +84,7 @@ public class GitHubSubjectKeyDeriver {
                     SUBJECT_PREFIX + PLACEHOLDER + "." + PLACEHOLDER + "." + eventSegment,
                     new Installation(SERVER, Objects.requireNonNull(installation), null),
                     false,
-                    stored);
+                    List.of());
         }
 
         JsonNode repository = payload.path("repository");
@@ -113,8 +107,6 @@ public class GitHubSubjectKeyDeriver {
         boolean removes = type != null
                 && DELETING.contains(type)
                 && "deleted".equals(payload.path("action").asString(""));
-        String items = items(payload, type, removes);
-        if (!items.isEmpty()) stored.put(GitHubEventHeaders.ITEMS, items);
 
         return new VerifiedEvent(
                 SUBJECT_PREFIX + sanitize(owner) + "." + sanitize(name) + "." + eventSegment,
@@ -122,26 +114,26 @@ public class GitHubSubjectKeyDeriver {
                         ? null
                         : new Installation(SERVER, installation, new Work(owner, name.isEmpty() ? null : name)),
                 removes,
-                stored);
+                items(payload, type, removes));
     }
 
-    private static String items(JsonNode payload, @Nullable GitHubEventType type, boolean removes) {
+    private static List<String> items(JsonNode payload, @Nullable GitHubEventType type, boolean removes) {
         var items = new LinkedHashSet<String>();
         // A deletion names only its item, and the issue of a comment. GitHub can restore a repository with its ID, and
         // the deletion of a pinned comment must not end the deletion of its issue.
         if (!removes) {
-            REPOSITORIES.forEach(at -> add(items, payload.at(at), GitHubEventHeaders::repository));
-            ISSUES.forEach(at -> add(items, payload.at(at + "/pinned_comment"), GitHubEventHeaders::issueComment));
+            REPOSITORIES.forEach(at -> add(items, payload.at(at), GitHubEventResources::repository));
+            ISSUES.forEach(at -> add(items, payload.at(at + "/pinned_comment"), GitHubEventResources::issueComment));
         }
-        ISSUES.forEach(at -> add(items, payload.at(at), GitHubEventHeaders::issue));
+        ISSUES.forEach(at -> add(items, payload.at(at), GitHubEventResources::issue));
         if (type == GitHubEventType.ISSUE_COMMENT)
-            add(items, payload.path("comment"), GitHubEventHeaders::issueComment);
+            add(items, payload.path("comment"), GitHubEventResources::issueComment);
         if (type == GitHubEventType.PULL_REQUEST_REVIEW_COMMENT)
-            add(items, payload.path("comment"), GitHubEventHeaders::reviewComment);
+            add(items, payload.path("comment"), GitHubEventResources::reviewComment);
         payload.path("thread")
                 .path("comments")
-                .forEach(comment -> add(items, comment, GitHubEventHeaders::reviewComment));
-        return String.join(",", items);
+                .forEach(comment -> add(items, comment, GitHubEventResources::reviewComment));
+        return List.copyOf(items);
     }
 
     private static void add(Set<String> items, JsonNode item, LongFunction<String> name) {

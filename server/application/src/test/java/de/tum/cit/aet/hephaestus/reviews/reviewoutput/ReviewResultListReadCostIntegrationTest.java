@@ -17,8 +17,10 @@ import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,37 @@ class ReviewResultListReadCostIntegrationTest extends BaseIntegrationTest {
     @AfterEach
     void clearAuthentication() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldFilterResultPagesByTheRecordedKindAndKeepTheTieBreakOrder() {
+        var scenario = data.scenario();
+        var ws = scenario.workspace().getId();
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Objects.requireNonNull(scenario.account().getId()).toString(), new String[0], "result-kind-token"));
+        var at = Instant.parse("2026-01-01T00:00:00Z");
+        var first = data.operationalResult(scenario, ResultOutcome.NOT_MET, at);
+        var second = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at);
+        var newest = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1));
+        data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, at.plusSeconds(2));
+        var tied = Stream.of(first.getId(), second.getId())
+                .sorted(Comparator.comparing(UUID::toString).reversed())
+                .toList();
+        var kind = byKind(scenario.item().getKind().value());
+        var page = results.list(ws, kind, ResultSort.NEWEST, PageRequest.of(0, 2));
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getContent()).extracting(ReviewResultDTO::id).containsExactly(newest.getId(), tied.getFirst());
+        assertThat(results.list(ws, kind, ResultSort.NEWEST, PageRequest.of(1, 2))
+                        .getContent())
+                .extracting(ReviewResultDTO::id)
+                .containsExactly(tied.getLast());
+        assertThat(results.list(ws, byKind("scm.file"), ResultSort.NEWEST, PageRequest.of(0, 2))
+                        .getContent())
+                .isEmpty();
+    }
+
+    private static ResultQueryFilter byKind(String kind) {
+        return new ResultQueryFilter(null, null, kind, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Test

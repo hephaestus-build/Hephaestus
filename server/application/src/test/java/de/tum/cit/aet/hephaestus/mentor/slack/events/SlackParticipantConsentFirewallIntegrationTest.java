@@ -20,18 +20,20 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -47,6 +49,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -113,6 +116,9 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     private ConversationFeedbackErasure conversationFeedbackErasure;
 
     @Autowired
+    private List<ItemErasure> modules;
+
+    @Autowired
     private ConversationContextFence contextFence;
 
     @Autowired
@@ -145,7 +151,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @Autowired
     private SlackDataEraser dataEraser;
 
-    private SlackStoredConnections workspaceResolver;
+    private MessageTeams teams;
+    private MessageHistory history;
     private SlackRosterIdentityResolver identityResolver;
     private SlackIngestService ingestService;
     private long workspaceId;
@@ -170,8 +177,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         monitoredChannelRepository.save(channel);
 
         // The two resolvers are pure lookups — mocked so the test exercises the REAL gates + REAL persistence.
-        workspaceResolver = mock(SlackStoredConnections.class);
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        teams = mock(MessageTeams.class);
+        history = mock(MessageHistory.class);
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         identityResolver = mock(SlackRosterIdentityResolver.class);
         humanAccountId = Objects.requireNonNull(
                 accounts.save(new Account("Allowed human")).getId());
@@ -184,10 +193,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     private SlackIngestService service(SlackMessageRepository messages) {
         return new SlackIngestService(
-                workspaceResolver,
+                history,
                 workspaceLocks,
                 monitoredChannelRepository,
-                new SlackChannelConsentGate(monitoredChannelRepository),
+                new SlackChannelConsentGate(teams, monitoredChannelRepository),
                 consentGate(),
                 messages,
                 threadRepository,
@@ -198,7 +207,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        conversationFeedbackErasure,
+                        modules,
                         messages,
                         mock(ConversationEntryService.class),
                         contextFence,
@@ -359,7 +368,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         threadRepository,
                         conversationFeedbackErasure,
                         mock(AgentActions.class),
-                        workspaceResolver,
+                        history,
                         mock(GitProviderRegistry.class),
                         contextFence,
                         event -> {},

@@ -27,9 +27,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings.Order;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
@@ -56,6 +59,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -137,6 +142,15 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private ConversationContextLocks context;
+
+    @Autowired
+    private SlackRetentionPurger retention;
+
+    @Autowired
+    private SlackChannelErasure channels;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private List<ItemErasure> modules;
@@ -224,12 +238,103 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"REMOVED_HERE, true", "REMOVED_HERE, false", "TOO_OLD, true", "TOO_OLD, false"})
+    void shouldKeepNoResultWhenAThreadIsErasedBesideItsReview(ItemErasure.Reason reason, boolean eraserFirst) {
+        var review = reviewOfOldThread();
+        var kept = running("chat.thread");
+        var refused = new AtomicReference<@Nullable RuntimeException>();
+        var erase = Tx.stopping(
+                () -> {
+                    if (reason == ItemErasure.Reason.TOO_OLD)
+                        retention.purgeWorkspaceBefore(workspace, Instant.ofEpochSecond(1_700_000_001));
+                    else channels.erase(workspace, "C-OLD", Instant.now());
+                    return true;
+                },
+                "ORDER BY v.id FOR UPDATE");
+        var admit = Tx.stopping(
+                () -> {
+                    storeResult(review, refused, () -> {});
+                    return true;
+                },
+                "insert into result (");
+
+        var outcome = eraserFirst
+                ? meetings.meet(erase, Tx.running(admit.work()))
+                : meetings.meet(admit, Tx.running(erase.work()));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(jdbc.queryForList("SELECT id FROM slack_thread WHERE id=?", Long.class, source(review)))
+                .isEmpty();
+        assertThat(state(review)).isEqualTo(tuple("RUNNING", true));
+        assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
+        assertThat(results(review)).isZero();
+        if (eraserFirst) assertThat(refused.get()).isInstanceOf(ResponseStatusException.class);
+        else assertThat(refused.get()).isNull();
+    }
+
+    private ReviewAdmissionData.Pending reviewOfOldThread() {
+        new SlackThreadTestSupport(jdbc).seedChannel(workspace, "T1", "C-OLD", "ACTIVE");
+        long id = sql.sql("INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts,last_ts)"
+                        + " VALUES (:ws,'C-OLD','1700000000.000001','1700000000.000001') RETURNING id")
+                .param("ws", workspace)
+                .query(Long.class)
+                .single();
+        var work = data.onOtherWork(base, new ItemKind("chat.thread"), id);
+        var pending = admissions.pending(
+                work, Instant.now(), Objects.requireNonNull(base.account().getId()));
+        admissions.running(pending, 1);
+        return pending;
+    }
+
+    @Test
+    void shouldClearOnlyCopiesOfTheExpiredThreadEvenWithoutResults() {
+        var running = reviewOfOldThread();
+        stage(running);
+        keepCopies(running);
+        var ended = admissions.pending(running.scenario(), Instant.now(), running.developerId());
+        keepCopies(ended);
+        finishJob(ended);
+        endReview(ended);
+        var other = running("chat.thread");
+        stage(other);
+        keepCopies(other);
+        assertThat(stagedQuotes(running)).isTrue();
+        assertThat(copies(ended)).isEqualTo(2);
+        assertThat(results(running) + results(ended)).isZero();
+
+        retention.purgeWorkspaceBefore(workspace, Instant.ofEpochSecond(1_700_000_001));
+
+        assertThat(stagedQuotes(running)).isFalse();
+        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
+        assertThat(copies(ended)).isZero();
+        assertThat(copies(running)).isEqualTo(2);
+        settle();
+        assertThat(copies(running)).isZero();
+        assertThat(stagedQuotes(other)).isTrue();
+        assertThat(copies(other)).isEqualTo(2);
+    }
+
+    private void finishJob(ReviewAdmissionData.Pending ended) {
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status='COMPLETED',completed_at=now(),processing_status='DONE' WHERE id=?",
+                ended.jobId());
+    }
+
+    private void endReview(ReviewAdmissionData.Pending ended) {
+        sql.sql("UPDATE review SET status='PARTIAL',stop_reason='EXECUTION_INCOMPLETE',completed_at=now()"
+                        + " WHERE id=:id")
+                .param("id", ended.review().getId())
+                .update();
+    }
+
     @Test
     void shouldStopOnlyTheReviewsOfTheErasedThreadsAndOfTheErasedPerson() {
         var erasedThread = running("chat.thread");
         var keptThread = running("chat.thread");
 
-        erase(ErasedWork.THREADS.from(List.of(source(erasedThread))), () -> {});
+        erase(ErasedWork.of(new ItemKind("chat.thread"), List.of(source(erasedThread))), () -> {});
 
         assertThat(state(erasedThread)).isEqualTo(tuple("RUNNING", true));
         assertThat(state(keptThread)).isEqualTo(tuple("RUNNING", false));
@@ -250,10 +355,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         keepCopies(running);
         var ended = running(kind);
         keepCopies(ended);
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='COMPLETED',completed_at=now(),processing_status='DONE' WHERE id=?",
-                ended.jobId());
+        finishJob(ended);
         var other = running(kind.equals("chat.thread") ? "scm.pull_request" : "chat.thread");
         stage(other);
         keepCopies(other);
@@ -325,10 +427,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 job,
                 resumed.scenario().practice().getSlug(),
                 resumed.jobId());
-        sql.sql("UPDATE review SET status='PARTIAL',stop_reason='EXECUTION_INCOMPLETE',completed_at=now()"
-                        + " WHERE id=:id")
-                .param("id", resumed.review().getId())
-                .update();
+        endReview(resumed);
 
         erase(ErasedWork.CODE, () -> {});
 
@@ -597,7 +696,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                         1,
                         "a".repeat(64),
                         candidate,
-                        json.createObjectNode(),
+                        json.createObjectNode().put("quote", "a quote"),
                         null));
     }
 

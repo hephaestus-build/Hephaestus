@@ -10,9 +10,9 @@ import { asRecord, asString, asStringArray, parseJson } from "./json.ts";
  *
  * `contexts` names the recorded test context of a class. The partition assumes that the classes of
  * one recorded context share it in one JVM, where it boots once. The seconds of such a class leave
- * out its boot, and `boots` holds the seconds of one boot of each recorded context. A class without
- * a recorded context keeps its seconds with any boot. `dirties` lists the classes recorded as
- * closing their context, so that the next class boots it again. No run reports these three, so a
+ * out its boot. `boots` estimates the seconds per start and can use one estimate for all contexts.
+ * A class without a recorded context keeps its seconds with any boot. `dirties` lists the classes
+ * recorded as closing their context, so that the next class boots it again. No run reports these three, so a
  * refresh keeps them for the classes that still run, and an entry can be older than the class.
  */
 export interface Durations {

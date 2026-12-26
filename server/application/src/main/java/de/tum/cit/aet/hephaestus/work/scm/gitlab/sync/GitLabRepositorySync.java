@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabC
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue.GitLabSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.sync.RecentWindows;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;

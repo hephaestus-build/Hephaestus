@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.guardrail;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -28,7 +26,7 @@ public record EligibleSet(List<ObservedProblem> problems) {
                         && problem.developerId() == facts.developerId()
                         && problem.version().equals(facts.version()))
                 .filter(problem -> problem.outcome() == ResultOutcome.NOT_MET)
-                .filter(problem -> places(problem.mode()).allowsUnasked(FeedbackDestination.ON_WORK))
+                .filter(problem -> FeedbackPlaces.of(problem.mode()).allowsOnWork())
                 .filter(ObservedProblem::readableOnWork)
                 .filter(problem -> !problem.excluded())
                 .toList());
@@ -57,9 +55,5 @@ public record EligibleSet(List<ObservedProblem> problems) {
 
     static boolean required(ObservedProblem problem) {
         return problem.severity() == Severity.CRITICAL || problem.severity() == Severity.MAJOR;
-    }
-
-    private static FeedbackPlaces places(FeedbackMode mode) {
-        return FeedbackPlaces.of(mode); // #4972 slice 2: read the practice's stored destinations here.
     }
 }

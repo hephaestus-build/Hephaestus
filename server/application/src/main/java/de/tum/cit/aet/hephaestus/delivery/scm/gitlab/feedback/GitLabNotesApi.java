@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.M
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -17,7 +18,6 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -46,10 +46,15 @@ class GitLabNotesApi {
         this.egressGuard = egressGuard;
     }
 
-    record Answer(int status, @Nullable JsonNode json, String text) {
+    /**
+     * @param reply what the answer means
+     * @param json the body of a success, or null when it has none
+     */
+    record Answer(ProviderReply reply, @Nullable JsonNode json, String text) {
         // Only a refusal specific to the position permits a change of placement.
         boolean refusedPosition() {
-            if (status != 400 && status != 422) return false;
+            if (!(reply instanceof ProviderReply.Failed failed) || failed.kind() != ProviderReply.FailureKind.CLIENT)
+                return false;
             try {
                 var message = MAPPER.readTree(text).path("message");
                 var errors = message.path("position");
@@ -65,7 +70,7 @@ class GitLabNotesApi {
     }
 
     /**
-     * A status is an answer; only transport failures and timeouts leave the outcome unknown to the caller.
+     * A refusal is an answer; only transport failures and timeouts leave the outcome unknown to the caller.
      *
      * @throws ProviderReply.ThrottleException if GitLab limits a read. A limited write is an answer: GitLab stored
      *     nothing
@@ -78,28 +83,31 @@ class GitLabNotesApi {
             String text = Objects.requireNonNullElse(answer.getBody(), "");
             // A 204 such as bulk_publish's carries no body, so only a non-empty success body is JSON.
             boolean success = answer.getStatusCode().is2xxSuccessful();
-            return new Answer(
-                    answer.getStatusCode().value(), success && !text.isBlank() ? MAPPER.readTree(text) : null, text);
+            return success
+                    ? new Answer(new ProviderReply.Ok(), text.isBlank() ? null : MAPPER.readTree(text), text)
+                    : new Answer(new ProviderReply.Failed("No success"), null, text);
+        } catch (ProviderReply.ThrottleException limited) {
+            if (HttpMethod.GET.equals(method)) throw limited;
+            return new Answer(new ProviderReply.Throttled(limited.until()), null, "");
         } catch (WebClientResponseException refusal) {
-            return new Answer(refusal.getStatusCode().value(), null, refusal.getResponseBodyAsString());
+            return new Answer(
+                    ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now()),
+                    null,
+                    refusal.getResponseBodyAsString());
         }
     }
 
     private ResponseEntity<String> write(Request target, HttpMethod method, @Nullable Map<String, Object> body) {
-        try {
-            return target.gitlab()
-                    .send(
-                            GRAPHQL_TIMEOUT,
-                            operation -> egressGuard.requireDeliveryAllowed(operation),
-                            "scm.rest.gitlab." + method.name().toLowerCase(Locale.ROOT),
-                            method,
-                            body,
-                            String.class,
-                            target.uri(),
-                            target.variables());
-        } catch (ProviderReply.ThrottleException limited) {
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
-        }
+        return target.gitlab()
+                .send(
+                        GRAPHQL_TIMEOUT,
+                        operation -> egressGuard.requireDeliveryAllowed(operation),
+                        "scm.rest.gitlab." + method.name().toLowerCase(Locale.ROOT),
+                        method,
+                        body,
+                        String.class,
+                        target.uri(),
+                        target.variables());
     }
 
     /** An address below GitLab's API, with the access that may read it. */
@@ -144,14 +152,14 @@ class GitLabNotesApi {
 
     /** Whether GitLab found nothing at the address. It proves absence only while the item is {@link #readable}. */
     static boolean notFound(Answer read) {
-        return read.status() == 404
+        return read.reply() instanceof ProviderReply.NotFound
                 && GitLabDiscussionNotes.NOTE_ABSENT.matcher(read.text()).matches();
     }
 
     /** Whether the account can read the merge request or issue at {@code item}. */
     boolean readable(Request item, int iid) {
         Answer answer = exchange(HttpMethod.GET, item, null);
-        JsonNode json = answer.status() == 200 ? answer.json() : null;
+        JsonNode json = answer.json();
         return json != null
                 && json.path("iid").isIntegralNumber()
                 && json.path("iid").longValue() == iid;
@@ -161,8 +169,7 @@ class GitLabNotesApi {
     long currentUser(Request user) {
         Answer answer = exchange(HttpMethod.GET, user, null);
         JsonNode json = answer.json();
-        if (answer.status() != 200
-                || json == null
+        if (json == null
                 || !json.path("id").isIntegralNumber()
                 || json.path("id").longValue() <= 0)
             throw new FeedbackDeliveryException("The GitLab account could not be read");

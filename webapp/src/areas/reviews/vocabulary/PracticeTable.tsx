@@ -341,7 +341,7 @@ export const ROW_ACTIONS_RULE =
  * screen reader hears and what the eye sees are one fact.
  */
 export const OPEN_ROW_BAR =
-	"relative before:absolute before:inset-y-0 before:left-0 before:w-0.5 group-data-[state=open]/row:before:bg-highlight group-aria-[current=true]/row:before:bg-highlight group-has-[[data-row-link][aria-current=page]]/row:before:bg-highlight";
+	"relative before:absolute before:inset-y-0 before:left-0 before:w-0.5 group-data-[state=open]/row:before:bg-brand group-aria-[current=true]/row:before:bg-brand group-has-[[data-row-link][aria-current=page]]/row:before:bg-brand";
 
 /**
  * A row whose "Open …" link at its end is the keyboard path and whose whole surface is the pointer

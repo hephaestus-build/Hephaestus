@@ -8,8 +8,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public sealed interface GateDecision permits GateDecision.Run, GateDecision.Skip {
-    record Run(
-            ReviewWorkspace workspace, List<PracticeFacts> matchedPractices, long rolloutRevision, ReviewOrigin origin)
+    record Run(ReviewWorkspace workspace, List<PracticeFacts> matchedPractices, ReviewOrigin origin)
             implements GateDecision {
         public Run {
             matchedPractices = List.copyOf(matchedPractices);

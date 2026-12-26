@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsageState;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
@@ -39,11 +41,11 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStayOffUntilTheConfigurationOrAnAdministratorTurnsItOn() {
-        assertThat(new PublicUsagePolicyService(settings, accounts, Optional.empty(), false)
+        assertThat(new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), false)
                         .state()
                         .allowed())
                 .isFalse();
-        var configured = new PublicUsagePolicyService(settings, accounts, Optional.empty(), true);
+        var configured = new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), true);
         assertThat(configured.state().allowed()).isTrue();
         var row = new InstanceSettings();
         row.setId(InstanceSettings.SINGLETON_ID);
@@ -54,7 +56,7 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheLastKnownSwitchForPageLoadsWhenTheDatabaseCannotAnswer() {
-        var policy = new PublicUsagePolicyService(settings, accounts, Optional.empty(), false);
+        var policy = new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), false);
         when(settings.readPublicUsageAllowed())
                 .thenReturn(true)
                 .thenThrow(new DataAccessResourceFailureException("database down"));
@@ -70,7 +72,7 @@ class PublicUsagePolicyServiceTest extends BaseUnitTest {
     void shouldRefuseAChangeWhoseActorIsNoLongerActiveBeforeItLocksTheSettings() {
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext("42", new String[0], "token"));
         try {
-            var policy = new PublicUsagePolicyService(settings, accounts, Optional.empty(), false);
+            var policy = new PublicUsagePolicyService(settings, accounts, mock(AuditLog.class), false);
             // The admin's account was erased while the request was on its way.
             when(accounts.holdActiveAccount(42L)).thenReturn(false);
 

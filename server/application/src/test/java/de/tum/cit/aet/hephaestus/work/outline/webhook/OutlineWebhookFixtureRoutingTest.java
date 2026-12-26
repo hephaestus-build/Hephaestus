@@ -9,17 +9,18 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -82,10 +83,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     private static final OutlineSubjectParser PARSER = new OutlineSubjectParser();
 
     @Mock
-    private OutlineAccess access;
-
-    @Mock
-    private OutlineDeliveries deliveries;
+    private OutlineConnectionResolver deliveries;
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
@@ -180,7 +178,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     private void verifyHandlerRouting(
             String subject, byte[] kept, String subscriptionId, String event, JsonNode payload) {
         String payloadId = payload.path("id").asString("");
-        var grant = new Grant(
+        var grant = new DocumentGrant(
                 WORKSPACE_ID,
                 "team-1",
                 "https://wiki.example.com",
@@ -190,9 +188,13 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         else when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
 
         OutlineWebhookEventHandler handler =
-                new OutlineWebhookEventHandler(access, deliveries, syncScheduler, retention);
+                new OutlineWebhookEventHandler(deliveries, new OutlineMirrorChanges(syncScheduler, retention));
 
-        var message = ProviderEvents.event(subject, kept, Map.of("Hephaestus-Route", ROUTE));
+        var message = ProviderEvents.event(
+                subject,
+                kept,
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription(ROUTE), List.of(), null, null, Map.of()));
 
         handle(handler, message);
 

@@ -69,15 +69,17 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -189,15 +191,13 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.math.BigDecimal;
@@ -217,6 +217,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -457,7 +458,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @AfterEach
     void restoreInstanceDeliveryBrake() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
+        jdbc.update("""
+            INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, TRUE)
+            ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = TRUE
+            """);
     }
 
     @Test
@@ -579,9 +583,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     void shouldStartNoReviewOfWorkByAPersonOutsideTheReviewScope(IdentityProviderType provider) {
         var prepared = prepare(provider, false);
         long workspace = prepared.item().workspaceId();
-        var narrowed = workspaces.findById(workspace).orElseThrow();
-        narrowed.getReviewSettings().setReviewScopePeople(ReviewScopeMode.SELECTED);
-        workspaces.saveAndFlush(narrowed);
+        ReviewSettingsFixtures.select(workspace, ReviewScopeMode.ALL, ReviewScopeMode.SELECTED);
 
         publish(prepared);
         var event = event(prepared);
@@ -915,7 +917,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isFalse();
         var refused = feedbackRows.findById(oldPiece).orElseThrow();
         assertThat(refused.getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(refused.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+        assertThat(refused.getStopReason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
         assertThat(copyRows.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(item.workspaceId(), oldPiece))
                 .isNotEmpty()
                 .allSatisfy(copy -> {
@@ -2127,6 +2129,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var first = executor.submit(() -> requests.request(item.workspaceId(), item.itemId(), account));
             awaitLatch(read.reading());
             var second = requests.request(item.workspaceId(), item.itemId(), account);
+            // Keep the winning request queued past the wait so the duplicate check decides the race.
+            outsideRequestCooldown(item.workspaceId(), Objects.requireNonNull(second.reviewId()));
             read.release().countDown();
             var overtaken = first.get(30, TimeUnit.SECONDS);
 
@@ -4080,7 +4084,16 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         "SELECT count(*) FROM review_practice WHERE review_id = ?", Integer.class, measured.value()))
                 .isEqualTo(practices);
         assertThat(service.cancel(workspace, measured.value())).isTrue();
+        outsideRequestCooldown(workspace, measured.value());
         return measured.statements();
+    }
+
+    private void outsideRequestCooldown(long workspaceId, UUID reviewId) {
+        assertThat(jdbc.update(
+                        "UPDATE review SET created_at = created_at - interval '16 minutes' WHERE workspace_id = ? AND id = ?",
+                        workspaceId,
+                        reviewId))
+                .isOne();
     }
 
     private void addPractice(Prepared prepared, int number) {
@@ -5330,6 +5343,38 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
+    void shouldNotSayThatNoReviewStartedWhenTheSameCommandNoteArrivesTwiceAtOnce() throws Exception {
+        var prepared = prepare(IdentityProviderType.GITLAB, false);
+        var author = Objects.requireNonNull(transactions.execute(ignored -> users.findById(
+                        Objects.requireNonNull(pulls.findById(Objects.requireNonNull(
+                                                prepared.item().sourceId()))
+                                        .orElseThrow()
+                                        .getAuthor())
+                                .getId())
+                .orElseThrow()));
+        long noteId = nativeId();
+        var together = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var deliveries = new ArrayList<Future<?>>();
+            for (int delivery = 0; delivery < 2; delivery++) {
+                deliveries.add(executor.submit(() -> {
+                    together.await(10, TimeUnit.SECONDS);
+                    command(prepared, author, noteId, "gid://gitlab/MergeRequest/7 gid://gitlab/Discussion/abc");
+                    return null;
+                }));
+            }
+            for (var delivery : deliveries) delivery.get(60, TimeUnit.SECONDS);
+        }
+
+        assertThat(itemReviews(prepared)).hasSize(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'",
+                        Integer.class,
+                        prepared.item().workspaceId()))
+                .isZero();
+    }
+
+    @Test
     void shouldStartNoReviewWhenACommenterHasNoStandingOnTheWork() {
         var prepared = prepare(IdentityProviderType.GITLAB, false);
         var provider = providers
@@ -5403,6 +5448,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void command(Prepared prepared, User commenter, long noteId) {
+        command(prepared, commenter, noteId, null);
+    }
+
+    private void command(Prepared prepared, User commenter, long noteId, @Nullable String address) {
         transactions.executeWithoutResult(ignored -> publisher.publishEvent(new BotCommandReceivedEvent(
                 IntegrationKind.GITLAB,
                 prepared.item().workspaceId(),
@@ -5410,7 +5459,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 providerId(commenter),
                 commenter.getNativeId(),
                 noteId,
-                null)));
+                address)));
     }
 
     private long account(User user) {
@@ -5828,9 +5877,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var practice = practices.findByWorkspaceId(workspace).getFirst();
         jdbc.update(
                 """
-                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
+                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
                     outcome,evidence,coverage,recorded_at)
-                VALUES(?,?,?,?,?,?,?,'MET','{}'::jsonb,'{}'::jsonb,now())
+                VALUES(?,?,?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """,
                 UUID.randomUUID(),
                 workspace,
@@ -5838,6 +5887,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 practice.getId(),
                 practice.getCurrentVersion().getId(),
                 prepared.item().itemId(),
+                prepared.item().itemId(),
+                workspace,
+                prepared.item().itemId(),
+                workspace,
                 prepared.version().value());
         jdbc.update("UPDATE review SET status='COMPLETE', completed_at=now() WHERE id=?", first.getId());
 
@@ -6017,6 +6070,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var closesAt = clock.instant().plus(Duration.ofMinutes(30));
             assertWaitingUntil(pushed, closesAt);
 
+            // The request wait has ended, but the push still waits for the 30-minute quiet window.
+            advance(Duration.ofMinutes(16));
             var requested = requestFromWeb(prepared, requester);
 
             assertThat(itemReviews(prepared))
@@ -7181,7 +7236,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                         connections,
                         WorkspaceTestFixtures.gitLabPatWorkspace(slug).withSlug(slug),
                         url);
-        PracticeSettingsFixtures.row(jdbc, workspace.getId());
+        WorkspaceTestFixtures.insertSettings(jdbc, workspace.getId());
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

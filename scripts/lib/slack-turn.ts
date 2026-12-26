@@ -9,6 +9,8 @@ import { asArray, asRecord, asString, parseJson } from "./json.ts";
 
 /** One call that reached the fake, with what the drill asserts on. */
 export interface ReceivedCall {
+	/** When the fake answered the call, as an ISO 8601 instant. */
+	at: string;
 	method: string;
 	/** Whether the call carried the bot token that the install handed out. */
 	authorized: boolean;
@@ -88,6 +90,7 @@ export function receivedCalls(text: string): ReceivedCall[] {
 			call[key] === null ? null : asString(call[key], `received call ${key}`);
 		return {
 			method: asString(call.method, "received call method"),
+			at: asString(call.at, "received call at"),
 			authorized: call.authorized === true,
 			channel: optional("channel"),
 			threadTs: optional("threadTs"),
@@ -264,4 +267,37 @@ export async function awaitSlackReply(
 	} finally {
 		settled.abort();
 	}
+}
+
+/** One line of evidence. A read that fails is named in its line. */
+async function evidenceLine(name: string, read: () => Promise<string>): Promise<string> {
+	try {
+		return `turn roll: ${name}: ${await read()}`;
+	} catch (error) {
+		return `turn roll: ${name}: not read: ${error instanceof Error ? error.message : String(error)}`;
+	}
+}
+
+/**
+ * What the drill prints after a failed Slack reply: every call that the fake received, read again after the failure, and
+ * the outbox row of the reply. It lists no text of a message. A read that fails hides neither the other line nor the
+ * failure itself.
+ */
+export async function slackFailureEvidence(read: {
+	calls: () => Promise<ReceivedCall[]>;
+	/** The row of `agent_action` as JSON, without its payload. */
+	action: () => Promise<string>;
+}): Promise<string[]> {
+	return Promise.all([
+		evidenceLine("the fake Slack received", async () => {
+			const calls = await read.calls();
+			return JSON.stringify(
+				calls.map(({ at, method, authorized, error }) => ({ at, method, authorized, error })),
+			);
+		}),
+		evidenceLine("the reply's agent_action", async () => {
+			const row = await read.action();
+			return row.trim();
+		}),
+	]);
 }

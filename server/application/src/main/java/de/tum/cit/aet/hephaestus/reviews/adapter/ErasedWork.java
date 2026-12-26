@@ -24,19 +24,11 @@ record ErasedWork(
         return new ErasedWork(kind.value(), sources, null);
     }
 
-    ErasedWork from(Collection<Long> sources) {
-        return new ErasedWork(kinds, sources, person);
-    }
-
     ErasedWork about(long person) {
         return new ErasedWork(kinds, sources, person);
     }
 
     boolean everySource() {
         return sources == null;
-    }
-
-    Long[] sourceIds() {
-        return sources == null ? new Long[0] : sources.toArray(Long[]::new);
     }
 }

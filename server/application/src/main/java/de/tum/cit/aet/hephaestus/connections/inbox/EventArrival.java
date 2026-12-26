@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import java.time.Instant;
-import java.util.Map;
 import java.util.Optional;
 import org.springframework.modulith.NamedInterface;
 
@@ -17,9 +16,6 @@ public interface EventArrival {
 
     Instant receivedAt();
 
-    /**
-     * A header of the earlier event of this workspace and provider that was handled on arrival and whose headers hold all
-     * of {@code match}.
-     */
-    Optional<String> earlierHeader(Map<String, String> match, String name);
+    /** The verified author of the first message that this producer handled for the resource. */
+    Optional<String> earlierAuthor(String producer, String resource);
 }

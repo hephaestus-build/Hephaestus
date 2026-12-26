@@ -112,8 +112,8 @@ const docsLintInputs = [
 const gradlew = "node scripts/run-gradlew.ts";
 // server/gradle.properties allows two workers, for a contributor's machine. A GitHub runner has four cores.
 const serverGateWorkers = process.env.GITHUB_ACTIONS === "true" ? " --max-workers=4" : "";
-// CI splits the two longest native suites, `test:tooling` and `test:agents`, across jobs with Node's
-// own file sharding (ci-cd.mdx § Parallelism and concurrency). Unset, each suite runs whole.
+// `test:tooling` and `test:agents` can split across jobs with Node's own file sharding. CI runs them as shard
+// `1/1`, which is the whole of each (ci-cd.mdx § Parallelism and concurrency). Unset, each suite runs whole too.
 const nodeTestShard = process.env.HEPHAESTUS_NODE_TEST_SHARD ?? "";
 if (nodeTestShard !== "" && !/^[1-9]\d*\/[1-9]\d*$/u.test(nodeTestShard)) {
 	throw new Error(`HEPHAESTUS_NODE_TEST_SHARD must be <index>/<total>, not '${nodeTestShard}'`);
@@ -519,7 +519,7 @@ export default defineConfig({
 				"gate:env",
 			]),
 			// Render docs after the checks: lint cannot detect broken theme contexts during static rendering.
-			// The two native suites run in `ci:tooling-tests`, in jobs of their own.
+			// The two native suites run in `ci:tooling-tests`, in a job of their own.
 			"ci:tooling": run("vp run verification:docs-build", {
 				dependsOn: [
 					// Excluded here because another job or workflow runs them; the Windows leg re-runs what it can.

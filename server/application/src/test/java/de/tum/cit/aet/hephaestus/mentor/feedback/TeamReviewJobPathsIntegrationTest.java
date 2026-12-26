@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -29,7 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -163,7 +163,8 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
                 new ComposedFeedback.Page("Cover the failure case", "No test.", "Add a test."));
         var draft = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        new FeedbackPackage(
+                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
                         List.of(ReviewIntegrationData.admitted(supportingResult, developerId)),
                         Set.of(),
                         List.of(),

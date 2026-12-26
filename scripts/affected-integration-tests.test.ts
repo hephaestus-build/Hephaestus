@@ -48,7 +48,7 @@ void test("a changed main class selects the integration classes of its package, 
 			classes: ["de.tum.reviews.review.ReviewCommandSettlementIntegrationTest"],
 			leftOut: [],
 			repository: false,
-			seconds: 52,
+			seconds: 12 * 0.81 + 40,
 		},
 	);
 });
@@ -104,8 +104,23 @@ void test("classes of one test context pay its boot once, and an unrecorded clas
 			],
 			durations,
 		),
-		12 + 20 + 40 + 30,
+		(12 + 20) * 0.81 + 40 + 30,
 	);
+});
+
+void test("the single JVM can fit a package whose recorded work exceeds the budget", () => {
+	const name = "de.tum.reviews.review.ReviewCommandSettlementIntegrationTest";
+	const result = affected(
+		[main("reviews/review/ReviewCommandListener.java")],
+		testFiles,
+		new Map(),
+		{
+			...durations,
+			seconds: { [name]: 1000 },
+		},
+	);
+	assert.deepEqual(result.classes, [name]);
+	assert.equal(result.seconds, 850);
 });
 
 void test("a changed repository selects the database tests, and a class that only has the name does not", () => {

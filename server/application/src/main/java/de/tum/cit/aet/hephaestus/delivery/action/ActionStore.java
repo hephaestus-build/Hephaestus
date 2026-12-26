@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
@@ -101,6 +102,7 @@ class ActionStore {
 
     private final AgentActionRepository actions;
     private final ObjectMapper mapper;
+    private final MeterRegistry meters;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -127,12 +129,19 @@ class ActionStore {
         return actions.eraseWorkspace(workspaceId);
     }
 
-    /** Adds the action in the caller's transaction, or returns the one already enqueued under its key. */
+    /**
+     * Adds the action in the caller's transaction, or returns the one already enqueued under its key.
+     *
+     * @throws IllegalStateException when the action under the key was withdrawn and its attempt has not ended: it will
+     *     not send, so the caller must not take it for this request
+     */
     @Transactional
     public UUID enqueue(ActionRequest request) {
         return add(request, Duration.ZERO)
-                .or(() -> actions.findIdByIdempotencyKey(request.idempotencyKey()))
-                .orElseThrow(() -> new IllegalStateException("An action under this key is being enqueued"));
+                .or(() -> actions.findKeptByIdempotencyKey(request.idempotencyKey()))
+                .orElseThrow(
+                        () -> new IllegalStateException(
+                                "Nothing was enqueued: an action under this key is being enqueued, or was withdrawn and still runs"));
     }
 
     /** Adds the action, due after {@code delay}; empty when its key was already enqueued. */
@@ -172,6 +181,10 @@ class ActionStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockByKeys(long workspaceId, Collection<String> keys) {
         actions.lockByKeys(workspaceId, keys);
+    }
+
+    void lockLiveByKeyPrefix(long workspaceId, String prefix) {
+        actions.lockKeyPrefixToWithdraw(workspaceId, prefix);
     }
 
     private Optional<UUID> add(ActionRequest request, Duration delay) {
@@ -280,9 +293,9 @@ class ActionStore {
             Claim claim, Duration margin, BooleanSupplier sourceIsCurrent, BooleanSupplier additionalProof) {
         boolean current = sourceIsCurrent.getAsBoolean();
         boolean admitted = current && additionalProof.getAsBoolean();
-        boolean held = actions.lockForWrite(claim.id(), claim.workspaceId(), claim.epoch(), margin.toSeconds())
-                .isPresent();
-        if (held && !current) throw new SourceWithdrawn();
+        var wanted = actions.lockForWrite(claim.id(), claim.workspaceId(), claim.epoch(), margin.toSeconds());
+        boolean held = wanted.isPresent();
+        if (held && (!current || Wanted.valueOf(wanted.get()) == Wanted.NOT_SENT)) throw new SourceWithdrawn();
         if (held && !admitted) return false;
         if (held && actions.beginWrite(claim.id(), claim.epoch(), margin.toSeconds()) == 1) return true;
         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -324,6 +337,7 @@ class ActionStore {
                 row.getExpiresAt(),
                 row.getCheckPending(),
                 row.getRestored(),
+                MessageRule.SlackRetry.valueOf(row.getSlackRetry()),
                 row.getNow());
     }
 
@@ -352,7 +366,9 @@ class ActionStore {
                                         wait.keepsMark(),
                                         wait.counts(),
                                         wait.seen().name(),
-                                        false));
+                                        false,
+                                        wait.movesStartBefore(),
+                                        wait.repeatAnswer()));
                     case MessageRule.Step.Check check ->
                         actions.pause(
                                 id,
@@ -362,7 +378,9 @@ class ActionStore {
                                         check.keepsMark(),
                                         false,
                                         check.seen().name(),
-                                        true));
+                                        true,
+                                        false,
+                                        false));
                     case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
                         Optional.<AgentActionRepository.SettledRow>empty();
                 })
@@ -430,16 +448,44 @@ class ActionStore {
                 row.getUpdatedAt(),
                 Wanted.valueOf(row.getWanted()),
                 row.getUnproven(),
+                row.getEarlierWrite(),
                 row.getReceipt());
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int cancelPending(long workspaceId, String laneKey) {
-        return actions.cancelPending(workspaceId, laneKey);
+    Withdrawal withdraw(long workspaceId, String laneKey) {
+        var live = actions.lockLaneToWithdraw(workspaceId, laneKey);
+        return withdraw(workspaceId, live, actions.laneMayHaveWritten(workspaceId, laneKey));
     }
 
-    int cancelPendingWithKeyPrefix(long workspaceId, String prefix) {
-        return actions.cancelPendingWithKeyPrefix(workspaceId, prefix);
+    Withdrawal withdrawWithKeyPrefix(long workspaceId, String prefix) {
+        var live = actions.lockKeyPrefixToWithdraw(workspaceId, prefix);
+        return withdraw(workspaceId, live, actions.keyPrefixMayHaveWritten(workspaceId, prefix));
+    }
+
+    /**
+     * Does not notify the owner of an uncertain end here. For Slack replies the caller withdraws only removals.
+     * {@link SlackAnswerDeletions} withdraws reserved posts and tells their owner about each end.
+     */
+    private Withdrawal withdraw(
+            long workspaceId, List<AgentActionRepository.WithdrawnRow> live, boolean mayHaveWritten) {
+        if (!live.isEmpty())
+            withdrawUnmarked(
+                    workspaceId,
+                    live.stream().map(AgentActionRepository.WithdrawnRow::getId).toList());
+        if (mayHaveWritten) return Withdrawal.MAY_HAVE_BEEN_SENT;
+        return live.stream().anyMatch(AgentActionRepository.WithdrawnRow::getExecuting)
+                ? Withdrawal.WILL_STOP
+                : Withdrawal.NOT_SENT;
+    }
+
+    /** A reserved answer can end uncertain here without an executor attempt to count it. */
+    List<Settled> withdrawUnmarked(long workspaceId, Collection<UUID> ids) {
+        var uncertain = actions.withdraw(workspaceId, ids).stream()
+                .map(ActionStore::settled)
+                .toList();
+        if (!uncertain.isEmpty())
+            TransactionCallbacks.afterCommit(() -> uncertain.forEach(end -> ActionExecutor.recordEnd(meters, end)));
+        return uncertain;
     }
 
     @Transactional(readOnly = true)

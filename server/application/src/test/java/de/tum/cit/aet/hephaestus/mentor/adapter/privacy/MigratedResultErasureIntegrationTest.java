@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -18,7 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.model.EvidenceSources;
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceSources;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
@@ -68,6 +69,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     /** The facts that the erasure keeps on a migrated result. */
     private static final String FACTS =
             "SELECT jsonb_build_object('practice',practice_id,'version',practice_version_id,"
+                    + "'itemKind',item_kind,'itemPath',item_path,"
                     + "'item',item_id,'itemVersion',item_version,'developer',person_account_id,'outcome',outcome,"
                     + "'severity',severity,'recordedAt',recorded_at,'endedAt',ended_at,'endReason',end_reason,"
                     + "'evidenceVersion',evidence_version,'review',review_id)::text FROM result WHERE id=?";
@@ -132,6 +134,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldClearTheTextOfMigratedResultsInTheWorkspacesOfTheErasedPerson() {
         var migrated = migrated(otherDeveloper);
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE result SET item_kind='scm.file',item_path='docs/guide.md' WHERE id=?", migrated.getId()));
         UUID mark = data.mark(migrated, ResultMarkKind.INCORRECT, developerId()).getId();
         jdbc.update(
                 "UPDATE result_mark SET removed_at=created_at+interval '1 minute',"
@@ -142,7 +146,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         List<@Nullable String> citationKinds = citationKinds(migrated);
         assertThat(citationKinds).isNotEmpty();
 
-        erase(person());
+        erase(new PersonScope(scenario.account().getId(), List.of(), List.of(), List.of("guide")));
 
         assertThat(facts(migrated)).as("the migrated result keeps its facts").isEqualTo(facts);
         assertThat(jdbc.queryForMap(
@@ -619,7 +623,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     private UUID feedbackOnMigratedResult(Result result) {
         UUID id = feedback(result);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
@@ -632,12 +636,14 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     private UUID feedback(Result result) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at) VALUES(?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                        + "created_at,delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 result.getDeveloperId(),
                 MIGRATED_FEEDBACK,
                 Timestamp.from(Instant.now()),
@@ -755,8 +761,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         return practices.contributors().stream()
                 .collect(Collectors.toMap(
                         PersonDataContributor::store,
-                        store -> Objects.requireNonNull(
-                                transactions.execute(status -> store.export(store.select(person), person)))));
+                        store -> Objects.requireNonNull(transactions.execute(
+                                status -> PersonDataBundles.records(store, store.select(person), person)))));
     }
 
     private void erase(PersonScope person) {

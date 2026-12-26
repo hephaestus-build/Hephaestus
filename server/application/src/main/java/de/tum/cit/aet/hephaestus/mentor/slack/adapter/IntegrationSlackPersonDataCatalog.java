@@ -4,14 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
@@ -30,19 +29,14 @@ import tools.jackson.databind.ObjectMapper;
     "slack_message",
     "slack_participant_consent",
     "slack_channel_consent_event",
-    "slack_monitored_channel",
-    "slack_personal_context_grant"
+    "slack_monitored_channel"
 })
-@ErasesColumns({
-    "slack_message.author_slack_user_id",
-    "slack_participant_consent.slack_user_id",
-    "slack_personal_context_grant.slack_user_id"
-})
-public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
+@ErasesColumns({"slack_message.author_slack_user_id", "slack_participant_consent.slack_user_id"})
+public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
-    private final SlackStoredConnections slackStoredConnections;
+    private final MessageHistory history;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -58,16 +52,6 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         -60),
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "slack_personal_context_grant",
-                        "slack_personal_context_grant",
-                        "t.account_id = :account",
-                        "id,workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at,revoked_at",
-                        "id",
-                        "",
-                        -45),
                 participantConsent(),
                 new JdbcPersonDataStore(
                         jdbc,
@@ -126,9 +110,10 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
                 .collect(Collectors.groupingBy(
                         PersonIdentity::providerTeamId,
                         Collectors.mapping(PersonIdentity::subject, Collectors.toList())));
-        return slackStoredConnections.findWorkspacesOfTeams(subjectsByTeam.keySet()).stream()
-                .flatMap(workspace -> subjectsByTeam.getOrDefault(workspace.teamId(), List.of()).stream()
-                        .map(subject -> new SlackUser(workspace.workspaceId(), subject)))
+        return history.findWorkspaceIdsByTeam(subjectsByTeam.keySet()).entrySet().stream()
+                .flatMap(team -> team.getValue().stream()
+                        .flatMap(workspaceId -> subjectsByTeam.getOrDefault(team.getKey(), List.of()).stream()
+                                .map(subject -> new SlackUser(workspaceId, subject))))
                 .toList();
     }
 }

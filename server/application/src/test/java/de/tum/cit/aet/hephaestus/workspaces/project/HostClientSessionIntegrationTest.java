@@ -121,9 +121,15 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
     // A4: a host token reaches nothing outside the host API
     @Test
     void shouldRefuseAHostTokenOnEveryRouteOutsideTheHostApi() {
+        // The sign-in check answers before the operation, so the specification declares no such answer for it.
+        var unchecked = new HostSessionClient(http.mutate().filters(List::clear).build(), cookieName);
         String workspace = "/workspaces/" + course.getWorkspaceSlug();
         for (String uri : List.of("/user", "/user/sessions", "/workspaces", workspace, workspace + "/members/me")) {
-            host.get(session.accessToken(), uri).expectStatus().isUnauthorized().expectBody(Void.class);
+            unchecked
+                    .get(session.accessToken(), uri)
+                    .expectStatus()
+                    .isUnauthorized()
+                    .expectBody(Void.class);
         }
         http.delete()
                 .uri("/user/sessions/{id}", sessionId(session))
@@ -688,8 +694,11 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     /** A workspace where the member is a member. */
     private Workspace workspace(long... accounts) {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "host-" + UUID.randomUUID().toString().substring(0, 8)));
+        var workspace = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "host-" + UUID.randomUUID().toString().substring(0, 8)));
         // A team's read lists its items, which a workspace without the team mentor refuses as an unknown team.
         jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", workspace.getId());
         for (long account : accounts) {

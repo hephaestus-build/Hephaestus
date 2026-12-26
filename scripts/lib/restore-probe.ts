@@ -1,13 +1,31 @@
 /**
  * The workspace the backup-restore and point-in-time-recovery drills seed before taking a backup, and what
  * they read back after restoring a clone. It has an enabled Hephaestus binding, so the restore-clone lockdown has
- * one to turn off.
+ * one to turn off. Every public page is open, so `restore-close-public-pages.sql` has each to close.
  */
 export const seedRestoreProbe = `
+INSERT INTO instance_settings (id, silent_mode_engaged, public_usage_allowed) VALUES (1, FALSE, TRUE)
+ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE, public_usage_allowed = TRUE;
+INSERT INTO public_activity_policy (id, allowed) VALUES (1, TRUE)
+ON CONFLICT (id) DO UPDATE SET allowed = TRUE;
+INSERT INTO connection_public_address (id, public_address, provider_changes_held)
+VALUES (1, 'https://source.example.org', FALSE)
+ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address, provider_changes_held = FALSE;
+
 INSERT INTO workspace(account_login, account_type, display_name, public_activity_enabled, slug, status)
-VALUES ('restore-probe', 'USER', 'Restore probe', FALSE, 'restore-probe', 'ACTIVE');
+VALUES ('restore-probe', 'USER', 'Restore probe', TRUE, 'restore-probe', 'ACTIVE');
+
+INSERT INTO account(display_name, public_activity_visible) VALUES ('Restore probe', TRUE);
+INSERT INTO membership(workspace_id, account_id, public_activity_seen)
+SELECT workspace.id, account.id, TRUE FROM workspace, account
+WHERE workspace.slug = 'restore-probe' AND account.display_name = 'Restore probe';
 
 INSERT INTO practice_settings(workspace_id, version)
+SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
+INSERT INTO review_settings(workspace_id, version)
+SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
+
+INSERT INTO feedback_settings(workspace_id, version)
 SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
 
 INSERT INTO llm_connection(slug, display_name, base_url, api_protocol, created_at)
@@ -30,3 +48,15 @@ export const conversationBindingsEnabled = `(
 	FROM workspace_model_assignment binding
 	WHERE binding.workspace_id = workspace.id AND binding.purpose = 'CONVERSATION'
 )`;
+
+/** A clone must keep the original address and stop both sends and changes at providers. */
+export const restoreHolds = `SELECT silent_mode_engaged AND provider_changes_held
+    AND public_address = 'https://source.example.org'
+    FROM instance_settings JOIN connection_public_address USING (id) WHERE id = 1`;
+
+/** Whether every public page is closed, and the probe's person is asked again when one opens. */
+export const publicPagesClosed = `SELECT NOT allowed AND NOT public_usage_allowed
+    AND NOT EXISTS (SELECT 1 FROM workspace WHERE public_activity_enabled)
+    AND NOT EXISTS (SELECT 1 FROM account WHERE public_activity_visible)
+    AND NOT EXISTS (SELECT 1 FROM membership WHERE public_activity_seen)
+    FROM instance_settings JOIN public_activity_policy USING (id) WHERE id = 1`;

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -102,8 +102,7 @@ public final class TestEntities {
 
     /**
      * A persistable {@link Workspace} (no id; all NOT NULL columns populated) for integration tests
-     * that save the entity. Status defaults to ACTIVE, and both budgets are chosen as no limit
-     * ({@link WorkspaceTestFixtures#withBudgetsChosen}).
+     * that save the entity. Status defaults to ACTIVE.
      */
     public static Workspace activeWorkspace(String slug) {
         Workspace ws = new Workspace();
@@ -113,7 +112,7 @@ public final class TestEntities {
         ws.setAccountType(AccountType.ORG);
         ws.setPublicActivityEnabled(true);
         ws.resume();
-        return WorkspaceTestFixtures.withBudgetsChosen(ws);
+        return ws;
     }
 
     /** A {@link IdentityProvider} with id and {@code type} set. */

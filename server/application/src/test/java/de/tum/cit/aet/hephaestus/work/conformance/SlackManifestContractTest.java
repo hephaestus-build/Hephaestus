@@ -8,12 +8,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectParser;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
@@ -82,7 +82,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                 mock(ThreadCaptureSource.class),
                 mock(GitProviderRegistry.class),
                 new ObjectMapper(),
-                mock(SlackConnections.class),
+                mock(MessageTeams.class),
                 activeConnections);
         return new Read(
                 reader,

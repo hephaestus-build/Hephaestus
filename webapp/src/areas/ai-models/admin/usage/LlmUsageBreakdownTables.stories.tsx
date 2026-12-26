@@ -110,6 +110,14 @@ export const ByJobType = meta.story({
 	},
 });
 
+export const AfterRetention = meta.story({
+	args: { report: { ...report(), instanceTotalCostUsd: 18.4 } },
+	play: async ({ canvas }) => {
+		const footer = await canvas.findByRole("row", { name: /^Total/u });
+		await expect(within(footer).getByText("$12.40")).toBeVisible();
+	},
+});
+
 /** A month of the run types a workspace records now: practice reviews and conversation turns. */
 export const CurrentRunTypes = meta.story({
 	args: {

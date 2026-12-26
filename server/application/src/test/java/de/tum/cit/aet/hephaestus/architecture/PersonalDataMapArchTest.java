@@ -72,8 +72,15 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
             "workspace_namespace_erasure_connection",
+            // The server origin, confirmation time and hold name no person. The audit event records the admin.
+            "connection_public_address",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
+            // Whether workspaces may publish their activity page: the choice and its version, no account.
+            // The audit event names who changed it.
+            "public_activity_policy",
+            // The time of an upgrade, from which a review is context for later reviews.
+            "review_history",
             // A workspace's read of a provider work item for one barrier: the target key and times.
             "restore_target_read",
             // A project team's staff-given name and its times, no account. Its members are in project_team_member.
@@ -121,8 +128,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "commit_identity_resolution",
             // A connection id, credential generation and deadline. No credential value or person.
             "provider_credential_pause",
-            // GitHub locators left after a product feedback erasure: repository, installation, a random marker.
-            "product_feedback_cleanup",
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
@@ -131,17 +136,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "person_data_external_removal",
             // What each practice script of a job did: a status, counts and model slots, no content or person.
             "review_job_script_run",
-            // A run's queue state: its kind, band, subject key, epoch and times, no content or person; an erasure
-            // deletes the runs of the jobs it deletes.
-            "agent_run",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
-            // Which conversation entry an attempt read, and its revision: entry ids, no words and no person. A row
-            // goes with the entry it names, so a person's erasure deletes it with their conversations.
-            "basis_edge",
-            // Sources of an attempt (documents, repositories and team work). Only ids, paths and revisions are
-            // stored. A person's erasure deletes these rows with the turns in their conversations.
-            "basis_source_edge",
             "commit_pull_request",
             "connection",
             "connection_activity",
@@ -183,6 +179,10 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
+            // Whether a workspace sends feedback, and how often it was paused, with no person.
+            "feedback_settings",
+            // Scope modes and version only. The selections stay on memberships and repository targets.
+            "review_settings",
             // Configuration of reviews: practices, item kind, audience and budget, with no person.
             "review_setup",
             "review_setup_practice",
@@ -333,7 +333,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     @Test
     void everyPersonalTableHasARegisteredStore() throws IOException {
-        Set<String> declared = PersonalDataInventoryArchTest.storeOwners().keySet();
+        Set<String> declared = cataloguedTables();
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
@@ -349,6 +349,17 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         assertThat(withoutRuntimeStore(required, registry.stores()))
                 .as("Register an erasure store for each declared table (docs/contributor/database-migration.mdx)")
                 .isEmpty();
+    }
+
+    /** A store keeps its id across table renames so already frozen erasures can still call it. */
+    private Set<String> cataloguedTables() throws IOException {
+        var declared = PersonalDataInventoryArchTest.storeOwners().keySet();
+        var tables = new TreeSet<>(declared);
+        for (var store : registry.stores()) {
+            if (declared.contains(store.store()))
+                jdbcStore(store, 3).ifPresent(jdbc -> tables.add(storeField(jdbc, "table")));
+        }
+        return tables;
     }
 
     @Test
@@ -383,8 +394,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     @Test
     void everyPersonColumnOfACataloguedTableHasAnErasureAction() throws IOException {
         var reached = erasedColumns(registry.stores(), catalogs);
-        var unerased = unerasedColumns(
-                personColumns(), PersonalDataInventoryArchTest.storeOwners().keySet(), reached);
+        var unerased = unerasedColumns(personColumns(), cataloguedTables(), reached);
         assertThat(unerased)
                 .as("person columns that no registered erasure reaches: erase them in a store, or state why")
                 .isEmpty();
@@ -470,6 +480,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** Person columns of catalogued tables that something other than their catalog erases, or that erasure keeps. */
     private static final Map<String, String> PERSON_COLUMNS_OUTSIDE_THE_CATALOG = Map.of(
+            "provider_event.sender",
+            "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
             "team_snapshot.normalized_by",
@@ -530,7 +542,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** A store with erasure code of its own, which declares the columns that it erases. */
     @ErasesColumns("conversation.reviewer_account_id")
-    private static final class DeclaringStore implements PersonDataContributor {
+    private static final class DeclaringStore implements PersonDataCatalog.Store {
         @Override
         public String store() {
             return "conversation_reviewer";

@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventHeaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -64,26 +62,20 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNameTheDocumentAndTheCollectionInTheHeaders() {
-        assertThat(headers("documents.update", "{\"id\":\"d\",\"model\":{\"collectionId\":\"c\"}}"))
-                .containsOnly(
-                        Map.entry(ProviderEvent.ROUTE, "key/route"),
-                        Map.entry(OutlineEventHeaders.DOCUMENT, "d"),
-                        Map.entry(OutlineEventHeaders.COLLECTION, "c"));
-        assertThat(headers("collections.create", "{\"id\":\"c\"}"))
-                .containsOnly(
-                        Map.entry(ProviderEvent.ROUTE, "key/route"), Map.entry(OutlineEventHeaders.COLLECTION, "c"));
-        assertThat(headers("documents.update", "{\"id\":7,\"model\":\"none\"}"))
-                .containsEntry(ProviderEvent.ROUTE, "key/route")
-                .doesNotContainKey(OutlineEventHeaders.COLLECTION);
-        assertThat(headers("users.delete", "{\"id\":\"u\"}")).containsOnlyKeys(ProviderEvent.ROUTE);
+    void shouldNameTheDocumentAndTheCollectionInTheResources() {
+        assertThat(resources("documents.update", "{\"id\":\"d\",\"model\":{\"collectionId\":\"c\"}}"))
+                .containsExactly("document:d", "collection:c");
+        assertThat(resources("collections.create", "{\"id\":\"c\"}")).containsExactly("collection:c");
+        assertThat(resources("documents.update", "{\"id\":7,\"model\":\"none\"}"))
+                .containsExactly("document:7");
+        assertThat(resources("users.delete", "{\"id\":\"u\"}")).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"documents.delete", "documents.permanent_delete", "collections.delete"})
-    void shouldGiveADeletionNoHeaderThatAnotherDeletionCouldFind(String event) {
-        assertThat(headers(event, "{\"id\":\"d\",\"model\":{\"collectionId\":\"c\"}}"))
-                .containsOnlyKeys(ProviderEvent.ROUTE);
+    void shouldGiveADeletionNoResourceThatAnotherDeletionCouldFind(String event) {
+        assertThat(resources(event, "{\"id\":\"d\",\"model\":{\"collectionId\":\"c\"}}"))
+                .isEmpty();
     }
 
     @Test
@@ -149,9 +141,9 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
                 .isEqualTo("d");
     }
 
-    private Map<String, String> headers(String event, String payload) {
+    private List<String> resources(String event, String payload) {
         return deriver.read(json("{\"event\":\"" + event + "\",\"payload\":" + payload + "}"), "key/route")
-                .headers();
+                .about();
     }
 
     @Test

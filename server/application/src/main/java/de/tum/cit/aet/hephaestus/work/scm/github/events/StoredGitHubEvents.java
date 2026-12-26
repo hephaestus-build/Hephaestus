@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.events;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -39,8 +38,7 @@ class StoredGitHubEvents implements GitHubWaitingEvents {
             // First the workspace, as a purge does. Otherwise each could wait for an event that the other holds.
             workspaces.holdForErasure(List.of(workspaceId));
             if (deletion.claim("github.end-waiting"))
-                Objects.requireNonNull(inbox)
-                        .endByHeader(workspaceId, IntegrationKind.GITHUB, GitHubEventHeaders.ITEMS, item);
+                Objects.requireNonNull(inbox).endAbout(workspaceId, IntegrationKind.GITHUB, item);
         });
     }
 }

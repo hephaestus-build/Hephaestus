@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AccountPreferencesService {
     private final AccountDirectory accounts;
+    private final People people;
 
     @Transactional(readOnly = true)
     public UserSettingsDTO getUserSettings(long accountId) {
@@ -29,7 +31,7 @@ public class AccountPreferencesService {
 
     private UserSettingsDTO settings(long accountId) {
         return new UserSettingsDTO(
-                accounts.find(accountId).orElseThrow().feedbackDeliveryEnabled(),
-                accounts.timeZone(accountId).map(ZoneId::getId).orElse(null));
+                people.find(accountId).orElseThrow().feedbackDeliveryEnabled(),
+                people.timeZone(accountId).map(ZoneId::getId).orElse(null));
     }
 }

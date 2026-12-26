@@ -140,7 +140,8 @@ histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_buc
 ```
 
 `stage-result` runs once for each practice, and `admit-results` runs once at the end of the sandbox.
-`check-result` runs once for each practice, before it stages, and once more when the first check gets no answer.
+`check-result` runs when a review session submits its first result, and once more when that check gets no answer.
+For a team's work, each [pass](../contributor/practice-review-pipeline.mdx#passes-over-a-teams-work) over a practice has its own check.
 
 ## Discussion reads before capture
 
@@ -253,7 +254,7 @@ The servers count each change into a settled state, when the change commits.
 | `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
 | `practice_copy_guardrail_checks_total` | Counter | `outcome`: `passed`, `destination`, `reference`, `required_problem`, `markdown` | Each guardrail check of a copy on the work, by the guardrail that refused it |
-| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. `withheld` with `not_written` is feedback that Hephaestus could not write, so nothing is stored. A private cause does not count there. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason |
+| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. `withheld` with `not_written` is feedback that Hephaestus could not write, so nothing is stored. For `on_work`, this count needs a decision that a comment could not be written. A request that ends before that decision does not count there. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason. A count with `not_written` has no log line |
 | `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_mark_restore_waiting` | Gauge | none | Feedback whose mark was removed while its work was unavailable and still waits for the recovery sweep. NaN when the count cannot be read. |
 | `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
@@ -323,14 +324,15 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 | `resilience4j_circuitbreaker_not_permitted_calls_total` | Counter | `name`, `kind` | Model calls that a provider breaker refused |
 | `agent_run_reaped_total`                   | Counter   | `kind`, `outcome` | Expired run leases taken back, by kind, and whether the run was `requeued`, `continued` on a successor, or ended (`attempts_exhausted`, `deadline`, `not_started`) |
 | `authority_refused_total`                  | Counter   | `boundary`, `reason` | Work that a boundary refused because it may no longer go on (ADR 0134). `boundary` is `context_read`, `model_dispatch` or `send`. `reason` is `account_authority_narrowed` for the person's account, or else `workspace_authority_narrowed`. An AI choice counts as `workspace_authority_narrowed`. The run ends `AUTHORITY_CHANGED` |
-| `agent_run_reaper_failure_total`           | Counter   | none      | Runs that the reaper failed to take back. It tries each again next pass  |
-| `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room`, `model_pool` or `source`, and `none` for a leased run. `source`: the tool refuses access to the reviewed work for now, for example Slack refuses the token. The hold lasts one hour. After it, such a run counts as `none` once a claim can take it, until the server asks the tool again. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
-| `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends, and a run with a `source` hold counts after its hour. A deferral without a hold counts while it waits |
+| `agent_run_reaper_failure_total` | Counter | none | Failed attempts to take back a run or to run a reaper pass |
+| `agent_run_reaper_first_failure_timestamp_seconds` | Gauge | none | Unix time in seconds of the oldest first failure among open runs that wait for another try. Zero when none wait. A failed sample keeps the previous value |
+| `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room`, `model_pool`, `source` or `source_paused`, and `none` for a leased run. `source`: the tool refuses access to the reviewed work for now, for example Slack refuses the token. The hold lasts one hour. After it, such a run counts as `none` once a claim can take it, until the server asks the tool again. `source_paused`: the provider suspends the tool, for example GitHub suspends the app. Such a run is released when the suspension ends, and the server also asks again each hour. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
+| `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends, and a run with a `source` or `source_paused` hold counts after its hour. A deferral without a hold counts while it waits |
 | `agent_run_oldest_due_age_seconds`         | Gauge     | `kind`, `band` | Seconds since the oldest due run became due. 0 when none is due. It also shows work that no claim takes, which `agent_run_claim_wait_seconds` cannot count. A run that waits behind an earlier run of its own subject is not due. Once it is first, its wait counts from its own `available_at` |
 | `agent_run_sampler_failure_total`          | Counter   | none      | Samples of these gauges that failed. The gauges keep their last values |
 | `agent_run_claim_wait_seconds`             | Histogram | `kind`, `band` | From a run's `available_at` to its claim, recorded after the claim committed. A requeued run waits from its new `available_at`. A deferred run keeps its own |
 | `agent_run_deferred_total`                 | Counter   | `kind`, `reason` | Claims that could not start their run and deferred it. `locked`: a lifecycle write holds its review. `model_pool`: the pool refused a product feedback draft or a measuring review. A refused review waits five seconds with a `model_pool` hold. Once it is due again, its wait counts from its original `available_at` in `agent_run_oldest_due_age_seconds` |
-| `agent_review_settlement_failures_total`   | Counter   | none      | Ended review jobs that a pass could not settle, so their reviews stay open. Each failed attempt counts, including retries |
+| `agent_review_settlement_failures_total`   | Counter   | none      | Failed attempts to settle review jobs. Each attempt counts, including retries and settlement before job removal |
 | `agent_review_pool_held`                   | Gauge     | `pool`, `reason` | Due measuring reviews that the last dispatch pass held because their model pool cannot serve another one yet. A held review has no sandbox and keeps its place. `reason` tells why. `starting`: a started sandbox of the pool has not claimed its run. `admitted`: the pass admitted one review to the pool. `full`: the pool has no free session. `congested`: its calls are congested. `spacing`: its newest start is within the admission spacing. `pool` is the slug, as in [Call pool metrics](#call-pool-metrics). Each server counts the runs that its last pass with a free review sandbox read before that room was used. Take the maximum over the servers |
 | `agent_review_pool_starting_age_seconds`   | Gauge     | `pool`           | Seconds since the oldest starting sandbox of the pool began to keep the pool's place. It counts from when its sandbox existed and its run was due, whichever came later. 0 when none does. A sandbox that starts claims its run within seconds. Take the maximum over the servers |
 | `agent_review_pool_admission_wait_seconds` | Timer     | `pool`           | From a measuring review's submission to its first admission by its model pool. `pool` is the slug, as in [Call pool metrics](#call-pool-metrics) |
@@ -686,7 +688,7 @@ One instance-wide lock orders every removal of team message and team guidance te
 | `integration_gauge_read_timestamp_seconds` | Gauge | `gauge` | Unix time when this server last read the stored rows behind the gauge. The start of the server before the first good read |
 
 `kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
-`problem` is `credential_unreadable`, `credential_refused`, `credential_shared`, `credential_expiring`, `provider_suspended`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
+`problem` is `credential_unreadable`, `credential_refused`, `credential_shared`, `credential_expiring`, `provider_suspended`, `provider_refused`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
 A connection with more than one problem counts once for each.
 The labels name no workspace.
 
@@ -722,7 +724,13 @@ To start the check again for later refusals, disconnect Slack and connect it aga
 The count goes down when an admin replaces the credential.
 For GitLab, Slack and Outline, it also goes down when the provider accepts the old credential again.
 
+`provider_refused` counts the connections of a GitHub App that get no token.
+GitHub answered the request for a token with status `403`, the answer names no rate limit, and the installation is not suspended.
+A suspended installation counts as `provider_suspended`.
+The count goes down when GitHub gives a server a new token for the installation, or tells it that the installation is suspended.
+
 `HephaestusConnectionCredentialRefused` reads `credential_refused`, and `HephaestusConnectionCredentialShared` reads `credential_shared`.
+`HephaestusConnectionProviderRefused` reads `provider_refused`.
 The [alert response](./production-operations-runbook#alert-response) states the action.
 
 ## Repository sync metrics
@@ -1051,7 +1059,7 @@ It runs on each server whether or not the review pass is on.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `mentor_review_waiting_seconds` | Gauge | `stage` | Seconds since the oldest review work of the stage began to wait. `0` when none waits. `NaN` before the first read. A failed read keeps the last value. `event`: a sealed review whose event the intake did not open, counted from the seal. `attempt`: a queued review attempt that is due and that no runner claimed, counted from its due time |
+| `mentor_review_waiting_seconds` | Gauge | `stage` | Seconds since the oldest review work of the stage in an active workspace began to wait. `0` when none waits. `NaN` before the first read. A failed read keeps the last value. `event`: a sealed review whose event the intake did not open, counted from the seal. `attempt`: a queued review attempt that is due and that no runner claimed, counted from its due time |
 | `mentor_review_waiting_read_failed_total` | Counter | none | Reads of the waiting age that failed. The gauge shows the last value that a read gave, so a stall alert that fires keeps firing. A count that rises means that the gauge is old: see the [runbook](./production-operations-runbook#find-stalled-or-failed-mentor-review-work) |
 | `mentor_review_event_total` | Counter | `disposition`, `reason` | Sealed reviews that the intake took. `opened` with `none`: it opened a request. `recorded` with a reason such as `expired`, `event_mismatch`, `owner_refused` or `author_not_consenting`: it opened no request |
 | `mentor_review_request_ended_total` | Counter | `state`, `end_reason`, `work` | Review requests that ended. `state` is the request's end state, such as `answered`, `failed` or `expired`. `end_reason` is its reason, or `none`. `work` is the outcome code of the comment on the work, such as `submitted`, `nothing_to_say` or `not_run`. `not_run` means that no decision was made on the work. Either the review failed or ran out of time, or its item takes no feedback on the work. An issue and a pull request review take none |

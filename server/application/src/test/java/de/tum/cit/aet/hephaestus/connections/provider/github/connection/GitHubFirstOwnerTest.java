@@ -4,11 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Owner;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -36,7 +37,8 @@ class GitHubFirstOwnerTest extends BaseUnitTest {
                         + "\"html_url\":\"https://github.com/Octo\"}");
 
         assertThat(rules.findOwner(SERVER, "token", "octo"))
-                .isEqualTo(new Owner(7L, "Octo", "Octo Cat", "https://img.example/7", "https://github.com/Octo", null));
+                .isEqualTo(new BootstrapOwner(
+                        7L, "Octo", "Octo Cat", "https://img.example/7", "https://github.com/Octo", null));
         assertThat(asked).containsExactly("https://api.github.com/users/octo Bearer token");
     }
 
@@ -53,7 +55,7 @@ class GitHubFirstOwnerTest extends BaseUnitTest {
         var rules = answering(HttpStatus.OK, "{\"id\":9101,\"full_name\":\"Shared-Org/Renamed\"}");
 
         assertThat(rules.findRepository(SERVER, "token", "shared-org/former"))
-                .contains(new Repository(9101L, "Shared-Org/Renamed"));
+                .contains(new SelectedRepository(9101L, "Shared-Org/Renamed"));
         assertThat(asked).containsExactly("https://api.github.com/repos/shared-org/former Bearer token");
     }
 
@@ -98,6 +100,9 @@ class GitHubFirstOwnerTest extends BaseUnitTest {
                     .body(body)
                     .build());
         };
-        return new GitHubFirstSourceRules(mock(CurrentAccountUsers.class), GitHubCallsFixture.over(github, "stored"));
+        return new GitHubFirstSourceRules(
+                mock(CurrentAccountUsers.class),
+                GitHubCallsFixture.over(github, "stored"),
+                mock(GitHubProperties.class));
     }
 }

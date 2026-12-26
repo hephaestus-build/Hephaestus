@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -30,6 +31,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    @Autowired
+    private ActiveConnections sourceConnections;
+
     @Autowired
     private FeedbackRestoreLookup lookup;
 
@@ -169,6 +173,11 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
     }
 
     protected Runnable settle(UUID id, DeliveryMarkers reader, Runnable beforeFollowUp) {
+        return settle(id, reader, generationStore, beforeFollowUp);
+    }
+
+    protected Runnable settle(
+            UUID id, DeliveryMarkers reader, WorkCopyGenerations generations, Runnable beforeFollowUp) {
         var stored = action(id);
         assertThat(stored).containsEntry("restore_outcome", "PENDING");
         String key = Objects.requireNonNull((String) stored.get("delivery_key"));
@@ -187,10 +196,11 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                         jdbc.queryForObject("SELECT payload::text FROM agent_action WHERE id=?", String.class, id))),
                 null,
                 null,
-                Objects.requireNonNull(held));
-        var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generationStore), writes);
-        var adapter =
-                new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sendService, transactions, feedback, restore);
+                Objects.requireNonNull(held),
+                false);
+        var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generations), writes);
+        var adapter = new FeedbackSendAdapter(
+                ActionKind.DELIVER_FEEDBACK, sendService, transactions, feedback, sourceConnections, restore);
         return ActionTestSupport.restoreCheck(context, adapter, action, token, beforeFollowUp);
     }
 

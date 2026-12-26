@@ -3,10 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -16,8 +13,8 @@ import org.springframework.web.server.ResponseStatusException;
 class ConfiguredGitLabInstanceTest {
 
     @Test
-    void shouldRefuseGitLabWhenNoGitLabProviderIsAvailable() {
-        var instance = new ConfiguredGitLabInstance(List.of(provider(IntegrationKind.GITHUB, "https://github.com")));
+    void shouldRefuseGitLabWhileItIsOff() {
+        var instance = instance("https://gitlab.example.com", false);
 
         assertThatThrownBy(() -> instance.require(null))
                 .isInstanceOfSatisfying(
@@ -28,7 +25,7 @@ class ConfiguredGitLabInstanceTest {
     @Test
     void shouldRefuseWorkspaceCreationWithoutAConfiguredOrigin() {
         for (String invalid : List.of("", " ", "https://gitlab.example.com/other")) {
-            var instance = new ConfiguredGitLabInstance(List.of(provider(IntegrationKind.GITLAB, invalid)));
+            var instance = instance(invalid, true);
 
             assertThatThrownBy(() -> instance.require(null))
                     .isInstanceOfSatisfying(
@@ -39,8 +36,7 @@ class ConfiguredGitLabInstanceTest {
 
     @Test
     void shouldResolveTheConfiguredInstanceWhenGitLabIsAvailable() {
-        var instance =
-                new ConfiguredGitLabInstance(List.of(provider(IntegrationKind.GITLAB, "https://gitlab.example.com")));
+        var instance = instance("https://gitlab.example.com", true);
 
         assertThat(instance.require(null)).isEqualTo("https://gitlab.example.com");
     }
@@ -48,7 +44,7 @@ class ConfiguredGitLabInstanceTest {
     @Test
     void shouldAcceptEquivalentOriginsButRefuseAnotherPathOrPort() {
         String url = "https://gitlab.example.com:8443";
-        var instance = new ConfiguredGitLabInstance(List.of(provider(IntegrationKind.GITLAB, url)));
+        var instance = instance(url, true);
 
         assertThat(instance.require("HTTPS://GitLab.example.com:8443/")).isEqualTo(url);
         for (String invalid : List.of(
@@ -65,17 +61,16 @@ class ConfiguredGitLabInstanceTest {
         }
     }
 
-    private static WorkspaceProviderAvailability provider(IntegrationKind kind, String url) {
-        return new WorkspaceProviderAvailability() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
+    @Test
+    void shouldShowTheOriginAndKeepTheConfiguredAddress() {
+        var instance = instance("https://GitLab.example.org/", true);
 
-            @Override
-            public Optional<String> hintUrl() {
-                return Optional.of(url);
-            }
-        };
+        assertThat(instance.setupUrl()).contains("https://gitlab.example.org");
+        assertThat(instance.require(null)).isEqualTo("https://GitLab.example.org/");
+        assertThat(instance("https://GitLab.example.org/", false).setupUrl()).isEmpty();
+    }
+
+    private static ConfiguredGitLabInstance instance(String url, boolean turnedOn) {
+        return new ConfiguredGitLabInstance(new GitLabInstanceProperties(url), turnedOn);
     }
 }

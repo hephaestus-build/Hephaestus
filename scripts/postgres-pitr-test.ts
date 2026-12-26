@@ -10,7 +10,12 @@ import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.
 import { finalServerAnswers } from "./lib/postgres-container.ts";
 import { bounded, howItEnded, output } from "./lib/process.ts";
 import { retryRegistryRead } from "./lib/registry.ts";
-import { conversationBindingsEnabled, seedRestoreProbe } from "./lib/restore-probe.ts";
+import {
+	conversationBindingsEnabled,
+	publicPagesClosed,
+	restoreHolds,
+	seedRestoreProbe,
+} from "./lib/restore-probe.ts";
 
 const { values } = parseArgs({ options: { "target-image": { type: "string" } } });
 const credentials = databaseRolePasswords();
@@ -368,7 +373,6 @@ try {
 	migrate(sourcePort, credentials.DATABASE_OWNER_PASSWORD);
 	docker("exec", "-u", "postgres", container, "pgbackrest", "--stanza=hephaestus", "stanza-create");
 	docker("exec", "-u", "postgres", container, "pgbackrest", "--stanza=hephaestus", "check");
-	sql("UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
 	sql(seedRestoreProbe);
 	sql(
 		"CREATE TABLE restore_probe(value text PRIMARY KEY); INSERT INTO restore_probe VALUES ('before')",
@@ -441,32 +445,28 @@ try {
 		throw new Error("restored database has no application migration history");
 	}
 	phase("locking the restored data down");
-	const lockdown = readFileSync(
-		path.join(
-			import.meta.dirname,
-			"..",
-			"deploy",
-			"chart",
-			"hephaestus",
-			"files",
-			"restore-clone-lockdown.sql",
-		),
-	);
-	run(
-		"docker",
-		["exec", "-i", container, "psql", "-U", "root", "-d", "hephaestus", "-v", "ON_ERROR_STOP=1"],
-		lockdown,
-	);
-	if (sql("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1") !== "t") {
-		throw new Error("restored instance did not engage Silent Mode");
+	const files = path.join(import.meta.dirname, "..", "deploy", "chart", "hephaestus", "files");
+	const applyFile = (name: string) =>
+		run(
+			"docker",
+			["exec", "-i", container, "psql", "-U", "root", "-d", "hephaestus", "-v", "ON_ERROR_STOP=1"],
+			readFileSync(path.join(files, name)),
+		);
+	applyFile("restore-clone-lockdown.sql");
+	if (sql(restoreHolds) !== "t") {
+		throw new Error("restored instance did not engage Silent Mode and hold provider changes");
 	}
 	if (
 		sql(
-			`SELECT current_user || ':' || practice_delivery_status || ':' || ${conversationBindingsEnabled} FROM workspace WHERE slug = 'restore-probe'`,
+			`SELECT current_user || ':' || delivery_status || ':' || ${conversationBindingsEnabled} FROM workspace CROSS JOIN LATERAL workspace_feedback_sending(workspace.id) WHERE slug = 'restore-probe'`,
 			"hephaestus_app",
 		) !== "hephaestus_app:PAUSED:false"
 	) {
 		throw new Error("restored workspace did not pause feedback delivery and conversation");
+	}
+	applyFile("restore-close-public-pages.sql");
+	if (sql(publicPagesClosed) !== "t") {
+		throw new Error("restored instance did not close every public page");
 	}
 	console.log(
 		`PITR passed: encrypted S3 repository verified; read-only restore and backup outage proved; restored target ${target} in ${restoreSeconds}s; pre-target WAL present; post-target row absent; application data locked down`,

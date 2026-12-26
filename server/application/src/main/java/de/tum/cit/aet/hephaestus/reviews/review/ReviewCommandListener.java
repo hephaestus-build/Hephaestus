@@ -1,20 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Turns {@code /hephaestus review} on a pull or merge request into the review request the work page makes. */
 @Component
@@ -33,13 +30,11 @@ import org.springframework.transaction.annotation.Propagation;
 @RequiredArgsConstructor
 public class ReviewCommandListener {
     private static final Logger log = LoggerFactory.getLogger(ReviewCommandListener.class);
-    private static final String COULD_NOT_START = "it could not be started.";
 
     private final ReviewRequestService requests;
-    private final ReviewCommandReplies replies;
+    private final ReviewEnded ended;
     private final ReviewRepository reviews;
-    private final ReviewItemRepository memberships;
-    private final ReviewFeedbackCounts feedback;
+    private final TransactionTemplate transactions;
 
     // Not joined: a review request runs only outside a transaction.
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
@@ -47,7 +42,20 @@ public class ReviewCommandListener {
         var key = UUID.nameUUIDFromBytes((command.kind() + ":" + command.providerId() + ":" + command.commentId())
                 .getBytes(StandardCharsets.UTF_8));
         var answer = new ReviewRequest.CommentAnswer(command.kind(), command.commentId(), command.replyAddress());
-        String refusal;
+        var refusal = request(command, key, answer);
+        // A comment can be delivered twice at once. The review that the other delivery started refuses this one, for
+        // whatever reason is checked first, and that review answers.
+        if (refusal == null
+                || reviews.findByWorkspaceIdAndRequestKey(command.workspaceId(), key)
+                        .isPresent()) return;
+        // Its own transaction: a refusal by exception has already rolled back the one of the request.
+        transactions.executeWithoutResult(
+                status -> ended.notStarted(command.workspaceId(), command.itemId(), answer, refusal));
+    }
+
+    /** @return why no review started, or null when one did */
+    private @Nullable NotStarted request(
+            BotCommandReceivedEvent command, UUID key, ReviewRequest.CommentAnswer answer) {
         try {
             var outcome = ask(command, key, answer);
             log.info(
@@ -57,96 +65,20 @@ public class ReviewCommandListener {
                     outcome.reviewId(),
                     command.workspaceId(),
                     command.itemId());
-            if (outcome.status() != ReviewRequestStatus.REFUSED) return;
-            refusal = refused(outcome.reason(), command.kind());
+            return outcome.status() == ReviewRequestStatus.REFUSED ? notStarted(outcome.reason()) : null;
         } catch (AccessForbiddenException forbidden) {
             refused(command, forbidden);
-            refusal = "only the author or an assignee of this " + work(command.kind())
-                    + ", or a workspace admin, can ask for a review, and only from a " + provider(command.kind())
-                    + " account that is linked to their Hephaestus account.";
+            return NotStarted.NOT_ALLOWED;
         } catch (EntityNotFoundException | ItemCaptureException unreadable) {
             refused(command, unreadable);
-            refusal = "it could not read this " + work(command.kind()) + ".";
+            return NotStarted.WORK_UNREADABLE;
         } catch (InvalidInputException invalid) {
             refused(command, invalid);
-            refusal = COULD_NOT_START;
+            return NotStarted.OTHER;
         } catch (ReviewRequestRejected rejected) {
             refused(command, rejected);
-            refusal = refused(rejected, command.kind());
+            return notStarted(rejected);
         }
-        // The admission looks for the review of a comment delivered again before its policy and its budget. That review
-        // can still commit between the two, and then it can be the reason for this refusal. It answers the comment.
-        if (reviews.findByWorkspaceIdAndRequestKey(command.workspaceId(), key).isPresent()) return;
-        if (command.replyAddress() != null)
-            replies.reply(
-                    command.kind(),
-                    Long.toString(command.commentId()),
-                    command.workspaceId(),
-                    command.itemId(),
-                    command.replyAddress(),
-                    "Hephaestus did not start a review: " + refusal);
-    }
-
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void on(CommentRequestedReviewEnded ended) {
-        answer(ended.workspaceId(), ended.reviewId(), false);
-    }
-
-    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
-    public void on(CommentedReviewWorkSettled settled) {
-        answer(settled.workspaceId(), settled.reviewId(), true);
-    }
-
-    /**
-     * Answers the comment once its review has ended and nothing of the review follows on the work. The feedback itself
-     * is the answer of a review that posts some. The end of the review, each withholding and the mentor's decision call
-     * this after their commit, so the last of them sees the others. The reply's key keeps it to one answer.
-     *
-     * @param settled whether feedback for the work was withheld or the mentor decided about the work
-     */
-    private void answer(long workspaceId, UUID reviewId, boolean settled) {
-        var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId).orElse(null);
-        if (review == null
-                || review.getKind() != ReviewKind.ITEM
-                || !review.getStatus().isTerminal()) return;
-        var command = review.command().orElse(null);
-        if (command == null || command.address() == null) return;
-        var counts = memberships.stateCounts(workspaceId, reviewId);
-        if (counts.getJudged() > 0 && feedbackCanFollow(review, settled)) return;
-        replies.reply(
-                command.kind(),
-                Long.toString(command.commentId()),
-                workspaceId,
-                review.getItemId(),
-                command.address(),
-                answer(review, counts, work(command.kind())));
-    }
-
-    /**
-     * The reply is public on the work. So a review whose feedback was withheld gets the reply of one that found nothing
-     * to say, whatever withheld it.
-     */
-    private static String answer(Review review, ReviewItemRepository.StateCounts counts, String work) {
-        boolean complete = review.getStatus() == ReviewStatus.COMPLETE;
-        if (counts.getJudged() > 0 && (complete || review.getStatus() == ReviewStatus.PARTIAL))
-            return "Hephaestus reviewed this " + work + " and has no comment to post here.";
-        if (complete && counts.getReused() > 0 && counts.getReused() == counts.getListed())
-            return "Nothing that the practices read has changed since the last review, so Hephaestus did not"
-                    + " review this " + work + " again. Its observations and feedback still stand.";
-        return "Hephaestus could not review this " + work + " this time, so it has no new feedback."
-                + " The review in Hephaestus says why.";
-    }
-
-    /** The mentor decides about the work only after its review has ended, so no feedback yet does not mean none. */
-    private boolean feedbackCanFollow(Review review, boolean settled) {
-        return switch (feedback.onWork(review.getWorkspaceId(), review.getId())) {
-            case POSSIBLE -> true;
-            case WITHHELD -> false;
-            case NONE ->
-                !settled
-                        && (review.getFeedbackProducer() == FeedbackProducer.MENTOR
-                                || review.getFeedbackProducer() == FeedbackProducer.WORK_PLACE);
-        };
     }
 
     /**
@@ -182,52 +114,37 @@ public class ReviewCommandListener {
                 reason.getClass().getName());
     }
 
-    /** The provider's own word for the work a command comment is on. */
-    private static String work(IntegrationKind kind) {
-        return kind == IntegrationKind.GITHUB ? "pull request" : "merge request";
-    }
-
-    private static String provider(IntegrationKind kind) {
-        return kind == IntegrationKind.GITHUB ? "GitHub" : "GitLab";
-    }
-
-    private static String refused(@Nullable ReviewRequestReason reason, IntegrationKind kind) {
-        if (reason == null) return COULD_NOT_START;
+    private static NotStarted notStarted(@Nullable ReviewRequestReason reason) {
+        if (reason == null) return NotStarted.OTHER;
         return switch (reason) {
-            case REQUEST_COOLDOWN_ACTIVE ->
-                "a review of this " + work(kind) + " was requested a short time ago. Ask again later.";
-            case REQUESTER_QUOTA_EXHAUSTED ->
-                "you have asked for the most reviews allowed in one hour. Ask again later.";
-            case CONCURRENT_DUPLICATE -> "a review of this " + work(kind) + " is already running.";
-            case MODEL_UNAVAILABLE -> "an AI review is not available for this " + work(kind) + " now.";
-            case WORKSPACE_INACTIVE -> "the workspace is not active.";
-            case BOT_AUTHOR, BOT_REVIEWER -> "it does not review work by bots.";
-            case OUT_OF_REVIEW_SCOPE ->
-                "this " + work(kind) + " or its author is outside the workspace’s review scope.";
-            case PRACTICES_DISABLED -> "practice review is turned off for this workspace.";
-            case GATE_WITHHELD -> "requested reviews are turned off for this workspace.";
-            case COMMIT_AUTHOR_UNKNOWN ->
-                "it cannot match an email address in the commits of this " + work(kind) + " to a " + provider(kind)
-                        + " account. The person can add the address to their account, or the commit can use an address of"
-                        + " that account. Ask again after the next sync.";
-            case COMMITS_UNREADABLE -> "it could not read the commits of this " + work(kind) + ". Ask again later.";
-            default -> COULD_NOT_START;
+            case REQUEST_COOLDOWN_ACTIVE -> NotStarted.REQUESTED_RECENTLY;
+            case REQUESTER_QUOTA_EXHAUSTED -> NotStarted.REQUESTER_LIMIT;
+            case CONCURRENT_DUPLICATE -> NotStarted.ALREADY_RUNNING;
+            // A person's AI choice is private, the choice of the person who asked too.
+            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> NotStarted.AI_UNAVAILABLE;
+            case WORKSPACE_INACTIVE -> NotStarted.WORKSPACE_INACTIVE;
+            case BOT_AUTHOR, BOT_REVIEWER -> NotStarted.BOT_WORK;
+            case OUT_OF_REVIEW_SCOPE -> NotStarted.OUT_OF_SCOPE;
+            case PRACTICES_DISABLED -> NotStarted.REVIEWS_OFF;
+            case GATE_WITHHELD -> NotStarted.REQUESTS_OFF;
+            case COMMIT_AUTHOR_UNKNOWN -> NotStarted.COMMIT_AUTHOR_UNKNOWN;
+            case COMMITS_UNREADABLE -> NotStarted.COMMITS_UNREADABLE;
+            default -> NotStarted.OTHER;
         };
     }
 
-    private static String refused(ReviewRequestRejected rejected, IntegrationKind kind) {
+    private static NotStarted notStarted(ReviewRequestRejected rejected) {
         return switch (rejected.reason()) {
-            case WORKSPACE_INACTIVE -> "the workspace is not active.";
-            case BUDGET_UNAVAILABLE -> "the workspace's review budget is used up.";
+            case WORKSPACE_INACTIVE -> NotStarted.WORKSPACE_INACTIVE;
+            case BUDGET_UNAVAILABLE -> NotStarted.BUDGET_USED;
+            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> NotStarted.AI_UNAVAILABLE;
             case ITEM_INELIGIBLE ->
-                rejected.eventReason() == null
-                        ? "no practice reviews this " + work(kind) + "."
-                        : refused(rejected.eventReason(), kind);
-            case REQUEST_CONFLICT -> "a review of this " + work(kind) + " is already running.";
-            case PRACTICES_CHANGED -> "the practices changed while it was being requested. Ask again.";
-            case ERASURE_RUNNING -> "the workspace is being updated. Ask again in a minute.";
-            case VERSION_CHANGED -> "the " + work(kind) + " changed while it was being requested. Ask again.";
-            default -> COULD_NOT_START;
+                rejected.eventReason() == null ? NotStarted.NO_PRACTICE : notStarted(rejected.eventReason());
+            case REQUEST_CONFLICT -> NotStarted.ALREADY_RUNNING;
+            case PRACTICES_CHANGED -> NotStarted.PRACTICES_CHANGED;
+            case ERASURE_RUNNING -> NotStarted.WORKSPACE_BUSY;
+            case VERSION_CHANGED -> NotStarted.WORK_CHANGED;
+            default -> NotStarted.OTHER;
         };
     }
 }

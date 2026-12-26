@@ -60,6 +60,24 @@ async function tileOf(
 	return tile;
 }
 
+export const AfterRetention = meta.story({
+	args: { report: { ...capped, instanceTotalCostUsd: capped.instanceTotalCostUsd + 1 } },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByText(/tables include only calls with saved details/u),
+		).toBeVisible();
+	},
+});
+
+export const NoCallDetailsLeft = meta.story({
+	args: { report: { ...capped, byJobType: [], byDay: [] } },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText(/details expire/u)).toBeVisible();
+		await expect(canvas.queryByRole("table")).toBeNull();
+		await expect(canvas.queryByText(/No AI usage/u)).toBeNull();
+	},
+});
+
 export const BothCapsHealthy = meta.story({
 	play: async ({ canvas }) => {
 		await canvas.findByRole("region", { name: "Spend this month" });

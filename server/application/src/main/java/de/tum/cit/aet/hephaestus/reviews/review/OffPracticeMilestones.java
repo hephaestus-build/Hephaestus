@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.util.Collection;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 class OffPracticeMilestones {
     private final ReviewPracticeQueries practiceQueries;
     private final FeedbackModeQuery feedbackModes;
-    private final PracticeItemOptions itemOptions;
+    private final ItemDescriptorRegistry itemOptions;
     private final JsonMapper json;
 
     /** Whether every one of {@code occasions} continues: none of them is a milestone or an outcome. */

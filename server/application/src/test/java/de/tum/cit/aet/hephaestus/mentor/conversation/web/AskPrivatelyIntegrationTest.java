@@ -657,8 +657,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         choose(member, AiChoice.IN_HOUSE_ONLY);
         var read = read(member, ask(member, evidence()));
         assertThat(jdbc.update("""
-                UPDATE basis_source_edge SET source_revision = ?
-                WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'TEAM_EVIDENCE' AND source_id = ?
+                UPDATE text_source SET source_revision = ?
+                WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'TEAM_EVIDENCE' AND source_id = CAST(? AS varchar)
                 """, revision, id(course), read.running().getBasisId(), teamItem))
                 .isOne();
 
@@ -693,6 +693,31 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         var reply = quoting(read.situation());
         finish(read.running(), reply);
         assertContextChanged(read.running().getId(), reply);
+    }
+
+    @Test
+    void shouldRefuseAnObservationMarkedBeforeHandoffOrBeforeTheAnswer() {
+        choose(member, AiChoice.IN_HOUSE_ONLY);
+        var prepared = prepare(member, ask(member, evidence()));
+        markObservation();
+        assertThat(handoff(prepared)).isFalse();
+        assertThat(render(member, prepared.running()).situation()).doesNotContain(SUMMARY);
+
+        jdbc.update("UPDATE result_mark SET removed_at=now(), removal_reason='Checked' WHERE result_id=?", observation);
+        var read = render(member, prepared.running());
+        assertThat(read.situation()).contains(SUMMARY);
+        assertThat(handoff(read)).isTrue();
+        String reply = quoting(read.situation());
+        markObservation();
+        finish(read.running(), reply);
+        assertContextChanged(read.running().getId(), reply);
+    }
+
+    private void markObservation() {
+        jdbc.update(
+                "INSERT INTO result_mark(id,workspace_id,result_id,reason) VALUES(gen_random_uuid(),?,?,'Wrong label')",
+                id(course),
+                observation);
     }
 
     @Test

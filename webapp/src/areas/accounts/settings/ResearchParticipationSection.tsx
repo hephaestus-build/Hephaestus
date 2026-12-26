@@ -30,7 +30,7 @@ export function ResearchParticipationSection({
 	return (
 		<section className="space-y-4" aria-labelledby="research-heading">
 			<div className="space-y-1">
-				<h2 id="research-heading" className="text-xl font-semibold">
+				<h2 id="research-heading" className="type-display text-xl">
 					Research participation
 				</h2>
 				<p className="text-sm text-muted-foreground">

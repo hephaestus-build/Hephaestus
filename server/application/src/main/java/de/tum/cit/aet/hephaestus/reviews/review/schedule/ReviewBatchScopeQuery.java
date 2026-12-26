@@ -2,14 +2,13 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -20,7 +19,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewBatchScopeQuery {
-    private final ProductItemRepository items;
+    private final WorkItems items;
     private final ReviewBatchTargetRepository targets;
     private final PracticeReviewCoverageService coverage;
     private final WorkspaceQueries workspaces;
@@ -38,10 +37,7 @@ public class ReviewBatchScopeQuery {
                     .limit(limit)
                     .toList();
         }
-        var page = PageRequest.of(0, limit);
-        return from == null
-                ? items.scopeItems(ws, kind, page)
-                : items.scopeItemsInWindow(ws, kind, from, Objects.requireNonNull(to), page);
+        return items.scopeItems(ws, kind, from, to, limit);
     }
 
     public List<Long> next(long ws, UUID batch, @Nullable Long cursor, int limit) {

@@ -9,11 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
@@ -76,9 +75,6 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionResultErasure results;
-
-    @Autowired
-    private ConversationFeedbackErasure conversations;
 
     private Scenario scenario;
     private Map<ItemKind, Derived> derived;
@@ -163,8 +159,8 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
             case COLLECTION_REMOVED ->
                 assertThat(collections.eraseAgain(ws, connection.getId(), document.getCollectionId()))
                         .isTrue();
-            case CHANNEL_ERASED -> underTheFence(ws, () -> conversations.eraseForThreads(ws, List.of(source)));
-            case THREAD_TOO_OLD -> conversations.expireForThreads(ws, List.of(source));
+            case CHANNEL_ERASED -> eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
+            case THREAD_TOO_OLD -> eraseThreads(ws, List.of(source), ItemErasure.Reason.TOO_OLD);
         }
 
         assertThat(exists("result", ended.result())).isEqualTo(!end.erases);
@@ -193,21 +189,41 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", kept.feedback())).isTrue();
     }
 
-    /** Results that are too old need no context fence, because the answers that read them stay. A second call finds none. */
-    @Test
-    void shouldEraseTheResultsOfAnItemThatIsTooOld() {
-        long ws = scenario.workspace().getId();
-        long source = aSource();
-        Derived old = derive(data.onOtherWork(scenario, THREAD, source));
-
+    private void eraseThreads(long ws, List<Long> sources, ItemErasure.Reason reason) {
         for (int call = 0; call < 2; call++)
-            transactions.executeWithoutResult(status ->
-                    modules.forEach(module -> module.erase(ws, THREAD, List.of(source), ItemErasure.Reason.TOO_OLD)));
+            transactions.executeWithoutResult(
+                    status -> modules.forEach(module -> module.erase(ws, THREAD, sources, reason)));
+    }
 
-        assertThat(exists("result", old.result())).isFalse();
-        assertThat(exists("feedback", old.feedback())).isFalse();
-        derived.values()
-                .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
+    @Test
+    void shouldEraseTheResultsOfARemovedThreadOnlyInItsOwnWorkspace() {
+        long source = aSource();
+        var removed = data.onOtherWork(scenario, THREAD, source);
+        var ended = derive(removed);
+        var elsewhere = derive(data.onOtherWork(data.scenario(), THREAD, source));
+        long ws = scenario.workspace().getId();
+        assertThat(jdbc.sql("UPDATE item SET removed_at=now() WHERE workspace_id=:ws AND id=:id")
+                        .param("ws", ws)
+                        .param("id", removed.item().getId())
+                        .update())
+                .isOne();
+
+        eraseThreads(ws, List.of(source), ItemErasure.Reason.REMOVED_HERE);
+
+        assertThat(exists("result", ended.result())).isFalse();
+        assertThat(exists("feedback", ended.feedback())).isFalse();
+        assertThat(exists("result", elsewhere.result())).isTrue();
+        assertThat(exists("feedback", elsewhere.feedback())).isTrue();
+    }
+
+    @Test
+    void shouldKeepEveryThreadWhenTheSelectionIsEmpty() {
+        eraseThreads(scenario.workspace().getId(), List.of(), ItemErasure.Reason.REMOVED_HERE);
+        eraseThreads(scenario.workspace().getId(), List.of(), ItemErasure.Reason.TOO_OLD);
+
+        var thread = Objects.requireNonNull(derived.get(THREAD));
+        assertThat(exists("result", thread.result())).isTrue();
+        assertThat(exists("feedback", thread.feedback())).isTrue();
     }
 
     /** Reviews takes the reviews and the results, which come before the Mentor's conversation rows in the lock order. */
@@ -264,9 +280,10 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         Result result = data.result(on, ResultOutcome.NOT_MET, Instant.now());
         long ws = on.workspace().getId();
         UUID feedback = UUID.randomUUID();
-        jdbc.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Review this.',:at,:at)")
+        jdbc.sql(
+                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                                + "created_at,delivered_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Review this.',:at,:at)")
                 .param("id", feedback)
                 .param("ws", ws)
                 .param("review", result.getReviewId())
@@ -274,7 +291,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 .param("developer", on.account().getId())
                 .param("at", Timestamp.from(Instant.now()))
                 .update();
-        jdbc.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(feedback, result.getId(), null))
                 .param("ws", ws)

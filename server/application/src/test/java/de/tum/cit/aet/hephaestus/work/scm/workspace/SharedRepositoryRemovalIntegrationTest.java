@@ -22,13 +22,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.WorkspaceSyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceSyncTargetProvider;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -56,7 +55,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private static final Duration PATIENCE = Duration.ofSeconds(20);
 
     @Autowired
-    private GitHubProvisioningAdapter provisioning;
+    private WorkspaceRepositoryMonitorService monitorService;
 
     @Autowired
     private WorkspaceSyncTargetProvider syncTargets;
@@ -293,7 +292,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         assertDisconnected(tenant);
         assertThat(repositories.findById(mirror.id())).isPresent();
 
-        assertThat(eraseDue(tenant)).isTrue();
+        assertThat(eraseDue(tenant)).isEqualTo(ConnectionErasures.Outcome.DONE);
 
         assertErased(mirror);
     }
@@ -325,7 +324,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         List<RepositoryRemoval> removals =
                 Stream.of(mirrors).map(Mirror::removal).toList();
         transactions.executeWithoutResult(
-                status -> provisioning.onRepositoriesRemoved(tenant.installationId(), removals));
+                status -> monitorService.removeRepositoryMonitorsForInstallation(tenant.installationId(), removals));
     }
 
     private void disconnect(Tenant tenant) {
@@ -335,7 +334,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 strategy);
     }
 
-    private boolean eraseDue(Tenant tenant) {
+    private ConnectionErasures.Outcome eraseDue(Tenant tenant) {
         var connection = connections.findByWorkspaceId(tenant.workspaceId()).getFirst();
         return erasures.eraseDue(tenant.workspaceId(), Objects.requireNonNull(connection.getId()));
     }

@@ -13,6 +13,7 @@ public final class AttemptCaptureFailuresFixture {
         return new AttemptCaptureFailures(
                 context.getBean(ReviewJobRepository.class),
                 context.getBean(AgentRuns.class),
+                context.getBean(ReviewRunKind.class),
                 context.getBean(ReviewJobTelemetry.class),
                 context.getBean(ObjectMapper.class),
                 context.getBean(PlatformTransactionManager.class));

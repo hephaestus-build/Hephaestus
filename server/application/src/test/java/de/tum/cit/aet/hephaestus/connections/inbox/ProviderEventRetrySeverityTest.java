@@ -14,6 +14,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketException;
@@ -21,7 +22,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -96,7 +96,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            var event = new ProviderEvent(SUBJECT, Map.of(), new byte[0], Instant.EPOCH);
+            var event = new ProviderEvent(SUBJECT, ProviderEvents.details(), new byte[0], Instant.EPOCH);
             for (int attempt = 1; attempt <= attempts; attempt++) {
                 consumer.handle(new ProviderEventStore.Claimed(1234L, 41L, event, attempt, attempt - 1, 7, null));
             }

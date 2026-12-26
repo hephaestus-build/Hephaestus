@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,18 +13,18 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -82,7 +83,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     private SlackMessageService slackMessageService;
 
     @Mock
-    private SlackConnections slackConnections;
+    private MessageTeams slackConnections;
 
     @Mock
     private ConnectionLocks locks;
@@ -102,7 +103,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         lenient()
                 .when(locks.holdActive(WS, IntegrationKind.SLACK))
                 .thenReturn(Optional.of(new LockedConnection(grant, 1L)));
-        lenient().when(slackConnections.findGrant(WS, "T1")).thenReturn(Optional.of(grant));
+        lenient().when(slackConnections.findActive(WS)).thenReturn(Optional.of(new MessageTeam("T1", null, grant)));
         lenient().when(consentEventRepository.save(any())).thenAnswer(inv -> {
             SlackChannelConsentEvent event = inv.getArgument(0);
             ReflectionTestUtils.setField(event, "id", 42L);
@@ -403,7 +404,6 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     void register_new_landsInPending_created() {
         when(monitoredChannelRepository.findByWorkspaceIdAndSlackChannelId(WS, CHANNEL))
                 .thenReturn(Optional.empty());
-        when(slackConnections.findActiveTeamId(WS)).thenReturn(Optional.of("T1"));
         when(monitoredChannelRepository.save(any())).thenAnswer(inv -> {
             SlackMonitoredChannel saved = inv.getArgument(0);
             saved.setId(1L);
@@ -432,9 +432,17 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         assertThat(outcome.created()).isFalse();
         assertThat(existing.getChannelName()).isEqualTo("general");
         verify(monitoredChannelRepository).save(existing);
-        // Keep the channel's team under the lifecycle lock. A new default cannot replace it.
-        verify(slackConnections).findGrant(WS, "T1");
-        verify(slackConnections, never()).findActiveTeamId(anyLong());
+    }
+
+    @Test
+    void shouldNotRegisterAStoredChannelAgainWhenAnotherTeamIsConnected() {
+        stubChannel(channel(ConsentState.REVOKED, null));
+        when(slackConnections.findActive(WS)).thenReturn(Optional.of(messageTeam("T2", null)));
+
+        assertThatThrownBy(() -> service().register(WS, CHANNEL, "general", EventAttempt.none()))
+                .isInstanceOf(EntityNotFoundException.class);
+
+        verify(monitoredChannelRepository, never()).save(any());
     }
 
     @Test
@@ -467,7 +475,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         // absence is a 404.
         when(monitoredChannelRepository.findByWorkspaceIdAndSlackChannelId(WS, CHANNEL))
                 .thenReturn(Optional.empty());
-        when(slackConnections.findActiveTeamId(WS)).thenReturn(Optional.empty());
+        when(slackConnections.findActive(WS)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().register(WS, CHANNEL, "general", EventAttempt.none()))
                 .isInstanceOf(EntityNotFoundException.class);

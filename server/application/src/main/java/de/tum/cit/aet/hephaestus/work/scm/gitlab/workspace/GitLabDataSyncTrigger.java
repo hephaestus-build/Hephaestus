@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabSyncReports;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -15,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.time.Instant;
 import java.util.Optional;
@@ -122,17 +122,18 @@ public class GitLabDataSyncTrigger implements WorkspaceDataSyncTrigger {
                             SyncJobType.INITIAL,
                             SyncJobTrigger.LIFECYCLE,
                             null),
-                    handle -> {
-                        if (syncAllRepositoriesBody(workspaceId, handle).status() != SyncResult.Status.COMPLETED) {
-                            handle.reportWarnings();
-                        }
-                    });
+                    handle -> syncInitial(workspaceId, handle));
         } catch (SyncJobConflictException e) {
             log.info(
                     "Skipped GitLab lifecycle sync, already an active sync job: workspaceId={}, connectionId={}",
                     workspaceId,
                     connection.get().connectionId());
         }
+    }
+
+    void syncInitial(long workspaceId, SyncExecutionHandle handle) {
+        if (syncAllRepositoriesBody(workspaceId, handle).status() != SyncResult.Status.COMPLETED)
+            handle.reportWarnings();
     }
 
     /**

@@ -15,10 +15,9 @@ import static org.mockito.Mockito.when;
 import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Bot;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
@@ -60,10 +59,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 class SlackMessageServiceTest extends BaseUnitTest {
-    private static final Grant GRANT = new Grant(7L, 42L, "T1", 1L);
-    private static final Bot BOT = new Bot(GRANT, "UBOT");
-    private static final Grant RESTORE_GRANT = new Grant(7L, 42L, "T1", 1L, ConnectionPurpose.RESTORE_READBACK);
-    private static final Bot RESTORE_BOT = new Bot(RESTORE_GRANT, "UBOT");
+    private static final MessageGrant GRANT = new MessageGrant(7L, 42L, "T1", 1L, ConnectionPurpose.WORK, "UBOT");
+    private static final MessageGrant RESTORE_GRANT =
+            new MessageGrant(7L, 42L, "T1", 1L, ConnectionPurpose.RESTORE_READBACK, "UBOT");
 
     @Mock
     private SlackGrants grants;
@@ -335,7 +333,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             var admissions = new AtomicInteger();
 
             try (LocalSlackMessages local = localService(slackApi)) {
-                var other = new Grant(8L, 43L, "T2", 1L);
+                var other = new MessageGrant(8L, 43L, "T2", 1L, ConnectionPurpose.WORK, null);
                 when(grants.find(8L)).thenReturn(Optional.of(other));
                 when(grants.token(other)).thenReturn(new BearerToken("xoxb-other", null));
                 assertLimited(() -> post(local, 8L, admissions), 121);
@@ -547,7 +545,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     private void restoreFindsTheBot() {
-        when(grants.findBot(7L, "T1", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.of(RESTORE_BOT));
+        when(grants.findWithBot(7L, "T1", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.of(RESTORE_GRANT));
         when(grants.token(RESTORE_GRANT)).thenReturn(new BearerToken("test-token", null));
     }
 
@@ -665,7 +663,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                                 error -> assertThat(error.slackError()).isEqualTo("invalid_receipt"));
                 assertThat(route.readPost("opaque", 1).ts()).containsExactly("110.000001");
                 assertThat(posts).hasValue(1);
-                verify(grants).findBot(7L, 42L, "T1", ConnectionPurpose.WORK);
+                verify(grants).findWithBot(7L, 42L, "T1", ConnectionPurpose.WORK);
                 verify(grants, never()).find(anyLong());
             }
         }
@@ -793,7 +791,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     private SlackMessageService.BoundRoute bind(SlackMessageService service, @Nullable String parent) {
-        when(grants.findBot(7L, 42L, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(BOT));
+        when(grants.findWithBot(7L, 42L, "T1", ConnectionPurpose.WORK)).thenReturn(Optional.of(GRANT));
         tokenIs("xoxb-test");
         return service.bind(
                         new Route(Transport.SLACK, "T1", "D1", parent, "100.000001", 7L, 42L, 9L, "U1"),
@@ -813,7 +811,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
             SlackConfig config = localConfig(api);
             try (var local = localMessages(config)) {
                 var target = new SlackConversation("T1", "D1", threaded ? "90.000001" : null, "100.0", "200.0");
-                var page = local.deliveryPage(7L, target, RESTORE_BOT, "prior");
+                var page = local.deliveryPage(7L, target, RESTORE_GRANT, "prior");
                 assertThat(page.nextCursor()).isEqualTo("more");
             }
             var request = api.takeRequest();
@@ -877,7 +875,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseRestoreHistoryWhenTheRecordedTeamHasNoCredential() {
-        when(grants.findBot(7L, "TOLD", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.empty());
+        when(grants.findWithBot(7L, "TOLD", ConnectionPurpose.RESTORE_READBACK)).thenReturn(Optional.empty());
 
         assertThatThrownBy(
                         () -> service.readOwnMessages(historyOf("TOLD"), ConnectionPurpose.RESTORE_READBACK, m -> true))

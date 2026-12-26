@@ -46,7 +46,9 @@ class GetPracticeTrialTool implements McpTool {
                 "get_practice_trial",
                 "Read a trial",
                 "Reads a trial you started: its status and, once it ended, what the practice found."
-                        + " Call it again while the status is not final." + McpTrial.DESCRIPTION,
+                        + " Call get_practice_trial again while the status is not final."
+                        + " If you lost the trial ID, repeat try_practice with the same requestKey and inputs."
+                        + McpTrial.DESCRIPTION,
                 INPUT_SCHEMA,
                 McpTrial.SCHEMA);
     }

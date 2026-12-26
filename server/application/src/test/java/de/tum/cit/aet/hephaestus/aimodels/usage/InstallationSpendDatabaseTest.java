@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.sql.DriverManager;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
@@ -18,17 +20,13 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 @Tag("database")
 class InstallationSpendDatabaseTest {
-    private static final OffsetDateTime FROM = OffsetDateTime.parse("2030-01-01T00:00:00Z");
+    private static final OffsetDateTime FROM =
+            OffsetDateTime.now(ZoneOffset.UTC).withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS);
     private static final Map<String, Object> PARAMS = month(FROM);
 
-    private static final String INSTALLATION =
-            """
-            SELECT COALESCE(SUM(%s), 0) AS spend,
-                   COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.call_state = 'OPEN'), 0) AS held,
-                   COALESCE(BOOL_OR(%s), false) AS unknown
-            FROM llm_usage_event e
-            WHERE e.funding_source = 'INSTANCE' AND e.occurred_at >= :from AND e.occurred_at < :to
-            """.formatted(LlmUsageEventRepository.SPEND, LlmUsageEventRepository.UNKNOWN);
+    private static final String INSTALLATION = LlmBudgetRepository.INSTALLATION_BALANCE;
+    private static final String WORKSPACE =
+            LlmBudgetRepository.CURRENT + " WHERE b.workspace_id = :workspaceId AND b.purse = 'INSTANCE'";
 
     @Test
     void shouldChargeOnlyTheCallsOfEachPurseWhenTheMonthIncludesCallsWithoutAWorkspace() throws Exception {
@@ -40,36 +38,30 @@ class InstallationSpendDatabaseTest {
             seed(jdbc, batches);
             jdbc.getJdbcOperations().execute("ANALYZE llm_usage_event");
 
-            var workspace = query("purseSpend");
             var personal = query("personalSpend");
-            var purse = jdbc.queryForMap(workspace, PARAMS);
-            assertCents(purse, "instanceUsd", 43 * batches);
-            assertCents(purse, "instanceOpenUsd", 2 * batches);
-            assertCents(purse, "ownProviderUsd", 3);
-            assertCents(purse, "ownProviderOpenUsd", 2);
-            assertThat(purse.get("instanceUnknown")).isEqualTo(true);
-            assertThat(purse.get("ownProviderUnknown")).isEqualTo(false);
+            var purse = jdbc.queryForMap(WORKSPACE, PARAMS);
+            assertCents(purse, "confirmed_usd", 37 * batches);
+            assertCents(purse, "upper_bound_usd", 6 * batches);
+            assertCents(purse, "open_usd", 2 * batches);
+            assertThat(purse).containsEntry("unknown", true);
+            var own = jdbc.queryForMap(
+                    LlmBudgetRepository.CURRENT + " WHERE b.workspace_id = :workspaceId AND b.purse = 'WORKSPACE'",
+                    PARAMS);
+            assertCents(own, "confirmed_usd", 1);
+            assertCents(own, "open_usd", 2);
+            assertThat(own).containsEntry("unknown", false);
 
             var people = jdbc.queryForMap(personal, PARAMS);
             assertCents(people, "shared", 11 * batches);
             assertCents(people, "account", 6 * batches);
             assertThat(people).containsEntry("unknown", true);
 
-            // Cents per batch: 43 in the large workspace, 48 elsewhere, 3 in probes, 5 in drafts and 11 personal.
+            // Per batch the installation pays three cents for probes and five for drafts.
             var installation = jdbc.queryForMap(INSTALLATION, PARAMS);
-            assertCents(installation, "spend", 110 * batches);
-            assertCents(installation, "held", 6 * batches);
-            assertThat(installation).containsEntry("unknown", true);
-
-            // Both calls in the previous month settled at a bound. Neither makes spend unknown.
-            var previous = month(FROM.minusMonths(1));
-            assertThat(jdbc.queryForMap(workspace, previous).get("instanceUnknown"))
-                    .isEqualTo(false);
-            assertThat(jdbc.queryForMap(personal, previous)).containsEntry("unknown", false);
-            var settled = jdbc.queryForMap(INSTALLATION, previous);
-            assertCents(settled, "spend", 200);
-            assertCents(settled, "held", 0);
-            assertThat(settled).containsEntry("unknown", false);
+            assertCents(installation, "confirmed_usd", 2 * batches);
+            assertCents(installation, "upper_bound_usd", 6 * batches);
+            assertCents(installation, "open_usd", 2 * batches);
+            assertThat(installation).containsEntry("unknown", false);
 
             if (timed) {
                 connection.setAutoCommit(false);
@@ -77,9 +69,10 @@ class InstallationSpendDatabaseTest {
                 var report = new StringBuilder("MEASURE ")
                         .append(sql.queryForObject("SELECT version()", String.class))
                         .append('\n');
-                sql.queryForObject("SELECT id FROM instance_llm_settings WHERE id = 1 FOR UPDATE", Integer.class);
+                sql.queryForList(
+                        "SELECT id FROM llm_budget WHERE workspace_id IS NULL OR workspace_id = 980000 ORDER BY workspace_id NULLS FIRST, purse FOR UPDATE");
                 measure(jdbc, "installation", INSTALLATION, report);
-                measure(jdbc, "workspace", workspace, report);
+                measure(jdbc, "workspace", WORKSPACE, report);
                 measure(jdbc, "personal", personal, report);
                 connection.rollback();
                 System.out.print(report);
@@ -88,7 +81,7 @@ class InstallationSpendDatabaseTest {
     }
 
     private static Map<String, Object> month(OffsetDateTime from) {
-        return Map.of("from", from, "to", from.plusMonths(1), "workspaceId", 980000L, "accountId", 980001L);
+        return Map.of("from", from, "at", from, "to", from.plusMonths(1), "workspaceId", 980000L, "accountId", 980001L);
     }
 
     private static String query(String method) throws NoSuchMethodException {

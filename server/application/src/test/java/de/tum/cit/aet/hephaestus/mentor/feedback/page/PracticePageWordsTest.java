@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -59,9 +58,9 @@ class PracticePageWordsTest {
                 .deliveredAt(AT)
                 .build();
         var result = result(8);
-        var practices = mock(PracticeVersions.class);
+        var practices = mock(Practices.class);
         var present = PracticeContractFixtures.version(9, 2, "Later title", "AUTHOR");
-        when(practices.practices(1, Set.of(5L)))
+        when(practices.facts(1, Set.of(5L)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(present, inUse, chosen)));
         var real = basis(practices);
         var basis = mock(PracticePageFeedbackBasis.class);
@@ -85,7 +84,7 @@ class PracticePageWordsTest {
 
     @Test
     void shouldCloseACardWhenThePracticeOfAnyOfItsResultsFirstAskedSomethingElse() {
-        var practices = mock(PracticeVersions.class);
+        var practices = mock(Practices.class);
         when(practices.questionChangedAt(1, Set.of(8L, 9L, 10L)))
                 .thenReturn(Map.of(8L, AT.plusSeconds(60), 9L, AT.plusSeconds(30)));
         UUID changed = UUID.randomUUID();
@@ -100,15 +99,14 @@ class PracticePageWordsTest {
                 .containsOnly(Map.entry(changed, AT.plusSeconds(30)));
     }
 
-    private static PracticePageFeedbackBasis basis(PracticeVersions practices) {
+    private static PracticePageFeedbackBasis basis(Practices practices) {
         return new PracticePageFeedbackBasis(
                 mock(FeedbackBasisRepository.class),
                 mock(ResultFactsQuery.class),
                 mock(PageResults.class),
                 practices,
                 mock(ResultVisibilityPolicy.class),
-                mock(FeedbackViews.class),
-                mock(WorkspaceReviewDefaultsProvider.class));
+                mock(FeedbackViews.class));
     }
 
     private static ResultFacts result(int versionId) {

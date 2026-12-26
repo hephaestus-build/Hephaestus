@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmSettingsAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -20,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("The default belongs to the instance; it reaches a workspace only when that workspace is created")
 public class NewWorkspaceBudgetService {
     private final InstanceLlmSettingsService settings;
-    private final LlmSettingsAudit audit;
+    private final AuditLog audit;
 
     @Transactional(readOnly = true)
     public NewWorkspaceBudgetDTO get() {
@@ -41,7 +42,9 @@ public class NewWorkspaceBudgetService {
 
     private NewWorkspaceBudgetDTO replace(@Nullable BigDecimal amountUsd, boolean unlimited) {
         var saved = settings.setNewWorkspaceBudget(amountUsd, unlimited);
-        audit.newWorkspaceBudgetChanged(amountUsd, unlimited);
+        if (!audit.adminAction(new AdminAction.NewWorkspaceBudgetChanged(amountUsd, unlimited))) {
+            throw new IllegalStateException("The audit event of a new-workspace budget change could not be recorded");
+        }
         return NewWorkspaceBudgetDTO.from(saved);
     }
 }

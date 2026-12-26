@@ -19,8 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 @WorkspaceAgnostic(
         "Auth audit events are account/system-scoped; workspace is an optional reference, not a tenant scope")
-public interface AuthEventRepository extends JpaRepository<AuthEvent, AuthEvent.Id>, AccountAuditExport {
-    @Override
+public interface AuthEventRepository extends JpaRepository<AuthEvent, AuthEvent.Id> {
     default List<Entry> portableEvents(long accountId, Instant since) {
         return findByAccountSince(accountId, since).stream()
                 // Operator-authored impersonation events are excluded under Art. 20(4).
@@ -99,4 +98,12 @@ public interface AuthEventRepository extends JpaRepository<AuthEvent, AuthEvent.
     @Transactional
     @Query(value = "SELECT 1 FROM (SELECT maintain_auth_event_partitions()) maintained", nativeQuery = true)
     int maintainPartitions();
+
+    /** Acting account IDs and event details stay out of the export because they can identify another person. */
+    record Entry(
+            @Nullable Instant occurredAt,
+            @Nullable String eventType,
+            @Nullable String result,
+            @Nullable String ip,
+            @Nullable String userAgent) {}
 }

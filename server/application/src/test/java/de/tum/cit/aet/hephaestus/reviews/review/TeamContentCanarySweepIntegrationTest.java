@@ -362,6 +362,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practices/{practiceSlug}/guidance",
                     "PracticeGuidanceDTO: the practice definition's authored guide."),
             Map.entry(W + "/repositories", "Repository names."),
+            Map.entry(W + "/setup", "WorkspaceSetupDTO: one flag."),
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
@@ -1646,13 +1647,15 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         var at = Timestamp.from(basis.getRecordedAt());
         jdbc.update(
-                "INSERT INTO feedback(id, workspace_id, review_id, item_id, person_account_id, destination, state, body,"
+                "INSERT INTO feedback(id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,"
                         + " checks, created_at, delivered_at)"
-                        + " VALUES (?, ?, ?, ?, ?, 'ON_WORK', 'DELIVERED', ?, '{}'::jsonb, ?, ?)",
+                        + " VALUES (?, ?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, 'ON_WORK', 'DELIVERED', ?, '{}'::jsonb, ?, ?)",
                 id,
                 basis.getWorkspaceId(),
                 review,
                 basis.getItemId(),
+                basis.getItemId(),
+                basis.getWorkspaceId(),
                 person,
                 marker,
                 at,
@@ -1666,20 +1669,22 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         UUID id = UUID.randomUUID();
         var at = Timestamp.from(basis.getRecordedAt());
         jdbc.update(
-                "INSERT INTO feedback(id, workspace_id, review_id, item_id, person_account_id, destination, state, body,"
+                "INSERT INTO feedback(id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,"
                         + " checks, created_at, delivered_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, 'DELIVERED', ?, '{}'::jsonb, ?, ?)",
+                        + " VALUES (?, ?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, ?, 'DELIVERED', ?, '{}'::jsonb, ?, ?)",
                 id,
                 basis.getWorkspaceId(),
                 review,
                 basis.getItemId(),
+                basis.getItemId(),
+                basis.getWorkspaceId(),
                 person,
                 destination,
                 marker,
                 at,
                 at);
         jdbc.update(
-                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 0)",
                 basis.getWorkspaceId(),
                 id,

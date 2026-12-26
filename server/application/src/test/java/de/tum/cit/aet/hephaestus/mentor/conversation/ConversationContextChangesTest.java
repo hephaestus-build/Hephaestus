@@ -7,9 +7,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import java.util.ArrayList;
@@ -26,7 +27,7 @@ class ConversationContextChangesTest extends BaseUnitTest {
     @Test
     void shouldTellTheWorkersOfTheWorkspaceWhenWhatItsTurnsMayReadChanges() {
         List<Object> published = new ArrayList<>();
-        var changes = new ConversationContextChanges(published::add, mock(ConversationRepository.class));
+        var changes = new ConversationContextChanges(published::add, mock(ConversationRepository.class), mock());
 
         changes.visibilityChanged(new AgentContextChangedEvent(1));
         changes.monitoringChanged(new RepositoryMonitoringChangedEvent(2, List.of(5L)));
@@ -46,16 +47,21 @@ class ConversationContextChangesTest extends BaseUnitTest {
         List<Object> published = new ArrayList<>();
         try (var context = new AnnotationConfigApplicationContext()) {
             context.registerBean(ConversationRepository.class, () -> mock(ConversationRepository.class));
+            var removed = mock(ConnectionQueries.Removed.class);
+            context.registerBean(ConnectionQueries.Removed.class, () -> removed);
+            var ended = new ConnectionLifecycleEvent.Deactivated(9, 5, IntegrationKind.OUTLINE, 2, true);
+            when(removed.isCurrent(ended)).thenReturn(true, false);
             context.register(ConversationContextChanges.class);
             context.addApplicationListener(event -> {
                 if (event instanceof PayloadApplicationEvent<?> payload) published.add(payload.getPayload());
             });
             context.refresh();
 
-            context.publishEvent(new ConnectionLifecycleEvent.Deactivated(9, 5, IntegrationKind.OUTLINE));
+            context.publishEvent(ended);
+            context.publishEvent(ended);
         }
 
-        assertThat(published).contains(new ConversationLedgerEvents.ContextChanged(5));
+        assertThat(published).containsOnlyOnce(new ConversationLedgerEvents.ContextChanged(5));
     }
 
     @Test
@@ -64,7 +70,8 @@ class ConversationContextChangesTest extends BaseUnitTest {
         ConversationRepository conversations = mock(ConversationRepository.class);
         when(conversations.findMemberWorkspaceIds(9L)).thenReturn(List.of(5L, 4L));
 
-        new ConversationContextChanges(published::add, conversations).aiChoiceChanged(new AiChoiceChangedEvent(9));
+        new ConversationContextChanges(published::add, conversations, mock())
+                .aiChoiceChanged(new AiChoiceChangedEvent(9));
 
         assertThat(published)
                 .containsExactly(
@@ -75,7 +82,7 @@ class ConversationContextChangesTest extends BaseUnitTest {
     @Test
     void shouldNameTheAccountsOfAChangeUpToTheNotificationLimit() {
         List<Object> published = new ArrayList<>();
-        var changes = new ConversationContextChanges(published::add, mock(ConversationRepository.class));
+        var changes = new ConversationContextChanges(published::add, mock(ConversationRepository.class), mock());
 
         changes.changed(1, List.of());
         changes.changed(1, List.of(7L, 7L));

@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
@@ -98,6 +98,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
@@ -115,15 +116,17 @@ import de.tum.cit.aet.hephaestus.platform.runtime.AgentRuntimeWithoutCluster;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -163,6 +166,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
@@ -224,12 +228,10 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -284,6 +286,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -520,7 +523,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private AccountDirectory accounts;
+    private People accounts;
 
     @Autowired
     private FeedbackProducerProperties producers;
@@ -1758,7 +1761,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
             var prepared = compositionAdmissions.publishPackage(
                     review.identity(),
-                    new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null));
+                    new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null, null, null));
 
             assertIncompleteRecord(review, prepared.pieces().getFirst().feedbackId());
         }
@@ -1782,7 +1785,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         List<UUID> jobs = jdbc
                 .queryForList(
                         "SELECT DISTINCT m.job_id FROM review_item m WHERE m.workspace_id = ? AND m.job_id IS NOT NULL"
-                                + " AND (m.review_id = ? OR m.result_id IN (SELECT b.result_id FROM feedback_basis b"
+                                + " AND (m.review_id = ? OR m.result_id IN (SELECT b.result_id FROM text_source b"
                                 + " WHERE b.workspace_id = ? AND b.feedback_id = ?))",
                         UUID.class,
                         workspaceId,
@@ -1850,7 +1853,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var context =
                 compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
         var composed = composition(response, PLACE_SUMMARY, context);
-        return new FeedbackPackage(composed.basisResultIds(), composed.composition(), true, context, target);
+        return new FeedbackPackage(composed.basisResultIds(), composed.composition(), true, context, target, null);
     }
 
     /**
@@ -1867,12 +1870,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 // An earlier review of the same work left private feedback and an unposted copy for the same developer.
                 UUID earlier = UUID.randomUUID();
                 jdbc.update(
-                        "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
-                                + "version_kind,audience) VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),"
+                        "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
+                                + "version_kind,audience) VALUES(?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST','RUNNING',now(),now(),"
                                 + "'ITEM_REVISION','PERSONAL')",
                         earlier,
                         review.workspaceId(),
                         review.item().itemId(),
+                        review.item().itemId(),
+                        review.workspaceId(),
                         review.itemVersion());
                 var now = Instant.now();
                 var hidden = new ArrayList<UUID>();
@@ -1884,6 +1889,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .id(UUID.randomUUID())
                                     .workspaceId(review.workspaceId())
                                     .reviewId(earlier)
+                                    .itemKind(review.item().kind().value())
                                     .itemId(review.item().itemId())
                                     .developerId(review.developerId())
                                     .destination(destination)
@@ -2834,7 +2840,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Intake records an expired reference when its review has ended and opens nothing, and the control pass expires a
+     * Intake records an expired reference while its review runs and opens nothing. The control pass expires a
      * request whose deadline passed, with the work outcome not run.
      */
     @Test
@@ -2848,15 +2854,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "UPDATE mentor_event SET occurred_at = now() - interval '3 hours' WHERE review_id=?",
                     review.reviewId());
 
-            assertThat(placeAttempts.admit(place, 20))
-                    .as("it waits for the running review")
-                    .isZero();
-            assertThat(workPlaceEvents(review))
-                    .singleElement()
-                    .satisfies(event -> assertThat(event.get("disposition")).isEqualTo("PENDING"));
-
-            reviewEnded(review);
             assertThat(placeAttempts.admit(place, 20)).isOne();
+            assertThat(workPlaceRows(review, "mentor_request")).isEmpty();
+            reviewEnded(review);
+
+            assertThat(placeAttempts.admit(place, 20)).isZero();
+            assertThat(owner.queryForList(
+                            "SELECT reason FROM review_feedback WHERE workspace_id=? AND review_id=? AND audience='WORK'",
+                            String.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsExactly("NO_FEEDBACK");
 
             assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
                 assertThat(event.get("disposition")).isEqualTo("RECORDED");
@@ -3721,6 +3729,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .toString(),
                             // A second application context on a CI runner beside the test's own: bound its heap.
                             "-Xmx768m",
+                            // The lost server must find the attempt folder that this test made, or it rebuilds one.
+                            "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                             // It lives for seconds, too short for the optimizing compiler to pay off.
                             "-XX:TieredStopAtLevel=1",
                             "-cp",
@@ -3872,6 +3882,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         var conversion = new ApplicationConversionService();
                         application.getEnvironment().setConversionService(conversion);
                         application.getBeanFactory().setConversionService(conversion);
+                        // The child stages one result and renews its lease. It never serves a request.
+                        application.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor());
                     })
                     .withInitializer(new ConfigDataApplicationContextInitializer())
                     .withInitializer(application -> configuration
@@ -3881,7 +3893,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .withPropertyValues(
                             "spring.profiles.active=test",
                             "spring.config.import=classpath:application-test.yml",
-                            "spring.main.lazy-initialization=false",
+                            "spring.data.jpa.repositories.bootstrap-mode=lazy",
                             "spring.liquibase.enabled=false",
                             "spring.datasource.url=" + System.getenv("LOST_SERVER_JDBC_URL"),
                             "spring.datasource.username=" + System.getenv("LOST_SERVER_JDBC_USER"),
@@ -4791,6 +4803,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             compositionAdmissions.publishPackage(review.identity(), composition(response, SUMMARY, context));
             var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
             var pull = pullRequests.findById(review.pullRequestId()).orElseThrow();
+            // Pinning the stored version fails before the provider can confirm a moved head.
             pull.setHeadRefOid("d".repeat(40));
             pullRequests.saveAndFlush(pull);
 
@@ -4808,6 +4821,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(copy -> {
                         assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                        assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
                         assertThat(copy.getWriteStartedAt()).isNull();
                         assertThat(copy.getExternalRef()).isNull();
                     });
@@ -4835,7 +4849,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
                     .hasValueSatisfying(row -> {
                         assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
-                        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+                        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
                     });
             assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), feedbackId))
                     .singleElement()
@@ -5434,16 +5448,19 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             indexed = items.saveAndFlush(indexed);
             UUID ownerReview = UUID.randomUUID();
             jdbc.update(
-                    "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
-                            + "audience) VALUES(?,?,?,'ITEM',?,'REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
+                    "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
+                            + "audience) VALUES(?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',?,'REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
                     ownerReview,
                     owner.workspace().getId(),
                     indexed.getId(),
+                    indexed.getId(),
+                    owner.workspace().getId(),
                     observing.itemVersion());
             var row = feedback.saveAndFlush(Feedback.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(owner.workspace().getId())
                     .reviewId(ownerReview)
+                    .itemKind(indexed.getKind().value())
                     .itemId(indexed.getId())
                     .developerId(Objects.requireNonNull(owner.account().getId()))
                     .destination(FeedbackDestination.ON_WORK)
@@ -5785,7 +5802,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     FeedbackDestination.ON_WORK,
                     first.resultId());
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(review.workspaceId(), id))
-                    .extracting(FeedbackBasis::getResultId)
+                    .extracting(TextSource::getResultId)
                     .containsExactlyElementsOf(
                             admitted.stream().map(AdmittedResultDTO::resultId).toList());
             var storedTrace =
@@ -6125,6 +6142,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(review.workspaceId())
                 .reviewId(priorReview)
+                .itemKind(review.item().kind().value())
                 .itemId(review.item().itemId())
                 .developerId(review.developerId())
                 .destination(FeedbackDestination.CONVERSATION)
@@ -6133,7 +6151,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .createdAt(Instant.now().minusSeconds(60))
                 .deliveredAt(Instant.now().minusSeconds(60))
                 .build());
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(prior.getId(), result, problem))
                 .workspaceId(review.workspaceId())
                 .feedbackId(prior.getId())
@@ -7056,6 +7074,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         // A workspace with no stored default posts no work copy, and an override cannot widen that, so the
         // scenario stores an Automatic default with work copies on and lets the practice override pick the mode.
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
                 mode.name(),
@@ -7454,7 +7474,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 result.resultId()),
                         null)),
                 true,
-                publicationContext);
+                publicationContext,
+                null,
+                null);
     }
 
     private List<UUID> resultIds(ClaimedReview review) {

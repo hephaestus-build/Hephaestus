@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -56,7 +57,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -260,7 +260,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         card.setComposition(mask);
         feedback.saveAndFlush(card);
         bind(card, kept);
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(card.getId(), omitted.getId(), null))
                 .workspaceId(workspace.getId())
                 .feedbackId(card.getId())
@@ -364,6 +364,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
                     .reviewId(reviewId)
+                    .itemKind("scm.pull_request")
                     .itemId(itemId)
                     .developerId(developerId)
                     .destination(
@@ -531,6 +532,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
                     .reviewId(reviewId)
+                    .itemKind("scm.pull_request")
                     .itemId(itemId)
                     .developerId(developerId)
                     .destination(index % 2 == 0 ? FeedbackDestination.PRACTICE_PAGE : FeedbackDestination.CONVERSATION)
@@ -947,7 +949,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var proofs = List.of(closed, summarized, mixed);
         for (int ordinal = 0; ordinal < proofs.size(); ordinal++) {
             var proof = proofs.get(ordinal);
-            basis.saveAndFlush(FeedbackBasis.builder()
+            basis.saveAndFlush(TextSource.builder()
                     .id(FeedbackIds.basis(row.getId(), proof.getId(), null))
                     .workspaceId(workspace.getId())
                     .feedbackId(row.getId())
@@ -1029,7 +1031,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         for (int ordinal = 0; ordinal < proofs.size(); ordinal++) {
             var proof = proofs.get(ordinal);
             // The basis of a piece on the work is the support of its copies, problems included.
-            basis.saveAndFlush(FeedbackBasis.builder()
+            basis.saveAndFlush(TextSource.builder()
                     .id(FeedbackIds.basis(row.getId(), proof.getId(), problemOf(proof)))
                     .workspaceId(workspace.getId())
                     .feedbackId(row.getId())
@@ -1114,7 +1116,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     void shouldGiveEachNoteTheStateOfItsThreadAsTheMirrorOfTheProviderHoldsIt() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var proof = result();
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(row.getId(), proof.getId(), null))
                 .workspaceId(workspace.getId())
                 .feedbackId(row.getId())
@@ -1368,7 +1370,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     /** A posted line note at position 1 of the piece, resting on the result's problem, with its composition support. */
     private FeedbackCopy postedNote(Feedback row, Result proof, String url, Instant postedAt) {
         var problem = problemOf(proof);
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(row.getId(), proof.getId(), problem))
                 .workspaceId(workspace.getId())
                 .feedbackId(row.getId())
@@ -1609,6 +1611,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(destination)

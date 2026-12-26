@@ -73,6 +73,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -189,6 +190,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void leaseTheReview() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("gateway-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, workspace.getId());
         job = Objects.requireNonNull(transactions.execute(status -> {
             var created = new ReviewJob();
             RuntimeJobTestData.initialize(created, workspace.getId());
@@ -449,6 +451,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 beans.getBean(NamedParameterJdbcTemplate.class),
                 mapper,
+                beans.getBean(RecordedScmWork.class),
                 beans.getBeanProvider(ReviewAttemptCustody.class),
                 beans.getBeanProvider(AgentSandboxes.class),
                 beans.getBeanProvider(SandboxGatewaySessions.class),

@@ -99,7 +99,11 @@ class TeamWorkScopeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(beforeB).isAfter(keepUntil);
 
         var request = Map.of("defaultProjectEndsOn", endsOn.toString());
-        var confirmed = Map.of("defaultProjectEndsOn", endsOn.toString(), "confirm", true);
+        var confirmed = Map.of(
+                "defaultProjectEndsOn",
+                endsOn.toString(),
+                "confirm",
+                Map.of("versionsShortened", 2, "versionsEndedNow", 0, "keepUntil", keepUntil.toString()));
         retention(request)
                 .expectStatus()
                 .isEqualTo(409)

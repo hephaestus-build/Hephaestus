@@ -1,0 +1,10 @@
+package de.tum.cit.aet.hephaestus.mentor.export;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
+import java.util.List;
+import tools.jackson.databind.ObjectMapper;
+
+/** A projection inside the Mentor. Only its adapter reads the underlying messages, feedback or grants. */
+public interface MentorContent {
+    List<Section> sections(long accountId, ObjectMapper mapper);
+}

@@ -47,9 +47,7 @@ public interface ActionAdapter {
      * holds no fence and makes no writes. Only a complete read may return {@link CheckResult.Absent}.
      * Return {@link CheckResult.WithFollowUp} when the settle must record data from the read.
      */
-    default CheckResult check(ActionCheck check) {
-        return new CheckResult.Unknown();
-    }
+    CheckResult check(ActionCheck check);
 
     /**
      * Locks the domain row that {@link #ended} changes, before the end locks the action, so that a domain change that
@@ -65,5 +63,5 @@ public interface ActionAdapter {
      * the reaper. It writes to the database only, and never calls a provider. That transaction already holds the row of
      * {@link #holdOwner}, so a step in a transaction of its own would wait for that row until the lock times out.
      */
-    default void ended(ActionEnded ended) {}
+    void ended(ActionEnded ended);
 }

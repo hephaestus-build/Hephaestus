@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.job;
 
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -91,9 +92,54 @@ public class CompositionToolTrace {
         if (size(full) <= room) kept = full;
         else if (size(entry) <= room) kept = entry.put("cut", true);
         else return;
+        append(identity, kept);
+    }
+
+    /**
+     * Record the read before releasing a private turn. The attempt owns the job lock. If the record cannot fit,
+     * no turn leaves the server. An earlier complete record must never vouch for a later, unrecorded read.
+     */
+    @Transactional
+    public void recordSources(
+            ResultAdmissionService.AdmissionIdentity identity, FeedbackDestination destination, PrivateSources read) {
+        continuation.holdRecoveryCustody();
+        var job = admission.ownedJob(identity);
+        continuation.requireRetained(job);
+        var trace = trace(identity);
+        var previous = sources(trace, identity.attempt(), destination);
+        if (previous != null && previous.union(read).equals(previous)) return;
+        var entry = JSON.objectNode().put("attempt", identity.attempt()).put("privateDestination", destination.name());
+        entry.set("sources", mapper.valueToTree(read));
+        if (size(trace) + size(entry) + 1 > JobEvidenceFiles.TRACE_BYTE_BUDGET)
+            throw new IllegalStateException("The private composition read exceeds the trace limit.");
+        append(identity, entry);
+    }
+
+    private void append(ResultAdmissionService.AdmissionIdentity identity, ObjectNode entry) {
         // Retention can remove the row after the custody check: the call then answers that the inputs are gone, never
         // that it was recorded.
-        if (bases.appendTool(identity.workspaceId(), identity.jobId(), kept.toString()) != 1) throw removed();
+        if (bases.appendTool(identity.workspaceId(), identity.jobId(), entry.toString()) != 1) throw removed();
+    }
+
+    @Transactional
+    public @Nullable PrivateSources sources(
+            ResultAdmissionService.AdmissionIdentity identity, FeedbackDestination destination) {
+        var job = admission.ownedJob(identity);
+        continuation.requireRetained(job);
+        return sources(trace(identity), identity.attempt(), destination);
+    }
+
+    private @Nullable PrivateSources sources(JsonNode trace, int attempt, FeedbackDestination destination) {
+        PrivateSources read = null;
+        for (JsonNode entry : trace) {
+            if (entry.path("attempt").asInt(-1) != attempt
+                    || !destination
+                            .name()
+                            .equals(entry.path("privateDestination").asString(""))) continue;
+            var next = mapper.treeToValue(entry.path("sources"), PrivateSources.class);
+            read = read == null ? next : read.union(next);
+        }
+        return read;
     }
 
     /** The job's tool trace alone: the retained files stay in the database. */

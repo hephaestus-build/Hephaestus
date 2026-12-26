@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationController;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackController;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationClaimController;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationController;
@@ -319,6 +320,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
+            WorkspaceCreationController.class,
             GitLabTokenValidationController.class,
             // Unauthenticated provider deliveries and redirects. The workspace comes from the verified payload or the
             // signed state, never from the request.

@@ -46,6 +46,7 @@ enum TableScope {
                         "identity_provider",
                         "identity_restriction",
                         "instance_llm_settings",
+                        "connection_public_address",
                         "instance_settings",
                         "issue",
                         "issue_assignee",
@@ -55,7 +56,6 @@ enum TableScope {
                         "issue_type",
                         "jwt_signing_key",
                         "label",
-                        "llm_budget",
                         "llm_call_permit",
                         "llm_call_pool",
                         "llm_connection",
@@ -72,12 +72,12 @@ enum TableScope {
                         "privacy_journal",
                         "privacy_journal_backup_horizon",
                         "privacy_journal_prune_floor",
-                        "product_feedback_cleanup",
                         "product_feedback_destination",
                         "product_feedback_filing",
                         "provenance_signing_key",
                         "provider_event_step",
                         "provider_resource_operation",
+                        "public_activity_policy",
                         "pull_request_closing_issue",
                         "pull_request_requested_reviewers",
                         "pull_request_requested_team",
@@ -89,6 +89,7 @@ enum TableScope {
                         "repository",
                         "repository_collaborator",
                         "restore_barrier",
+                        "review_history",
                         "shedlock",
                         "system_secret",
                         "team",
@@ -103,8 +104,6 @@ enum TableScope {
                 Set.of(
                         "activity_automation",
                         "activity_event",
-                        "basis_edge",
-                        "basis_source_edge",
                         "card_command",
                         "composer_transcript_part",
                         "composition_record",
@@ -115,12 +114,14 @@ enum TableScope {
                         "connection_webhook_registration",
                         "provider_resource_operation_owner",
                         "feedback",
-                        "feedback_basis",
+                        "text_source",
                         "feedback_copied_identity",
                         "feedback_copy",
                         "feedback_copy_location",
                         "feedback_decision",
                         "feedback_response",
+                        "feedback_settings",
+                        "review_settings",
                         "feedback_thread_resolution",
                         "item",
                         "item_event",
@@ -240,12 +241,12 @@ enum TableScope {
             case INSTANCE_OR_WORKSPACE ->
                 Set.of(
                         "agent_action",
-                        "agent_run",
                         "agent_sandbox",
                         "config_audit_event",
+                        "llm_budget",
                         "product_feedback",
                         "provider_event");
-            case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("llm_usage_event");
+            case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("agent_run", "llm_usage_event");
             case PERSON_OR_AUDIENCE ->
                 Set.of(
                         "mentor_attempt",

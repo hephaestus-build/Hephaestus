@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AccountReferenceService {
     private final AccountIdentityQuery identities;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final GitProviderRegistry providers;
     private final Removals removals;
 
@@ -63,7 +63,7 @@ public class AccountReferenceService {
                                         profiles)));
     }
 
-    private static AccountRefDTO suppressedReference(AccountDirectory.AccountView account) {
+    private static AccountRefDTO suppressedReference(People.AccountView account) {
         return new AccountRefDTO(Long.toString(account.id()), account.status(), null, null, List.of());
     }
 
@@ -89,7 +89,7 @@ public class AccountReferenceService {
     }
 
     private AccountRefDTO describe(
-            AccountDirectory.AccountView account,
+            People.AccountView account,
             List<AccountIdentityQuery.IdentityView> links,
             Map<Long, String> visibleProviders,
             Map<GitProviderRegistry.IdentityKey, GitProviderRegistry.IdentityProfile> mirrorProfiles) {

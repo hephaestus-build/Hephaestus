@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -49,7 +50,7 @@ public class ResultClaimWriter {
     private final ProblemComparison comparison;
 
     public Result write(long ws, Review review, ResultCandidate c, Instant at, CapturedTextProbe captured) {
-        itemLocks.lock(ws, c.itemId());
+        var item = itemLocks.lock(ws, c.itemId());
         // Only an item review writes lineage, which can change an ended result too.
         if (review.getKind() == ReviewKind.ITEM) results.lockOfItemInIdOrder(ws, c.itemId());
         var reviewId = review.getId();
@@ -60,6 +61,8 @@ public class ResultClaimWriter {
                 .practiceId(c.practiceId())
                 .practiceVersionId(c.practiceVersionId())
                 .itemId(c.itemId())
+                .itemKind(item.kind().value())
+                .itemPath(item.path())
                 .itemVersion(c.itemVersion())
                 .developerId(c.developerId())
                 .lineageSetupId(review.getLineageSetupId())
@@ -84,7 +87,7 @@ public class ResultClaimWriter {
             var old = results.lockByIdAndWorkspaceId(current.orElseThrow().getId(), ws)
                     .orElseThrow();
             var previous = reviews.findByIdAndWorkspaceId(old.getReviewId(), ws).orElseThrow();
-            if (compareClaims(ws, review, result, previous, old) <= 0) result.end(ResultEndReason.OUTRANKED, at);
+            if (compareClaims(ws, item, review, result, previous, old) <= 0) result.end(ResultEndReason.OUTRANKED, at);
             else {
                 old.end(ResultEndReason.REPLACED, at.isBefore(old.getRecordedAt()) ? old.getRecordedAt() : at);
                 results.flush();
@@ -96,7 +99,7 @@ public class ResultClaimWriter {
         var outcome = result.getOutcome();
         TransactionCallbacks.afterCommit(() -> trust.recorded(outcome));
         var ids = c.problems().stream().map(child -> UUID.randomUUID()).toList();
-        var identities = identities(ws, review, result.getId(), c, ids);
+        var identities = identities(item, review, result.getId(), c, ids);
         var written = new ArrayList<Problem>();
         for (int index = 0; index < ids.size(); index++) {
             var child = c.problems().get(index);
@@ -120,15 +123,12 @@ public class ResultClaimWriter {
         return result;
     }
 
-    private int compareClaims(long workspaceId, Review review, Result result, Review previous, Result current) {
+    private int compareClaims(
+            long workspaceId, ItemRef item, Review review, Result result, Review previous, Result current) {
         if (review.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION
                 && previous.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION
                 && !Objects.equals(result.getItemVersion(), current.getItemVersion())) {
-            var sourceId = itemLocks
-                    .find(workspaceId, result.getItemId())
-                    .orElseThrow()
-                    .ref()
-                    .sourceId();
+            var sourceId = item.sourceId();
             var incoming = Objects.requireNonNull(SubmittedVersions.Ref.of(sourceId, result.getItemVersion()));
             var live = Objects.requireNonNull(SubmittedVersions.Ref.of(sourceId, current.getItemVersion()));
             var sequences = submittedVersions.numbers(workspaceId, List.of(incoming, live));
@@ -142,10 +142,12 @@ public class ResultClaimWriter {
 
     /**
      * Each problem's identity by its id, as a later comparison matches it: a file's against its own file, a problem of
-     * the reviewed item itself by its first citation. A problem that has none is absent. A pair is on the reviewed item
-     * exactly when its practice is item-level, which the review's scope rule holds (check_review_item_scope).
+     * the reviewed item itself by its first citation. A problem that has none is absent. The database confines an item-level
+     * pair to the reviewed item. ReviewScanStoreService and ResultAdmissionWriter check that a scan member is a file
+     * of the reviewed repository.
      */
-    private Map<UUID, String> identities(long ws, Review review, UUID resultId, ResultCandidate c, List<UUID> ids) {
+    private Map<UUID, String> identities(
+            ItemRef item, Review review, UUID resultId, ResultCandidate c, List<UUID> ids) {
         var snapshots = new ArrayList<AdmittedProblemSnapshot>();
         for (int index = 0; index < ids.size(); index++)
             snapshots.add(
@@ -153,14 +155,7 @@ public class ResultClaimWriter {
         snapshots.sort(Comparator.comparingInt(problem -> problem.candidate().position()));
         var result = new AdmittedResultSnapshot(resultId, c, snapshots);
         var byIdentity = c.itemId() != review.getItemId()
-                ? comparison.identities(
-                        result,
-                        Objects.requireNonNullElse(
-                                itemLocks
-                                        .find(ws, c.itemId())
-                                        .map(item -> item.ref().path())
-                                        .orElse(null),
-                                ""))
+                ? comparison.identities(result, Objects.requireNonNullElse(item.path(), ""))
                 : comparison.itemIdentities(result);
         var identities = new HashMap<UUID, String>();
         byIdentity.forEach((identity, problem) -> identities.put(problem.id(), identity));

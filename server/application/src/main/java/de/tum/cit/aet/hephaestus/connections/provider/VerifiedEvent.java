@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
-import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -15,22 +15,17 @@ import org.jspecify.annotations.Nullable;
  *     nothing. Then neither a paused workspace nor a refused credential makes it wait in the inbox.
  * @param whilePaused whether a paused workspace admits the event. An event that only removes never adds data, and the
  *     choice of a person counts at any time.
- * @param headers what the inbox stores as the headers of the event. Never copy a request header that the check did not
- *     prove: a sender can write it.
+ * @param about the resources that the delivery names, as the adapter reads them from the verified payload
  */
 public record VerifiedEvent(
-        String subject,
-        @Nullable Sender sender,
-        boolean onlyRemoves,
-        boolean whilePaused,
-        Map<String, String> headers) {
+        String subject, @Nullable Sender sender, boolean onlyRemoves, boolean whilePaused, List<String> about) {
     public VerifiedEvent {
-        headers = Map.copyOf(headers);
+        about = List.copyOf(about);
     }
 
     /** An event of the connected tool. A paused workspace admits only the one that only removes. */
-    public VerifiedEvent(String subject, @Nullable Sender sender, boolean onlyRemoves, Map<String, String> headers) {
-        this(subject, sender, onlyRemoves, onlyRemoves, headers);
+    public VerifiedEvent(String subject, @Nullable Sender sender, boolean onlyRemoves, List<String> about) {
+        this(subject, sender, onlyRemoves, onlyRemoves, about);
     }
 
     public sealed interface Sender {}

@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugHistoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlugValidator;
 import jakarta.servlet.FilterChain;
 import java.util.List;
@@ -104,8 +103,7 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"/status, 401", "/status/erasure, 401", "/statuses, 404", "/status-report, 404"})
     void shouldOpenASuspendedWorkspaceOnlyForTheWholeStatusSegment(String route, int answer) throws Exception {
-        var suspended =
-                Workspace.create("suspended", "Suspended", "suspended", AccountType.ORG, NewWorkspaceBudget.NOT_SET);
+        var suspended = Workspace.create("suspended", "Suspended", "suspended", AccountType.ORG);
         ReflectionTestUtils.setField(suspended, "id", 1L);
         ReflectionTestUtils.setField(suspended, "status", WorkspaceStatus.SUSPENDED);
         when(workspaces.findAnyKindByWorkspaceSlug("suspended")).thenReturn(Optional.of(suspended));
@@ -149,8 +147,7 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     }
 
     private void personalSpace(long ownerId) {
-        var space = Workspace.create(
-                PERSONAL_SLUG, "Personal space", PERSONAL_SLUG, AccountType.USER, NewWorkspaceBudget.NOT_SET);
+        var space = Workspace.create(PERSONAL_SLUG, "Personal space", PERSONAL_SLUG, AccountType.USER);
         ReflectionTestUtils.setField(space, "id", 1L);
         ReflectionTestUtils.setField(space, "kind", WorkspaceKind.PERSONAL);
         ReflectionTestUtils.setField(space, "personalAccountId", ownerId);

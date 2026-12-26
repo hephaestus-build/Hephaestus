@@ -26,6 +26,7 @@ class ConversationIdsTest {
                     ConversationTurn.Surface.APP,
                     null,
                     JsonNodeFactory.instance.arrayNode(),
+                    false,
                     UUID.randomUUID(),
                     NOW);
             ConversationEntry entry =

@@ -158,7 +158,7 @@ jobs:
 
       # Trivy, Syft and Grype pull through the job's registry login, so its token is not also handed to
       # them as an environment variable. A scan or policy failure of one image does not stop the scans
-      # of the others; a subject that cannot be resolved stops the step at once.
+      # of the others. A subject that cannot be resolved fails its platform even on a push.
       - name: Enforce the release vulnerability policy
         id: scan
         env:
@@ -172,9 +172,11 @@ jobs:
           images=$(jq -cn --argjson names "$IMAGE_NAMES" --argjson inputs "$INPUTS" --argjson reuse "$REUSE_IMAGES" \
             '[$names[] | select($inputs[.] == true) | select(. as $image | $reuse | index($image) | not)]')
           jq -e 'length > 0' <<< "$images" >/dev/null
-          jq -e 'length > 0' <<< "$PLATFORMS" >/dev/null
-          refused=()
-          for platform in $(jq -r '.[]' <<< "$PLATFORMS"); do
+          jq -e 'type == "array" and length > 0 and length == (unique | length) and
+            all(.[]; . == "linux/amd64" or . == "linux/arm64")' <<< "$PLATFORMS" >/dev/null
+          scan_platform() {
+            local platform=$1
+            local -a refused=()
             for name in $(jq -r '.[]' <<< "$images"); do
               subject="$RUNNER_TEMP/subject-${platform#linux/}-$name"
               : > "$subject"
@@ -192,18 +194,46 @@ jobs:
                 refused+=("$name ($platform)")
               fi
             done
-          done
-          if (( ${#refused[@]} > 0 )); then
-            # A push to main judges no change: its merge group did (ADR 0174). A refusal here is a
-            # finding the base already had, or a scan that did not complete. The release evidence
-            # gate scans every image again and fails on either.
-            if [ "$GITHUB_EVENT_NAME" = push ]; then
-              echo "::warning::The vulnerability scan or policy refused, reported and not failed on a push: ${refused[*]}"
-            else
-              echo "::error::The vulnerability scan or policy failed for: ${refused[*]}"
-              exit 1
+            if (( ${#refused[@]} > 0 )); then
+              # A push to main judges no change: its merge group did (ADR 0174). A refusal here is a
+              # finding the base already had, or a scan that did not complete. The release evidence
+              # gate scans every image again and fails on either.
+              if [ "$GITHUB_EVENT_NAME" = push ]; then
+                echo "::warning::The vulnerability scan or policy refused, reported and not failed on a push: ${refused[*]}"
+              else
+                echo "::error::The vulnerability scan or policy failed for: ${refused[*]}"
+                exit 1
+              fi
             fi
-          fi
+          }
+          # Trivy's disk cache takes an exclusive lock. Keep each scan's layer cache in memory.
+          # A failed early download leaves the Java index writable, so scan one platform at a time.
+          export TRIVY_CACHE_BACKEND=memory
+          failed=0
+          # Keep each platform's diagnostics and workflow annotations together.
+          wait_scan() {
+            local platform=$1
+            echo "::group::Scan $platform"
+            if ! wait "$2"; then
+              echo "::error::Image scan failed for $platform"
+              failed=1
+            fi
+            cat "$RUNNER_TEMP/scan-${platform#linux/}.log"
+            echo "::endgroup::"
+          }
+          declare -A scans=()
+          for platform in $(jq -r '.[]' <<< "$PLATFORMS"); do
+            scan_platform "$platform" >"$RUNNER_TEMP/scan-${platform#linux/}.log" 2>&1 &
+            if [[ "${TRIVY_SKIP_JAVA_DB_UPDATE:-}" == true ]]; then
+              scans[$platform]=$!
+            else
+              wait_scan "$platform" "$!"
+            fi
+          done
+          for platform in "${!scans[@]}"; do
+            wait_scan "$platform" "${scans[$platform]}"
+          done
+          exit "$failed"
 
       # The policy results name the CVEs; the gate's exit status alone cannot.
       - name: Upload the vulnerability policy results

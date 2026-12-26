@@ -59,6 +59,11 @@ erDiagram
         TIMESTAMPTZ raised_for_restore_point
     }
 
+    ReviewHistory {
+        BIGINT id PK
+        TIMESTAMPTZ since "NOT NULL"
+    }
+
     Shedlock {
         VARCHAR(64) name PK
         TIMESTAMP lock_until "NOT NULL"

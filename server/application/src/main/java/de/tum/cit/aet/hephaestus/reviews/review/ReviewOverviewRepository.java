@@ -21,7 +21,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */
     @Query(
             value = "SELECT min(" + TeamAudience.REVIEW_LISTED_AT + ") FROM review q WHERE q.workspace_id=:ws"
-                    + " AND q.origin<>'TRIAL'",
+                    + " AND q." + ReviewRepository.REVIEWED_WORK,
             nativeQuery = true)
     Optional<Instant> first(long ws, String readableTeams);
 
@@ -36,7 +36,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     @Query(
             value = """
                 WITH pieces AS (SELECT DISTINCT f.id,f.state,f.review_id,r.practice_id FROM feedback f
-                  JOIN feedback_basis b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
+                  JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                   JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
                   WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + " AND " + TeamAudience.STAFF_RESULT + """
                 )
@@ -70,8 +70,8 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
     /** A hidden review counts in the window of its UTC day, as the review list filters it (ADR 0125 decision 14). */
     @Query(
-            value = "SELECT q.status AS status,count(*) AS count FROM review q WHERE q.workspace_id=:ws"
-                    + " AND q.origin<>'TRIAL' AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW + " GROUP BY 1",
+            value = "SELECT q.status AS status,count(*) AS count FROM review q WHERE q.workspace_id=:ws" + " AND q."
+                    + ReviewRepository.REVIEWED_WORK + " AND " + TeamAudience.REVIEW_LISTED_IN_WINDOW + " GROUP BY 1",
             nativeQuery = true)
     List<StatusCount> statuses(long ws, Instant from, Instant to, String readableTeams);
 
@@ -96,7 +96,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
 
                     UNION ALL
                     SELECT r.practice_id,f.review_id FROM feedback f
-                    JOIN feedback_basis b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
+                    JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                     JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
                     WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
                     + TeamAudience.FEEDBACK_READABLE + " AND " + TeamAudience.STAFF_RESULT + """
@@ -110,7 +110,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             value = """
                     WITH dates AS (
                       SELECT 'REVIEW' AS kind,q.id AS review_id,\s""" + TeamAudience.REVIEW_LISTED_AT + """
-                    AS at FROM review q WHERE q.workspace_id=:ws AND q.origin<>'TRIAL' AND\s"""
+                    AS at FROM review q WHERE q.workspace_id=:ws AND q.""" + ReviewRepository.REVIEWED_WORK + " AND "
                     + TeamAudience.REVIEW_LISTED_IN_WINDOW + """
 
                     UNION ALL SELECT 'RESULT',r.review_id,r.recorded_at FROM result r WHERE r.workspace_id=:ws

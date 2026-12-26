@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.project;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -70,7 +70,7 @@ public class TeamProjectService {
     private final WorkspaceSummaryQuery summaries;
     private final WorkspaceMemberships workspaceMemberships;
     private final TeamProjectRoster roster;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final PrivacyJournal journal;
     private final Removals removals;
 

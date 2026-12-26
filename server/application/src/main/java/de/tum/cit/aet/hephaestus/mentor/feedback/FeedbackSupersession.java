@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -73,7 +73,7 @@ public class FeedbackSupersession {
                 || visibility.withdrawn(workspaceId, previousId)
                 || copies.hasWriteFence(workspaceId, previousId)) return null;
         var ids = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, previousId).stream()
-                .map(FeedbackBasis::getResultId)
+                .map(TextSource::getResultId)
                 .distinct()
                 .toList();
         var review = reviews.findBefore(workspaceId, previous.getReviewId(), laterReview)

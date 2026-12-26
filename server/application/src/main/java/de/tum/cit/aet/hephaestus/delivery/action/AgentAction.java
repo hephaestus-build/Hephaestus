@@ -86,6 +86,10 @@ public class AgentAction {
     @Column(name = "seen", nullable = false, length = 16)
     private Seen seen;
 
+    /** Why an empty Slack history can no longer authorize another post. */
+    @Column(name = "slack_retry_block", length = 16)
+    private @Nullable String slackRetryBlock;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "payload", columnDefinition = "jsonb")
     private @Nullable JsonNode payload;
@@ -148,6 +152,10 @@ public class AgentAction {
 
     @Column(name = "ended_at")
     private @Nullable Instant endedAt;
+
+    /** When an email named the step that the removal of a report's issue left ({@link IssueRemovals#announce}). */
+    @Column(name = "announced_at")
+    private @Nullable Instant announcedAt;
 
     /** When a restore found this action live; set together with {@link #restoreOutcome}. */
     @Column(name = "restore_barrier_at")

@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -80,7 +81,7 @@ class SlackJoinAdapter implements ActionAdapter {
     private final ObjectProvider<SlackMessageService> clients;
     private final SlackMonitoredChannelRepository channels;
     private final SlackChannelConsentEventRepository events;
-    private final SlackConnections connections;
+    private final MessageTeams connections;
     private final WorkspaceSummaryQuery workspaces;
     private final ObjectMapper mapper;
 
@@ -111,6 +112,9 @@ class SlackJoinAdapter implements ActionAdapter {
     /** The end of a join changes no channel. The next sync reads the membership. */
     @Override
     public void holdOwner(ActionRef action) {}
+
+    @Override
+    public void ended(ActionEnded ended) {}
 
     @Override
     public ActionResult execute(ActionAttempt attempt) {
@@ -196,8 +200,8 @@ class SlackJoinAdapter implements ActionAdapter {
                         .isPresent()
                 && (revision == null ? 0L : revision) == join.setupRevision()
                 && connections
-                        .findActiveTeamId(workspace)
-                        .filter(join.teamId()::equals)
+                        .findActive(workspace)
+                        .filter(team -> team.teamId().equals(join.teamId()))
                         .isPresent();
     }
 }

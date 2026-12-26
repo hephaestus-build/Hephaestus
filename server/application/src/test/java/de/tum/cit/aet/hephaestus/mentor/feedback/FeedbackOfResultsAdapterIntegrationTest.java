@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
@@ -41,6 +41,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ReviewFeedbackRead decisions;
+
     private static final Instant AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String URL = "https://github.com/example/repository/pull/1#comment-1";
 
@@ -261,7 +264,8 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                         anyCollection(),
                         eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
                 .thenReturn(permitted.stream().map(Result::getId).collect(Collectors.toSet()));
-        return new FeedbackOfResultsAdapter(feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies)
+        return new FeedbackOfResultsAdapter(
+                        feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies, decisions)
                 .forStaff(
                         asked[0].getWorkspaceId(),
                         TeamContent.NONE,
@@ -276,8 +280,8 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
     private UUID feedback(Result result, FeedbackDestination destination, String body) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,:developer,:destination,'DELIVERED',:body,:at,:at)
+            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
+            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,:destination,'DELIVERED',:body,:at,:at)
             """)
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())
@@ -294,7 +298,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
 
     private void basis(UUID feedbackId, Result result, int ordinal) {
         jdbc.sql("""
-            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
             VALUES(:id,:ws,:feedback,:result,:developer,:ordinal)
             """)
                 .param("id", UUID.randomUUID())

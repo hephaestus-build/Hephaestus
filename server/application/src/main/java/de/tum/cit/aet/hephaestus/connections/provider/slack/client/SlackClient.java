@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
 
 import com.slack.api.Slack;
 import com.slack.api.methods.SlackApiException;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
@@ -60,7 +61,7 @@ public class SlackClient implements SlackCalls, AutoCloseable {
     }
 
     @Override
-    public boolean isUsable(Grant grant) {
+    public boolean isUsable(MessageGrant grant) {
         try {
             grants.token(grant);
             return true;
@@ -70,17 +71,18 @@ public class SlackClient implements SlackCalls, AutoCloseable {
     }
 
     @Override
-    public <T> T read(Grant grant, Call<T> call) throws SlackApiException, IOException {
+    public <T> T read(MessageGrant grant, Call<T> call) throws SlackApiException, IOException {
         return repeated(left -> reported(grant, new Use.Read(), left, call));
     }
 
     @Override
-    public <T> T send(Grant grant, Call<T> call) throws SlackApiException, IOException {
+    public <T> T send(MessageGrant grant, Call<T> call) throws SlackApiException, IOException {
         return reported(grant, new Use.Write(), longest, call);
     }
 
     @Override
-    public <T> T sendAdmitted(Grant grant, BooleanSupplier admit, Call<T> call) throws SlackApiException, IOException {
+    public <T> T sendAdmitted(MessageGrant grant, BooleanSupplier admit, Call<T> call)
+            throws SlackApiException, IOException {
         return reported(grant, new Use.AdmittedWrite(admit), longest, call);
     }
 
@@ -153,7 +155,8 @@ public class SlackClient implements SlackCalls, AutoCloseable {
         }
     }
 
-    private <T> T reported(Grant grant, Use use, Duration left, Call<T> call) throws SlackApiException, IOException {
+    private <T> T reported(MessageGrant grant, Use use, Duration left, Call<T> call)
+            throws SlackApiException, IOException {
         String token = grants.token(grant).token();
         boolean recorded = grant.purpose().recordsReadability();
         var caller = new Caller(grant.teamId(), token, answer -> {

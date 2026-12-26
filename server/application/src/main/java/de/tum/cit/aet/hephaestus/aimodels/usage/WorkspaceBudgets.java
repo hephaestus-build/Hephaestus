@@ -1,0 +1,112 @@
+package de.tum.cit.aet.hephaestus.aimodels.usage;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
+import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/** The workspace lock orders an edit with a purge. The budget lock orders it with a call. */
+@Service
+@OwnerScope.StoredOwnerOperation
+@RequiredArgsConstructor
+public class WorkspaceBudgets {
+    private final LlmBudgetRepository budgets;
+    private final InstanceLlmSettingsService settings;
+    private final WorkspaceSummaryQuery workspaces;
+    private final OwnerScope owners;
+
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onWorkspaceCreated(WorkspaceCreatedEvent event) {
+        owners.ofWorkspaceJob(event.workspaceId());
+        var defaults = settings.get();
+        var amount = defaults.getNewWorkspaceMonthlyBudgetUsd();
+        budgets.choose(
+                event.workspaceId(),
+                "INSTANCE",
+                amount,
+                amount == null && defaults.isNewWorkspaceBudgetUnlimited() ? "ADMIN" : null);
+        budgets.choose(event.workspaceId(), "WORKSPACE", null, null);
+    }
+
+    /** A personal space is deleted under its account binding. The foreign key removes its budgets. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void purge(long workspaceId) {
+        if (workspaces.findTeamIds(List.of(workspaceId)).isEmpty()) return;
+        owners.ofWorkspaceJob(workspaceId);
+        budgets.deleteWorkspaceBudgets(workspaceId);
+    }
+
+    record Change(
+            long workspaceId,
+            @Nullable BigDecimal previousLimit,
+            @Nullable LlmBudgetOrigin previousUnlimitedOrigin) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Change chooseShared(String slug, Supplier<@Nullable BigDecimal> choice) {
+        var workspace = workspaces
+                .findTeamStateForUpdate(slug)
+                .filter(w -> !WorkspaceStatus.PURGED.name().equals(w.status()))
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
+        return update(workspace.id(), UsageFundingSource.INSTANCE, choice.get());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Change chooseOwn(long workspaceId, @Nullable BigDecimal amount) {
+        var workspace = workspaces
+                .findStateForUpdate(workspaceId)
+                .filter(w -> !WorkspaceStatus.PURGED.name().equals(w.status()))
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
+        return update(workspace.id(), UsageFundingSource.WORKSPACE, amount);
+    }
+
+    private Change update(long id, UsageFundingSource source, @Nullable BigDecimal amount) {
+        owners.ofWorkspaceJob(id);
+        var previous = lockedBalance(id, source);
+        budgets.choose(id, source.name(), amount, amount == null ? "ADMIN" : null);
+        return new Change(id, previous.monthlyUsd(), previous.unlimitedOrigin());
+    }
+
+    /** Read the month after the lock wait. Even the last hold before midnight can wait until next month. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LlmBudget.Balance lock(long workspaceId, UsageFundingSource source) {
+        return lockedBalance(workspaceId, source);
+    }
+
+    private LlmBudget.Balance lockedBalance(long workspaceId, UsageFundingSource source) {
+        String purse = source.name();
+        if (budgets.lockBudget(workspaceId, purse).isEmpty()) return LlmBudget.Balance.empty(purse);
+        return budgets.balance(workspaceId, purse).orElseThrow();
+    }
+
+    record Pair(LlmBudget.Balance instance, LlmBudget.Balance own) {
+        LlmBudget.Balance forSource(UsageFundingSource source) {
+            return source == UsageFundingSource.INSTANCE ? instance : own;
+        }
+    }
+
+    Pair read(long workspaceId) {
+        List<LlmBudget.Balance> rows = budgets.balances(workspaceId);
+        return new Pair(find(rows, "INSTANCE"), find(rows, "WORKSPACE"));
+    }
+
+    private static LlmBudget.Balance find(List<LlmBudget.Balance> rows, String purse) {
+        return rows.stream()
+                .filter(b -> b.purse().equals(purse))
+                .findFirst()
+                .orElseGet(() -> LlmBudget.Balance.empty(purse));
+    }
+}

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Base64;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -28,7 +29,12 @@ public final class KeyedHash {
 
     /** As {@link #of}, or empty without the secret: then no hash was ever stored under it. */
     public static Optional<String> find(StoredSystemSecrets secrets, String keyName, String message) {
-        return secrets.find(keyName).map(key -> hash(key, message));
+        return function(secrets, keyName).map(hash -> hash.apply(message));
+    }
+
+    /** The function that hashes many messages with one read of the secret, or empty as in {@link #find}. */
+    public static Optional<UnaryOperator<String>> function(StoredSystemSecrets secrets, String keyName) {
+        return secrets.find(keyName).map(key -> message -> hash(key, message));
     }
 
     private static String hash(byte[] key, String message) {

@@ -96,6 +96,15 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                 switch (scope) {
                     case PERSON, PERSON_OR_AUDIENCE -> assertSecurity(table);
                     case WORKSPACE -> assertWorkspaceSecurity(table, false);
+                    case INSTANCE_OR_WORKSPACE -> {
+                        assertThat(table).isEqualTo("llm_budget");
+                        assertPolicies(
+                                table,
+                                List.of(
+                                        new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY),
+                                        new Policy("*", "(workspace_id IS NULL)", "(workspace_id IS NULL)")));
+                        assertInvokerViews(table);
+                    }
                     case TEAM -> assertWorkspaceSecurity(table, true);
                     default -> throw new AssertionError("Declare the owner policy of " + table);
                 }

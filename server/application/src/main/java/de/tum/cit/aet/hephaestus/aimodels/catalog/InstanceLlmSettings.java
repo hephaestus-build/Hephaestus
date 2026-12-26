@@ -45,19 +45,6 @@ public class InstanceLlmSettings {
     private boolean allowWorkspaceConnections = true;
 
     /**
-     * What all personal conversations together may spend in one UTC month, in USD. {@code null} leaves personal AI
-     * unconfigured, so it is off; {@code 0} pauses it.
-     */
-    @Nullable
-    @Column(name = "personal_monthly_budget_usd", precision = 10, scale = 2)
-    private BigDecimal personalMonthlyBudgetUsd;
-
-    /** What one account's personal conversations may spend of that purse in one UTC month, in USD. Same rules. */
-    @Nullable
-    @Column(name = "personal_account_monthly_budget_usd", precision = 10, scale = 2)
-    private BigDecimal personalAccountMonthlyBudgetUsd;
-
-    /**
      * The shared-model budget of a new workspace, in USD; {@code 0} pauses its paid calls. Without an amount,
      * {@link #newWorkspaceBudgetUnlimited} chooses no limit, and neither leaves a new workspace without a choice.
      */

@@ -4,18 +4,18 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-	getMemberOnboardingQueryKey,
-	getPracticeReviewSettingsQueryKey,
+	getReviewSettingsQueryKey,
+	getWorkspaceSetupQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { PracticeReviewSettings } from "@/api/types.gen";
+import type { ReviewSettings } from "@/api/types.gen";
 import { reviewSettings } from "@/areas/practices/admin/practices/review/fixtures";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { usePracticeReviewSettingsMutation } from "./use-practice-review-settings";
 
 const workspaceSlug = "acme";
-const queryKey = getPracticeReviewSettingsQueryKey({ path: { workspaceSlug } });
-const settings = reviewSettings({ etag: '"v1"', deliveryStatus: "ACTIVE" });
+const queryKey = getReviewSettingsQueryKey({ path: { workspaceSlug } });
+const settings = reviewSettings({ etag: '"v1"' });
 
 function createClient() {
 	return new QueryClient({
@@ -41,56 +41,62 @@ function renderMutation(client: QueryClient) {
 	);
 }
 
-function pause(result: ReturnType<typeof renderMutation>["result"]) {
+function savePaths(result: ReturnType<typeof renderMutation>["result"]) {
 	act(() => {
 		result.current.mutate({
 			path: { workspaceSlug },
-			body: { deliveryStatus: "PAUSED" },
+			body: { generatedPaths: { "101": ["generated/**"] } },
 		});
 	});
 }
 
 describe("usePracticeReviewSettingsMutation", () => {
-	it("sends the cached ETag and keeps the saved delivery status until success", async () => {
+	it("sends the cached ETag and keeps the saved paths before the answer", async () => {
 		const client = createClient();
 		client.setQueryData(queryKey, settings);
 		const response = deferred();
 		let ifMatch: string | null = null;
 		server.use(
-			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", async ({ request }) => {
+			http.patch("*/workspaces/:workspaceSlug/admin/review-settings", async ({ request }) => {
 				ifMatch = request.headers.get("If-Match");
 				await response.promise;
-				return HttpResponse.json({ ...settings, etag: '"v2"', deliveryStatus: "PAUSED" });
+				return HttpResponse.json({
+					...settings,
+					etag: '"v2"',
+					generatedPaths: { "101": ["generated/**"] },
+				});
 			}),
 		);
 		const { result } = renderMutation(client);
 
-		pause(result);
+		savePaths(result);
 
 		try {
 			await waitFor(() => expect(ifMatch).toBe('"v1"'));
-			expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("ACTIVE");
+			expect(client.getQueryData<ReviewSettings>(queryKey)?.generatedPaths).toStrictEqual({});
 		} finally {
 			response.resolve();
 		}
 		await waitFor(() => expect(result.current.isSuccess).toBe(true));
-		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("PAUSED");
+		expect(client.getQueryData<ReviewSettings>(queryKey)?.generatedPaths).toStrictEqual({
+			"101": ["generated/**"],
+		});
 	});
 
-	it("keeps the saved delivery status when the update fails", async () => {
+	it("puts the saved paths back when the update fails", async () => {
 		const client = createClient();
 		client.setQueryData(queryKey, settings);
 		server.use(
-			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+			http.patch("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 				HttpResponse.json({ status: 500, title: "Failed" }, { status: 500 }),
 			),
 		);
 		const { result } = renderMutation(client);
 
-		pause(result);
+		savePaths(result);
 		await waitFor(() => expect(result.current.isError).toBe(true));
 
-		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("ACTIVE");
+		expect(client.getQueryData<ReviewSettings>(queryKey)?.generatedPaths).toStrictEqual({});
 	});
 
 	it("reloads the current settings after a stale ETag", async () => {
@@ -98,16 +104,16 @@ describe("usePracticeReviewSettingsMutation", () => {
 		client.setQueryData(queryKey, settings);
 		const invalidate = vi.spyOn(client, "invalidateQueries");
 		server.use(
-			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+			http.patch("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 				HttpResponse.json({ status: 412, title: "Stale" }, { status: 412 }),
 			),
 		);
 		const { result } = renderMutation(client);
 
-		pause(result);
+		savePaths(result);
 		await waitFor(() => expect(result.current.isError).toBe(true));
 
-		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("ACTIVE");
+		expect(client.getQueryData<ReviewSettings>(queryKey)?.generatedPaths).toStrictEqual({});
 		expect(invalidate).toHaveBeenCalledWith({ queryKey });
 	});
 
@@ -116,7 +122,7 @@ describe("usePracticeReviewSettingsMutation", () => {
 		client.setQueryData(queryKey, settings);
 		const invalidate = vi.spyOn(client, "invalidateQueries");
 		server.use(
-			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+			http.patch("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 				HttpResponse.json(settings),
 			),
 		);
@@ -138,41 +144,60 @@ describe("usePracticeReviewSettingsMutation", () => {
 		await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
 		expect(invalidate).toHaveBeenCalledWith({
-			queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug } }),
+			queryKey: getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
 		});
 	});
 
-	it("does not start a second update until the first one settles", async () => {
-		const client = createClient();
-		client.setQueryData(queryKey, settings);
-		let requests = 0;
-		const first = deferred();
-		server.use(
-			http.patch(
-				"*/workspaces/:workspaceSlug/practices/review-settings",
-				async () => {
+	it.each([
+		{ status: 200, expected: { generatedPaths: { "101": ["client/**"] }, etag: '"v3"' } },
+		{ status: 412, expected: { generatedPaths: { "101": ["generated/**"] }, etag: '"v2"' } },
+	])(
+		"uses the last saved tag and keeps the last success after a queued $status",
+		async ({ status, expected }) => {
+			const tags: (string | null)[] = [];
+			const client = createClient();
+			client.setQueryData(queryKey, settings);
+			let requests = 0;
+			const first = deferred();
+			server.use(
+				http.patch(
+					"*/workspaces/:workspaceSlug/admin/review-settings",
+					async ({ request }) => {
+						tags.push(request.headers.get("If-Match"));
+						requests += 1;
+						await first.promise;
+						return HttpResponse.json({
+							...settings,
+							etag: '"v2"',
+							generatedPaths: { "101": ["generated/**"] },
+						});
+					},
+					{ once: true },
+				),
+				http.patch("*/workspaces/:workspaceSlug/admin/review-settings", ({ request }) => {
+					tags.push(request.headers.get("If-Match"));
 					requests += 1;
-					await first.promise;
-					return HttpResponse.json({ ...settings, etag: '"v2"', deliveryStatus: "PAUSED" });
-				},
-				{ once: true },
-			),
-			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () => {
-				requests += 1;
-				return HttpResponse.json({ ...settings, etag: '"v3"', deliveryStatus: "ACTIVE" });
-			}),
-		);
-		const { result } = renderMutation(client);
 
-		pause(result);
-		act(() => {
-			result.current.mutate({
-				path: { workspaceSlug },
-				body: { deliveryStatus: "ACTIVE" },
+					return HttpResponse.json(
+						{ ...settings, etag: '"v3"', generatedPaths: { "101": ["client/**"] }, status },
+						{ status },
+					);
+				}),
+			);
+			const { result } = renderMutation(client);
+
+			savePaths(result);
+			act(() => {
+				result.current.mutate({
+					path: { workspaceSlug },
+					body: { generatedPaths: { "101": ["client/**"] } },
+				});
 			});
-		});
-		await waitFor(() => expect(requests).toBe(1));
-		first.resolve();
-		await waitFor(() => expect(requests).toBe(2));
-	});
+			await waitFor(() => expect(requests).toBe(1));
+			first.resolve();
+			await waitFor(() => expect(result.current.isPending).toBe(false));
+			expect(tags).toStrictEqual(['"v1"', '"v2"']);
+			expect(client.getQueryData(queryKey)).toMatchObject(expected);
+		},
+	);
 });

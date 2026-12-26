@@ -4,6 +4,8 @@
 **Date:** 2026-11-23
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The voice session would use the model that the server permits.
+
 **Builds on:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (governed models and the AI choice), ADR 0145 (proposed in #4867, the Pi runtime interface)
 
 **Relates to:** [ADR 0144](0144-a-call-stops-within-a-bound-or-its-route-stays-off-in-1-x.md) (the call transport and its stop bound)

@@ -38,16 +38,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
 
     boolean existsByShaAndRepositoryId(String sha, Long repositoryId);
 
-    /** Whether any workspace already recorded this commit as created. */
-    @WorkspaceAgnostic(
-            "Commit capture and the merge commit of a pull request ask whether any workspace already recorded a shared commit as created")
-    @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM activity_event e
-            WHERE e.repository_id = :repositoryId AND e.target_type = 'commit' AND e.target_id = :commitId
-              AND e.event_type = 'COMMIT_CREATED')
-        """, nativeQuery = true)
-    boolean hasActivity(@Param("repositoryId") long repositoryId, @Param("commitId") long commitId);
-
     @WorkspaceAgnostic(
             "Commit detail sync replaces the file changes of one shared commit of a repository taken from the sync")
     @Modifying
@@ -67,17 +57,42 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /**
      * Removes the erased people whom the provider names on a commit: the message and the file list of an author or a
      * co-author, and the link and email of the author and the committer. The commit's triggers remove what a mark stands
-     * for.
+     * for. An author or committer stays if their email is on the commit beside the link of another person who has it on
+     * their profile: the provider finds the account by the email, and the email is also that person's.
      */
     @WorkspaceAgnostic("GitHub names an erased person on one stored commit of a shared repository")
     @Modifying
     @Transactional
     @Query(value = """
+        WITH named AS MATERIALIZED (
+            SELECT :author AND NOT EXISTS (
+                SELECT 1 FROM "user" u
+                WHERE lower(btrim(u.email)) = lower(btrim(git_commit.author_email)) AND btrim(u.email) <> ''
+                  AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
+                  AND (u.id = git_commit.author_id
+                    OR (u.id = git_commit.committer_id
+                        AND lower(git_commit.committer_email) = lower(git_commit.author_email))
+                    OR EXISTS (
+                      SELECT 1 FROM commit_contributor cc
+                      WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id
+                        AND lower(cc.email) = lower(git_commit.author_email)))) AS author,
+              :committer AND NOT EXISTS (
+                SELECT 1 FROM "user" u
+                WHERE lower(btrim(u.email)) = lower(btrim(git_commit.committer_email)) AND btrim(u.email) <> ''
+                  AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
+                  AND ((u.id = git_commit.author_id
+                        AND lower(git_commit.author_email) = lower(git_commit.committer_email))
+                    OR u.id = git_commit.committer_id
+                    OR EXISTS (
+                      SELECT 1 FROM commit_contributor cc
+                      WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id
+                        AND lower(cc.email) = lower(git_commit.committer_email)))) AS committer
+            FROM git_commit WHERE git_commit.id = :commitId)
         UPDATE git_commit SET
-            authored_text_erased = authored_text_erased OR :author OR :coAuthor,
-            author_erased = author_erased OR :author,
-            committer_erased = committer_erased OR :committer
-        WHERE id = :commitId
+            authored_text_erased = authored_text_erased OR named.author OR :coAuthor,
+            author_erased = author_erased OR named.author,
+            committer_erased = committer_erased OR named.committer
+        FROM named WHERE git_commit.id = :commitId
         """, nativeQuery = true)
     void markErased(
             @Param("commitId") long commitId,

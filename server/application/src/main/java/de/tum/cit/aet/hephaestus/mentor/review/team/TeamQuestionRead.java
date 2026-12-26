@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -130,6 +130,7 @@ public class TeamQuestionRead {
                         chosen.decisions().stream()
                                 .map(TeamDecisionReads.Head::versionId)
                                 .toList());
+        var memberNames = TeamSealRead.names(members, accounts, identities, providers);
         var input = new TeamSealPacket.Input(
                 workspace,
                 teamId,
@@ -139,7 +140,8 @@ public class TeamQuestionRead {
                 chosen.previous(),
                 chosen.decisions(),
                 ended,
-                chosen.guidance());
+                chosen.guidance(),
+                memberNames);
         var earlier =
                 questions.before(workspace, teamId, question.threadId(), question.seq(), TeamQuestionPacket.EARLIER);
         // Every row of the review read its one version.
@@ -147,7 +149,7 @@ public class TeamQuestionRead {
         if (!(TeamQuestionPacket.fit(mapper, input, version, question, earlier)
                 instanceof TeamQuestionPacket.Fitted(var called, var ready))) return new TooLarge();
         if (!attempts.recordBasis(lease, edges(called))) return new Lost();
-        return new Packet(review, called, ready, TeamSealRead.names(members, accounts, identities, providers));
+        return new Packet(review, called, ready, memberNames);
     }
 
     /**

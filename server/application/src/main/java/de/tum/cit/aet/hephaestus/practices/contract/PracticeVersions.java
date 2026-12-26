@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.contract;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +29,15 @@ public interface PracticeVersions {
      * practice must match both. Without both, the answer is empty.
      */
     Set<Long> matching(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug);
+
+    /** The slug of each practice with one of these IDs, drafts included. */
+    Map<Long, String> slugs(long workspaceId, Set<Long> practiceIds);
+
+    /** Whether the workspace has a group with this slug, also one that is hidden from the standings. */
+    boolean hasGroup(long workspaceId, String slug);
+
+    /** The kind of item that each version scans, by its name. Empty for a version that scans nothing. */
+    Map<Long, Optional<String>> scannedKinds(long workspaceId, Set<Long> versionIds);
 
     /**
      * When the practice of each version first got a later version with another review digest. A proposed version does not

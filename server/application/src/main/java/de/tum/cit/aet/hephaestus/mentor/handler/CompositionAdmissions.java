@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -320,6 +320,8 @@ public class CompositionAdmissions {
                 ? read.withCopiedPeople(publicHistory.people(identity, request, () -> admission.ownedJob(identity)))
                 : read;
         return transactions.execute(status -> {
+            // The package can need copy receipts after it locks the job, the review and the results.
+            receipts.holdCopyAdmission();
             ReviewJob job = admission.ownedJob(identity);
             if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
                 throw new AdmissionConflictException();
@@ -348,6 +350,7 @@ public class CompositionAdmissions {
 
     /** A review on the work that an earlier attempt prepared, with the admitted anchor of each of its notes. */
     public record PreparedReview(
+            @Nullable UUID id,
             @Nullable String summary,
             List<FeedbackCompositionTrace.Support> summaryBasis,
             List<PreparedNote> notes,
@@ -393,7 +396,7 @@ public class CompositionAdmissions {
                     .filter(decision -> !decision.reason().equals(FeedbackCompositionTrace.QuietDecision.NOT_COMPOSED))
                     .toList();
             if (summary == null && notes.isEmpty() && withheld.isEmpty()) return Optional.<PreparedReview>empty();
-            return Optional.of(new PreparedReview(summary, summaryBasis, notes, withheld));
+            return Optional.of(new PreparedReview(stored.id(), summary, summaryBasis, notes, withheld));
         }));
     }
 

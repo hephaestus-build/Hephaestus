@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-
 /**
  * Reconciles externally-owned identity bindings into the workspace registry at startup.
  *
@@ -16,9 +14,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
  * not duplicate workspaces.
  */
 public interface WorkspaceProvisioningHook {
-    /** The integration kind whose external system is being reconciled. */
-    IntegrationKind kind();
-
     /**
      * Runs the reconciliation. Implementations should log per-installation outcomes
      * (created / updated / suspended / skipped) and swallow per-installation failures so

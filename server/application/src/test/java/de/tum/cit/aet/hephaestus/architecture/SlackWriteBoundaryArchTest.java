@@ -14,6 +14,7 @@ import com.slack.api.methods.MethodsClient;
 import com.slack.api.util.http.SlackHttpClient;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import org.junit.jupiter.api.Test;
@@ -26,9 +27,29 @@ class SlackWriteBoundaryArchTest extends HephaestusArchitectureTest {
                 .that()
                 .areNotAssignableTo(ActionAdapter.class)
                 .should()
-                .accessTargetWhere(target(owner(assignableTo(SlackMessageService.class)))
-                        .and(target(name("postAdmitted").or(name("joinPublicChannel")))))
+                .accessTargetWhere(
+                        target(owner(assignableTo(SlackMessageService.class))).and(target(name("joinPublicChannel"))))
                 .because("durable Slack effects need the outbox's idempotency, fence and retry state")
+                .check(classes);
+    }
+
+    @Test
+    void shouldSendThePreparedMessageOnlyFromTheSlackAdapter() {
+        noClasses()
+                .that()
+                .areNotAssignableTo(SlackMessageAdapter.Owner.class)
+                .should()
+                .accessTargetWhere(
+                        target(owner(assignableTo(SlackMessageService.class))).and(target(name("postAdmitted"))))
+                .check(classes);
+        noClasses()
+                .that()
+                .areNotAssignableTo(SlackMessageAdapter.class)
+                .should()
+                .callMethodWhere(target(owner(assignableTo(SlackMessageAdapter.Owner.class)))
+                        .and(target(name("confirmAnnouncement")))
+                        .or(target(owner(assignableTo(SlackMessageAdapter.Post.class)))
+                                .and(target(name("send")))))
                 .check(classes);
     }
 

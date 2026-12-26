@@ -7,10 +7,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final ConnectionLocks locks = mock(ConnectionLocks.class);
-    private final Grant grant = new Grant(
+    private final DocumentGrant grant = new DocumentGrant(
             5L, "team", "https://wiki.example.com", new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
     private final OutlineDocumentEventRecorder recorder = new OutlineDocumentEventRecorder(items, locks);
     private static final Instant AT = Instant.parse("2026-08-07T09:00:00Z");

@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects.At;
 import java.util.List;
@@ -27,7 +27,7 @@ class OutlinePersonSubjectsTest extends BaseUnitTest {
     private IdentityProviderLookup providers;
 
     @Mock
-    private OutlineSources sources;
+    private DocumentHistory sources;
 
     private OutlinePersonSubjects subjects;
 
@@ -72,12 +72,12 @@ class OutlinePersonSubjectsTest extends BaseUnitTest {
                         OUTLINE, IdentityProviderType.OUTLINE, "HTTPS://WIKI.example.com:443/")));
     }
 
-    private static OutlineSource other() {
+    private static DocumentServer other() {
         return source(23L, 9L, true, "team-b");
     }
 
-    private static OutlineSource source(long id, long workspaceId, boolean active, String team) {
-        return new OutlineSource(id, workspaceId, active, ORIGIN, ORIGIN, team);
+    private static DocumentServer source(long id, long workspaceId, boolean active, String team) {
+        return new DocumentServer(id, workspaceId, active, ORIGIN, ORIGIN, team);
     }
 
     private static PersonScope person(PersonIdentity identity) {

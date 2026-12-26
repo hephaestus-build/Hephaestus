@@ -208,10 +208,11 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         long ws = owner.workspace().getId();
         long developer = Objects.requireNonNull(owner.account().getId());
-        jdbc.sql("INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Review this change.',"
-                        + ":at,:at)")
+        jdbc.sql(
+                        "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                                + "created_at,delivered_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Review this change.',"
+                                + ":at,:at)")
                 .param("id", id)
                 .param("ws", ws)
                 .param("review", bound.getReviewId())
@@ -219,7 +220,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .param("developer", developer)
                 .param("at", Timestamp.from(at))
                 .update();
-        jdbc.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(id, bound.getId(), null))
                 .param("ws", ws)

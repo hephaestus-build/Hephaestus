@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeGuidanceRules;
-import de.tum.cit.aet.hephaestus.practices.spi.ConversationPracticeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import java.util.Comparator;
@@ -36,7 +35,7 @@ public class PracticeCatalogContentSource implements ContentSource {
     private static final List<String> SHORTENABLE =
             List.of("criteria", "whyItMatters", "whatGoodLooksLike", "guide", "visualDescription");
 
-    private final ConversationPracticeQuery practices;
+    private final Practices practices;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -51,28 +50,19 @@ public class PracticeCatalogContentSource implements ContentSource {
     }
 
     public ObjectNode buildPayload(Long workspaceId) {
-        var current = practices.current(workspaceId);
+        var current = practices.list(workspaceId);
         var root = objectMapper.createObjectNode();
         root.put("totalPractices", current.size());
         var rows = root.putArray("practices");
         for (var entry : current.subList(0, Math.min(current.size(), MAX_PRACTICES))) {
-            var definition = entry.definition();
-            var guidance = definition.guidance();
             rows.addObject()
                     .put("slug", entry.slug())
-                    .put("displayName", definition.name())
-                    .put("criteria", definition.criteria())
-                    .put("whyItMatters", guidance.whyItMatters())
-                    .put("whatGoodLooksLike", guidance.whatGoodLooksLike())
-                    .put(
-                            "visualDescription",
-                            guidance.visual() == null ? null : guidance.visual().alt())
-                    .put(
-                            "guide",
-                            guidance.guide() == null
-                                    ? null
-                                    : PracticeGuidanceRules.describeFigures(
-                                            guidance.guide().markdown()));
+                    .put("displayName", entry.name())
+                    .put("criteria", entry.criteria())
+                    .put("whyItMatters", entry.whyItMatters())
+                    .put("whatGoodLooksLike", entry.whatGoodLooksLike())
+                    .put("visualDescription", entry.visualDescription())
+                    .put("guide", entry.guide());
         }
         // Whole practices first: a cut inside one would read as a complete criterion. The bound measures the whole
         // file, with its list of what it left out.

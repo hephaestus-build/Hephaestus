@@ -40,7 +40,7 @@ public class ItemIndexService {
     /**
      * The id of each of the workspace's items among {@code sources}, keyed by source, in one read. A source that the
      * workspace has not indexed is absent. The kind and the workspace bind each match, so a source id of another kind or
-     * workspace never matches.
+     * workspace never matches. A removed item keeps its source id so an erasure can still find its results.
      */
     @Transactional(readOnly = true)
     public Map<Source, Long> idsOfSources(long workspaceId, Collection<Source> sources) {
@@ -50,7 +50,7 @@ public class ItemIndexService {
         var wanted = Set.copyOf(sources);
         var ids = new HashMap<Source, Long>();
         // The read takes every pair of the kinds and the source ids; only the pairs that were asked for count.
-        for (var row : repository.findSources(workspaceId, kinds, sourceIds)) {
+        for (var row : repository.findSources(workspaceId, kinds, sourceIds.toArray(Long[]::new))) {
             var source = new Source(row.getKind(), row.getSourceId());
             if (wanted.contains(source)) ids.put(source, row.getId());
         }
@@ -114,7 +114,9 @@ public class ItemIndexService {
             "Instance-wide repository exclusion finds the workspaces that hold its work; each withdraws under its own lock")
     @Transactional(readOnly = true)
     public List<Long> workspacesHoldingSources(String kind, Collection<Long> sourceIds) {
-        return sourceIds.isEmpty() ? List.of() : repository.findWorkspaceIdsHoldingSources(kind, sourceIds);
+        return sourceIds.isEmpty()
+                ? List.of()
+                : repository.findWorkspaceIdsHoldingSources(kind, sourceIds.toArray(Long[]::new));
     }
 
     /** Workspaces with an item of one of these kinds and sources, also a removed one. */
@@ -124,7 +126,7 @@ public class ItemIndexService {
     public List<Long> workspacesWithSources(Collection<String> kinds, Collection<Long> sourceIds) {
         return kinds.isEmpty() || sourceIds.isEmpty()
                 ? List.of()
-                : repository.findWorkspaceIdsWithSources(kinds, sourceIds);
+                : repository.findWorkspaceIdsWithSources(kinds, sourceIds.toArray(Long[]::new));
     }
 
     public ItemRef upsert(ItemRegistration registration) {
@@ -159,10 +161,11 @@ public class ItemIndexService {
 
     /** Holds the workspace item lock until the caller transaction ends. Requires an active transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void lock(long workspaceId, long itemId) {
-        if (repository.lockByIdAndWorkspaceId(itemId, workspaceId).isEmpty()) {
-            throw new IllegalArgumentException("Item does not belong to the workspace");
-        }
+    public ItemRef lock(long workspaceId, long itemId) {
+        return repository
+                .lockByIdAndWorkspaceId(itemId, workspaceId)
+                .map(ItemIndexService::ref)
+                .orElseThrow(() -> new IllegalArgumentException("Item does not belong to the workspace"));
     }
 
     public UUID record(ItemEventInput event) {

@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDT
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository.BasisRow;
 import de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository.DeliveredRow;
-import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
@@ -38,7 +38,7 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     final DeliveredWorkFeedbackRepository ledger = mock(DeliveredWorkFeedbackRepository.class);
-    final PracticeVersions practices = mock(PracticeVersions.class);
+    final Practices practices = mock(Practices.class);
     final CurrentDeveloperLookup developer = mock(CurrentDeveloperLookup.class);
     final ResultFactsQuery results = mock(ResultFactsQuery.class);
     final ResultVisibilityPolicy visibility = mock(ResultVisibilityPolicy.class);

@@ -3073,6 +3073,9 @@ components:
         - BACKFILL_QUIET
         - RESULT_MARKED_INCORRECT
         - REVIEWED_VERSION_CHANGED
+        - WORK_CHANGED
+        - PRACTICE_CHANGED
+        - WORK_AND_PRACTICE_CHANGED
         - SOURCE_BRANCH_MISSING
         - REVIEW_CANCELLED
         - EVIDENCE_NOT_PERMITTED
@@ -3539,7 +3542,7 @@ components:
           minItems: 0
         corrected:
           type: boolean
-          description: whether the answer came after the practice's one correction
+          description: whether the answer came after the one correction of its review
         key:
           type: string
         nextStep:
@@ -3678,8 +3681,8 @@ components:
       type: object
       description: |-
         What a read-only check of one submitted result found that a correction can answer. A check stores no result and
-         withholds nothing. <code>correctable</code> is true only for the first check of the practice in the attempt that found a
-         refusal: the runner gives the session one correction, and the staged result then goes through admission again.
+         withholds nothing. <code>correctable</code> is true when the attempt grants this candidate a correction, or did before:
+         the runner gives the session one correction, and the staged result then goes through admission again.
       properties:
         correctable:
           type: boolean

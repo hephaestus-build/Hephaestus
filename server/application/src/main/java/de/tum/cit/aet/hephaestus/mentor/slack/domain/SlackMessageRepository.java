@@ -26,7 +26,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     /**
      * Whether a stored message may be read at all: tenant, the team of the active connection, an active channel consent,
      * not tombstoned, its author not opted out, and not erased. The one home of these clauses for every reader. The
-     * caller asks {@code SlackConnections} for the active team first. Without one, nothing may be read.
+     * caller asks {@code ActiveConnections.MessageTeams} for the active team first. Without one, nothing may be read.
      */
     String MESSAGE_VISIBILITY_GUARD = """
           AND m.workspace_id=:workspaceId AND c.workspace_id=:workspaceId AND m.slack_team_id=c.slack_team_id
@@ -298,8 +298,6 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      *
      * <p>A turn whose author chose No AI comes back without its text: the words stay in the database. One read gives
      * both kinds of turn: with a second read, a message that arrives in between would look like a refused one.
-     *
-     * @param pageable caller passes {@code PageRequest.of(0, limit)} for the per-thread message cap
      */
     @Query(
             value = """

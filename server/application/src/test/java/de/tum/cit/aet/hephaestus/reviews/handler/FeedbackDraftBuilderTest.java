@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +74,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         List.copyOf(Set.of(resultId)),
                         List.of(piece),
                         piece.destination() == FeedbackDestination.ON_WORK,
+                        null,
+                        null,
                         null),
                 List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())),
                 Set.of(),
@@ -106,6 +108,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 List.copyOf(Set.of()),
                                 List.of(piece),
                                 piece.destination() == FeedbackDestination.ON_WORK,
+                                null,
+                                null,
                                 null),
                         List.of(),
                         Set.of(),
@@ -134,6 +138,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 List.copyOf(Set.of(id)),
                                 List.of(piece),
                                 piece.destination() == FeedbackDestination.ON_WORK,
+                                null,
+                                null,
                                 null),
                         List.of(new AdmittedResultSnapshot(id, candidate, List.of())),
                         Set.of(),
@@ -173,6 +179,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 List.copyOf(Set.of(resultId, quietId)),
                                 List.of(piece),
                                 piece.destination() == FeedbackDestination.ON_WORK,
+                                null,
+                                null,
                                 null),
                         List.of(
                                 new AdmittedResultSnapshot(
@@ -220,6 +228,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 List.copyOf(Set.of(resultId)),
                                 List.of(piece),
                                 piece.destination() == FeedbackDestination.ON_WORK,
+                                null,
+                                null,
                                 null),
                         List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())),
                         Set.of(),
@@ -244,7 +254,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
                         RuntimeReviewTestData.job(),
-                        new FeedbackPackage(List.of(first, second, third), cards, false, null),
+                        new FeedbackPackage(List.of(first, second, third), cards, false, null, null, null),
                         List.of(
                                 new AdmittedResultSnapshot(first, observed, List.of()),
                                 new AdmittedResultSnapshot(second, other, List.of()),
@@ -273,7 +283,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
                         RuntimeReviewTestData.job(),
-                        new FeedbackPackage(List.of(first, second), cards, false, null),
+                        new FeedbackPackage(List.of(first, second), cards, false, null, null, null),
                         List.of(
                                 new AdmittedResultSnapshot(first, row, List.of()),
                                 new AdmittedResultSnapshot(second, row, List.of())),
@@ -343,7 +353,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         "Guard the token boundary", body, "Check invalid tokens before forwarding a request."));
         ThrowingCallable build = () -> FeedbackDraftBuilder.build(
                 job,
-                new FeedbackPackage(List.of(current), List.of(piece), false, null),
+                new FeedbackPackage(List.of(current), List.of(piece), false, null, null, null),
                 List.of(new AdmittedResultSnapshot(current, candidate, List.of())),
                 Set.of(),
                 List.of(earlier),
@@ -398,7 +408,9 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 List.of(resultId),
                 List.of(piece),
                 destination == FeedbackDestination.ON_WORK,
-                "captured-request-context");
+                "captured-request-context",
+                null,
+                null);
         var draft = FeedbackDraftBuilder.build(
                         job,
                         request,
@@ -473,7 +485,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                     new FeedbackCompositionTrace(List.of(copy), List.of(), null, resultId),
                     page);
             return new FeedbackPackage(
-                    List.of(resultId), List.of(piece), destination == FeedbackDestination.ON_WORK, null);
+                    List.of(resultId), List.of(piece), destination == FeedbackDestination.ON_WORK, null, null, null);
         };
         assertThat(FeedbackDraftBuilder.build(
                         job, request.apply("Keep the failure cause."), admitted, Set.of(resultId), List.of(), anchors))
@@ -554,7 +566,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 null);
         ThrowingCallable build = () -> FeedbackDraftBuilder.build(
                 job,
-                new FeedbackPackage(List.of(spoken), List.of(piece), onWork, null),
+                new FeedbackPackage(List.of(spoken), List.of(piece), onWork, null, null, null),
                 List.of(
                         new AdmittedResultSnapshot(spoken, silent, List.of()),
                         new AdmittedResultSnapshot(quoting, linking, List.of())),
@@ -662,7 +674,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         : null);
         ThrowingCallable build = () -> FeedbackDraftBuilder.build(
                 RuntimeReviewTestData.job(),
-                new FeedbackPackage(basis, List.of(piece), onWork, null),
+                new FeedbackPackage(basis, List.of(piece), onWork, null, null, null),
                 admitted,
                 Set.of(RENAMED, SLOW, OF_ANOTHER),
                 List.of(earlier),
@@ -704,7 +716,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 null);
         ThrowingCallable build = () -> FeedbackDraftBuilder.build(
                 RuntimeReviewTestData.job(),
-                new FeedbackPackage(basis, List.of(piece), onWork, null),
+                new FeedbackPackage(basis, List.of(piece), onWork, null, null, null),
                 List.of(
                         new AdmittedResultSnapshot(RENAMED, candidate("The new name is in 31 files."), List.of()),
                         new AdmittedResultSnapshot(SECRET, candidate("The new name is in 43 notes."), List.of())),
@@ -743,7 +755,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
                         RuntimeReviewTestData.job(),
-                        new FeedbackPackage(piece.resultIds(), List.of(piece), false, null),
+                        new FeedbackPackage(piece.resultIds(), List.of(piece), false, null, null, null),
                         List.of(
                                 new AdmittedResultSnapshot(
                                         RENAMED, candidate("The new name is in 31 files."), List.of()),

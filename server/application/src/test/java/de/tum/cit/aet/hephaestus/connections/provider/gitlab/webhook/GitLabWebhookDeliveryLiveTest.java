@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -61,7 +61,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     @Autowired
-    private GitLabInstance gitlab;
+    private GitLabCalls gitlab;
 
     @Autowired
     private GitLabWebhookSecretToken webhookSecretToken;
@@ -148,14 +148,14 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
                     .isNull();
             var issue = fixture.issue(issueTitle);
             awaitMirrored(repository, "ISSUE", issue.iid(), issueTitle);
-            assertDelivered(fixture, workspace, subjectPrefix + "issue", "Issue Hook", issue.id());
+            assertDelivered(fixture, workspace, hook, subjectPrefix + "issue", "Issue Hook", issue.id());
 
             var mergeRequest = fixture.mergeRequest("Webhook proof merge request");
             String retitled = "Webhook proof merge request, retitled";
             fixture.retitleMergeRequest(mergeRequest.iid(), retitled);
             awaitMirrored(repository, "PULL_REQUEST", mergeRequest.iid(), retitled);
             assertDelivered(
-                    fixture, workspace, subjectPrefix + "merge_request", "Merge Request Hook", mergeRequest.id());
+                    fixture, workspace, hook, subjectPrefix + "merge_request", "Merge Request Hook", mergeRequest.id());
 
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM sync_job WHERE workspace_id = ? AND created_at >= ?",
@@ -218,19 +218,20 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
 
     /**
      * The inbox handled a delivery from this webhook, and GitLab recorded that the receiver accepted one of {@code
-     * objectId}. The webhook's UUID ties the stored row to the webhook. The row keeps no content of the work.
+     * objectId}. The verified hook ID ties the stored row to the webhook. The row keeps no content of the work.
      */
     private void assertDelivered(
-            GitLabWebhookFixture fixture, long workspace, String subject, String event, long objectId)
+            GitLabWebhookFixture fixture, long workspace, UUID hook, String subject, String event, long objectId)
             throws Exception {
         var stored = jdbc.queryForList(
-                "SELECT state, headers->>'X-Gitlab-Webhook-UUID' AS hook, octet_length(payload) AS bytes"
+                "SELECT state, sender->>'hook' AS hook, octet_length(payload) AS bytes"
                         + " FROM provider_event WHERE workspace_id = ? AND subject = ?",
                 workspace,
                 subject);
         assertThat(stored).as("a handled inbox row for %s", subject).anySatisfy(row -> {
             assertThat(row.get("state")).isEqualTo("DONE");
             assertThat(row.get("bytes")).isEqualTo(0);
+            assertThat(row.get("hook")).isEqualTo(hook.toString());
         });
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             JsonNode accepted = null;
@@ -250,11 +251,6 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
             assertThat(accepted)
                     .as("GitLab's record of an accepted %s delivery", event)
                     .isNotNull();
-            String hook = Objects.requireNonNull(accepted)
-                    .path("request_headers")
-                    .path("X-Gitlab-Webhook-UUID")
-                    .asString();
-            assertThat(stored).anySatisfy(row -> assertThat(row.get("hook")).isEqualTo(hook));
         });
     }
 

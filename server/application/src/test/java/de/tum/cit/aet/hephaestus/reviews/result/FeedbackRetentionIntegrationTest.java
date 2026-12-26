@@ -107,7 +107,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("result", undeliveredResult)).isFalse();
         assertThat(exists("result", unreferencedOld)).isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM feedback_basis WHERE workspace_id = ? AND feedback_id IN (?, ?)",
+                        "SELECT count(*) FROM text_source WHERE workspace_id = ? AND feedback_id IN (?, ?)",
                         Long.class,
                         workspace,
                         deliveredLongAgo,
@@ -339,18 +339,20 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         var result =
                 jdbc.queryForMap("SELECT review_id, item_id, person_account_id FROM result WHERE id = ?", resultId);
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,"
-                        + "delivered_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE',?,'Explain the purpose.',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,"
+                        + "delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE',?,'Explain the purpose.',?,?)",
                 id,
                 scenario.workspace().getId(),
                 result.get("review_id"),
                 result.get("item_id"),
+                result.get("item_id"),
+                scenario.workspace().getId(),
                 result.get("person_account_id"),
                 deliveredAt == null ? "READY" : "DELIVERED",
                 Timestamp.from(createdAt),
                 deliveredAt == null ? null : Timestamp.from(deliveredAt));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 scenario.workspace().getId(),

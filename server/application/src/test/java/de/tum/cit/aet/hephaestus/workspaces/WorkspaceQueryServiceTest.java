@@ -5,23 +5,19 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -38,43 +34,23 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     private MembershipRepository workspaceMembershipRepository;
 
     @Mock
-    private AccountDirectory accounts;
+    private People accounts;
 
     @Mock
-    private WorkspaceSourceConnection sourceConnection;
-
-    @Mock
-    private WorkspaceConnectionSummaries connectionSummaries;
+    private ConnectedProvider provider;
 
     @Mock
     private PublicActivityPolicy publicActivityPolicy;
 
-    private WorkspaceQueryService newService(WorkspaceProviderAvailability... providers) {
+    private WorkspaceQueryService newService() {
         return new WorkspaceQueryService(
                 workspaceRepository,
                 workspaceMembershipRepository,
                 accounts,
-                sourceConnection,
-                connectionSummaries,
-                new ModelLinkHosts(connectionSummaries, "http://localhost:4200"),
+                provider,
+                new ModelLinkHosts(provider, "http://localhost:4200"),
                 publicActivityPolicy,
-                new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY),
-                "http://localhost:4200",
-                List.of(providers));
-    }
-
-    private static WorkspaceProviderAvailability provider(IntegrationKind kind, @Nullable String setupUrl) {
-        return new WorkspaceProviderAvailability() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public Optional<String> hintUrl() {
-                return Optional.ofNullable(setupUrl);
-            }
-        };
+                "http://localhost:4200");
     }
 
     @AfterEach
@@ -84,14 +60,13 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
 
     @Test
     void messagesAndWorkspaceListingsAllowOnlyThisWorkspacesConnectionsAndTheInstance() {
-        var local = new ModelLinkHosts(connectionSummaries, "https://App.example.org:8443");
-        var listing = new WorkspaceConnectionSummaries.Listing(null, Set.of("docs.example.org"));
-        when(connectionSummaries.listings(Set.of(1L))).thenReturn(Map.of(1L, listing));
-        when(connectionSummaries.listings(Set.of(2L)))
-                .thenReturn(Map.of(2L, new WorkspaceConnectionSummaries.Listing(null, Set.of())));
+        var local = new ModelLinkHosts(provider, "https://App.example.org:8443");
+        var listing = new ConnectedProvider.Listing(null, Set.of("docs.example.org"));
+        when(provider.findAll(Set.of(1L))).thenReturn(Map.of(1L, listing));
+        when(provider.findAll(Set.of(2L))).thenReturn(Map.of(2L, new ConnectedProvider.Listing(null, Set.of())));
 
         assertThat(local.forWorkspace(1L))
-                .isEqualTo(local.withInstanceHosts(listing.providerHosts()))
+                .isEqualTo(local.withInstanceHosts(listing.linkHosts()))
                 .containsExactlyInAnyOrder("app.example.org", "docs.example.org");
         assertThat(local.forWorkspace(2L)).containsExactly("app.example.org");
     }
@@ -110,12 +85,12 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         when(workspaceRepository.findListDataByIds(List.of(1L, 2L)))
                 .thenReturn(
                         List.of(listData(workspace(1L, "a", "A", false)), listData(workspace(2L, "b", "B", false))));
-        when(connectionSummaries.listings(List.of(1L, 2L)))
+        when(provider.findAll(List.of(1L, 2L)))
                 .thenReturn(Map.of(
                         1L,
-                        new WorkspaceConnectionSummaries.Listing(IntegrationKind.GITHUB, Set.of("github.com")),
+                        new ConnectedProvider.Listing(IntegrationKind.GITHUB, Set.of("github.com")),
                         2L,
-                        new WorkspaceConnectionSummaries.Listing(null, Set.of())));
+                        new ConnectedProvider.Listing(null, Set.of())));
 
         assertThat(newService().findAccessibleWorkspaceListItems())
                 .extracting(WorkspaceListItemDTO::linkHosts, WorkspaceListItemDTO::onlyOwner)
@@ -140,31 +115,16 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         assertThat(newService().countWithoutActiveOwner()).isEqualTo(2);
     }
 
-    private static AccountDirectory.AccountView account(long id, Account.Status status) {
-        return new AccountDirectory.AccountView(id, status, "Account " + id, null, null, true);
-    }
-
-    @Test
-    void shouldListEachProviderThatIsAvailableAndLeaveOutTheOthers() {
-        var service = newService(
-                provider(IntegrationKind.GITLAB, "https://gitlab.example.org"),
-                provider(IntegrationKind.GITHUB, "https://github.com/apps/hephaestus/installations/new"));
-
-        assertThat(service.getAvailableProviders().available())
-                .containsExactly(
-                        new AvailableWorkspaceProviderDTO(
-                                IntegrationKind.GITHUB, "https://github.com/apps/hephaestus/installations/new"),
-                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, "https://gitlab.example.org"));
-        assertThat(newService(provider(IntegrationKind.GITHUB, null), provider(IntegrationKind.GITLAB, " "))
-                        .getAvailableProviders()
-                        .available())
-                .isEmpty();
+    private static People.AccountView account(long id, Account.Status status) {
+        return new People.AccountView(id, status, "Account " + id, null, null, true);
     }
 
     @Test
     void shouldNameTheProviderOfTheActiveConnection() {
         Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace", false);
-        when(sourceConnection.activeKind(1L)).thenReturn(Optional.of(IntegrationKind.GITLAB));
+        when(provider.find(1L))
+                .thenReturn(Optional.of(
+                        new ConnectedProvider.Provider(IntegrationKind.GITLAB, "https://gitlab.example.org")));
 
         assertThat(newService().scmProviderType(workspace)).isEqualTo(IdentityProviderType.GITLAB);
     }
@@ -172,7 +132,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Test
     void shouldNameNoProviderWithoutAnActiveConnection() {
         Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace", false);
-        when(sourceConnection.activeKind(1L)).thenReturn(Optional.empty());
+        when(provider.find(1L)).thenReturn(Optional.empty());
 
         assertThat(newService().scmProviderType(workspace)).isNull();
     }

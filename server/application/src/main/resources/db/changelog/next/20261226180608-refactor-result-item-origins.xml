@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798246763253-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="item" columnName="kind"/>
+            <columnExists tableName="item" columnName="path"/>
+            <columnExists tableName="review" columnName="item_id"/>
+            <columnExists tableName="review_item" columnName="item_id"/>
+            <columnExists tableName="result" columnName="item_id"/>
+        </preConditions>
+        <comment>Copy the identity of the item, including removed work. Do not judge earlier assignments or recompute result facts with current rules. The column changes lock both tables until their triggers are back in force.</comment>
+        <addColumn tableName="result">
+            <column name="item_kind" type="VARCHAR(64)"/>
+        </addColumn>
+        <addColumn tableName="review">
+            <column name="item_kind" type="VARCHAR(64)"/>
+        </addColumn>
+        <addColumn tableName="review_item">
+            <column name="item_kind" type="VARCHAR(64)"/>
+        </addColumn>
+        <addColumn tableName="result">
+            <column name="item_path" type="TEXT"/>
+        </addColumn>
+        <addColumn tableName="review_item">
+            <column name="item_path" type="TEXT"/>
+        </addColumn>
+        <sql>
+            ALTER TABLE review_item DISABLE TRIGGER review_item_scope;
+            ALTER TABLE review_item DISABLE TRIGGER review_item_write_update;
+            ALTER TABLE result DISABLE TRIGGER result_children;
+            UPDATE review r SET item_kind=i.kind FROM item i
+                WHERE r.workspace_id=i.workspace_id AND r.item_id=i.id;
+            UPDATE review_item m SET item_kind=i.kind, item_path=i.path FROM item i
+                WHERE m.workspace_id=i.workspace_id AND m.item_id=i.id;
+            ALTER TABLE result DISABLE TRIGGER result_facts;
+            UPDATE result r SET item_kind=i.kind, item_path=i.path FROM item i
+                WHERE r.workspace_id=i.workspace_id AND r.item_id=i.id;
+            ALTER TABLE result ENABLE TRIGGER result_facts;
+            ALTER TABLE result ENABLE TRIGGER result_children;
+            ALTER TABLE review_item ENABLE TRIGGER review_item_write_update;
+            ALTER TABLE review_item ENABLE TRIGGER review_item_scope;
+        </sql>
+        <addNotNullConstraint tableName="review" columnName="item_kind" columnDataType="VARCHAR(64)"/>
+        <addNotNullConstraint tableName="review_item" columnName="item_kind" columnDataType="VARCHAR(64)"/>
+        <addNotNullConstraint tableName="result" columnName="item_kind" columnDataType="VARCHAR(64)"/>
+        <rollback>
+            <dropColumn tableName="result" columnName="item_path"/>
+            <dropColumn tableName="result" columnName="item_kind"/>
+            <dropColumn tableName="review_item" columnName="item_path"/>
+            <dropColumn tableName="review_item" columnName="item_kind"/>
+            <dropColumn tableName="review" columnName="item_kind"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

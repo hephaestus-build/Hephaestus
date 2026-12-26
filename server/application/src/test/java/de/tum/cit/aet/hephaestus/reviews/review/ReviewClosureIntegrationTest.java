@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -198,7 +199,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 null);
         long workspace = review.getWorkspaceId();
         inARepository(workspace, review.getItemId());
-        jdbc.update("UPDATE workspace SET practice_rollout_revision=practice_rollout_revision+1 WHERE id=?", workspace);
+        FeedbackSettingsFixtures.pause(workspace);
         var kept = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
         assertThat(kept)
                 .as("a setting that is not about the review ends nothing")
@@ -206,8 +207,15 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
         switch (left) {
             case "repository" ->
-                jdbc.update("UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?", workspace);
-            default -> jdbc.update("UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?", workspace);
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE review_settings SET review_scope_repositories='SELECTED' WHERE workspace_id=?",
+                                workspace);
+            default ->
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?",
+                                workspace);
         }
         var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
 

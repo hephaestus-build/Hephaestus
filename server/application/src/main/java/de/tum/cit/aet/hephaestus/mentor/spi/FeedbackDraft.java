@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

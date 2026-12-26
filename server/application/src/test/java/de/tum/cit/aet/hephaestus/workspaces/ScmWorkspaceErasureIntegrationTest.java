@@ -37,15 +37,18 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManage
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.ScmWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -83,6 +86,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
+
+    @Autowired
+    private RepositoryMonitorCommands monitorCommands;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -127,7 +133,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
-    private GitHubProvisioningAdapter provisioningAdapter;
+    private WorkspaceRepositoryMonitorService repositoryMonitors;
 
     @Autowired
     private GitHubInstallationBinding installations;
@@ -168,7 +174,9 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 departingWorkspace);
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
-        else provisioningAdapter.onRepositoriesRemoved(5001L, List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
+        else
+            repositoryMonitors.removeRepositoryMonitorsForInstallation(
+                    5001L, List.of(new RepositoryRemoval(9001L, SHARED_REPO)));
 
         if (!purge) {
             assertThat(jdbcTemplate.queryForList(
@@ -206,7 +214,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 workspaceId,
                 repositoryId);
-        repositoryToMonitorRepository.deleteAllByWorkspaceId(workspaceId);
+        clearMonitors(workspaceId);
         var retention = retention(mirrorRoot);
 
         assertThat(retention.removeUnretainedMirrors()).isZero();
@@ -230,7 +238,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.repository',?,now())",
                 workspaceId,
                 repositoryId);
-        if (stopped) repositoryToMonitorRepository.deleteAllByWorkspaceId(workspaceId);
+        if (stopped) clearMonitors(workspaceId);
 
         disconnect(tenantA);
         Path late = mirrorRoot.resolve(localMirror(workspaceId, repositoryId));
@@ -238,6 +246,10 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(retention(mirrorRoot).removeUnretainedMirrors()).isEqualTo(1);
         assertThat(late).doesNotExist();
+    }
+
+    private void clearMonitors(long workspaceId) {
+        transactions.executeWithoutResult(status -> monitorCommands.clear(workspaceId));
     }
 
     private GitMirrorRetention retention(Path root) {

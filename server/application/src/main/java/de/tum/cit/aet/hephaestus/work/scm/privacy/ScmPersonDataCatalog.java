@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitEmailErasure;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -44,9 +45,10 @@ import tools.jackson.databind.ObjectMapper;
     "commit_file_change",
     "git_commit_authored_content",
     "git_commit_committer",
-    "issue_merger"
+    "issue_merger",
+    "resource_reader"
 })
-public class ScmPersonDataCatalog implements PersonDataCatalog {
+public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
     /** Starts the stand-in for the login of an erased person. No provider login holds a colon. */
     static final String ERASED_LOGIN = "erased:";
 
@@ -58,11 +60,13 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final CommitEmailErasure commitEmails;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
                 new GitRepositoryHistoryPersonDataStore(jdbc, mapper),
+                new RepositoryReadersPersonDataStore(jdbc, mapper),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -242,6 +246,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                 // removed out of every later write (#6850). So an author or committer who is another person by now gets
                 // none.
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "git_commit",
@@ -252,8 +257,15 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "author_id=NULL,author_email=NULL,message='',message_body=NULL,author_erased=TRUE",
                         250,
-                        unlinkedOrTheirs("t.author_id")),
+                        unlinkedOrTheirs("t.author_id")) {
+                    // No selection names these commits. Every preparation runs before the first step of any store.
+                    @Override
+                    public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+                        commitEmails.removeUnlinked(frozenScope);
+                    }
+                },
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "commit_contributor",
@@ -275,6 +287,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "",
                         195),
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "commit_file_change",
@@ -288,6 +301,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         // take the list of a commit that keeps its message.
                         "t.commit_id IN (SELECT c.id FROM git_commit c WHERE c.authored_text_erased)"),
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "git_commit_authored_content",
@@ -317,6 +331,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                     }
                 },
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "git_commit_committer",
@@ -373,11 +388,13 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
      * an earlier step deletes the contributor rows that it reads.
      */
     private static class CommitPersonDataStore extends JdbcPersonDataStore {
+        private final CommitEmailErasure commits;
         private final String table;
         private final boolean deletes;
         private final String stillTheirs;
 
         CommitPersonDataStore(
+                CommitEmailErasure commits,
                 NamedParameterJdbcTemplate jdbc,
                 ObjectMapper mapper,
                 String store,
@@ -389,6 +406,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                 int order,
                 String stillTheirs) {
             super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+            this.commits = commits;
             this.table = table;
             this.deletes = redaction.isEmpty();
             this.stillTheirs = stillTheirs;
@@ -397,6 +415,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
         /** The mark of a commit can remove a selected row before its own step does, and the receipt counts that row. */
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            String commitId = table.equals("git_commit") ? "t.id" : "t.commit_id";
+            commits.lock(querySelected("DISTINCT " + commitId, table + " t", selection).stream()
+                    .map(JsonNode::asLong)
+                    .toList());
             long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
             return deletes
                     ? selection.rows().size()

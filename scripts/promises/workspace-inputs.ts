@@ -158,6 +158,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"upstreamModelId",
 	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
+	"A count that the caller has seen.": ["versionsEndedNow", "versionsShortened"],
 	"The version of the words that the caller has seen.": ["wordingVersion"],
 	"A place inside the repository that the request names.": [
 		"baseBranches",
@@ -180,7 +181,8 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
-	"The server of this suite runs without Slack and Outline.": ["collectionId", "slackChannelId"],
+	"The server of this suite runs without Outline.": ["collectionId"],
+	"No test connects a Slack channel yet.": ["slackChannelId"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],

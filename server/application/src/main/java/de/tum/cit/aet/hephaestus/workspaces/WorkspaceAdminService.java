@@ -1,18 +1,19 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory.AccountView;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.accounts.people.People.AccountView;
 import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.MemberCount;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.WorkspaceOwner;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceKinds;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -25,32 +26,31 @@ public class WorkspaceAdminService {
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository membershipRepository;
-    private final WorkspaceSourceKinds sourceKinds;
-    private final AccountDirectory accounts;
+    private final ConnectedProvider provider;
+    private final People accounts;
 
     public WorkspaceAdminService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository membershipRepository,
-            WorkspaceSourceKinds sourceKinds,
-            AccountDirectory accounts) {
+            ConnectedProvider provider,
+            People accounts) {
         this.workspaceRepository = workspaceRepository;
         this.membershipRepository = membershipRepository;
-        this.sourceKinds = sourceKinds;
+        this.provider = provider;
         this.accounts = accounts;
     }
 
     @Transactional(readOnly = true)
     public List<AdminWorkspaceViewDTO> listAll() {
         var teams = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
-        var sources =
-                sourceKinds.activeKinds(teams.stream().map(Workspace::getId).toList());
+        var listings = provider.findAll(teams.stream().map(Workspace::getId).toList());
         var owners = actingOwners();
         var members = membershipRepository.countViewableMembersOfTeamWorkspaces().stream()
                 .collect(Collectors.toMap(MemberCount::workspaceId, MemberCount::members));
         return teams.stream()
                 .map(ws -> toView(
                         ws,
-                        sources.get(ws.getId()),
+                        Objects.requireNonNull(listings.get(ws.getId())).kind(),
                         owners.get(ws.getId()),
                         memberCount(members.getOrDefault(ws.getId(), 0L))))
                 .toList();

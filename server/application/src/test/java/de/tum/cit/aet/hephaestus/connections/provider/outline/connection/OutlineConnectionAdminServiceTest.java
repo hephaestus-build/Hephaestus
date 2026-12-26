@@ -10,12 +10,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineTokenDescription;
@@ -62,7 +62,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     private void connected(ConnectionFencingToken fence, @Nullable String token) {
-        workspaces.connect(OutlineClientFixture.connection(new Grant(WS, "team-1", SERVER_URL, fence)), token);
+        workspaces.connect(OutlineClientFixture.connection(new DocumentGrant(WS, "team-1", SERVER_URL, fence)), token);
     }
 
     private void storedToken(String token) {

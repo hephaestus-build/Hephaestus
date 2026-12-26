@@ -37,7 +37,7 @@ class GitLabWebhookSignatureVerifierTest extends BaseUnitTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = "https://gitlab.example.com/")
-    void shouldStoreADeliveryUnderItsConnectionWithTheHeadersOfItsRoute(@Nullable String instance) {
+    void shouldStoreADeliveryUnderItsConnectionWithItsSender(@Nullable String instance) {
         var verified = verified(verify(address(CONNECTION, issued), issued.token(), instance));
 
         var event = verified.event().apply(PUSH);
@@ -45,7 +45,6 @@ class GitLabWebhookSignatureVerifierTest extends BaseUnitTest {
         assertThat(event.sender()).isEqualTo(ROUTE.sender());
         assertThat(event.onlyRemoves()).isFalse();
         assertThat(verified.deliveryKey().get()).isNotBlank();
-        assertThat(event.headers()).isEqualTo(ROUTE.headers());
     }
 
     @ParameterizedTest

@@ -128,8 +128,8 @@ public final class TeamReviewRows {
         UUID id = UUID.randomUUID();
         var at = Timestamp.from(basis.getRecordedAt());
         jdbc.sql(
-                        "INSERT INTO feedback(id, workspace_id, review_id, item_id, person_account_id, destination, state,"
-                                + " stop_reason, body, checks, created_at, delivered_at) VALUES (:id, :ws, :review, :item,"
+                        "INSERT INTO feedback(id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state,"
+                                + " stop_reason, body, checks, created_at, delivered_at) VALUES (:id, :ws, :review, :item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),"
                                 + " :developer, :destination, :state, :reason, 'Recorded feedback', '{}'::jsonb, :at, :delivered)")
                 .param("id", id)
                 .param("ws", basis.getWorkspaceId())
@@ -147,9 +147,8 @@ public final class TeamReviewRows {
 
     /** A basis across the boundary is written with the triggers off for its own statement only, as in audience(). */
     private void basis(UUID feedback, Result basis, int ordinal, boolean acrossTheBoundary) {
-        String insert =
-                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
-                        + " VALUES (:id, :ws, :feedback, :result, :developer, :ordinal)";
+        String insert = "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                + " VALUES (:id, :ws, :feedback, :result, :developer, :ordinal)";
         jdbc.sql(
                         acrossTheBoundary
                                 ? "SET LOCAL session_replication_role = replica; " + insert

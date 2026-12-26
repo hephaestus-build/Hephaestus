@@ -37,11 +37,13 @@ public final class ConversationFeedbackRows {
                 workspaceId));
         UUID review = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
-                        + "audience) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,"
+                        + "audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',now(),now(),'ITEM_REVISION','PERSONAL')",
                 review,
                 workspaceId,
-                item);
+                item,
+                item,
+                workspaceId);
         return claim(jdbc, workspaceId, developerAccountId, turnId, body, feedback, review, item);
     }
 
@@ -58,7 +60,7 @@ public final class ConversationFeedbackRows {
                 result.getReviewId(),
                 result.getItemId());
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES (?,?,?,?,?,0)",
                 FeedbackIds.basis(feedback, result.getId(), null),
                 result.getWorkspaceId(),
@@ -78,12 +80,14 @@ public final class ConversationFeedbackRows {
             UUID review,
             long item) {
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,body,"
-                        + "created_at) VALUES (?,?,?,?,?,'CONVERSATION','UNCONFIRMED','DELIVERY_UNCONFIRMED',?,now())",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,body,"
+                        + "created_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'CONVERSATION','UNCONFIRMED','DELIVERY_UNCONFIRMED',?,now())",
                 feedback,
                 workspaceId,
                 review,
                 item,
+                item,
+                workspaceId,
                 developerAccountId,
                 body);
         UUID copy = UUID.randomUUID();

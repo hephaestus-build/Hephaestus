@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.work.activity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -21,8 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -30,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -41,8 +36,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
@@ -189,45 +182,37 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             """, Long.class, nativeId, gitProvider.getId(), pull, author.getId()));
     }
 
+    /** Records an act in a transaction of its own, as the listener does in the transaction of the change. */
+    private boolean record(
+            Long workspaceId,
+            ActivityEventType type,
+            Instant occurredAt,
+            @Nullable Long actorId,
+            @Nullable Long repositoryId,
+            ActivityTargetType targetType,
+            Long targetId) {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(ignored -> activityEventService.record(
+                        workspaceId, type, occurredAt, actorId, repositoryId, targetType, targetId)));
+    }
+
     /** The act and the change it is about are one transaction: both are stored, or neither is. */
     @Nested
     class WithItsChange {
         private static final String FAILURE_CONSTRAINT = "test_activity_record_failure";
 
-        /** The kind, its moment, its actor and what it is about; then the source key, where the kind has one. */
+        /** Each kind that Activity shows, with its moment, its actor and what it is about. */
         private static final String ACTS = """
             PULL_REQUEST_OPENED created author pull_request
             PULL_REQUEST_MERGED merged author pull_request
             PULL_REQUEST_CLOSED closed author pull_request
-            PULL_REQUEST_REOPENED updated author pull_request source-key
-            PULL_REQUEST_READY updated author pull_request source-key
-            PULL_REQUEST_DRAFTED updated author pull_request source-key
-            PULL_REQUEST_SYNCHRONIZED updated author pull_request source-key
-            PULL_REQUEST_LABELED updated author pull_request
-            PULL_REQUEST_UNLABELED updated author pull_request
             REVIEW_APPROVED submitted reviewer review
             REVIEW_CHANGES_REQUESTED submitted reviewer review
             REVIEW_COMMENTED submitted reviewer review
-            REVIEW_UNKNOWN submitted reviewer review
-            REVIEW_DISMISSED updated reviewer review ID:dismissed:2026-01-10T02:00:00Z
-            REVIEW_EDITED submitted reviewer review
             COMMENT_CREATED created reviewer issue_comment
-            COMMENT_UPDATED updated reviewer issue_comment ID:edited:2026-01-10T02:00:00Z:4fe2a89
-            COMMENT_DELETED arrived nobody issue_comment
             REVIEW_COMMENT_CREATED created reviewer review_comment
-            REVIEW_COMMENT_EDITED updated reviewer review_comment ID:edited:2026-01-10T02:00:00Z:4fe2a89
-            REVIEW_COMMENT_DELETED arrived nobody review_comment
-            REVIEW_THREAD_RESOLVED resolved reviewer review_thread ID:resolved:2026-01-10T06:00:00Z
-            REVIEW_THREAD_UNRESOLVED arrived reviewer review_thread
             ISSUE_CREATED created author issue
             ISSUE_CLOSED closed author issue
-            ISSUE_REOPENED updated author issue source-key
-            ISSUE_DELETED arrived nobody issue
-            ISSUE_LABELED updated author issue
-            ISSUE_UNLABELED updated author issue
-            ISSUE_TYPED updated author issue
-            ISSUE_UNTYPED updated author issue
-            COMMIT_CREATED authored author commit
             """;
 
         private User reviewer;
@@ -263,8 +248,9 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     95007L);
         }
 
+        /** The events of the other kinds arrive too, and their changes are stored without an act. */
         @Test
-        void shouldStoreEachKindOfActWithItsChangeOnceHoweverOftenTheEventArrives() {
+        void shouldStoreOnlyTheKindsThatActivityShowsAndEachOnceHoweverOftenTheEventArrives() {
             for (var type : ActivityEventType.values()) {
                 change(type);
                 change(type);
@@ -280,7 +266,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             schemaOwner.execute("ALTER TABLE activity_event ADD CONSTRAINT " + FAILURE_CONSTRAINT
                     + " CHECK (workspace_id <> " + testWorkspace.getId() + ")");
             try {
-                for (var type : ActivityEventType.values()) {
+                for (var type : shownKinds()) {
                     assertThatThrownBy(() -> change(type))
                             .as(type.name())
                             .isInstanceOf(DataIntegrityViolationException.class);
@@ -331,8 +317,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                             testUser.getId(),
                             testRepository.getId(),
                             ActivityTargetType.ISSUE,
-                            events.issue(),
-                            null))
+                            events.issue()))
                     .isInstanceOf(IllegalTransactionStateException.class);
             assertThat(acts()).isEmpty();
         }
@@ -400,32 +385,30 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     testWorkspace.getId());
         }
 
+        private List<ActivityEventType> shownKinds() {
+            return ACTS.lines()
+                    .map(line -> ActivityEventType.valueOf(line.substring(0, line.indexOf(' '))))
+                    .toList();
+        }
+
         private List<String> expectedActs() {
             var moments = Map.of(
                     "created", EveryActivityEvent.CREATED,
-                    "updated", EveryActivityEvent.UPDATED,
                     "closed", EveryActivityEvent.CLOSED,
                     "merged", EveryActivityEvent.MERGED,
-                    "submitted", EveryActivityEvent.SUBMITTED,
-                    "resolved", EveryActivityEvent.RESOLVED,
-                    "authored", EveryActivityEvent.AUTHORED,
-                    "arrived", EveryActivityEvent.ARRIVED);
+                    "submitted", EveryActivityEvent.SUBMITTED);
             var people = Map.of("author", events.author(), "reviewer", events.reviewer());
             var targets = Map.of(
                     "pull_request", events.pullRequest(),
                     "issue", events.issue(),
                     "review", events.review(),
                     "issue_comment", events.comment(),
-                    "review_comment", events.reviewComment(),
-                    "review_thread", events.reviewThread(),
-                    "commit", events.commit());
+                    "review_comment", events.reviewComment());
             return ACTS.lines()
                     .map(line -> {
                         var act = line.split(" ", -1);
                         var moment = Objects.requireNonNull(moments.get(act[1]));
                         String target = String.valueOf(targets.get(act[3]));
-                        String key =
-                                act.length > 4 ? act[4].replace("ID", target) : Long.toString(moment.toEpochMilli());
                         String kind = ActivityEventType.valueOf(act[0]).getValue();
                         return String.join(
                                 " ",
@@ -435,7 +418,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                                 String.valueOf(testRepository.getId()),
                                 act[3],
                                 target,
-                                kind + ":" + target + ":" + key);
+                                kind + ":" + target + ":" + moment.toEpochMilli());
                     })
                     .toList();
         }
@@ -483,7 +466,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             stored(NAME, false, "pull_request.ready", "2026-01-10T02:00:00Z", waiting, "pull_request", 1, "1:ready");
             // The act of this one is there, because the server stopped before it removed the event.
             stored(NAME, false, "issue.closed", "2026-01-10T03:00:00.5Z", waiting, "issue", 2, null);
-            activityEventService.record(
+            record(
                     testWorkspace.getId(),
                     ActivityEventType.ISSUE_CLOSED,
                     Instant.parse("2026-01-10T03:00:00.5Z"),
@@ -562,7 +545,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             long waiting = review(pull, 95014L, testUser);
             comment(pull, waiting, 95015L, root);
             String at = "2026-01-10T01:00:00Z";
-            activityEventService.record(
+            record(
                     testWorkspace.getId(),
                     ActivityEventType.REVIEW_APPROVED,
                     Instant.parse(at),
@@ -746,7 +729,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         void persistsEventWithAllFields() {
             Instant occurredAt = Instant.parse("2024-01-15T10:30:00Z");
 
-            boolean result = activityEventService.record(
+            boolean result = record(
                     testWorkspace.getId(),
                     ActivityEventType.PULL_REQUEST_OPENED,
                     occurredAt,
@@ -772,7 +755,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void persistsEventWithoutOptionalFields() {
-            boolean result = activityEventService.record(
+            boolean result = record(
                     testWorkspace.getId(),
                     ActivityEventType.ISSUE_CREATED,
                     Instant.now(),
@@ -798,7 +781,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             Instant occurredAt = Instant.now();
 
             // First record - should succeed
-            boolean first = activityEventService.record(
+            boolean first = record(
                     testWorkspace.getId(),
                     ActivityEventType.PULL_REQUEST_OPENED,
                     occurredAt,
@@ -808,7 +791,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     100L);
 
             // Second record with same key - should be rejected
-            boolean second = activityEventService.record(
+            boolean second = record(
                     testWorkspace.getId(),
                     ActivityEventType.PULL_REQUEST_OPENED,
                     occurredAt,
@@ -827,7 +810,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             Instant time1 = Instant.parse("2024-01-15T10:00:00Z");
             Instant time2 = Instant.parse("2024-01-15T11:00:00Z");
 
-            boolean first = activityEventService.record(
+            boolean first = record(
                     testWorkspace.getId(),
                     ActivityEventType.REVIEW_APPROVED,
                     time1,
@@ -836,7 +819,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                     ActivityTargetType.REVIEW,
                     100L);
 
-            boolean second = activityEventService.record(
+            boolean second = record(
                     testWorkspace.getId(),
                     ActivityEventType.REVIEW_APPROVED,
                     time2,
@@ -871,7 +854,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
                             testRepository.getId(),
                             "issue",
                             301L));
-            var listener = listener(scm);
+            var listener = listener();
             var issue = new Issue();
             issue.setId(301L);
             issue.setNumber(12);
@@ -897,131 +880,9 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(rows(ActivityEventType.ISSUE_CLOSED, 301L)).isEqualTo(1);
         }
 
-        @Test
-        void shouldRecordTwoReopensThatTheProviderDatesApart() {
-            for (var reopenedAt : List.of(closedAt, closedAt.plusSeconds(60), closedAt)) {
-                inTransaction(() -> activityEventService.record(
-                        testWorkspace.getId(),
-                        ActivityEventType.ISSUE_REOPENED,
-                        Instant.now(),
-                        testUser.getId(),
-                        testRepository.getId(),
-                        ActivityTargetType.ISSUE,
-                        302L,
-                        ScmEventIdentity.transition(302L, "reopened", reopenedAt)));
-            }
-
-            assertThat(rows(ActivityEventType.ISSUE_REOPENED, 302L)).isEqualTo(2);
-        }
-
-        @Test
-        void shouldRecordARedeliveredCommentEditOnceAndTwoEditsInOneSecondTwice() {
-            var listener = listener(scm);
-            var edit = commentEdit(closedAt, "First words");
-            var secondEditInTheSameSecond = commentEdit(closedAt, "Second words");
-
-            for (var event : List.of(edit, edit, secondEditInTheSameSecond, secondEditInTheSameSecond)) {
-                inTransaction(() -> listener.onCommentUpdated(event));
-            }
-
-            assertThat(rows(ActivityEventType.COMMENT_UPDATED, 303L)).isEqualTo(2);
-        }
-
-        @Test
-        void shouldRecordARedeliveredReviewCommentEditOnce() {
-            var listener = listener(scm);
-            var comment = new ScmEventPayload.ReviewCommentData(
-                    306L,
-                    "Edited note",
-                    "src/Main.java",
-                    3,
-                    null,
-                    null,
-                    testUser.getId(),
-                    closedAt.minusSeconds(600),
-                    closedAt,
-                    53L,
-                    testRepository.getId());
-            var edit = new ScmDomainEvent.ReviewCommentEdited(comment, 53L, Set.of("body"), webhook());
-
-            inTransaction(() -> listener.onReviewCommentEdited(edit));
-            inTransaction(() -> listener.onReviewCommentEdited(edit));
-
-            assertThat(rows(ActivityEventType.REVIEW_COMMENT_EDITED, 306L)).isEqualTo(1);
-        }
-
-        @Test
-        void shouldRecordEachDismissalOfOneReviewOnceEvenWhenGitLabDismissesItAgain() {
-            var listener = listener(scm);
-            var dismissed = new ScmDomainEvent.ReviewDismissed(dismissedReview(closedAt), webhook());
-            // GitLab reuses the review of an approver: a renewed approval, withdrawn again, is a second dismissal.
-            var dismissedAgain =
-                    new ScmDomainEvent.ReviewDismissed(dismissedReview(closedAt.plusSeconds(3600)), webhook());
-
-            for (var event : List.of(dismissed, dismissed, dismissedAgain, dismissedAgain)) {
-                inTransaction(() -> listener.onReviewDismissed(event));
-            }
-
-            assertThat(rows(ActivityEventType.REVIEW_DISMISSED, 305L)).isEqualTo(2);
-        }
-
-        @Test
-        void shouldRecordARedeliveredResolutionOnceAndAResolutionAfterAReopenAgain() {
-            var threads = mock(ActivityScmFacts.class);
-            var listener = listener(threads);
-            var pullRequest = new PullRequest();
-            pullRequest.setId(54L);
-            pullRequest.setAuthor(testUser);
-            pullRequest.setRepository(testRepository);
-            var thread = new PullRequestReviewThread();
-            thread.setId(307L);
-            thread.setState(PullRequestReviewThread.State.RESOLVED);
-            thread.setResolvedBy(testUser);
-            thread.setPullRequest(pullRequest);
-            doReturn(Optional.of(new ActivityScmFacts.ThreadFacts(
-                            testRepository.getId(), testUser.getId(), testUser.getId())))
-                    .when(threads)
-                    .reviewThread(307L);
-
-            for (var resolvedAt : List.of(closedAt, closedAt, closedAt.plusSeconds(600))) {
-                thread.setResolvedAt(resolvedAt);
-                var resolved = new ScmDomainEvent.ReviewThreadResolved(
-                        ScmEventPayload.ReviewThreadData.from(thread).orElseThrow(), webhook());
-                inTransaction(() -> listener.onReviewThreadResolved(resolved));
-            }
-
-            assertThat(rows(ActivityEventType.REVIEW_THREAD_RESOLVED, 307L)).isEqualTo(2);
-        }
-
-        private ScmEventPayload.ReviewData dismissedReview(Instant dismissedAt) {
-            return new ScmEventPayload.ReviewData(
-                    305L,
-                    "Looks good",
-                    PullRequestReview.State.APPROVED,
-                    true,
-                    null,
-                    testUser.getId(),
-                    true,
-                    51L,
-                    closedAt.minusSeconds(3600),
-                    dismissedAt,
-                    testRepository.getId());
-        }
-
-        private ScmDomainEvent.CommentUpdated commentEdit(Instant at, String body) {
-            var comment = new ScmEventPayload.CommentData(
-                    303L, body, null, testUser.getId(), at.minusSeconds(600), at, 52L, testRepository.getId());
-            return new ScmDomainEvent.CommentUpdated(comment, 52L, Set.of("body"), webhook());
-        }
-
-        /** Runs the call in a transaction, as the listener runs in the transaction of the change. */
-        private void inTransaction(Runnable call) {
-            new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> call.run());
-        }
-
         /** The real listener, called in this thread: what it records is what an event records in production. */
-        private ActivityEventListener listener(ActivityScmFacts facts) {
-            return new ActivityEventListener(activityEventService, facts);
+        private ActivityEventListener listener() {
+            return new ActivityEventListener(activityEventService, scm);
         }
 
         private EventContext webhook() {
@@ -1048,12 +909,12 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void returnsFalseForNonExistentWorkspace() {
-            boolean result = activityEventService.record(
+            boolean result = record(
                     999999L, // Non-existent workspace ID
                     ActivityEventType.PULL_REQUEST_OPENED,
                     Instant.now(),
                     testUser.getId(),
-                    testRepository.getId(),
+                    null, // No repository, so the workspace is the only reason to refuse
                     ActivityTargetType.PULL_REQUEST,
                     100L);
 
@@ -1069,7 +930,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         void generatesCorrectEventKey() {
             Instant occurredAt = Instant.parse("2024-01-15T10:30:00.000Z");
 
-            activityEventService.record(
+            record(
                     testWorkspace.getId(),
                     ActivityEventType.PULL_REQUEST_OPENED,
                     occurredAt,

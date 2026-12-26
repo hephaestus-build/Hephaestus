@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors.Kind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamEvidenceModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedElements;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
@@ -42,26 +42,26 @@ class TeamEvidenceAccess {
     private final SubmittedElements snapshotElements;
     private final TeamItemAttribution attribution;
     private final AssessmentPort assessments;
-    private final ResultHolds results;
+    private final Results results;
 
     /** Hold the version and results before the tree, in the order that an erasure takes them. */
-    void hold(ConversationTurn turn) {
+    boolean hold(ConversationTurn turn) {
         var anchors = ConversationAnchors.of(turn);
-        if (anchors.isEmpty()) return;
+        if (anchors.isEmpty()) return false;
         Anchor first = anchors.getFirst();
         var version = ConversationAnchors.work(first);
         UUID team = first.teamId();
-        if (version == null || team == null) return;
-        results.holdWithVersions(
-                turn.getWorkspaceId(),
-                team,
-                List.of(version.versionId()),
-                anchors.stream()
-                        .filter(anchor -> anchor.kind() == Kind.OBSERVATION)
-                        .map(ConversationAnchors::observation)
-                        .flatMap(Optional::stream)
-                        .toList(),
-                List.of());
+        if (version == null || team == null) return false;
+        var observations = anchors.stream()
+                .filter(anchor -> anchor.kind() == Kind.OBSERVATION)
+                .map(ConversationAnchors::observation)
+                .flatMap(Optional::stream)
+                .toList();
+        return results
+                .holdForTeam(turn.getWorkspaceId(), team, List.of(version.versionId()), observations, List.of())
+                .values()
+                .stream()
+                .allMatch(Results.Held::hasUnmarkedText);
     }
 
     /** The build names the work it read. The turn holds its exact elements and observation revisions. */

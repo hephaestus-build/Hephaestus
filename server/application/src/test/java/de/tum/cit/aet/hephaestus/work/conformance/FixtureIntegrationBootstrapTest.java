@@ -11,15 +11,14 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
-import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
-import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeGuidance;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewedBy;
 import de.tum.cit.aet.hephaestus.reviews.review.DormantBinding;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeItemEventCoverage;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
@@ -103,10 +102,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         practiceBoundTo(FixtureIntegration.WIDGET_ASSEMBLED, FixtureIntegration.WIDGET_SHIPPED)));
         PracticeItemEventCoverage practiceCoverage = new PracticeItemEventCoverage(
-                splitCoverage(),
-                new PracticeItemOptions(FixtureIntegration.itemCatalog()),
-                repository,
-                new JsonMapper());
+                splitCoverage(), FixtureIntegration.itemCatalog(), repository, new JsonMapper());
 
         assertThat(practiceCoverage.dormantBindings(WORKSPACE_ID)).isEmpty();
     }
@@ -163,10 +159,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         ReviewPracticeQueries repository = mock(ReviewPracticeQueries.class);
         when(repository.inUse(WORKSPACE_ID)).thenReturn(List.of(practices));
         return new PracticeItemEventCoverage(
-                coverage(connected),
-                new PracticeItemOptions(FixtureIntegration.itemCatalog()),
-                repository,
-                new JsonMapper());
+                coverage(connected), FixtureIntegration.itemCatalog(), repository, new JsonMapper());
     }
 
     private static PracticeFacts practiceBoundTo(ItemEventName... events) {

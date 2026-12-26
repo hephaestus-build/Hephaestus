@@ -27,7 +27,7 @@ The tool runs on the request thread, so the workspace context and the authentica
 
    When the grant lacks the scope, `McpScopeFilter` answers 403 `insufficient_scope` before the tool runs.
    A client can ask for a scope as soon as one tool names it.
-2. **Put the tool in the module of the handler**, in its `mcp` package, such as `practices.mcp`.
+2. **Put the tool in the module of the handler**, in its `mcp` package, such as `practices.practice.mcp`.
    The module allows `core::mcp-spi` in its `package-info.java`.
 3. **Put `@RequireAtLeastWorkspaceAdmin` on the `call` method.** Every tool needs the admin role, even if its handler lets any member read.
    A handler that requires more than admin, such as the owner role, cannot have a tool.
@@ -61,6 +61,7 @@ The tool runs on the request thread, so the workspace context and the authentica
    It validates the DTO as the handler validates its body, so the tool accepts what the handler accepts.
    Give it a mapper from `McpTools.withNulls`: the application's mapper leaves null values out.
    If a field of the handler has a name that a client can confuse with another id, give the parameter a clear name and map it to the field in `call`.
+   `try_practice` takes the required HTTP header `Idempotency-Key` as `requestKey`. Use the same UUID for retries.
    `try_practice` takes `submittedVersionId` for the handler's `versionId`, because a client confused it with `practiceVersionId`.
 9. **Put the handler's audit annotation on `call`**, the same `@Audited` or `@AuditExempt`.
    The service writes the config audit row, and `ConfigAuditActor` adds the client's grant to it.

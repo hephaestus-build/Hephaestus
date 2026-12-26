@@ -5,8 +5,8 @@ license: Apache-2.0
 metadata:
   github-repo: https://github.com/vercel-labs/ui
   github-path: .agents/skills/ui-sdk-unslop
-  github-ref: refs/tags/@ui-sdk/core@0.1.0-beta.25
-  github-commit: 7213cd402c7b42982bacd6d87ee654f97788a92f
+  github-ref: refs/tags/@ui-sdk/core@0.1.0-beta.26
+  github-commit: c6507be6c850ecf69147101ec01d8b8aeff181c6
   adapted-for: hephaestus
 ---
 

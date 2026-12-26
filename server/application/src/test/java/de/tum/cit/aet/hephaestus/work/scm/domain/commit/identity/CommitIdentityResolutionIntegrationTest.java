@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -68,10 +69,10 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
@@ -87,7 +88,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -113,6 +116,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -164,6 +169,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private CommitErasure erasure;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private IdentityProviderLookup origins;
@@ -301,8 +309,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         throttled.until(),
                         tableTime,
                         before);
-            } else if (reply.signal().status() >= 500) {
-                // An outage says nothing about the email, so it cannot use up the last attempt.
+            } else if (reply.signal().status() >= 500 || reply.signal().status() == 408) {
+                // An outage or a timeout says nothing about the email, so it cannot use up the last attempt.
                 assertThat(row).containsEntry("state", "PENDING").containsEntry("attempts", 4);
                 assertThat(row.get("deferred_until")).isInstanceOf(Timestamp.class);
                 assertDeadline(
@@ -1570,6 +1578,139 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("author_email", null)
                 .containsEntry("message", "")
                 .containsEntry("author_erased", true);
+    }
+
+    /** GitLab can link only the contributor row, so the author without a link would bring the question back. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson(boolean committer) throws Exception {
+        asksAboutNewAuthors = true;
+        User other = user("other");
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        long commit = commit(repository(), null, committer ? other : null, EMAIL);
+        if (!committer) contributor(commit, other, EMAIL);
+        var asked = new AtomicInteger();
+        provider = question -> {
+            asked.incrementAndGet();
+            return new Answer.Erased();
+        };
+
+        run(50);
+        run(50);
+
+        assertThat(asked).hasValue(1);
+        assertThat(jdbc.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, commit))
+                .isEqualTo(EMAIL);
+    }
+
+    /** The transaction of a commit with a lower id can end after the question about a higher one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskAboutAnotherCommitWhenOneKeepsTheEmailForAnotherPerson(boolean lowerId) throws Exception {
+        asksAboutNewAuthors = true;
+        Repository repository = repository();
+        User other = user("other");
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        long lower = commit(repository, other, other, "other@example.com");
+        long kept = commit(repository, null, null, EMAIL);
+        contributor(kept, other, EMAIL);
+        var asked = new AtomicInteger();
+        provider = question -> {
+            asked.incrementAndGet();
+            return new Answer.Erased();
+        };
+        run(50);
+        long later = lowerId ? lower : commit(repository, null, null, EMAIL);
+        jdbc.update(
+                "UPDATE git_commit SET author_id = NULL, committer_id = NULL, author_email = ? WHERE id = ?",
+                EMAIL,
+                later);
+
+        run(50);
+        run(50);
+        int settled = asked.get();
+        run(50);
+
+        assertThat(jdbc.queryForMap("SELECT author_email, message, author_erased FROM git_commit WHERE id = ?", later))
+                .containsEntry("author_email", null)
+                .containsEntry("message", "")
+                .containsEntry("author_erased", true);
+        assertThat(jdbc.queryForObject("SELECT author_email FROM git_commit WHERE id = ?", String.class, kept))
+                .isEqualTo(EMAIL);
+        assertThat(asked).as("no run asks again when nothing is new").hasValue(settled);
+    }
+
+    /** An erasure takes all questions of a commit in the order of their ids. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldWaitForAnErasureThatHoldsAnEarlierQuestionOfTheCommit(boolean erased) throws Exception {
+        Repository repository = repository();
+        long commit = commit(repository, null, null, EMAIL);
+        long contributor = contributor(commit, user("linked"), EMAIL);
+        long earlier = question(repository, commit, contributor);
+        long answered = question(repository, commit, null);
+        // Without an account for its email, the row of an erased author goes, and its question with it.
+        jdbc.update("UPDATE commit_contributor SET role = 'AUTHOR' WHERE id = ?", contributor);
+        jdbc.update("UPDATE git_commit SET author_erased = true WHERE id = ?", commit);
+
+        assertAppliedBeside(
+                () -> lockQuestion(earlier),
+                () -> lockQuestion(answered),
+                repository,
+                answered,
+                erased ? new Answer.Erased() : new Answer.NoAccount());
+    }
+
+    /** An erasure also takes the commits in the order of their ids, whatever place holds the email. */
+    @Test
+    void shouldWaitForAnErasureThatHoldsAnEarlierCommitWithTheEmail() throws Exception {
+        Repository repository = repository();
+        User right = user("right");
+        long committed = commit(repository, null, null, EMAIL);
+        long authored = commit(repository, null, null, EMAIL);
+        jdbc.update("UPDATE git_commit SET author_email = 'other@example.com' WHERE id = ?", committed);
+        jdbc.update("UPDATE git_commit SET committer_email = 'other@example.com' WHERE id = ?", authored);
+        long answered = question(repository, authored, null);
+
+        assertAppliedBeside(
+                () -> erasure.lockForMarks(List.of(committed)),
+                () -> jdbc.queryForList("SELECT id FROM git_commit WHERE id = ? FOR NO KEY UPDATE", authored),
+                repository,
+                answered,
+                new Answer.Account(id(right), right.getNativeId()));
+
+        assertThat(committerOf(committed)).isEqualTo(id(right));
+        assertThat(authorOf(authored)).isEqualTo(id(right));
+    }
+
+    private void assertAppliedBeside(
+            Runnable first, Runnable second, Repository repository, long question, Answer answer) throws Exception {
+        var erasing = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, first, second);
+        var applied = CompletableFuture.supplyAsync(() -> service.apply(
+                question,
+                Objects.requireNonNull(repository.getId()),
+                Objects.requireNonNull(github.getId()),
+                EMAIL,
+                answer));
+
+        erasing.commitAfter(applied);
+
+        assertThat(applied.get(30, TimeUnit.SECONDS).outcome()).isIn("erased", "no_account", "resolved");
+    }
+
+    private void lockQuestion(long question) {
+        jdbc.queryForList("SELECT id FROM commit_identity_resolution WHERE id = ? FOR UPDATE", question);
+    }
+
+    private long question(Repository repository, long commit, @Nullable Long contributor) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO commit_identity_resolution (repository_id, commit_id, contributor_id, source, state, attempts)"
+                        + " VALUES (?, ?, ?, ?, 'PENDING', 0) RETURNING id",
+                Long.class,
+                repository.getId(),
+                commit,
+                contributor,
+                contributor == null ? "AUTHOR" : "CONTRIBUTOR"));
     }
 
     /** The person can close their account at the provider after the erasure. */

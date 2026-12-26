@@ -415,8 +415,11 @@ class HostSubmissionControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private Workspace workspace() {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "submit-" + UUID.randomUUID().toString().substring(0, 8)));
+        var workspace = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "submit-" + UUID.randomUUID().toString().substring(0, 8)));
         rows.teamMentoring(id(workspace), true);
         return workspace;
     }

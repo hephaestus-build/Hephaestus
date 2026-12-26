@@ -19,8 +19,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"provider_event", "provider_event_replay"})
-@ErasesColumns("provider_event.subject")
-public class ProviderEventPersonDataCatalog implements PersonDataCatalog {
+@ErasesColumns({"provider_event.subject", "provider_event.author"})
+public class ProviderEventPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     // Scan live inbox matches after source erasure, before the final conversation copy scrub records its receipt.
     private static final int INBOX_ERASURE_ORDER = Integer.MAX_VALUE - 1;
 
@@ -43,8 +43,8 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog {
                         "provider_event",
                         "provider_event",
                         "EXISTS (SELECT 1 FROM (" + JdbcPersonDataStore.identitiesWithOrigins()
-                                + ") i WHERE i.provider = t.provider AND i.origin = t.headers->>'"
-                                + ProviderEvent.SOURCE_SERVER_URL + "' AND " + namedInDelivery() + ")",
+                                + ") i WHERE i.provider = t.provider AND i.origin = t.source_server_url AND "
+                                + namedInDelivery() + ")",
                         "id,workspace_id,provider,state,error_class,received_at,ended_at",
                         "id",
                         "",

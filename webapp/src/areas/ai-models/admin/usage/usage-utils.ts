@@ -33,6 +33,30 @@ export function spendOf(row: PurseSpend, purse: Purse): number {
 	return purse === "SHARED" ? row.instanceTotalCostUsd : row.ownProviderTotalCostUsd;
 }
 
+// The ledger stores millionths of a dollar. Sum them before rounding for display.
+export function breakdownSpend(rows: readonly PurseSpend[], purse: Purse): number {
+	return (
+		rows.reduce((total, row) => total + Math.round(spendOf(row, purse) * 1_000_000), 0) / 1_000_000
+	);
+}
+
+/** Whether the report still lists any call of its month. */
+export function hasBreakdown(report: WorkspaceLlmUsageReport): boolean {
+	return report.byJobType.length > 0 || report.byDay.length > 0;
+}
+
+/** Whether the month's spend includes calls whose details have expired. Only the current month keeps that total. */
+export function hasExpiredDetails(
+	report: WorkspaceLlmUsageReport,
+	purses: readonly Purse[],
+	isCurrentMonth: boolean,
+): boolean {
+	return (
+		isCurrentMonth &&
+		purses.some((purse) => breakdownSpend(report.byJobType, purse) < spendOf(report, purse))
+	);
+}
+
 export type PurseUnmeasured = Pick<
 	WorkspaceLlmUsageReport,
 	"instanceUnmeasured" | "ownProviderUnmeasured"

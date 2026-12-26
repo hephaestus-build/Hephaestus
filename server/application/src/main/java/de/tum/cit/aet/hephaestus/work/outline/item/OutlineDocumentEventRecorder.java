@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -35,7 +35,7 @@ public class OutlineDocumentEventRecorder {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Optional<UUID> record(
-            Grant grant,
+            DocumentGrant grant,
             @Nullable OutlineDocumentSnapshot document,
             @Nullable String outlineEventName,
             Instant occurredAt,

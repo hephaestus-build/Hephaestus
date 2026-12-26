@@ -15,7 +15,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * Resolves the configured access-token cookie before falling back to a standard bearer header.
- * Rejected stale cookies are ignored. See ADR 0017 for the cookie-first security policy.
+ * Rejected stale cookies are ignored. See ADR 0187, decision 5 for the cookie-first security policy.
  */
 public class CookieBearerTokenResolver implements BearerTokenResolver {
 

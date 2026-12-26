@@ -107,6 +107,8 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void rememberSilentMode() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        jdbc.update(
+                "INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, TRUE) ON CONFLICT (id) DO NOTHING");
         silentModeBefore = Boolean.TRUE.equals(
                 jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class));
     }
@@ -197,7 +199,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
         fakeGitLab();
         removals.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null));
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null));
 
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
@@ -219,7 +221,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         long attempts = attempts(connection);
 
         removals.on(new ConnectionCredentialsReplacedEvent(
-                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null));
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB, null, null));
 
         await().atMost(PATIENCE).untilAsserted(() -> {
             assertThat(attempts(connection)).isGreaterThan(attempts);

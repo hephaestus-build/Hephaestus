@@ -5,13 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -37,7 +39,10 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private SlackStoredConnections slack;
+    private MessageTeams teams;
+
+    @Autowired
+    private MessageHistory history;
 
     @Autowired
     private ConnectionQueries queries;
@@ -61,10 +66,10 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(active, ConnectionState.ACTIVE);
         active.setDisplayName("Engineering");
         active = connections.saveAndFlush(active);
-        assertThat(slack.findActiveTeamId(mine.getId())).contains("T-" + suffix);
-        assertThat(slack.retentionDays(mine.getId())).isEqualTo(12);
-        assertThat(slack.findActiveTeamId(other.getId())).isEmpty();
-        assertThat(slack.retentionDays(other.getId())).isEqualTo(SlackConfig.DEFAULT_RETENTION_DAYS);
+        assertThat(teams.findActive(mine.getId())).map(MessageTeam::teamId).contains("T-" + suffix);
+        assertThat(history.retentionDays(mine.getId())).isEqualTo(12);
+        assertThat(teams.findActive(other.getId())).isEmpty();
+        assertThat(history.retentionDays(other.getId())).isEqualTo(SlackConfig.DEFAULT_RETENTION_DAYS);
         var former = new Connection(
                 mine.getId(),
                 IntegrationKind.OUTLINE,
@@ -78,7 +83,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(foreign, ConnectionState.ACTIVE);
         foreign = connections.saveAndFlush(foreign);
 
-        assertThat(slack.retentionDays(other.getId())).isEqualTo(SlackConfig.DEFAULT_RETENTION_DAYS);
+        assertThat(history.retentionDays(other.getId())).isEqualTo(SlackConfig.DEFAULT_RETENTION_DAYS);
         long foreignId = foreign.getId();
         var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
         session.clear();
@@ -92,7 +97,8 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 former.getId(),
                 IntegrationKind.OUTLINE,
                 ConnectionState.DISCONNECTED,
-                former.getProviderAccountId());
+                former.getProviderAccountId(),
+                former.getLifecycleGeneration());
         assertThat(syncConnections.findForSync(mine.getId(), former.getId())).contains(source);
         assertThat(source.toRef())
                 .isEqualTo(new WorkspaceConnectionRef(
@@ -271,10 +277,10 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.reachState(removed, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(removed);
 
-        assertThat(slack.findWorkspacesOfTeams(List.of(team, "T-unknown")))
-                .containsExactlyInAnyOrder(
-                        new SlackStoredConnections.TeamWorkspace(mine.getId(), team),
-                        new SlackStoredConnections.TeamWorkspace(former.getId(), team));
-        assertThat(slack.findWorkspacesOfTeams(List.of())).isEmpty();
+        assertThat(history.findWorkspaceIdsByTeam(List.of(team, "T-unknown")))
+                .containsOnlyKeys(team)
+                .hasEntrySatisfying(
+                        team, ids -> assertThat(ids).containsExactlyInAnyOrder(mine.getId(), former.getId()));
+        assertThat(history.findWorkspaceIdsByTeam(List.of())).isEmpty();
     }
 }

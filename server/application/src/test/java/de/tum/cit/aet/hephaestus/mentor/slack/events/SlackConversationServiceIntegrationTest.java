@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -19,9 +21,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventErrorHandler;
@@ -29,11 +33,10 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
@@ -130,7 +133,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationService conversations;
 
     @Autowired
-    private SlackStoredConnections workspaceResolver;
+    private MessageTeams teams;
+
+    @Autowired
+    private MessageHistory history;
 
     @Autowired
     private ConnectionQueries connectionQueries;
@@ -278,7 +284,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                     new Connection(each.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Slack", null));
             ConnectionFixtures.reachState(slackConnection, ConnectionState.ACTIVE);
             connectionRepository.save(slackConnection);
-            var grant = new Grant(each.getId(), slackConnection.getId(), team, 1L);
+            var grant = new MessageGrant(each.getId(), slackConnection.getId(), team, 1L, ConnectionPurpose.WORK, null);
             when(grants.find(each.getId())).thenReturn(Optional.of(grant));
             when(grants.token(grant)).thenReturn(new BearerToken("xoxb-test-" + team, null));
             when(identities.resolveActiveAccountId(each.getId(), team, SLACK_USER))
@@ -288,7 +294,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         }
         service = new SlackConversationService(
                 new SlackConversationWrites(
-                        workspaceResolver, connectionQueries, locks, workspaceLocks, storedEvents, transactionTemplate),
+                        teams, history, connectionQueries, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, revisions, mapper, registry),
@@ -475,6 +481,80 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isEqualTo(question.getSeq());
     }
 
+    @Test
+    void shouldStoreOneQuestionThatHadAFileWhenSlackDeliversTheDmTwice() {
+        var message = new SlackConversationService.DirectMessage("What is wrong here?", "100.1", "100.1", true);
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+
+        ConversationEntry question = question("100.1");
+        assertThat(question.getText()).isEqualTo("What is wrong here?");
+        assertThat(turnOf(question).isWithFile()).isTrue();
+        assertThat(entryRepository.findMaxSeqByWorkspaceIdAndConversationId(workspace.getId(), main().getId()))
+                .isEqualTo(question.getSeq());
+        assertThat(countNotices()).isZero();
+    }
+
+    @Test
+    void shouldSayOnceWhatHephaestusCanDoWhenTheDmHasOnlyAFile() {
+        var message = new SlackConversationService.DirectMessage("", "100.1", "100.1", true);
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, message, EventAttempt.none());
+
+        assertNotice("100.1", null, SlackConversationService.FILE_ONLY, false);
+        assertThat(countNotices()).isOne();
+        assertNothingStored("100.1");
+    }
+
+    @ParameterizedTest
+    @EnumSource(ConversationRefusal.class)
+    void shouldGiveTheRefusalWhenAMemberWhoGetsNoAnswerSendsOnlyAFile(ConversationRefusal refusal) {
+        when(admission.refusal(workspace.getId(), developerId)).thenReturn(Optional.of(refusal));
+
+        service.handleDm(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.DirectMessage("", "100.1", "100.1", true),
+                EventAttempt.none());
+
+        assertNotice("100.1", null, refusal.userMessage(), false);
+        assertNothingStored("100.1");
+    }
+
+    /** Slack can leave the list of files out. The subtype still says that the message has one. */
+    @ParameterizedTest
+    @ValueSource(strings = {",\"files\":[{\"id\":\"F1\"}]", ""})
+    void shouldStoreTheQuestionOfADmWithAFileWhenSlackListsTheFileOrNot(String files) {
+        handleNext(storedMessageEvent("slack.T1.U1.message_im", "\"subtype\":\"file_share\"," + QUESTION + files));
+
+        ConversationEntry question = question("100.1");
+        assertThat(question.getText()).isEqualTo("How is my review practice?");
+        assertThat(turnOf(question).isWithFile()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {",\"files\":[{\"id\":\"F1\"}]", ""})
+    void shouldSayWhatHephaestusCanDoWhenTheSlackEventHasAFileAndNoWords(String files) {
+        handleNext(storedMessageEvent(
+                "slack.T1.U1.message_im",
+                "\"subtype\":\"file_share\",\"user\":\"U1\",\"text\":\"\",\"ts\":\"100.1\"" + files));
+
+        assertNotice("100.1", null, SlackConversationService.FILE_ONLY, false);
+        assertNothingStored("100.1");
+    }
+
+    @Test
+    void shouldNeitherStoreNorAnswerADmWithAFileThatABotSent() {
+        handleNext(storedMessageEvent(
+                "slack.T1.U1.message_im", "\"subtype\":\"file_share\",\"bot_id\":\"B1\"," + QUESTION));
+
+        assertNothingStored("100.1");
+        assertThat(countNotices()).isZero();
+    }
+
     private ProviderEventStore.Claimed claimedDm() {
         byte[] payload = """
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
@@ -486,7 +566,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 "slack.T1.D9.message_im",
                 "slack-notice-" + UUID.randomUUID(),
                 false,
-                Map.of(),
+                ProviderEvents.details(),
                 payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         return StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2))
@@ -515,7 +595,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         verified.subject(),
                         delivery,
                         verified.onlyRemoves(),
-                        verified.headers(),
+                        new ProviderEvent.Details(null, null, verified.about(), null, null, Map.of()),
                         payload))))
                 .isOne();
         return Objects.requireNonNull(
@@ -1297,7 +1377,13 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
         var arrival = new InboxArrivals.Arrival(
-                workspace.getId(), IntegrationKind.SLACK, "slack.T1.D9.message_im", delivery, false, Map.of(), payload);
+                workspace.getId(),
+                IntegrationKind.SLACK,
+                "slack.T1.D9.message_im",
+                delivery,
+                false,
+                ProviderEvents.details(),
+                payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();
 
@@ -1621,6 +1707,23 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(deleted.isRedacted()).isTrue();
         assertThat(deleted.getText()).isEmpty();
         assertThat(turnOf(deleted).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
+    }
+
+    @Test
+    void shouldEraseTheQuestionWhenTheDeveloperRemovesItsWordsAndKeepsTheFile() {
+        service.handleDm(
+                TEAM,
+                CHANNEL,
+                SLACK_USER,
+                new SlackConversationService.DirectMessage("Is this salary fair?", "100.1", "100.1", true),
+                EventAttempt.none());
+
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "", EventAttempt.none());
+
+        ConversationEntry emptied = question("100.1");
+        assertThat(emptied.isRedacted()).isTrue();
+        assertThat(emptied.getText()).isEmpty();
+        assertThat(turnOf(emptied).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
     }
 
     @Test

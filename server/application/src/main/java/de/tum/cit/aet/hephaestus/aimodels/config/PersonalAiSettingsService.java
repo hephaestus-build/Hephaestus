@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmSettingsAudit;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettings;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository.PersonalCaps;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
@@ -36,11 +37,11 @@ public class PersonalAiSettingsService {
     private final PersonalModelAssignmentRepository assignments;
     private final LlmModelRepository models;
     private final LlmModelPriceRepository prices;
-    private final LlmSettingsAudit audit;
+    private final AuditLog audit;
 
     @Transactional(readOnly = true)
     public PersonalAiSettingsDTO get() {
-        return view(settings.get());
+        return view(settings.personalCaps());
     }
 
     /**
@@ -50,17 +51,18 @@ public class PersonalAiSettingsService {
     @Transactional
     public PersonalAiSettingsDTO update(
             UpdatePersonalAiSettingsRequestDTO request, @Nullable EntityTagPrecondition expected) {
-        EntityTagPrecondition.requireExact(expected, tag(settings.lock(), chosen()));
-        InstanceLlmSettings saved =
-                settings.setPersonalBudgets(request.monthlyBudgetUsd(), request.personMonthlyBudgetUsd());
+        EntityTagPrecondition.requireExact(expected, tag(settings.lockPersonalSettings(), chosen()));
+        PersonalCaps saved = settings.setPersonalBudgets(request.monthlyBudgetUsd(), request.personMonthlyBudgetUsd());
         assign(DataHandlingTier.IN_HOUSE, request.inHouseModelId());
         assign(DataHandlingTier.CLOUD, request.cloudModelId());
         assignments.flush();
-        audit.personalAiChanged(
+        if (!audit.adminAction(new AdminAction.PersonalAiChanged(
                 request.inHouseModelId(),
                 request.cloudModelId(),
                 request.monthlyBudgetUsd(),
-                request.personMonthlyBudgetUsd());
+                request.personMonthlyBudgetUsd()))) {
+            throw new IllegalStateException("The audit event of a personal AI change could not be recorded");
+        }
         return view(saved);
     }
 
@@ -87,7 +89,7 @@ public class PersonalAiSettingsService {
         else current.reassign(model, Instant.now());
     }
 
-    private PersonalAiSettingsDTO view(InstanceLlmSettings instance) {
+    private PersonalAiSettingsDTO view(PersonalCaps instance) {
         Map<DataHandlingTier, Long> chosen = chosen();
         List<LlmModel> offered = models.findAllWithConnection().stream()
                 .filter(model -> model.getDataHandlingTier() != DataHandlingTier.UNDECLARED
@@ -102,8 +104,8 @@ public class PersonalAiSettingsService {
         return new PersonalAiSettingsDTO(
                 chosen.get(DataHandlingTier.IN_HOUSE),
                 chosen.get(DataHandlingTier.CLOUD),
-                instance.getPersonalMonthlyBudgetUsd(),
-                instance.getPersonalAccountMonthlyBudgetUsd(),
+                instance.shared(),
+                instance.account(),
                 offered.stream()
                         .map(model -> new PersonalAiSettingsDTO.ModelDTO(
                                 model.getId(),
@@ -123,13 +125,13 @@ public class PersonalAiSettingsService {
     }
 
     /** The four values themselves: the settings row has other settings, whose changes must not refuse this form. */
-    private static String tag(InstanceLlmSettings instance, Map<DataHandlingTier, Long> chosen) {
+    private static String tag(PersonalCaps instance, Map<DataHandlingTier, Long> chosen) {
         return "%s_%s_%s_%s"
                 .formatted(
                         chosen.get(DataHandlingTier.IN_HOUSE),
                         chosen.get(DataHandlingTier.CLOUD),
-                        plain(instance.getPersonalMonthlyBudgetUsd()),
-                        plain(instance.getPersonalAccountMonthlyBudgetUsd()));
+                        plain(instance.shared()),
+                        plain(instance.account()));
     }
 
     /** Without trailing zeros, so a budget has one tag before and after the database sets its scale. */

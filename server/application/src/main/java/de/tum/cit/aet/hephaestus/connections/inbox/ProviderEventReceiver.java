@@ -112,7 +112,7 @@ public class ProviderEventReceiver {
         if (resolver.dispatch(event.subject()).isEmpty() && !handlesOnArrival(event.subject())) {
             return new Reception.Unread(resolver.unhandledEventLabel(kind, event.subject()));
         }
-        Map<String, String> stored = new LinkedHashMap<>(event.headers());
+        Map<String, String> stored = new LinkedHashMap<>();
         traceContext.inject(stored);
         Future<Integer> pending = stores.submit(() -> store(kind, event, deliveryKey, stored, body));
         try {
@@ -145,20 +145,22 @@ public class ProviderEventReceiver {
             store.boundStatements(STATEMENT_TIMEOUT);
             return switch (connections.recipients(kind, event)) {
                 case Recipients.Installation(String serverUrl) ->
-                    store.store(List.of(arrival(null, kind, event, deliveryKey, from(serverUrl, stored), body)));
+                    store.store(List.of(arrival(null, kind, event, deliveryKey, serverUrl, 0, stored, body)));
                 case Recipients.Connections(var active, var refusals) -> {
                     refusals.forEach(reason -> rejected(provider, reason));
                     List<Arrival> arrivals = new ArrayList<>();
                     var admission = admission(kind, event.subject());
                     int received = 0;
                     for (var connection : active) {
-                        var headers = from(connection.serverUrl(), stored);
-                        if (stored.containsKey(ProviderEvent.ROUTE_REGISTRATION)) {
-                            // The webhook can be replaced before this event is handled. The lifecycle proves that the
-                            // connection was not disconnected in between.
-                            headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(connection.lifecycleGeneration()));
-                        }
-                        var arrival = arrival(connection.workspaceId(), kind, event, deliveryKey, headers, body);
+                        var arrival = arrival(
+                                connection.workspaceId(),
+                                kind,
+                                event,
+                                deliveryKey,
+                                connection.serverUrl(),
+                                connection.lifecycleGeneration(),
+                                stored,
+                                body);
                         if (admission == null) arrivals.add(arrival);
                         else if (inboxArrivals.receive(connection.id(), arrival, admission)) received++;
                     }
@@ -184,16 +186,34 @@ public class ProviderEventReceiver {
             IntegrationKind kind,
             VerifiedEvent event,
             String deliveryKey,
-            Map<String, String> headers,
+            String serverUrl,
+            long lifecycle,
+            Map<String, String> traceContext,
             byte[] body) {
-        return new Arrival(workspaceId, kind, event.subject(), deliveryKey, event.onlyRemoves(), headers, body);
-    }
-
-    /** The stored headers with the server that sent the delivery. */
-    private static Map<String, String> from(String serverUrl, Map<String, String> stored) {
-        var headers = new LinkedHashMap<>(stored);
-        headers.put(ProviderEvent.SOURCE_SERVER_URL, serverUrl);
-        return headers;
+        ProviderEvent.@Nullable Sender sender = switch (event.sender()) {
+            case VerifiedEvent.Webhook w ->
+                new ProviderEvent.Webhook(
+                        w.serverUrl(),
+                        w.workspaceId(),
+                        w.connectionId(),
+                        w.groupId(),
+                        w.registration(),
+                        w.hook(),
+                        w.projectId(),
+                        lifecycle);
+            case VerifiedEvent.Subscription s -> new ProviderEvent.Subscription(s.route());
+            case VerifiedEvent.Installation _ -> null;
+            case VerifiedEvent.Team _ -> null;
+            case null -> null;
+        };
+        return new Arrival(
+                workspaceId,
+                kind,
+                event.subject(),
+                deliveryKey,
+                event.onlyRemoves(),
+                new ProviderEvent.Details(serverUrl, sender, event.about(), null, null, traceContext),
+                body);
     }
 
     private void rejected(String provider, String reason) {

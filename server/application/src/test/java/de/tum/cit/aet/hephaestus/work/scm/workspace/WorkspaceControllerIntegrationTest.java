@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRows;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -31,17 +32,16 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
@@ -430,9 +430,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/demo-repo");
         repository.setWorkspace(workspaceAlpha);
-        repository = repositoryToMonitorRepository.save(repository);
-        workspaceAlpha.getRepositoriesToMonitor().add(repository);
-        workspaceRepository.save(workspaceAlpha);
+        repositoryToMonitorRepository.save(repository);
 
         String[] alphaRepositories = webTestClient
                 .get()
@@ -628,9 +626,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/test-repo");
         repository.setWorkspace(workspace);
-        repository = repositoryToMonitorRepository.save(repository);
-        workspace.getRepositoriesToMonitor().add(repository);
-        workspaceRepository.save(workspace);
+        repositoryToMonitorRepository.save(repository);
 
         ProblemDetail problem = webTestClient
                 .post()
@@ -1193,8 +1189,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         monitor.setNameWithOwner(slug + "/kept-project");
         monitor.setNativeId(projectNativeId);
         monitor.setWorkspace(workspace);
-        monitor = repositoryToMonitorRepository.save(monitor);
-        workspace.getRepositoriesToMonitor().add(monitor);
+        repositoryToMonitorRepository.save(monitor);
         workspaceRepository.save(workspace);
 
         connectActivitySource(workspace, ensureGitLabProvider());
@@ -1435,7 +1430,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithAdminUser
-    void shouldRefuseToResumeAWorkspaceThatGitHubKeepsSuspended() {
+    void shouldResumeAWorkspaceWhileGitHubSuspendsTheApp() {
         User owner = persistUser("github-suspended-owner");
         Workspace workspace =
                 createWorkspace("github-suspended", "GitHub suspended", "github-suspended", AccountType.ORG, owner);
@@ -1455,13 +1450,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .bodyValue(new UpdateWorkspaceStatusRequestDTO(Workspace.WorkspaceStatus.ACTIVE))
                 .exchange()
                 .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .value(detail -> assertThat(detail).asString().startsWith("GitHub has suspended the Hephaestus app"));
+                .isOk()
+                .expectBody(Void.class);
 
         assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getStatus())
-                .isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+                .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     @Test

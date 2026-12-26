@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.profile;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -345,6 +345,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.workspace().getId())
                 .itemId(repository.itemId())
+                .itemKind(repository.kind().value())
                 .kind(ReviewKind.SCAN)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)

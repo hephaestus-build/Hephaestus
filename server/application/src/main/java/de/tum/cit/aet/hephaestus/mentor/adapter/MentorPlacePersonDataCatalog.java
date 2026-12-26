@@ -29,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"mentor_message", "mentor_place"})
-public class MentorPlacePersonDataCatalog implements PersonDataCatalog {
+public class MentorPlacePersonDataCatalog implements PersonDataCatalog.MentorStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

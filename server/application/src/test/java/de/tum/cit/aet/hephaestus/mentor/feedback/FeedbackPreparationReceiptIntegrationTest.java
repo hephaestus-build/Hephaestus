@@ -16,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
@@ -51,9 +50,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRangeFilterParams;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -81,7 +82,6 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
-import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -103,12 +103,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -195,10 +194,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     ResultClaimWriter claims;
 
     @Autowired
-    ConversationFeedbackErasure threadErasure;
-
-    @Autowired
-    ConversationContextLocks conversationContext;
+    List<ItemErasure> modules;
 
     @Autowired
     MeetingTransactions meetings;
@@ -338,6 +334,38 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
+    void shouldKeepTheOriginalToolWhenPreparationIsReplayedAfterTheSourceDisappears() {
+        jdbc.update("""
+                WITH tool AS (
+                    INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB','https://feedback-origin.example.test')
+                    RETURNING id
+                ), repo AS (
+                    INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                        html_url,pushed_at,visibility)
+                    SELECT 1,id,'repo','group/repo',false,false,false,'https://feedback-origin.example.test/group/repo',
+                        now(),'PUBLIC' FROM tool RETURNING id,provider_id
+                )
+                INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,created_at,state,
+                    comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits,html_url)
+                SELECT i.source_id,'PULL_REQUEST',7,r.provider_id,r.id,7,now(),'OPEN',0,false,false,'Work',false,
+                    0,0,0,0,'https://feedback-origin.example.test/group/repo/-/merge_requests/7'
+                FROM item i CROSS JOIN repo r WHERE i.workspace_id=? AND i.id=?
+                """, workspace.getId(), itemId);
+        var first = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
+        assertThat(current().getItemKind()).isEqualTo("scm.pull_request");
+        assertThat(current().getItemTool()).isEqualTo("GITLAB");
+
+        assertThat(jdbc.update(
+                        "DELETE FROM issue WHERE id=(SELECT source_id FROM item WHERE workspace_id=? AND id=?)",
+                        workspace.getId(),
+                        itemId))
+                .isOne();
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(draft(false))))
+                .isEqualTo(first);
+        assertThat(current().getItemTool()).isEqualTo("GITLAB");
+    }
+
+    @Test
     void shouldReturnTheSameRecordedReceiptOnReplayWithoutAnotherCopyOrSend() {
         var first = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
         var second = store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
@@ -345,6 +373,29 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(children()).hasSize(1);
         assertThat(sends.findById(feedbackId).orElseThrow().getAttempts()).isZero();
         assertThat(provider.summaryCreates).isZero();
+    }
+
+    @Test
+    void shouldRefuseTheWholePackageWhenThePublicPieceAddressesAnotherItem() {
+        var otherItem = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',43,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT)));
+        var chat = conversation(developerId);
+        var pieces = List.of(chat, draft(false, otherItem));
+        assertThatThrownBy(() -> store.prepareAll(workspace.getId(), reviewId, pieces))
+                .hasMessageContaining("The feedback must address this review's item.");
+        assertThat(feedback.findById(chat.id())).isEmpty();
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children()).isEmpty();
+        assertThat(reviews.findById(reviewId)
+                        .orElseThrow()
+                        .getChecks()
+                        .path("feedbackPreparationReceipts")
+                        .isMissingNode())
+                .isTrue();
     }
 
     @Test
@@ -402,7 +453,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         feedbackId))
                 .containsExactly("Add a focused regression test.");
         assertThat(jdbc.queryForList(
-                        "SELECT result_id FROM feedback_basis WHERE workspace_id=? AND" + " feedback_id=?",
+                        "SELECT result_id FROM text_source WHERE workspace_id=? AND" + " feedback_id=?",
                         UUID.class,
                         workspace.getId(),
                         feedbackId))
@@ -457,7 +508,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add the steps that reproduce the failure."));
         var card = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        new FeedbackPackage(
+                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -471,11 +523,14 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var onPage = feedback.findById(card.id()).orElseThrow();
         assertThat(onPage.getDestination()).isEqualTo(FeedbackDestination.PRACTICE_PAGE);
         assertThat(onPage.getReviewId()).isEqualTo(reviewId);
+        assertThat(onPage.getItemKind()).isNull();
+        assertThat(onPage.getItemTool()).isNull();
         assertThat(onPage.getState()).isEqualTo(FeedbackState.READY);
         assertThat(onPage.getStopReason()).isNull();
         var inConversation = feedback.findById(chat.id()).orElseThrow();
         assertThat(inConversation.getDestination()).isEqualTo(FeedbackDestination.CONVERSATION);
         assertThat(inConversation.getItemId()).isEqualTo(itemId);
+        assertThat(inConversation.getItemKind()).isEqualTo(itemKind);
         assertThat(inConversation.getState()).isEqualTo(FeedbackState.READY);
         assertThat(inConversation.getStopReason()).isNull();
         assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);
@@ -912,10 +967,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private List<Object> whatTheAnswerMustNotChange(Result result, UUID cardId) {
         long ws = workspace.getId();
         var until = Instant.now().plusSeconds(120);
-        String slug = pageScenario().practice().getSlug();
+        var practice = pageScenario().practice();
         var standing = standings.standings(ws, developerId);
         assertThat(standing).isNotEmpty();
-        var previous = previousCard.find(ws, developerId, slug, until, until).orElseThrow();
+        var previous = previousCard
+                .find(ws, developerId, practice.getId(), practice.getStoppedAt(), until, until)
+                .orElseThrow();
         assertThat(previous.id()).isEqualTo(cardId);
         assertThat(previous.isOpen()).isTrue();
         var changes = profileChanges.changes(ws, developerId, new OverviewWindow(AT, until));
@@ -958,7 +1015,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         inTransaction(() -> onWork.submit(ws, newest.getReviewId(), List.of(card)));
 
         var edges = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, card.id());
-        assertThat(edges).extracting(FeedbackBasis::getResultId).contains(unread.getId());
+        assertThat(edges).extracting(TextSource::getResultId).contains(unread.getId());
         assertThat(current(card.id()).getComposition().path("omittedEvidenceOrdinals"))
                 .extracting(JsonNode::asString)
                 .containsExactlyElementsOf(edges.stream()
@@ -1154,8 +1211,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     case DELETION ->
                         Tx.stopping(
                                 () -> inTransaction(() -> {
-                                    conversationContext.exclude(List.of(ws));
-                                    return threadErasure.eraseForThreads(ws, List.of(thread));
+                                    modules.forEach(module -> module.erase(
+                                            ws,
+                                            new ItemKind("chat.thread"),
+                                            List.of(thread),
+                                            ItemErasure.Reason.REMOVED_HERE));
+                                    return result.getId();
                                 }),
                                 "DELETE FROM result WHERE workspace_id=");
                 });
@@ -1314,7 +1375,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
             var receipt = store.prepareAll(ws, reviewId, List.of(card), window);
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, card.id()))
-                    .extracting(FeedbackBasis::getResultId)
+                    .extracting(TextSource::getResultId)
                     .containsExactlyInAnyOrderElementsOf(original);
             assertThat(store.prepareAll(ws, reviewId, List.of(card), window)).isEqualTo(receipt);
             var reads = completeStaffRead(card, occurrence, problemId);
@@ -1503,7 +1564,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var originalAnswer =
                 responseWriter.respond(ws, oldCard.id(), developerId, FeedbackResolution.NOT_APPLICABLE, null, null);
         var previous = previousCard
-                .find(ws, developerId, practice.getSlug(), cutoff, cutoff)
+                .find(ws, developerId, practice.getId(), practice.getStoppedAt(), cutoff, cutoff)
                 .orElseThrow();
         assertThat(previous.isOpen()).isTrue();
         var delivered = List.of(beforeAnswer, afterAnswer, newest).stream()
@@ -1563,7 +1624,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             assertThat(current(oldCard.id()).getState()).isEqualTo(FeedbackState.REPLACED);
             assertThat(current(next.id()).getReplacesId()).isEqualTo(oldCard.id());
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(ws, next.id()))
-                    .extracting(FeedbackBasis::getResultId)
+                    .extracting(TextSource::getResultId)
                     .contains(earlierEvidence.getId());
             var cards = pageCards(ws);
             var evidence =
@@ -1781,11 +1842,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         UUID newer = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v2','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 newer,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT.plusSeconds(3600)),
                 Timestamp.from(AT.plusSeconds(3600)));
         assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
@@ -1793,13 +1856,15 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .isNotNull();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,stop_reason,ordered_at,created_at,"
                         + "completed_at,sealed_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v3','REQUEST','CANCELLED','CANCELLED_BY_ADMIN',?,?,now(),now(),"
                         + "'ITEM_REVISION','PERSONAL')",
                 UUID.randomUUID(),
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT.plusSeconds(7200)),
                 Timestamp.from(AT.plusSeconds(7200)));
         assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
@@ -1821,8 +1886,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     newer,
                     reviewId);
             jdbc.update(
-                    "INSERT INTO review_item(review_id,practice_id,item_id,workspace_id,item_version,state,result_id)"
-                            + " SELECT ?,practice_id,item_id,workspace_id,'v2','REUSED',result_id FROM review_item"
+                    "INSERT INTO review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state,result_id)"
+                            + " SELECT ?,practice_id,item_id,item_kind,item_path,workspace_id,'v2','REUSED',result_id FROM review_item"
                             + " WHERE review_id = ? AND state = 'JUDGED'",
                     newer,
                     reviewId);
@@ -1997,7 +2062,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     private void disagreeWith(Problem... answered) {
         var prior = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         for (int ordinal = 0; ordinal < answered.length; ordinal++)
-            basis.saveAndFlush(FeedbackBasis.builder()
+            basis.saveAndFlush(TextSource.builder()
                     .id(FeedbackIds.basis(prior.getId(), supportingResult.getId(), answered[ordinal].getId()))
                     .workspaceId(workspace.getId())
                     .feedbackId(prior.getId())
@@ -2364,7 +2429,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var proposal = FeedbackDraftBuilder.build(
                         job,
                         new FeedbackPackage(
-                                List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
+                                List.copyOf(Set.of(supportingResult.getId())),
+                                List.of(composed),
+                                false,
+                                null,
+                                null,
+                                null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -2459,6 +2529,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         List.of(named.getId(), grouped.getId(), carded.getId()),
                         List.of(conversation, withheld, card),
                         false,
+                        null,
+                        null,
                         null),
                 admitted,
                 Set.of(),
@@ -2543,7 +2615,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add a test that reaches the failure case."));
         var draft = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
+                        new FeedbackPackage(
+                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),

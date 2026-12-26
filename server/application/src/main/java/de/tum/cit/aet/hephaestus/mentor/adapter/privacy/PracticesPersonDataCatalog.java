@@ -46,13 +46,13 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 // The stores delete the person's results and feedback through RESULT_IDS and FEEDBACK_IDS, and the result step also the
 // feedback composed after the admission. A basis row names the developer of its feedback
-// (sfk_feedback_basis_feedback_person).
+// (sfk_text_source_feedback_person).
 // The copied identities of a review item and of feedback are deleted by CopiedIdentityPersonDataStore, and with their
 // review item or feedback.
 @ErasesColumns({
     "result.person_account_id",
     "feedback.person_account_id",
-    "feedback_basis.person_account_id",
+    "text_source.person_account_id",
     "review_item_copied_identity.subject",
     "feedback_copied_identity.subject",
     "feedback_copy_location.person_account_id",
@@ -147,24 +147,27 @@ public class PracticesPersonDataCatalog
                     + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
-                    + resultsOfItems(NAMED_THE_PERSON) + " AND (" + namesThePerson("to_jsonb(result)::text") + " OR "
+                    + resultsOfItems(NAMED_THE_PERSON) + " AND ("
+                    + namesThePerson("(to_jsonb(result)-'item_kind'-'item_path')::text") + " OR "
                     + aProblemOf("result", namesThePerson("to_jsonb(p)::text") + " OFFSET 0") + "))";
 
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
      * names everyone whose words the piece may contain. Feedback whose record only names the person goes when it repeats
      * their name. Its words are also in its copies: a note keeps them there alone, and a copy in a conversation keeps
-     * them in the answer, which it names only by its turn while the receipt is not confirmed.
+     * them in the answer, which it names only by its turn while the receipt is not confirmed. The recorded item kind
+     * and tool classify the source and are not words of the feedback.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
             + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
             + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR "
-            + namesThePerson("(SELECT to_jsonb(held)::text||COALESCE((SELECT string_agg(jsonb_build_array(c.body,"
-                    + "e.text,e.payload)::text,' ') FROM feedback_copy c LEFT JOIN conversation_entry e"
-                    + " ON e.workspace_id=c.workspace_id AND (e.id=c.conversation_entry_id"
-                    + " OR (e.turn_id=c.conversation_turn_id AND e.kind='ANSWER'))"
-                    + " WHERE c.workspace_id=held.workspace_id AND c.feedback_id=held.id),'') FROM feedback held"
-                    + " WHERE held.workspace_id=copy.workspace_id AND held.id=copy.feedback_id)");
+            + namesThePerson(
+                    "(SELECT (to_jsonb(held)-'item_kind'-'item_tool')::text||COALESCE((SELECT string_agg(jsonb_build_array(c.body,"
+                            + "e.text,e.payload)::text,' ') FROM feedback_copy c LEFT JOIN conversation_entry e"
+                            + " ON e.workspace_id=c.workspace_id AND (e.id=c.conversation_entry_id"
+                            + " OR (e.turn_id=c.conversation_turn_id AND e.kind='ANSWER'))"
+                            + " WHERE c.workspace_id=held.workspace_id AND c.feedback_id=held.id),'') FROM feedback held"
+                            + " WHERE held.workspace_id=copy.workspace_id AND held.id=copy.feedback_id)");
 
     /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
     private static final String REDACTED = "'Erased administrator text'";
@@ -195,7 +198,7 @@ public class PracticesPersonDataCatalog
     private static final String MIGRATED_FEEDBACK_IDS = "SELECT f.id FROM feedback f WHERE "
             + activeWorkspace("f.workspace_id")
             + " AND (EXISTS(SELECT 1 FROM review v WHERE v.workspace_id=f.workspace_id AND v.id=f.review_id AND"
-            + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON"
+            + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM text_source b JOIN result r ON"
             + " r.id=b.result_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
             + " b.feedback_id=f.id AND r.evidence_version=" + EvidenceVersion.MIGRATED + "))";
 
@@ -207,6 +210,7 @@ public class PracticesPersonDataCatalog
     /**
      * A migrated result keeps no derivable source kinds once its evidence is gone. When the upgrade could not record
      * them, the result stays withheld: a citation without a source kind withholds it as it did before.
+     * Erasure keeps the item identity, including its kind and file path, as Work keeps the item itself.
      */
     static final String WITHHELD_EVIDENCE = EvidenceVersion.CLEARED_EVIDENCE;
 
@@ -248,7 +252,7 @@ public class PracticesPersonDataCatalog
             + " (k.reason<>" + ERASED + " OR k.removal_reason<>" + ERASED + ")))";
 
     private static final String FEEDBACK_IDS =
-            "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM feedback_basis WHERE"
+            "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM text_source WHERE"
                     + " result_id IN(" + RESULT_IDS + ")) OR id IN(" + FEEDBACK_IDS_OF_COPIES + ") OR id IN("
                     + MIGRATED_FEEDBACK_IDS + ")";
 
@@ -455,7 +459,7 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 bindings,
                                 "feedback_basis",
-                                "feedback_basis",
+                                "text_source",
                                 "t.feedback_id",
                                 FEEDBACK_IDS,
                                 "id,workspace_id,feedback_id,person_account_id,result_id,problem_id,ordinal",
@@ -488,7 +492,7 @@ public class PracticesPersonDataCatalog
                                 "feedback",
                                 "t.id",
                                 FEEDBACK_IDS,
-                                "id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition",
+                                "id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition",
                                 -180) {
                             // The lineages are read again under their locks, so a quiet edit that came after the
                             // admission goes with the revisions that it edits. The selection also names feedback of
@@ -531,7 +535,7 @@ public class PracticesPersonDataCatalog
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
                                         + "(" + COPIED_THE_PERSON + " OR (m.result_id IS NULL AND "
                                         + NAMED_THE_PERSON + ")))",
-                                "workspace_id,review_id,practice_id,item_id,item_version,state,result_id,job_id,attempted_at,reason,detail,staged_attempt",
+                                "workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id,job_id,attempted_at,reason,detail,staged_attempt",
                                 "workspace_id,review_id,practice_id,item_id",
                                 "",
                                 -175),
@@ -560,7 +564,7 @@ public class PracticesPersonDataCatalog
                                 "result",
                                 "result",
                                 "t.id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,coverage,evidence_version,recorded_at,ended_at,end_reason",
+                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,coverage,evidence_version,recorded_at,ended_at,end_reason",
                                 "id,workspace_id",
                                 "",
                                 -150) {
@@ -647,7 +651,8 @@ public class PracticesPersonDataCatalog
                         },
                         // A result of migrated history has no copy record, so nothing tells whose words it
                         // holds. In each workspace where the person was active, its text goes and its facts stay:
-                        // practice and version, item and version, developer, outcome, severity, dates and end reason.
+                        // practice and version, item with its kind, path and version, developer, outcome, severity,
+                        // dates and end reason.
                         // The text of its problems and marks goes in the same transaction. The rows that the result
                         // step deletes are not selected. A person export lists these results by their keys alone.
                         new CopyingPersonDataStore(

@@ -1,5 +1,5 @@
 import { AlertCircle } from "lucide-react";
-import type { PracticeReviewSettings, UpdatePracticeReviewSettingsRequest } from "@/api/types.gen";
+import type { FeedbackSettings, UpdateFeedbackSettingsRequest } from "@/api/types.gen";
 import { WORKSPACE_DELIVERY_STATUS_DEFS } from "@/areas/practices/vocabulary/workspace-delivery-status-defs";
 import { definitionFor } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -7,28 +7,17 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import { WorkspaceInheritedSettingHint } from "./WorkspaceInheritedSettingHint";
-
-export type FeedbackSendingUpdate = Pick<
-	UpdatePracticeReviewSettingsRequest,
-	"deliveryStatus" | "deliverToMerged"
->;
 
 export interface WorkspaceFeedbackSendingSettingsProps {
-	settings: Pick<
-		PracticeReviewSettings,
-		"deliveryStatus" | "deliverToMerged" | "deliverToMergedOverride"
-	>;
+	settings: Pick<FeedbackSettings, "deliveryStatus">;
 	pending: boolean;
-	onSet: (update: FeedbackSendingUpdate) => void;
-	onClearDeliverToMerged: () => void;
+	onSet: (update: UpdateFeedbackSettingsRequest) => void;
 }
 
 export function WorkspaceFeedbackSendingSettings({
 	settings,
 	pending,
 	onSet,
-	onClearDeliverToMerged,
 }: WorkspaceFeedbackSendingSettingsProps) {
 	const paused = settings.deliveryStatus === "PAUSED";
 
@@ -40,7 +29,7 @@ export function WorkspaceFeedbackSendingSettings({
 					<h2 id="feedback-delivery-heading">Sending feedback</h2>
 				</CardTitle>
 				<CardDescription>
-					These settings apply to all comments and feedback from Hephaestus in the workspace. Each
+					This setting applies to all comments and feedback from Hephaestus in the workspace. Each
 					practice’s feedback mode and its Post on the work switch still decide whether a copy
 					appears on the work.
 				</CardDescription>
@@ -78,31 +67,6 @@ export function WorkspaceFeedbackSendingSettings({
 						onCheckedChange={(checked, details) => {
 							details.cancel();
 							onSet({ deliveryStatus: checked ? "ACTIVE" : "PAUSED" });
-						}}
-					/>
-				</Field>
-				<Field orientation="horizontal">
-					<FieldContent>
-						<FieldLabel>Post feedback after merge</FieldLabel>
-						<FieldDescription>
-							When on, feedback can still post on work that is merged or closed. The practice page
-							and the conversation can get their feedback either way.
-						</FieldDescription>
-						<WorkspaceInheritedSettingHint
-							label="Post feedback after merge"
-							overridden={settings.deliverToMergedOverride != null}
-							inheritedValue={settings.deliverToMerged ? "On" : "Off"}
-							disabled={pending}
-							onReset={onClearDeliverToMerged}
-						/>
-					</FieldContent>
-					<Switch
-						checked={settings.deliverToMerged}
-						disabled={pending}
-						data-agent-confirm="Lets feedback post on merged and closed work in this workspace, or stops it."
-						onCheckedChange={(checked, details) => {
-							details.cancel();
-							onSet({ deliverToMerged: checked });
 						}}
 					/>
 				</Field>

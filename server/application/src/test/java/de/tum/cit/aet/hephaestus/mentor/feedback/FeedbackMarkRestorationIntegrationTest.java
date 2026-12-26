@@ -5,11 +5,14 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
@@ -24,24 +27,26 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,7 +60,27 @@ import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
-    FeedbackMarkListener feedbackMarks;
+    FeedbackOfResults feedbackOfResults;
+
+    @Test
+    void shouldShowTheCommentThatWasPostedAfterTheMarkWasRemoved() {
+        var mark = mark(supportingResult.getId());
+        prepare(false);
+        long ws = workspace.getId();
+        var ids = List.of(reviewId);
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(Objects.requireNonNull(
+                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                        .work())
+                .isEqualTo(Outcome.NO_FEEDBACK);
+        remove(mark);
+        sender.send(ws, feedbackId);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(Objects.requireNonNull(
+                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                        .work())
+                .isEqualTo(Outcome.FEEDBACK);
+    }
 
     @Autowired
     FeedbackMarkRecovery recovery;
@@ -69,33 +94,8 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     @Autowired
     FeedbackCardService cards;
 
-    private UUID mark(UUID resultId) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO"
-                        + " result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
-                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
-                id,
-                workspace.getId(),
-                resultId,
-                developerId);
-        feedbackMarks.marked(
-                new ResultMarkChanged(id, workspace.getId(), resultId, ResultMarkKind.INCORRECT, false, Instant.now()));
-        return id;
-    }
-
-    private void remove(UUID id) {
-        UUID resultId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT result_id FROM result_mark WHERE id=? AND workspace_id=?", UUID.class, id, workspace.getId()));
-        jdbc.update(
-                "UPDATE result_mark SET removed_at=now(),removed_by_id=?,removal_reason='The basis"
-                        + " is confirmed.' WHERE id=? AND workspace_id=?",
-                developerId,
-                id,
-                workspace.getId());
-        feedbackMarks.marked(
-                new ResultMarkChanged(id, workspace.getId(), resultId, ResultMarkKind.INCORRECT, true, Instant.now()));
-    }
+    @Autowired
+    MeetingTransactions meetings;
 
     @Test
     void shouldKeepFeedbackWithheldUntilEveryBasisResultIsUnmarked() {
@@ -621,6 +621,94 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(provider.noteCreates).isEqualTo(2);
     }
 
+    /** The send that has the restored copies takes the place of a send that waits, or follows a send that runs. */
+    @ParameterizedTest(name = "every copy marked: {0}, send first: {1}")
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldPostEveryCopyOnceWhenAMarkIsRemovedBesideTheStartOfTheSend(boolean allMarked, boolean sendFirst) {
+        if (allMarked) prepare(true);
+        else prepareSeparateSupport(negativeResult());
+        UUID markId = mark(supportingResult.getId());
+        var start = startOfTheSend();
+        Tx<Boolean> removal = Tx.stopping(
+                () -> {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId));
+                    return true;
+                },
+                "AS \"rereading\"");
+
+        boolean waited;
+        Optional<Function<ActionAdapter, ActionResult>> started;
+        if (sendFirst) {
+            var met = meetings.meet(start, removal);
+            waited = met.secondWaited();
+            started = met.first();
+        } else {
+            var met = meetings.meet(removal, start);
+            waited = met.secondWaited();
+            started = met.second();
+        }
+
+        assertThat(waited).isTrue();
+        assertThat(started.isPresent()).as("the send started").isEqualTo(sendFirst);
+        started.ifPresent(attempt -> assertThat(attempt.apply(sender.adapter())).isNotNull());
+        sendUntilItEnds();
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(provider.noteCreates).isEqualTo(allMarked ? 1 : 2);
+    }
+
+    @ParameterizedTest(name = "send first: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseANewSendWhileOneRunsAndReplaceOneThatWaits(boolean sendFirst) {
+        prepare(false);
+        var start = startOfTheSend();
+        Tx<Boolean> request = Tx.stopping(
+                () -> {
+                    try {
+                        new TransactionTemplate(transactionManager)
+                                .executeWithoutResult(status -> sendQueue.queue(
+                                        store.lock(workspace.getId(), feedbackId),
+                                        FeedbackSendAction.POST,
+                                        FeedbackSendState.PENDING));
+                        return true;
+                    } catch (ResponseStatusException refused) {
+                        return false;
+                    }
+                },
+                "AS \"rereading\"");
+
+        boolean queued;
+        Optional<Function<ActionAdapter, ActionResult>> started;
+        if (sendFirst) {
+            var met = meetings.meet(start, request);
+            started = met.first();
+            queued = met.second();
+        } else {
+            var met = meetings.meet(request, start);
+            queued = met.first();
+            started = met.second();
+        }
+
+        assertThat(started.isPresent()).as("the send started").isEqualTo(sendFirst);
+        assertThat(queued).as("the new send").isEqualTo(!sendFirst);
+        started.ifPresent(attempt -> assertThat(attempt.apply(sender.adapter())).isNotNull());
+        sendUntilItEnds();
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+    }
+
+    /** The executor claims the send that waits. The claim stops before its commit. */
+    private Tx<Optional<Function<ActionAdapter, ActionResult>>> startOfTheSend() {
+        due();
+        UUID id = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND lane_key = ? AND state = 'ADMITTED'",
+                UUID.class,
+                workspace.getId(),
+                executionLane(feedbackId)));
+        return Tx.stopping(() -> ActionTestSupport.claim(context, executor, id), "UPDATE agent_action candidate");
+    }
+
     @Test
     void shouldKeepTheDeadlineOfTheSendThatWaitsWhenAMarkIsRemoved() {
         prepareSeparateSupport(negativeResult());
@@ -686,6 +774,22 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
+    void shouldGiveEveryCopyTheReasonOfTheInactiveWorkspaceWhenTheMarkIsRemovedDuringTheSend() {
+        prepareSeparateSupport(negativeResult());
+        UUID markId = mark(supportingResult.getId());
+        var owner = claimSend(feedbackId);
+
+        remove(markId);
+        ActionTestSupport.record(context, owner, new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE));
+
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        });
+    }
+
+    @Test
     void shouldPostAWholePieceWhenItsMarkComesAndGoesDuringTheSend() {
         prepare(false);
         var owner = claimSend(feedbackId);
@@ -734,7 +838,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         newSender().send(workspaceId, feedbackId);
 
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
         assertThat(provider.noteCreates).isEqualTo(1);
     }
 
@@ -808,69 +912,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.PLANNED);
     }
 
-    /** The summary and the second note rest on {@code other}. The first note rests on the supporting result. */
-    private void prepareSeparateSupport(Result other) {
-        prepare(supportOf(List.of(other), List.of(supportingResult), List.of(other)), other);
-    }
-
-    private static FeedbackCompositionTrace supportOf(
-            List<Result> summary, List<Result> firstNote, List<Result> secondNote) {
-        return new FeedbackCompositionTrace(
-                List.of(
-                        copySupport(FeedbackCopyKind.SUMMARY, 0, summary),
-                        copySupport(FeedbackCopyKind.LINE_NOTE, 1, firstNote),
-                        copySupport(FeedbackCopyKind.LINE_NOTE, 2, secondNote)),
-                List.of(),
-                null,
-                null);
-    }
-
-    private static FeedbackCompositionTrace.CopySupport copySupport(
-            FeedbackCopyKind kind, int position, List<Result> support) {
-        return new FeedbackCompositionTrace.CopySupport(
-                kind,
-                position,
-                support.stream()
-                        .map(result -> new FeedbackCompositionTrace.Support(result.getId(), null))
-                        .toList());
-    }
-
-    private void prepare(FeedbackCompositionTrace trace, Result other) {
-        var base = draft(true);
-        UUID second = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
-        var copies = new ArrayList<>(base.copies());
-        copies.add(new FeedbackCopyInput(
-                second,
-                FeedbackCopyKind.LINE_NOTE,
-                2,
-                "Name the second failure.",
-                "src/B.java",
-                3,
-                3,
-                CitationSide.NEW,
-                second.toString()));
-        store.prepareAll(
-                workspace.getId(),
-                reviewId,
-                List.of(new FeedbackDraft(
-                        base.id(),
-                        base.workspaceId(),
-                        base.reviewId(),
-                        base.itemId(),
-                        base.developerId(),
-                        base.destination(),
-                        base.state(),
-                        base.stopReason(),
-                        base.body(),
-                        List.of(
-                                new FeedbackBasisInput(supportingResult.getId(), null, 0),
-                                new FeedbackBasisInput(other.getId(), null, 1)),
-                        copies,
-                        base.checks(),
-                        trace,
-                        null)));
-    }
-
     @Test
     void shouldRestoreAnAuthorizedRetryAfterAnIncorrectMarkIsRemoved() {
         prepare(false);
@@ -917,7 +958,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     /** The card on the practice page about {@code support}, which the same review also posted on the work. */
     private UUID card(Result support) {
         var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(page.getId(), support.getId(), null))
                 .workspaceId(workspace.getId())
                 .feedbackId(page.getId())
@@ -954,7 +995,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         return jdbc.queryForList("""
                 SELECT to_jsonb(r)::text FROM result r WHERE workspace_id = ?
                 UNION ALL SELECT to_jsonb(p)::text FROM problem p WHERE workspace_id = ?
-                UNION ALL SELECT to_jsonb(b)::text FROM feedback_basis b WHERE workspace_id = ?
+                UNION ALL SELECT to_jsonb(b)::text FROM text_source b WHERE workspace_id = ?
                 ORDER BY 1
                 """, String.class, workspace.getId(), workspace.getId(), workspace.getId());
     }
@@ -1368,7 +1409,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                         null),
                 negativeResult());
         UUID card = card(supportingResult);
-        jdbc.update("UPDATE feedback_basis SET problem_id = ? WHERE feedback_id = ?", problem, card);
+        jdbc.update("UPDATE text_source SET problem_id = ? WHERE feedback_id = ?", problem, card);
 
         disagree(card, true);
 

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRoute;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -149,7 +149,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
             var onRoute = routed.entrySet().stream()
                     .map(route -> {
                         var about = Objects.requireNonNull(query).subquery(UUID.class);
-                        var edge = about.from(FeedbackBasis.class);
+                        var edge = about.from(TextSource.class);
                         var supported = ResultRoute.matches(
                                 about, cb, workspaceId, edge.<UUID>get("resultId"), route.getValue());
                         about.select(edge.<UUID>get("feedbackId"))

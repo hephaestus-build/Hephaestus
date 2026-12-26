@@ -159,7 +159,7 @@ export function AuthErrorPage({ code, next }: AuthErrorPageProps) {
 			{/* This page is the failure message: announce it on arrival. */}
 			<Card className="w-full max-w-sm" role="alert">
 				<CardHeader>
-					<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+					<h1 className="type-display text-2xl">{title}</h1>
 					<CardDescription>{description}</CardDescription>
 					{privacyContact === true && (
 						<CardDescription>

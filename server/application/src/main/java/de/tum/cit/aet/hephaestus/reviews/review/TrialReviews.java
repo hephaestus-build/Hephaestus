@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -23,6 +24,8 @@ import tools.jackson.databind.JsonNode;
  */
 @NamedInterface(name = "review", propagate = false)
 public interface TrialReviews {
+    Optional<UUID> replay(long workspaceId, UUID key, String digest);
+
     Optional<Trial> find(long workspaceId, UUID reviewId);
 
     /** In practice id order. */
@@ -33,6 +36,11 @@ public interface TrialReviews {
 
     /** The trials of these versions, also after a trial's report expired. */
     List<TrialRun> runs(long workspaceId, Set<Long> versionIds);
+
+    /** A tag for each draft, computed from its trials in review ID order. */
+    Map<Long, String> trialTags(long workspaceId, Set<Long> practiceIds);
+
+    record TrialState(long practiceId, UUID reviewId, ReviewStatus status, ReviewPracticeStatus practiceStatus) {}
 
     /** Deletes the trials of a practice with everything that they hold, in the caller's transaction. */
     void deleteAll(long workspaceId, long practiceId);

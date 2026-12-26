@@ -20,13 +20,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -37,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentActions;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackMonitoredChannelDTO;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConsentTestSupport;
@@ -52,7 +55,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
@@ -65,8 +67,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -76,6 +78,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -93,8 +96,9 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -163,6 +167,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationFeedbackErasure conversationFeedbackErasure;
+
+    @Autowired
+    private List<ItemErasure> modules;
 
     @Autowired
     private ConversationContextFence contextFence;
@@ -238,10 +245,12 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, u2MemberId, Membership.WorkspaceRole.MEMBER);
         practice = savePractice(workspace);
 
-        SlackStoredConnections slackStoredConnections = mock(SlackStoredConnections.class);
-        when(slackStoredConnections.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        MessageTeams teams = mock(MessageTeams.class);
+        MessageHistory history = mock(MessageHistory.class);
+        when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var grant = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 0L, 0L);
-        when(slackStoredConnections.findGrant(workspaceId, TEAM)).thenReturn(Optional.of(grant));
+        when(teams.findActive(workspaceId)).thenReturn(Optional.of(new MessageTeam(TEAM, null, grant)));
         ConnectionLocks locks = mock(ConnectionLocks.class);
         when(locks.holdActive(workspaceId, IntegrationKind.SLACK))
                 .thenReturn(Optional.of(new LockedConnection(grant, 1L)));
@@ -266,13 +275,12 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(admittedPost(inv -> new SlackMessageService.Posted(
                         inv.getArgument(1, SlackMessageService.Outgoing.class).channelId(),
                         Instant.now().getEpochSecond() + ".123456")));
-        when(slackStoredConnections.findActiveTeamId(workspaceId)).thenReturn(Optional.of(TEAM));
 
         ingestService = new SlackIngestService(
-                slackStoredConnections,
+                history,
                 workspaceLocks,
                 monitoredChannelRepository,
-                new SlackChannelConsentGate(monitoredChannelRepository),
+                new SlackChannelConsentGate(teams, monitoredChannelRepository),
                 consentGate(),
                 messageRepository,
                 threadRepository,
@@ -283,7 +291,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
-                        conversationFeedbackErasure,
+                        modules,
                         messageRepository,
                         mock(ConversationEntryService.class),
                         contextFence,
@@ -297,7 +305,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 consentEventRepository,
                 ingestService,
                 slackMessageService,
-                slackStoredConnections,
+                teams,
                 locks,
                 new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                 new TransactionTemplate(transactionManager),
@@ -329,7 +337,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 threadRepository,
                                 conversationFeedbackErasure,
                                 mock(AgentActions.class),
-                                slackStoredConnections,
+                                history,
                                 mock(GitProviderRegistry.class),
                                 contextFence,
                                 event -> {},
@@ -347,9 +355,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         return new SlackParticipantConsentGate(participantConsentRepository, providers, removals);
     }
 
-    @Test
-    @DisplayName("register → activate → ingest with history → review → person opt-out → revoke, asserted at every hop")
-    void fullConsentLifecycleComposes() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseTheChannelWhenAnAdminRevokesConsentOrSlackDeletesIt(boolean deletedInSlack) {
 
         SlackMonitoredChannelDTO registered = consentService
                 .register(workspaceId, C1, "general", EventAttempt.none())
@@ -453,14 +461,18 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         support.seedThread(workspaceId, C2, "700.0", "700.0", 1, "{" + u2MemberId + "}");
         support.seedMessage(workspaceId, TEAM, C2, "700.0", null, "sibling msg");
 
-        // This manually constructed service needs the transaction normally supplied by its Spring proxy.
-        new TransactionTemplate(transactionManager)
-                .executeWithoutResult(
-                        s -> consentService.transition(workspaceId, C1, ConsentState.REVOKED, "wind down"));
+        // A second delivery or a repeated admin request must leave the sibling and the audit history alone.
+        for (int call = 0; call < 2; call++) {
+            if (deletedInSlack)
+                consentService.revokeForPlatformEvent(
+                        workspaceId, C1, Instant.now(), "channel deleted in Slack", EventAttempt.none());
+            else consentService.transition(workspaceId, C1, ConsentState.REVOKED, "wind down");
+        }
         assertThat(currentChannel(C1).getConsentState()).isEqualTo(ConsentState.REVOKED);
         assertThat(threadCount(C1)).isZero();
         assertThat(messageCount(C1)).isZero();
         assertThat(practiceResultRepository.findById(u2Obs)).isEmpty();
+        assertThat(feedbackRepository.findById(u2Fb)).isEmpty();
         assertThat(auditToStates(C1))
                 .containsExactly(
                         ConsentState.PENDING, ConsentState.ACTIVATING, ConsentState.ACTIVE, ConsentState.REVOKED);

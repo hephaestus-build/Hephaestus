@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -10,7 +11,8 @@ import java.util.stream.Collectors;
 
 /**
  * What someone did, as the Activity pages name it. Each kind is exactly one ledger event type, so a count
- * and the list behind it always agree. Pull request and issue kinds belong to the work's author; review
+ * and the list behind it always agree. A stored event of any other type is not on these pages, and no read of Activity
+ * may let it decide what they show. Pull request and issue kinds belong to the work's author; review
  * and comment kinds belong to the person who wrote them.
  */
 public enum ActivityKind {
@@ -45,5 +47,22 @@ public enum ActivityKind {
     static Set<ActivityEventType> eventTypes(Collection<ActivityKind> kinds) {
         return (kinds.isEmpty() ? EnumSet.allOf(ActivityKind.class) : kinds)
                 .stream().map(ActivityKind::eventType).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * The ledger event types of every kind, as {@code activity_event} stores them. Public because a native query reads
+     * it through a type reference ({@code ActivityPeopleQueryRepository.SHOWN}).
+     */
+    public static Set<String> storedEventTypes() {
+        return stored(Set.of());
+    }
+
+    /** Those of the kinds that a public page shows ({@code ActivityPeopleQueryRepository.PUBLISHED}). */
+    public static Set<String> publicStoredEventTypes() {
+        return stored(PublicActivityPersonDetailDTO.SUPPORTED_KINDS);
+    }
+
+    private static Set<String> stored(Collection<ActivityKind> kinds) {
+        return eventTypes(kinds).stream().map(ActivityEventType::name).collect(Collectors.toUnmodifiableSet());
     }
 }

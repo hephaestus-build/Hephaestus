@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmConnectionAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecretOwner;
@@ -18,9 +19,6 @@ import org.springframework.util.StringUtils;
 
 /**
  * CRUD for instance-owned LLM connections.
- *
- * <p>Audited on {@code auth_event} rather than {@code config_audit_event}: the config trail is
- * workspace-scoped and this catalog is global.
  */
 @Service
 @RequiredArgsConstructor
@@ -31,7 +29,7 @@ public class LlmConnectionService implements SystemSecretOwner {
     private final LlmConnectionRepository connectionRepository;
     private final LlmModelRepository modelRepository;
     private final EgressPolicy egressPolicy;
-    private final LlmConnectionAudit llmConnectionAudit;
+    private final AuditLog llmConnectionAudit;
     private final SystemSecrets secrets;
     private final TransactionTemplate transactions;
     private final LlmModelToolChoiceTests toolChoiceTests;
@@ -74,7 +72,7 @@ public class LlmConnectionService implements SystemSecretOwner {
         } catch (DataIntegrityViolationException e) {
             throw new LlmConnectionSlugConflictException(slug, e);
         }
-        llmConnectionAudit.connectionCreated(saved.getId(), saved.getSlug());
+        llmConnectionAudit.adminAction(new AdminAction.ConnectionCreated(saved.getId(), saved.getSlug()));
         return saved;
     }
 
@@ -119,7 +117,7 @@ public class LlmConnectionService implements SystemSecretOwner {
         }
 
         LlmConnection saved = connectionRepository.save(connection);
-        llmConnectionAudit.connectionUpdated(saved.getId(), saved.getSlug());
+        llmConnectionAudit.adminAction(new AdminAction.ConnectionUpdated(saved.getId(), saved.getSlug()));
         return saved;
     }
 
@@ -131,7 +129,7 @@ public class LlmConnectionService implements SystemSecretOwner {
             throw new LlmConnectionInUseException(id);
         }
         connectionRepository.delete(connection);
-        llmConnectionAudit.connectionDeleted(connection.getId(), connection.getSlug());
+        llmConnectionAudit.adminAction(new AdminAction.ConnectionDeleted(connection.getId(), connection.getSlug()));
     }
 
     @Override

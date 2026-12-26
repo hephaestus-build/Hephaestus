@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Connect;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.End;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Ending;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptData;
-import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Notice;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Tool;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
@@ -143,9 +142,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      * begun and stops both. It refuses every later write of the sync and every later result of the reviews.
      *
      * <p>This is the first of two steps, and no erasure of another module can fail it. It ends the access, prepares the
-     * removal at a provider from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases
-     * in a second transaction, and again after a failure. Both the erasure and the removal run only after this commits,
-     * so a rolled-back disconnect erases nothing and never touches the provider.
+     * removal at a provider from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then runs
+     * one owner of the data per transaction and retries after a failure. Both the erasure and the removal run only after
+     * this commits, so a rolled-back disconnect erases nothing and never touches the provider.
      *
      * <p>A connection that ended before and whose data waits for its date becomes due now. A repeat changes nothing.
      *
@@ -319,6 +318,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // Inside the transaction of the change, so a rollback drops the event.
         eventPublisher.publishEvent(
                 new ConnectionLifecycleEvent.Activated(saved.getId(), saved.getWorkspaceId(), saved.getKind()));
+        eventPublisher.publishEvent(saved.accessRestored(true, saved.getActivatedAt()));
         return saved;
     }
 
@@ -373,19 +373,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         }
         Connection saved = connectionRepository.save(connection);
         if (eraseAfter != null) erasures.recordEnd(workspaceId, connectionId, eraseAfter, finish.removeAtProvider());
-        for (Notice notice : finish.notices()) eventPublisher.publishEvent(event(notice, saved));
-    }
-
-    private static Object event(Notice notice, Connection ended) {
-        long connectionId = ended.getId();
-        long workspaceId = ended.getWorkspaceId();
-        return switch (notice) {
-            case DATA_WAITS -> new ConnectionLifecycleEvent.Removed(connectionId, workspaceId, ended.getKind());
-            case REMOVAL_AT_PROVIDER_DUE -> new ConnectionProviderResourceCleanupRequested(connectionId, workspaceId);
-            case REMOVED_AT_PROVIDER ->
-                new ConnectionLifecycleEvent.RemovedAtProvider(connectionId, workspaceId, ended.getKind());
-            case ENDED -> new ConnectionLifecycleEvent.Deactivated(connectionId, workspaceId, ended.getKind());
-        };
+        if (finish.keepCredential())
+            eventPublisher.publishEvent(new ConnectionProviderResourceCleanupRequested(connectionId, workspaceId));
+        eventPublisher.publishEvent(new ConnectionLifecycleEvent.Deactivated(
+                connectionId, workspaceId, saved.getKind(), saved.getLifecycleGeneration(), finish.accessEnded()));
     }
 
     private void eraseSooner(Connection ended, Cause cause, Instant now) {

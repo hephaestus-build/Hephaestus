@@ -82,27 +82,4 @@ public class WorkspaceAccessService {
     public boolean hasPermission(WorkspaceRole requiredRole) {
         return hasRole(requiredRole);
     }
-
-    /** Only owners can manage OWNER roles; admins can manage the other roles. */
-    public boolean canManageRole(WorkspaceRole targetRole) {
-        WorkspaceContext context = WorkspaceContextHolder.getContext();
-        if (context == null) {
-            return false;
-        }
-
-        Set<WorkspaceRole> userRoles = context.roles();
-        if (userRoles == null || userRoles.isEmpty()) {
-            return false;
-        }
-
-        if (userRoles.contains(WorkspaceRole.OWNER)) {
-            return true;
-        }
-
-        if (userRoles.contains(WorkspaceRole.ADMIN)) {
-            return targetRole != WorkspaceRole.OWNER;
-        }
-
-        return targetRole != WorkspaceRole.OWNER && SecurityUtils.isSuperAdmin();
-    }
 }

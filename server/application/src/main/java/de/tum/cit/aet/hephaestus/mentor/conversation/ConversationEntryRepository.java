@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DueWorkKind;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Collection;
@@ -1003,30 +1004,30 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * Locks the main conversation row of each tree of the workspace where an attempt read one of these sources ({@link
-     * BasisSourceEdge}), in id order, as {@link #lockTreesOf} does: the tree of a turn whose current attempt holds a
+     * SourceKind}), in id order, as {@link #lockTreesOf} does: the tree of a turn whose current attempt holds a
      * row of one, and of an entry that an attempt with such a row stored.
      */
     @Query(value = """
             SELECT c.id FROM conversation c
             WHERE c.workspace_id = :workspaceId AND c.id IN (
                 SELECT COALESCE(t.parent_conversation_id, t.id)
-                FROM basis_source_edge b
+                FROM text_source b
                 JOIN conversation_turn u ON u.basis_id = b.basis_id AND u.workspace_id = b.workspace_id
                 JOIN conversation t ON t.id = u.conversation_id AND t.workspace_id = b.workspace_id
                 WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
-                  AND b.source_id = ANY(CAST(:ids AS bigint[]))
+                  AND b.source_id = ANY(CAST(:ids AS varchar[]))
                 UNION
                 SELECT COALESCE(t.parent_conversation_id, t.id)
-                FROM basis_source_edge b
+                FROM text_source b
                 JOIN conversation_entry e ON e.basis_id = b.basis_id AND e.workspace_id = b.workspace_id
                 JOIN conversation t ON t.id = e.conversation_id AND t.workspace_id = b.workspace_id
                 WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
-                  AND b.source_id = ANY(CAST(:ids AS bigint[])))
+                  AND b.source_id = ANY(CAST(:ids AS varchar[])))
             ORDER BY c.id
             FOR NO KEY UPDATE
             """, nativeQuery = true)
     List<UUID> lockTreesOfSourceReaders(
-            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") String[] ids);
 
     /**
      * The entries that {@link #redactWithCopies} changes, as the CTE {@code targets}: one home for the redaction and for
@@ -1101,7 +1102,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                 UNION
                 SELECT d.id, d.workspace_id
                 FROM dependent x
-                JOIN basis_edge b ON b.source_id = x.id AND b.workspace_id = x.workspace_id AND b.source_kind = 'ENTRY'
+                JOIN text_source b ON b.entry_id = x.id AND b.workspace_id = x.workspace_id AND b.source_kind = 'ENTRY'
                 JOIN conversation_entry d ON d.basis_id = b.basis_id AND d.workspace_id = b.workspace_id
             ), targets AS (
                 SELECT id FROM changed WHERE :withTargets OR id NOT IN (SELECT id FROM target)

@@ -45,13 +45,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.dto.GitHubOrganizationEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
+import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
+import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.MembershipChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -98,7 +98,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private IdentityProviderLookup identityProviders;
 
     @Autowired
-    private OrganizationMembershipListener membershipListener;
+    private WorkspaceOrganizationMembershipAdapter membershipListener;
 
     @Autowired
     private ApplicationContext context;
@@ -162,17 +162,17 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         githubReportsMembership("member");
     }
 
-    private GitHubOrganizationEventHandler handler(OrganizationMembershipListener listener) {
+    private GitHubOrganizationEventHandler handler(WorkspaceOrganizationMembershipAdapter listener) {
         return handler(listener, memberHold);
     }
 
     private GitHubOrganizationEventHandler handler(
-            OrganizationMembershipListener listener, GitHubMemberHold memberHold) {
+            WorkspaceOrganizationMembershipAdapter listener, GitHubMemberHold memberHold) {
         return handler(listener, memberHold, scopeIdResolver);
     }
 
     private GitHubOrganizationEventHandler handler(
-            OrganizationMembershipListener listener, GitHubMemberHold memberHold, ScopeIdResolver scopes) {
+            WorkspaceOrganizationMembershipAdapter listener, GitHubMemberHold memberHold, ScopeIdResolver scopes) {
         return new GitHubOrganizationEventHandler(
                 organizationProcessor,
                 userProcessor,
@@ -547,7 +547,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         assertThat(membershipRepository.findUserIdsByOrganizationId(organizationId))
                 .containsExactlyInAnyOrder(member.getId(), otherUserId);
         databaseTestUtils.erase(githubProviderId(), Long.toString(nativeUserId), null);
-        var listener = mock(OrganizationMembershipListener.class, delegatesTo(membershipListener));
+        var listener = mock(WorkspaceOrganizationMembershipAdapter.class, delegatesTo(membershipListener));
 
         // GitHub still lists the erased person; the delivery must neither store nor fail.
         handle(handler(listener), loadPayload("organization.member_added"));

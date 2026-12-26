@@ -20,8 +20,10 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionClaim;
@@ -31,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackProgress;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
@@ -44,7 +47,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.time.Instant;
@@ -131,6 +133,18 @@ class CompositionClosedDestinationTest {
                         .count())
                 .isGreaterThan(0);
         verify(server.compositionAdmissions).markCompositionUnrecorded(identity(server));
+    }
+
+    @Test
+    void shouldRefuseTheCloseAsStaleWhenTheJobMovedToANewRun() throws Exception {
+        var server = allPending();
+        when(server.runs.facts(server.job.run())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of()))
+                .isInstanceOfSatisfying(
+                        StaleRunException.class,
+                        stale -> assertThat(stale.fence().run()).isEqualTo(server.job.run()));
+        assertThat(server.accepted).isEmpty();
     }
 
     private enum CloseRefusal {
@@ -856,6 +870,62 @@ class CompositionClosedDestinationTest {
                 .isNull();
         assertThat(server.accepted).containsExactlyElementsOf(prepared);
         assertEnded(server, null, ReviewJobStatus.COMPLETED);
+    }
+
+    @Test
+    void shouldWithholdTheOpenPagePackageWhenItsReadNoLongerStandsAndTheSessionEnds() throws Exception {
+        var replay = ComposerReplay.load("resumed-private");
+        var basis = ComposerReplay.basis(replay);
+        var conversation = ((ObjectNode) basis.admission()).withObject("/conversationEligibility");
+        conversation.put("state", "REFUSED");
+        conversation.withArray("results").removeAll();
+        var server = new ComposerReplay.Server(basis);
+        var identity = identity(server);
+        var sessions = server.sessions();
+        var page = FeedbackDestination.PRACTICE_PAGE;
+        var deadline = Instant.now().plusSeconds(60);
+        var session = (CompositionSessions.Session) sessions.next(
+                        server.job, identity, Set.of(FeedbackDestination.ON_WORK, FeedbackDestination.CONVERSATION))
+                .orElseThrow();
+        assertThat(session.destination()).isEqualTo(page);
+        var checked = sessions.tool(
+                server.job,
+                identity,
+                new CompositionSessions.ToolCall(
+                        page,
+                        "check",
+                        "check_package",
+                        replay.path("responses").path(0).path("arguments"),
+                        null,
+                        deadline));
+        var id = new JsonMapper().readTree(checked.text()).path("draftId").asString();
+        var read = new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true);
+        when(server.trace.sources(identity, page)).thenReturn(read);
+        doThrow(new ResponseStatusException(
+                        HttpStatus.CONFLICT, "A source of this composition is no longer available."))
+                .when(server.compositionAdmissions)
+                .publishPackage(eq(identity), argThat(batch -> read.equals(batch.sources())));
+
+        for (String attempt : List.of("publish", "repeat")) {
+            var answer = sessions.tool(
+                    server.job,
+                    identity,
+                    new CompositionSessions.ToolCall(
+                            page,
+                            attempt,
+                            "publish_package",
+                            JsonNodeFactory.instance.objectNode().put("draftId", id),
+                            null,
+                            deadline));
+            assertThat(answer.published()).isFalse();
+            assertThat(answer.text()).contains("Publication refused", "A source of this composition");
+            assertThat(answer.ending()).isNull();
+        }
+        assertThat(server.accepted).isEmpty();
+        var handOn = server.closing().close(server.job, identity, Map.of(page, CompositionStop.NO_DECISION));
+        assertThat(handOn).isNull();
+        assertWithheld(server, Set.of(page), FeedbackStopReason.NOT_COMPOSED);
+        assertEnded(server, handOn, ReviewJobStatus.COMPLETED);
     }
 
     @Test

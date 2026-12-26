@@ -6,7 +6,7 @@ import java.util.UUID;
 public interface ReviewJobCancellation {
     /**
      * Cancels the job in the caller's transaction, or in its own without one. Its run ends with it, which settles the
-     * calls that are still open. A cancelled job stays cancelled; a job that is gone or ended otherwise is an error.
+     * calls that are still open. A job that has ended or is gone needs no cancellation.
      */
     void cancel(long workspaceId, UUID jobId);
 }

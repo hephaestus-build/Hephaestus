@@ -8,23 +8,29 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
 
 @NamedInterface(name = "review", propagate = false)
 public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQueries, ScanMembershipQueries {
+    /** Counts of reviewed work include item reviews and scans. Prefix with the review alias. */
+    String REVIEWED_WORK = "kind IN ('ITEM','SCAN')";
+
     String SUBMITTED_TEAM_REVIEWS_WITH_RESULTS = """
         SELECT q.id AS "id", q.item_id AS "itemId", q.item_version AS "itemVersion" FROM review q
         WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.version_kind = 'SUBMITTED_VERSION'
@@ -63,14 +69,32 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Optional<String> findFeedbackProducer(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    @Query("SELECT r.createdAt FROM Review r WHERE r.workspaceId = :workspaceId AND r.id = :reviewId")
+    Optional<Instant> findRequestedAt(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /** The review's status, without loading the review. */
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
     Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** Those of the reviews that were created at {@code since} or later, without loading a review. */
-    @Query("SELECT r.id FROM Review r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.createdAt >= :since")
-    Set<UUID> findIdsCreatedSince(
-            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids, @Param("since") Instant since);
+    /**
+     * Those of the reviews whose results and feedback are context for a later review: the reviews created since the
+     * stored start of the review history, or all of them without a start. An earlier review can name people on its
+     * records whose words it did not copy, and a review that reads a record names its people again. So a later review
+     * reads none of them. Every other reader still finds them: an erasure, a withdrawal, a replacement, and the
+     * developer themselves.
+     *
+     * <p>Only an upgrade writes the start. Nothing else may write or delete that row: without it, reviews read the
+     * private records of the earlier reviews again.
+     *
+     * <p>The native query sees the pending changes of the named table. Without the hint it flushes the whole session of
+     * a caller that prepares feedback.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_NATIVE_SPACES, value = "review"))
+    @Query(
+            value = "SELECT r.id FROM review r WHERE r.workspace_id = :workspaceId AND r.id IN (:ids)"
+                    + " AND NOT EXISTS (SELECT 1 FROM review_history h WHERE r.created_at < h.since)",
+            nativeQuery = true)
+    Set<UUID> findIdsReadAsContext(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** Pins the first producer: the column is never written again, and the entity never writes it. */
     @Modifying
@@ -103,7 +127,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
      */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
-          WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.origin<>'TRIAL' AND r.id<>o.id
+          WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.id<>o.id
             AND r.ordered_at>o.ordered_at AND r.status<>'CANCELLED'
             AND (EXISTS(SELECT 1 FROM review_item n WHERE n.workspace_id=r.workspace_id AND n.review_id=r.id
                    AND n.item_id=r.item_id AND n.practice_id=:practiceId AND n.state IN ('JUDGED','REUSED'))
@@ -121,7 +145,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = """
         WITH newer AS (
           SELECT r.id FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
-          WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.origin<>'TRIAL' AND r.id<>o.id
+          WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.id<>o.id
             AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
         SELECT EXISTS(SELECT 1 FROM newer) AND NOT EXISTS(
           SELECT 1 FROM review_item m WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
@@ -143,7 +167,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     /** Whether another review of the item at {@code version}, not a trial, is still queued or running. */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM review r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.kind='ITEM'
-          AND r.origin<>'TRIAL' AND r.item_version=:version AND r.id<>:reviewId
+          AND r.item_version=:version AND r.id<>:reviewId
           AND r.status IN ('QUEUED','RUNNING'))
         """, nativeQuery = true)
     boolean existsOtherOpenReviewAtVersion(long workspaceId, long itemId, String version, UUID reviewId);
@@ -256,6 +280,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """)
     List<TrialReviews.TrialRun> findTrialRuns(long workspaceId, Collection<Long> versionIds);
 
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.reviews.review.TrialReviews$TrialState(
+            p.practiceId, r.id, r.status, p.status)
+        FROM Review r JOIN ReviewPractice p ON p.workspaceId = r.workspaceId AND p.reviewId = r.id
+        WHERE r.workspaceId = :workspaceId AND r.origin = de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+          AND p.practiceId IN :practiceIds ORDER BY r.id
+        """)
+    List<TrialReviews.TrialState> findTrialStates(long workspaceId, Collection<Long> practiceIds);
+
     @Modifying
     @Query(value = """
         DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (
@@ -268,14 +301,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
      * trial runs one practice, so its cost would pull the mean of a complete review down.
      */
     @Query(value = """
-        SELECT r.id FROM review r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
-        WHERE r.workspace_id = :workspaceId AND i.kind = :itemKind AND r.origin <> 'TRIAL'
+        SELECT r.id FROM review r
+        WHERE r.workspace_id = :workspaceId AND r.item_kind = :itemKind AND r.""" + REVIEWED_WORK + """
+
           AND r.status IN ('COMPLETE', 'PARTIAL') AND r.completed_at >= :since
         """, nativeQuery = true)
     List<UUID> findCompletedSince(long workspaceId, String itemKind, Instant since);
 
-    long countByWorkspaceIdAndOriginNotAndCreatedAtGreaterThanEqual(
-            long workspaceId, ReviewOrigin origin, Instant since);
+    long countByWorkspaceIdAndKindNotAndCreatedAtGreaterThanEqual(long workspaceId, ReviewKind kind, Instant since);
 
     long countByWorkspaceIdAndRequestedByIdAndOriginAndCreatedAtGreaterThanEqual(
             long workspaceId, long accountId, ReviewOrigin origin, Instant since);
@@ -290,11 +323,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     boolean existsRequestSince(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("since") Instant since);
 
-    boolean existsByWorkspaceIdAndItemIdAndStatusInAndOriginNot(
-            long workspaceId, long itemId, Collection<ReviewStatus> statuses, ReviewOrigin origin);
+    boolean existsByWorkspaceIdAndItemIdAndStatusInAndKindNot(
+            long workspaceId, long itemId, Collection<ReviewStatus> statuses, ReviewKind kind);
 
-    long countByWorkspaceIdAndOriginAndStatusIn(
-            long workspaceId, ReviewOrigin origin, Collection<ReviewStatus> statuses);
+    long countByWorkspaceIdAndKindAndStatusIn(long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);
 
     @WorkspaceAgnostic("Hashes the supplied model snapshot without reading tenant rows")
     @Query(value = "SELECT review_model_digest(CAST(:models AS jsonb))", nativeQuery = true)
@@ -324,7 +356,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           AND (r.ordered_at, r.created_at, r.id) < (current.ordered_at, current.created_at, current.id)
         JOIN review_practice p ON p.review_id = r.id AND p.workspace_id = r.workspace_id
         WHERE current.workspace_id = :workspaceId AND current.id = :reviewId AND p.practice_id = :practiceId
-          AND r.kind = 'ITEM' AND r.origin <> 'TRIAL' AND r.completed_at IS NOT NULL
+          AND r.kind = 'ITEM' AND r.completed_at IS NOT NULL
         ORDER BY r.ordered_at DESC, r.created_at DESC, r.id DESC LIMIT 1
         """, nativeQuery = true)
     Optional<String> findBaselineVersion(
@@ -485,7 +517,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query(value = """
         SELECT q.id FROM review q
         WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')
-          AND NOT (q.origin = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader) AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
+          AND NOT (q.kind = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader) AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
     Set<UUID> findReadableActiveIds(
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,

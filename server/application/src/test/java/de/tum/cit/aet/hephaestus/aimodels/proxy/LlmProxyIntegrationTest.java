@@ -64,6 +64,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentReposit
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftReportRunFixture;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
@@ -80,8 +81,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
@@ -95,6 +96,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -435,7 +437,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 1})
     void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModelUnderAFiniteBudget(int cap) throws Exception {
-        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', ?, 'ADMIN', 0)", cap);
+        BudgetFixtures.installation(jdbc, BigDecimal.valueOf(cap));
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(new MockResponse.Builder()
@@ -542,7 +544,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepSinceWhenTheProviderRefusesTheKeyUntilACallSucceeds(boolean byo) throws Exception {
-        jdbc.update("INSERT INTO llm_budget(purse, origin, version) VALUES ('INSTALLATION', 'UPGRADE', 0)");
+        BudgetFixtures.installation(jdbc, null);
         try (var upstream = new MockWebServer()) {
             upstream.start();
             for (int status : List.of(200, 403, 500, 401, 401, 500, 200))
@@ -644,7 +646,13 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         try (var upstream = new MockWebServer()) {
             upstream.start();
             var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, true);
-            jdbc.update("UPDATE workspace SET monthly_byo_llm_budget_usd=? WHERE id=?", cap, workspace.getId());
+            WorkspaceTestFixtures.inWorkspace(
+                    jdbc,
+                    workspace.getId(),
+                    boundJdbc -> boundJdbc.update(
+                            "UPDATE llm_budget SET monthly_usd = ?, origin = NULL WHERE workspace_id = ? AND purse = 'WORKSPACE'",
+                            cap,
+                            workspace.getId()));
             var gateway = probeGateway(new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
             UUID probe = UUID.randomUUID();
             assertThat(gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
@@ -770,7 +778,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .body("{}")
                     .build());
             var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, true);
-            jdbc.update("UPDATE workspace SET monthly_byo_llm_budget_usd=20 WHERE id=?", workspace.getId());
+            WorkspaceTestFixtures.inWorkspace(
+                    jdbc,
+                    workspace.getId(),
+                    boundJdbc -> boundJdbc.update(
+                            "UPDATE llm_budget SET monthly_usd = 20, origin = NULL WHERE workspace_id = ? AND purse = 'WORKSPACE'",
+                            workspace.getId()));
             jdbc.update(
                     "UPDATE workspace_llm_model SET pricing_mode='PRICED',per_1m_input_usd=2,per_1m_output_usd=8 WHERE id=? AND workspace_id=?",
                     ref.modelId(),
@@ -792,7 +805,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRespectConnectionHealthWithoutSamplingDiagnosticSuccessesAndFailures() throws Exception {
-        jdbc.update("INSERT INTO llm_budget(purse, origin, version) VALUES ('INSTALLATION', 'UPGRADE', 0)");
+        BudgetFixtures.installation(jdbc, null);
         try (var upstream = new MockWebServer()) {
             upstream.start();
             for (int status : List.of(200, 500, 200, 500))
@@ -850,7 +863,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     })
     void shouldDraftThroughTheInstanceResolverAndRecordTheRunClaim(
             int providerStatus, int dailyLimit, String limits, boolean budgetPaused) throws Exception {
-        if (budgetPaused) jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 0, 'ADMIN', 0)");
+        if (budgetPaused) BudgetFixtures.installation(jdbc, BigDecimal.ZERO);
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(new MockResponse.Builder()
@@ -2304,8 +2317,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 job.getReviewId(),
                 practice);
         jdbc.update(
-                "INSERT INTO review_item(review_id, workspace_id, practice_id, item_id, item_version, detail)"
-                        + " SELECT id, workspace_id, ?, item_id, item_version, jsonb_build_object('developerId', ?::bigint)"
+                "INSERT INTO review_item(review_id, workspace_id, practice_id, item_id,item_kind,item_path, item_version, detail)"
+                        + " SELECT id, workspace_id, ?, item_id,item_kind,NULL, item_version, jsonb_build_object('developerId', ?::bigint)"
                         + " FROM review WHERE id = ?",
                 practice,
                 person,

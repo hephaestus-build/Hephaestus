@@ -1,11 +1,15 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
 import java.util.concurrent.CountDownLatch;
@@ -19,23 +23,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * The two LLM caps — the host's cap on shared-model spend and the workspace's cap on its own-provider
- * spend — are two columns of ONE {@code workspace} row, written by two different people through two
- * different endpoints. Hibernate's UPDATE covers every column of that row, so two writers that both
- * read before either commits each write the other's column back to what they saw: whoever commits
- * second silently reverts the first, and both audit trails assert a transition that no longer holds.
- * Nothing in the write path fails, so the first admin only finds out when the cap they set stops
- * having any effect.
- *
- * <p>A pessimistic read serialises the snapshot with the write, and this is the only place that can be
- * shown working: the interleaving needs two real connections against real Postgres row locks.
- */
+/** The two writers lock the workspace before they edit its separate budgets, in the same order as a purge. */
 @Tag("integration")
 class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -46,6 +40,34 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private LlmUsageAdminService adminService;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void shouldRemoveOnlyThePurgedBudgetsAndRefuseAnEditThatWaitedForThePurge(boolean suspended, boolean ownProvider)
+            throws Exception {
+        var owner = persistUser("budget-purge-owner");
+        var removed = createWorkspace("budget-remove", "Remove", "budget-remove", AccountType.ORG, owner);
+        var other = createWorkspace("budget-keep", "Keep", "budget-keep", AccountType.ORG, owner);
+        if (suspended) lifecycle.suspendWorkspace(removed.getWorkspaceSlug());
+        Consumer<Workspace> edit = ownProvider
+                ? ws -> llmUsageService.updateOwnProviderBudget(ws.getId(), OWN_PROVIDER_CAP)
+                : ws -> adminService.updateBudget(
+                        ws.getWorkspaceSlug(), new UpdateLlmBudgetRequestDTO(INSTANCE_CAP, null));
+        race(
+                removed,
+                ws -> lifecycle.purgeWorkspace(ws.getWorkspaceSlug()),
+                ws -> assertThatThrownBy(() -> edit.accept(ws)).isInstanceOf(EntityNotFoundException.class));
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT workspace_id FROM llm_budget WHERE workspace_id IN (?, ?)",
+                                Long.class,
+                                removed.getId(),
+                                other.getId()))
+                .containsExactly(other.getId(), other.getId());
+    }
 
     @Autowired
     private LlmUsageService llmUsageService;
@@ -68,17 +90,10 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
                 Arguments.of("the workspace admin gets there first"));
     }
 
-    /**
-     * Kills {@code findByIdForUpdate} → {@code findById} in
-     * {@link LlmUsageService#updateOwnProviderBudget} and {@code findByWorkspaceSlugForUpdate} →
-     * {@code findByWorkspaceSlug} in {@link LlmUsageAdminService#updateBudget}: with either read
-     * unlocked, the follower snapshots the row before the holder commits and writes the holder's cap
-     * back to null.
-     */
     @ParameterizedTest(name = "{0}")
     @MethodSource("writeOrder")
-    @DisplayName("neither cap write reverts the other when both land on the same row at once")
-    void neitherCapWriteRevertsTheOtherWhenBothLandOnTheSameRowAtOnce(String scenario) throws Exception {
+    @DisplayName("both edits take the workspace lock before writing their budgets")
+    void shouldPreserveBothChoicesWhenAdminsEditAtOnce(String scenario) throws Exception {
         boolean instanceAdminHoldsTheRow = scenario.startsWith("the instance admin");
         User owner = persistUser("cap-race-owner-" + (instanceAdminHoldsTheRow ? "instance" : "workspace"));
         Workspace workspace = createWorkspace(
@@ -98,8 +113,10 @@ class LlmBudgetCapConcurrencyIntegrationTest extends AbstractWorkspaceIntegratio
                 instanceAdminHoldsTheRow ? setOwnProviderCap : setInstanceCap);
 
         Workspace reloaded = workspaceRepository.findById(workspace.getId()).orElseThrow();
-        assertThat(reloaded.getMonthlyLlmBudgetUsd()).isEqualByComparingTo(INSTANCE_CAP);
-        assertThat(reloaded.getMonthlyByoLlmBudgetUsd()).isEqualByComparingTo(OWN_PROVIDER_CAP);
+        assertThat(BudgetFixtures.limit(jdbcTemplate, reloaded.getId(), "INSTANCE"))
+                .isEqualByComparingTo(INSTANCE_CAP);
+        assertThat(BudgetFixtures.limit(jdbcTemplate, reloaded.getId(), "WORKSPACE"))
+                .isEqualByComparingTo(OWN_PROVIDER_CAP);
     }
 
     /**

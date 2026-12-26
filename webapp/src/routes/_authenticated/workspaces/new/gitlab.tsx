@@ -101,7 +101,7 @@ function NoGitLabProviderNotice({
 		<div className="mx-auto w-full max-w-2xl">
 			<BackToProviders />
 			<div className="space-y-4">
-				<h1 className="text-2xl font-semibold tracking-tight">GitLab sign-in is not configured</h1>
+				<h1 className="type-display text-3xl">GitLab sign-in is not configured</h1>
 				<p className="text-muted-foreground">
 					GitLab workspaces are created on {serverUrl}. That instance has no GitLab login provider,
 					so you cannot connect a GitLab account there yet.
@@ -138,7 +138,7 @@ function GitLabLinkPrompt({
 			<BackToProviders />
 			<div className="space-y-4">
 				<div className="space-y-1.5">
-					<h1 className="text-2xl font-semibold tracking-tight">Connect your GitLab account</h1>
+					<h1 className="type-display text-3xl">Connect your GitLab account</h1>
 					<p className="text-muted-foreground">
 						To create a GitLab workspace, connect your GitLab account on {serverUrl} first.
 						Hephaestus sends you to GitLab to sign in, then adds that identity to your current
@@ -171,7 +171,7 @@ function StepHeading({ children }: { children: ReactNode }) {
 			id="wizard-heading"
 			ref={headingRef}
 			tabIndex={-1}
-			className="text-2xl font-semibold tracking-tight focus-visible:outline-hidden"
+			className="type-display text-3xl focus-visible:outline-hidden"
 		>
 			{children}
 		</h1>

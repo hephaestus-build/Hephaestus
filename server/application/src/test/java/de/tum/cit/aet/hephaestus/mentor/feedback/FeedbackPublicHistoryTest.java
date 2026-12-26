@@ -5,8 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class FeedbackPublicHistoryTest {
     private final ResultSourceAuthorization authorization = mock(ResultSourceAuthorization.class);
-    private final PracticeVersions practices = mock(PracticeVersions.class);
+    private final Practices practices = mock(Practices.class);
     private final FeedbackPublicHistory history = new FeedbackPublicHistory(
             mock(FeedbackViews.class),
             mock(FeedbackReviews.class),
@@ -59,7 +59,7 @@ class FeedbackPublicHistoryTest {
         when(authorization.checkAll(1, List.of(result), purpose))
                 .thenReturn(Map.of(result.id(), new ResultSourceAuthorization.Check(custody, true)));
         var later = PracticeContractFixtures.version(9, 2, "Later title", "AUTHOR");
-        when(practices.practices(1, Set.of(5L)))
+        when(practices.facts(1, Set.of(5L)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(later, false, null)))
                 .thenReturn(Map.of());

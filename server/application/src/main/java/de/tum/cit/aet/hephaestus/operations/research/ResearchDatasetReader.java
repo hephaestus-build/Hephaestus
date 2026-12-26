@@ -9,7 +9,8 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -24,8 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Reads one workspace's research rows for the authorised participants from a single snapshot. Practices answers
- * through {@link ResearchPractices}. Reviews and the Mentor implement the {@link ResearchDatasetSource}s. Every part
+ * Reads one workspace's research rows for the authorised participants from a single snapshot.
+ * {@link Practices} supplies the bundle match. Reviews and the Mentor implement the {@link ResearchDatasetSource}s. Every part
  * binds the workspace in every statement, joins stay on the workspace-composite keys, and the number of statements does
  * not depend on the number of participants or reviews. A part that pages through candidates, such as the feedback part,
  * runs two statements per page: one for the keys, one for the audience rule.
@@ -40,19 +41,22 @@ class ResearchDatasetReader {
     private final ResearchDatasetRepository rows;
     private final ResearchParticipationQuery consent;
     private final List<ResearchDatasetSource> sources;
-    private final ResearchPractices practices;
+    private final Practices practices;
+    private final WorkItems workItems;
 
     ResearchDatasetReader(
             ResearchDatasetRepository rows,
             ResearchParticipationQuery consent,
             List<ResearchDatasetSource> sources,
-            ResearchPractices practices) {
+            Practices practices,
+            WorkItems workItems) {
         this.rows = rows;
         this.consent = consent;
         this.sources = sources.stream()
                 .sorted(Comparator.comparing(ResearchDatasetSource::phase))
                 .toList();
         this.practices = practices;
+        this.workItems = workItems;
     }
 
     /**
@@ -72,14 +76,16 @@ class ResearchDatasetReader {
         var read = ResearchRows.NONE;
         for (var source : sources) read = source.read(window, read);
         read = withPractices(workspaceId, read);
-        // The items stay here until Work offers them in a contract of its own.
-        Long[] itemIds = Stream.concat(
+        var itemIds = Stream.concat(
                         read.results().stream().map(ResultRow::itemId),
                         read.feedback().stream().map(FeedbackRow::itemId).filter(Objects::nonNull))
-                .distinct()
-                .toArray(Long[]::new);
-        read = read.withItems(rows.items(workspaceId, itemIds).stream()
-                .map(item -> new ItemRow(item.getId(), item.getKind()))
+                .collect(Collectors.toSet());
+        var kinds = workItems.kinds(workspaceId, itemIds);
+        if (!kinds.keySet().equals(itemIds)) {
+            throw new IllegalStateException("The research dataset could not resolve its items.");
+        }
+        read = read.withItems(kinds.entrySet().stream()
+                .map(item -> new ItemRow(item.getKey(), item.getValue()))
                 .toList());
         return new ResearchSnapshot(workspaceId, cutoff, question, grants, read);
     }
@@ -95,8 +101,6 @@ class ResearchDatasetReader {
                         read.reviewPractices().stream().map(ReviewPracticeRow::practiceVersionId))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return read.withPractices(practices.practices(workspaceId, practiceIds))
-                .withPracticeVersions(practices.versions(workspaceId, versionIds))
-                .withBundled(practices.shipped());
+        return read.withBundle(practices.bundleMatches(workspaceId, practiceIds, versionIds));
     }
 }

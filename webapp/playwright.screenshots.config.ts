@@ -7,6 +7,10 @@ export default defineConfig({
 	testDir: "./e2e/screenshots",
 	testMatch: "**/*.shot.ts",
 	fullyParallel: true,
+	// The first screens load the fresh build at the same time.
+	workers: 2,
+	expect: { timeout: 15_000 },
+	timeout: 60_000,
 	reporter: [["list"]],
 	use: { baseURL: BASE_URL },
 	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

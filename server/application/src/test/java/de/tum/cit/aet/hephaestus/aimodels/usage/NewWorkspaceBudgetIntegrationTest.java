@@ -1,13 +1,16 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
@@ -26,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * The instance default for the shared-model budget of a new workspace: its API, and the copy that both creation
  * entry points make. The PAT registry and GitHub and GitLab provisioning create through {@code WorkspaceService};
- * the GitHub installation adoption creates through {@link WorkspaceRoots}.
+ * the GitHub installation adoption creates through {@link AccountWorkspaces}.
  */
 @Tag("integration")
 class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -42,7 +45,10 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
     private JdbcTemplate jdbc;
 
     @Autowired
-    private WorkspaceRoots workspaceRoots;
+    private AccountWorkspaces accountWorkspaces;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -60,6 +66,22 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
     void unsetTheDefault() {
         jdbc.update("UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = NULL,"
                 + " new_workspace_llm_budget_unlimited = FALSE");
+    }
+
+    @Test
+    void shouldRollBackWorkspaceCreationWhenTheBudgetWriteFails() {
+        put(Map.of("monthlyBudgetUsd", "912.34"));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute(
+                "ALTER TABLE llm_budget ADD CONSTRAINT test_refuse_default CHECK (monthly_usd <> 912.34) NOT VALID");
+        try {
+            assertThatThrownBy(() -> createdByTheInstallation("nwb-refused"))
+                    .hasStackTraceContaining("test_refuse_default");
+            assertThat(owner.queryForList("SELECT id FROM workspace WHERE slug = 'nwb-refused'"))
+                    .isEmpty();
+        } finally {
+            owner.execute("ALTER TABLE llm_budget DROP CONSTRAINT test_refuse_default");
+        }
     }
 
     @Test
@@ -254,19 +276,16 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private Workspace createdByTheInstallation(String slug) {
-        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
-                .execute(status -> workspaceRoots.create(
-                        slug, "New workspace budget " + slug, slug + "-org", AccountType.ORG, null)));
+        long created = Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(status -> accountWorkspaces.create(slug + "-org", AccountType.ORG, slug, null, null)));
+        return workspaceRepository.findById(created).orElseThrow();
     }
 
     /** {@code amount/origin:amount/origin} of the shared purse, then the own-provider purse, as stored. */
     private String purses(Workspace workspace) {
         return Objects.requireNonNull(
                 jdbc.queryForObject(
-                        "SELECT coalesce(monthly_llm_budget_usd::text, '-') || '/'"
-                                + " || coalesce(monthly_llm_budget_unlimited_origin, '-') || ':'"
-                                + " || coalesce(monthly_byo_llm_budget_usd::text, '-') || '/'"
-                                + " || coalesce(monthly_byo_llm_budget_unlimited_origin, '-') FROM workspace WHERE id = ?",
+                        "SELECT string_agg(coalesce(monthly_usd::text, '-') || '/' || coalesce(origin, '-'), ':' ORDER BY purse) FROM public.llm_workspace_budgets(?, NULL)",
                         String.class,
                         workspace.getId()),
                 "The workspace budget query must return both budgets");

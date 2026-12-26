@@ -31,7 +31,7 @@ class AgentRunSamplerTest extends BaseUnitTest {
 
         for (AgentRunKind kind : AgentRunKind.values()) {
             for (AgentRunBand band : AgentRunBand.values()) {
-                for (String hold : List.of("none", "budget", "sandbox_room", "model_pool", "source"))
+                for (String hold : List.of("none", "budget", "sandbox_room", "model_pool", "source", "source_paused"))
                     assertThat(runs(kind, band, "queued", hold)).isZero();
                 assertThat(runs(kind, band, "leased", "none")).isZero();
                 assertThat(due(kind, band)).isZero();
@@ -77,6 +77,10 @@ class AgentRunSamplerTest extends BaseUnitTest {
         when(repository.open(TIME)).thenThrow(new QueryTimeoutException("slow"));
         sampler.sample();
 
+        assertThat(meters.get(AgentMetrics.AGENT_RUN_REAPER_FIRST_FAILURE)
+                        .gauge()
+                        .value())
+                .isEqualTo(100);
         assertThat(oldestDue(AgentRunKind.REVIEW, AgentRunBand.BATCH)).isEqualTo(4000);
         assertThat(due(AgentRunKind.REVIEW, AgentRunBand.BATCH)).isEqualTo(4);
         assertThat(meters.get(AgentMetrics.AGENT_RUN_SAMPLER_FAILURE).counter().count())
@@ -152,6 +156,11 @@ class AgentRunSamplerTest extends BaseUnitTest {
             @Override
             public long getDue() {
                 return due;
+            }
+
+            @Override
+            public long getFirstFailureSeconds() {
+                return 100;
             }
 
             @Override

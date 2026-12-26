@@ -157,6 +157,64 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
+    /** No selection names a commit that holds only the address, also not one whose writer was open at the admission. */
+    @Test
+    void shouldRemoveTheAddressOfThePersonFromCommitsThatLinkNobody() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long repository = repository();
+        long stored = commitBy("late@example.com", repository);
+        long another = commitBy("somebody@example.com", repository);
+        var written = new AtomicReference<Long>();
+        var sync =
+                HeldTransaction.holdIn(transactions, jdbc, () -> written.set(commitBy("late@example.com", repository)));
+        UUID request = admit();
+        personData.run(request);
+        commit(sync);
+        sweep.repairAll();
+        assertThat(profiles())
+                .as("the sweep empties the only place that named the address")
+                .isZero();
+
+        personData.run(request);
+
+        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(authorOf(stored)).as("stored before the erasure").isEqualTo("none, ");
+        assertThat(authorOf(Objects.requireNonNull(written.get())))
+                .as("written while the erasure started")
+                .isEqualTo("none, ");
+        assertThat(authorOf(another)).isEqualTo("somebody@example.com, Headline");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_restriction WHERE active_request_id=?", Long.class, request))
+                .as("nothing leads from a hash to the person after the end")
+                .isZero();
+    }
+
+    private long commitBy(String email, long repository) {
+        long commit = nativeId();
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "git_commit",
+                        Map.of(
+                                "id",
+                                commit,
+                                "sha",
+                                "%040x".formatted(commit),
+                                "repository_id",
+                                repository,
+                                "author_email",
+                                email,
+                                "message",
+                                "Headline"));
+        return commit;
+    }
+
+    private String authorOf(long commit) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT coalesce(author_email, 'none') || ', ' || message FROM git_commit WHERE id=?",
+                String.class,
+                commit));
+    }
+
     /** A sync asks {@link ErasedScmPeople} before it writes, so its commit wakes the sweep, as in production. */
     @Test
     void shouldCountTheRowsOfAnOpenSyncThatTheSweepSeesBeforeTheNextPass() throws Exception {

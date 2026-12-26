@@ -12,20 +12,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AccountAuditExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeatureRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.MembershipView;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPreferencesQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyCredential;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyCredentialRepository;
@@ -33,6 +30,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyJson;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
 import java.time.Instant;
@@ -60,6 +58,7 @@ class AccountExportServiceTest extends BaseUnitTest {
     private static final Long ACCOUNT_ID = 42L;
     private static final Long OTHER_ACCOUNT_ID = 99L;
 
+    private final Removals removals = mock(Removals.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC);
 
     // ── Bundle assembly ────────────────────────────────────────────────────────────────────
@@ -69,8 +68,10 @@ class AccountExportServiceTest extends BaseUnitTest {
     void assemble_includesAuthoritativeConsent_andExcludesTokensAndOtherUsers(boolean participating) {
         AccountService accountService = mock(AccountService.class);
         AccountFeatureRepository featureRepo = mock(AccountFeatureRepository.class);
-        AccountAuditExport audit = mock(AccountAuditExport.class);
-        AccountMembershipQuery membershipQuery = mock(AccountMembershipQuery.class);
+        AuthEventRepository audit = mock(AuthEventRepository.class);
+        var directory = mock(AccountDirectoryService.class);
+        when(directory.choice(ACCOUNT_ID))
+                .thenReturn(new AccountDirectoryService.Choice("NO_AI", clock.instant(), "2026-12-23"));
         AccountPreferencesQuery preferencesQuery = mock(AccountPreferencesQuery.class);
         GitProviderRegistry gitProviderRegistry = mock(GitProviderRegistry.class);
         ResearchParticipationQuery research = mock(ResearchParticipationQuery.class);
@@ -98,8 +99,6 @@ class AccountExportServiceTest extends BaseUnitTest {
         when(accountService.activeIdentities(ACCOUNT_ID)).thenReturn(List.of(link));
         when(featureRepo.findFlagsByAccountId(ACCOUNT_ID)).thenReturn(List.of("notification_access"));
         when(audit.portableEvents(eq(ACCOUNT_ID), any())).thenReturn(List.of());
-        when(membershipQuery.membershipsForAccount(ACCOUNT_ID))
-                .thenReturn(List.of(new MembershipView(7L, "tum-ase", "TUM ASE", AccountMembershipQuery.Role.MEMBER)));
         when(preferencesQuery.preferencesForAccount(ACCOUNT_ID))
                 .thenReturn(Optional.of(new AccountPreferencesQuery.PreferencesView(!participating, false)));
 
@@ -128,23 +127,16 @@ class AccountExportServiceTest extends BaseUnitTest {
                 accountService,
                 featureRepo,
                 audit,
-                membershipQuery,
                 preferencesQuery,
                 gitProviderRegistry,
                 clock,
-                accountId -> new AccountAiChoiceExport.Choice("NO_AI", clock.instant(), "2026-12-23"),
-                accountId -> new NotificationPreferencesExportQuery.Preferences(false, false, true),
+                directory,
                 research,
                 passkeys,
                 passkeyJson);
 
         ExportBundle bundle = assembler.assemble(ACCOUNT_ID);
 
-        assertThat(bundle.schemaVersion()).isEqualTo("2.7");
-        // The worker reads them under the owner's export fence (ExportGenerationWorker).
-        assertThat(bundle.conversationMessages()).isEmpty();
-        assertThat(bundle.feedbackReceived()).isEmpty();
-        assertThat(bundle.feedbackResponses()).isEmpty();
         assertThat(bundle.account().id()).isEqualTo(ACCOUNT_ID.toString());
         assertThat(bundle.account().primaryEmail()).isEqualTo("ada@example.com");
         assertThat(bundle.account().timeZone()).isEqualTo("Europe/Berlin");
@@ -157,10 +149,6 @@ class AccountExportServiceTest extends BaseUnitTest {
             assertThat(i.login()).isEqualTo("ada");
             assertThat(i.identifier()).isEqualTo("zz00aaa");
         });
-        assertThat(bundle.workspaceMemberships()).singleElement().satisfies(m -> {
-            assertThat(m.slug()).isEqualTo("tum-ase");
-            assertThat(m.role()).isEqualTo("MEMBER");
-        });
         assertThat(bundle.featureFlags()).containsExactly("notification_access");
         assertNotNull(bundle.preferences());
         assertThat(bundle.preferences().participateInResearch()).isEqualTo(participating);
@@ -169,10 +157,9 @@ class AccountExportServiceTest extends BaseUnitTest {
         assertNotNull(aiChoice);
         assertThat(aiChoice.aiChoice()).isEqualTo("NO_AI");
         assertThat(aiChoice.wordingVersion()).isEqualTo("2026-12-23");
-        assertThat(bundle.notificationPreferences()).isNotNull();
 
         String json = new ObjectMapper().writeValueAsString(bundle);
-        assertThat(json).contains("\"ada@example.com\"", "tum-ase", "notification_access");
+        assertThat(json).contains("\"ada@example.com\"", "notification_access");
         assertThat(json)
                 .doesNotContain(
                         "credentialId",
@@ -262,6 +249,9 @@ class AccountExportServiceTest extends BaseUnitTest {
 
         assertThat(service.downloadPayload(7L, PersonActFixture.self(ACCOUNT_ID)))
                 .contains("{\"ok\":true}".getBytes(UTF_8));
+        when(removals.removedAccounts(List.of(ACCOUNT_ID))).thenReturn(Set.of(ACCOUNT_ID));
+        assertThat(service.downloadPayload(7L, PersonActFixture.self(ACCOUNT_ID)))
+                .isEmpty();
     }
 
     @Test
@@ -281,7 +271,13 @@ class AccountExportServiceTest extends BaseUnitTest {
         });
 
         AccountExportService service = new AccountExportService(
-                repo, new AccountExportWriter(repo, activeAccounts(), clock), events, logger, clock, mockOwnerScope());
+                repo,
+                new AccountExportWriter(repo, activeAccounts(), clock),
+                events,
+                logger,
+                clock,
+                mockOwnerScope(),
+                removals);
 
         AccountExport created = service.requestExport(PersonActFixture.self(ACCOUNT_ID));
 
@@ -300,7 +296,13 @@ class AccountExportServiceTest extends BaseUnitTest {
         when(repo.existsByAccountIdAndStatusIn(eq(ACCOUNT_ID), any())).thenReturn(true);
 
         AccountExportService service = new AccountExportService(
-                repo, new AccountExportWriter(repo, activeAccounts(), clock), events, logger, clock, mockOwnerScope());
+                repo,
+                new AccountExportWriter(repo, activeAccounts(), clock),
+                events,
+                logger,
+                clock,
+                mockOwnerScope(),
+                removals);
 
         assertThatExceptionOfType(ResponseStatusException.class)
                 .isThrownBy(() -> service.requestExport(PersonActFixture.self(ACCOUNT_ID)))
@@ -318,7 +320,8 @@ class AccountExportServiceTest extends BaseUnitTest {
                 mock(ApplicationEventPublisher.class),
                 mock(AuthEventLogger.class),
                 clock,
-                scope);
+                scope,
+                removals);
         var act = PersonActFixture.delegate(ACCOUNT_ID);
         assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.requestExport(act));
         assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> service.status(5L, act));
@@ -345,7 +348,8 @@ class AccountExportServiceTest extends BaseUnitTest {
                 mock(ApplicationEventPublisher.class),
                 mock(AuthEventLogger.class),
                 clock,
-                mockOwnerScope());
+                mockOwnerScope(),
+                removals);
     }
 
     private static void setId(Object entity, Long id) {

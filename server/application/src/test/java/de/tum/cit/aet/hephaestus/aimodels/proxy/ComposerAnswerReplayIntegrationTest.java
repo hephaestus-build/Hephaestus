@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -94,6 +95,7 @@ class ComposerAnswerReplayIntegrationTest extends BaseIntegrationTest {
                 .save(TestEntities.activeWorkspace(
                         "replay-" + UUID.randomUUID().toString().substring(0, 8)))
                 .getId();
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, workspace);
         String subject = "review:" + UUID.randomUUID();
         transactions.executeWithoutResult(
                 status -> runs.enqueue(workspace, AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BATCH, subject, null));

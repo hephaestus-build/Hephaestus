@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class HostSessionAuthenticator {
 
     private final HostSessions sessions;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final ProjectTeams teams;
     private final ProjectTeamMemberRepository members;
     private final WorkspaceSummaryQuery workspaces;
@@ -59,7 +59,7 @@ public class HostSessionAuthenticator {
         var session = sessions.verify(token).orElse(null);
         if (session == null
                 || accounts.find(session.accountId())
-                        .filter(AccountDirectory.AccountView::active)
+                        .filter(People.AccountView::active)
                         .isEmpty()) {
             return new Outcome.Invalid();
         }

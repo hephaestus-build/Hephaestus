@@ -9,9 +9,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -105,10 +106,14 @@ public class FeedbackDeliveryPolicy {
         if (row.getState() != FeedbackState.READY) return;
         boolean marked = false;
         boolean ended = false;
+        boolean workChanged = false;
         for (var held : basis) {
             switch (held) {
                 case Results.Held.MarkedIncorrect _ -> marked = true;
-                case Results.Held.Ended _ -> ended = true;
+                case Results.Held.Ended end -> {
+                    ended = true;
+                    workChanged |= end.reason() == ResultEndReason.WORK_CHANGED;
+                }
                 // The gate refuses each migrated result, with or without its text, so this reason adds nothing here.
                 case Results.Held.Emptied _ -> {}
                 case Results.Held.Stands _ -> {}
@@ -118,7 +123,7 @@ public class FeedbackDeliveryPolicy {
         }
         var evaluated = gate.evaluate(row, FeedbackCheckStage.COMPOSITION);
         // The gate reads results that this transaction can have loaded before it held them, so it can miss an end.
-        var check = record(row, ended && evaluated.allowed() ? evaluated.withEndedResult() : evaluated);
+        var check = record(row, ended ? evaluated.withEndedResult(workChanged) : evaluated);
         if (!check.allowed()) {
             withhold(row, Objects.requireNonNull(check.reason()));
         } else if (row.getDestination() == FeedbackDestination.ON_WORK) {

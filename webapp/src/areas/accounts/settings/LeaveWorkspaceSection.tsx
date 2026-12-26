@@ -93,7 +93,7 @@ export function LeaveWorkspaceSection({
 	return (
 		<section className="space-y-4" aria-labelledby="leave-workspace-heading">
 			<div className="space-y-1">
-				<h2 id="leave-workspace-heading" className="text-xl font-semibold">
+				<h2 id="leave-workspace-heading" className="type-display text-xl">
 					Workspaces
 				</h2>
 				<p className="text-sm text-muted-foreground">

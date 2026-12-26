@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import java.util.List;
 import java.util.Optional;
@@ -11,11 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class WorkspaceEventScopeAdapter implements WorkspaceEventScope {
     private final WorkspaceRepository workspaces;
-    private final WorkspaceScopeFilter scopeFilter;
+    private final OrganizationFilter organizations;
 
-    WorkspaceEventScopeAdapter(WorkspaceRepository workspaces, WorkspaceScopeFilter scopeFilter) {
+    WorkspaceEventScopeAdapter(WorkspaceRepository workspaces, OrganizationFilter organizations) {
         this.workspaces = workspaces;
-        this.scopeFilter = scopeFilter;
+        this.organizations = organizations;
     }
 
     @Override
@@ -39,7 +40,7 @@ class WorkspaceEventScopeAdapter implements WorkspaceEventScope {
         return workspaces
                 .findById(workspaceId)
                 .filter(workspace -> statuses.contains(workspace.getStatus()))
-                .filter(scopeFilter::isWorkspaceAllowed)
+                .filter(workspace -> organizations.allows(workspace.getAccountLogin()))
                 .map(workspace -> new Admitted(workspaceId, workspace.getAccountLogin()));
     }
 }

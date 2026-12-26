@@ -52,7 +52,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
 
     // Partly delivered feedback counts: the developer saw the copy that appeared, as their own pages show it.
     @Query(value = """
-        SELECT DISTINCT ON (b.result_id) b.result_id AS resultId,f.body FROM feedback_basis b JOIN feedback f
+        SELECT DISTINCT ON (b.result_id) b.result_id AS resultId,f.body FROM text_source b JOIN feedback f
           ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id
         WHERE b.workspace_id=:workspaceId AND b.result_id IN (:ids)
           AND (f.state='DELIVERED' OR (f.state IN ('FAILED','UNCONFIRMED') AND f.delivered_at IS NOT NULL))
@@ -74,7 +74,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
      */
     @Query(value = """
         SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.recorded_at<=:cutoff
-        AND NOT EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
+        AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
         AND NOT EXISTS(SELECT 1 FROM review_item i JOIN review v ON v.id=i.review_id AND v.workspace_id=i.workspace_id WHERE i.workspace_id=r.workspace_id AND i.result_id=r.id AND v.completed_at IS NULL)
         AND NOT EXISTS(SELECT 1 FROM review_item member JOIN review scan ON scan.id=member.review_id AND scan.workspace_id=member.workspace_id CROSS JOIN LATERAL jsonb_array_elements(COALESCE(member.detail->'problemComparison','[]'::jsonb)) comparison JOIN problem prior ON (prior.id=(comparison->>'problemId')::uuid OR prior.id=(comparison->>'previousProblemId')::uuid) AND prior.workspace_id=member.workspace_id WHERE prior.result_id=r.id AND prior.workspace_id=r.workspace_id AND scan.kind='SCAN' AND scan.completed_at IS NULL)
         ORDER BY r.id::text LIMIT :limit
@@ -106,7 +106,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Modifying
     @Query(value = """
         DELETE FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS(
-        SELECT 1 FROM feedback_basis b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
+        SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
         """, nativeQuery = true)
     int deleteWithoutFeedbackBasis(long workspaceId, UUID[] ids);
 
@@ -193,7 +193,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** The results that a feedback rests on. */
     @Query(value = """
         SELECT r.* FROM result r WHERE r.workspace_id = :workspaceId AND r.id IN (
-          SELECT b.result_id FROM feedback_basis b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
+          SELECT b.result_id FROM text_source b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
         """, nativeQuery = true)
     List<Result> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
@@ -229,7 +229,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND r.review_id = :reviewId
           AND r.person_account_id IS NULL
-          AND v.feedback_producer = 'TEAM' AND v.kind = 'ITEM' AND v.origin <> 'TRIAL'
+          AND v.feedback_producer = 'TEAM' AND v.kind = 'ITEM'
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<Result> findOfTeamReview(
@@ -243,7 +243,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.* FROM result r
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.person_account_id = :accountId
-          AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND v.origin <> 'TRIAL' AND\s""" + TeamAudience.RESULT + """
+          AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND\s""" + TeamAudience.RESULT + """
         ORDER BY r.recorded_at, r.id
         """, nativeQuery = true)
     List<Result> findOfOwnerReview(
@@ -251,9 +251,13 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("reviewId") UUID reviewId,
             @Param("accountId") long accountId);
 
+    String MARKED_INCORRECT = "EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id"
+            + " AND m.result_id = r.id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL)";
+
     /**
      * The results among {@code ids} that a team review of {@code teamId} recorded on version {@code versionId} and
-     * linked to the team, with no person. A scan and a trial never qualify. The caller checks the reviewed item.
+     * linked to the team, with no person or active incorrect mark. A rebuilt context must leave out observations
+     * that the handoff would refuse again. A scan and a trial never qualify. The caller checks the reviewed item.
      */
     @Query(value = """
         SELECT r.* FROM team_result t
@@ -261,9 +265,8 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
         WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND r.id IN (:ids)
           AND r.item_version = :versionId AND r.person_account_id IS NULL
-          AND v.audience = 'TEAM' AND v.audience_team_id = :teamId AND v.kind = 'ITEM' AND v.origin <> 'TRIAL'
-        ORDER BY r.recorded_at, r.id
-        """, nativeQuery = true)
+          AND v.audience = 'TEAM' AND v.audience_team_id = :teamId AND v.kind = 'ITEM'
+          AND NOT (""" + MARKED_INCORRECT + ") ORDER BY r.recorded_at, r.id", nativeQuery = true)
     List<Result> findOfTeamVersion(
             @Param("workspaceId") long workspaceId,
             @Param("teamId") UUID teamId,
@@ -279,7 +282,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           JOIN review p ON p.workspace_id = c.workspace_id AND p.item_id = c.item_id AND p.id <> c.id
         WHERE c.workspace_id = :workspaceId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
           AND p.audience = 'TEAM' AND p.audience_team_id = :teamId
-          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM' AND p.origin <> 'TRIAL'
+          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM'
           AND p.sealed_at < c.sealed_at
         ORDER BY p.sealed_at DESC, p.id DESC
         LIMIT 1
@@ -296,7 +299,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           JOIN review p ON p.workspace_id = c.workspace_id AND p.item_id = c.item_id
         WHERE c.workspace_id = :workspaceId AND c.id = :reviewId
           AND p.audience = 'TEAM' AND p.audience_team_id = :teamId
-          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM' AND p.origin <> 'TRIAL'
+          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM'
         """, nativeQuery = true)
     List<UUID> findTeamReviewsOfItem(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
@@ -306,7 +309,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.sealed_at FROM review r
         WHERE r.workspace_id = :workspaceId AND r.id = :reviewId AND r.sealed_at IS NOT NULL
           AND r.audience = 'TEAM' AND r.audience_team_id = :teamId
-          AND r.feedback_producer = 'TEAM' AND r.kind = 'ITEM' AND r.origin <> 'TRIAL'
+          AND r.feedback_producer = 'TEAM' AND r.kind = 'ITEM'
         """, nativeQuery = true)
     Optional<Instant> findTeamReviewSeal(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
@@ -349,8 +352,8 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** What decides whether each result stands, read after the caller locked it, past the loaded entities. */
     @Query(value = """
         SELECT r.id AS "id", r.end_reason AS "endReason",
-          EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id AND m.result_id = r.id
-                    AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS "markedIncorrect",
+          (""" + MARKED_INCORRECT + """
+          ) AS "markedIncorrect",
           (""" + EMPTIED + """
           ) AS "emptied"
         FROM result r WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[]))
@@ -408,7 +411,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     /** The results among {@code ids} that no feedback cites, read after the caller locked them. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " AND NOT EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id=r.workspace_id"
+                    + " AND NOT EXISTS(SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id"
                     + " AND b.result_id=r.id) ORDER BY r.id",
             nativeQuery = true)
     List<UUID> withoutFeedbackBasis(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
@@ -463,7 +466,7 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           AND r.practice_version_id IN (:alikeVersionIds) AND r.id <> n.id
           AND r.person_account_id IS NOT DISTINCT FROM n.person_account_id
           AND r.lineage_setup_id IS NOT DISTINCT FROM n.lineage_setup_id
-          AND prior_review.kind = 'ITEM' AND prior_review.origin <> 'TRIAL'
+          AND prior_review.kind = 'ITEM'
           AND prior_review.audience_team_id IS NOT DISTINCT FROM requested_review.audience_team_id
           AND r.end_reason IS DISTINCT FROM 'OUTRANKED'
           AND (prior_review.ordered_at < requested_review.ordered_at

@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
-import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -18,10 +16,19 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class ConfiguredGitLabInstance {
 
-    private final List<WorkspaceProviderAvailability> providers;
+    private final GitLabInstanceProperties settings;
+    private final boolean turnedOn;
 
-    public ConfiguredGitLabInstance(List<WorkspaceProviderAvailability> providers) {
-        this.providers = providers;
+    public ConfiguredGitLabInstance(
+            GitLabInstanceProperties settings,
+            @Value("${hephaestus.integration.gitlab.enabled:false}") boolean turnedOn) {
+        this.settings = settings;
+        this.turnedOn = turnedOn;
+    }
+
+    /** The origin, so that the page can compare it with the address of a login provider. Empty while GitLab is off. */
+    Optional<String> setupUrl() {
+        return address().map(url -> ScmOrigin.of(url).orElse(url));
     }
 
     /**
@@ -49,10 +56,10 @@ public class ConfiguredGitLabInstance {
     }
 
     private Optional<String> configured() {
-        return providers.stream()
-                .filter(provider -> provider.kind() == IntegrationKind.GITLAB)
-                .findFirst()
-                .flatMap(WorkspaceProviderAvailability::hintUrl)
-                .filter(url -> ScmOrigin.serverUrl(url).isPresent());
+        return address().filter(url -> ScmOrigin.serverUrl(url).isPresent());
+    }
+
+    private Optional<String> address() {
+        return turnedOn ? Optional.of(settings.defaultServerUrl()) : Optional.empty();
     }
 }

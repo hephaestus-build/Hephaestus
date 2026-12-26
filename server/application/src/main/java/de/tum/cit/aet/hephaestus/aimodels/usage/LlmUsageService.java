@@ -2,14 +2,13 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.math.BigDecimal;
 import java.time.YearMonth;
@@ -28,10 +27,10 @@ public class LlmUsageService {
 
     private final LlmUsageEventRepository usageRepository;
     private final WorkspaceQueries workspaceQueries;
-    private final WorkspaceCommands workspaceCommands;
+    private final WorkspaceBudgets workspaceBudgets;
     private final LlmBudgetService llmBudgetService;
 
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
     private final AgentRuns runs;
 
     /** Display-only; no number it produces is ever compared against a budget. */
@@ -40,14 +39,14 @@ public class LlmUsageService {
     public LlmUsageService(
             LlmUsageEventRepository usageRepository,
             WorkspaceQueries workspaceQueries,
-            WorkspaceCommands workspaceCommands,
+            WorkspaceBudgets workspaceBudgets,
             LlmBudgetService llmBudgetService,
-            ConfigAuditPort configAudit,
+            AuditLog configAudit,
             AgentRuns runs,
             FxRateLookup fxRateLookup) {
         this.usageRepository = usageRepository;
         this.workspaceQueries = workspaceQueries;
-        this.workspaceCommands = workspaceCommands;
+        this.workspaceBudgets = workspaceBudgets;
         this.llmBudgetService = llmBudgetService;
         this.configAudit = configAudit;
         this.runs = runs;
@@ -56,9 +55,10 @@ public class LlmUsageService {
 
     @Transactional(readOnly = true)
     public WorkspaceLlmUsageReportDTO getWorkspaceReport(Long workspaceId, YearMonth month) {
-        var workspace = workspaceQueries
-                .llmBudgets(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId.toString()));
+        if (workspaceQueries.findById(workspaceId).isEmpty()) {
+            throw new EntityNotFoundException("Workspace", workspaceId.toString());
+        }
+        var workspace = workspaceBudgets.read(workspaceId);
         LlmBudgetService.MonthWindow window = LlmBudgetService.MonthWindow.of(month);
 
         List<LlmUsageByJobTypeDTO> byJobType =
@@ -85,40 +85,49 @@ public class LlmUsageService {
                         row.getEvents()))
                 .toList();
 
-        // One read, so a call that ends meanwhile is either confirmed or bounded, never both. The caps compare
-        // confirmed spend plus the bounds; the report shows the bounds apart from the confirmed spend.
-        LlmUsageEventRepository.MonthSpend spend =
-                usageRepository.aggregateSpend(workspaceId, window.from(), window.to());
-        BigDecimal pricedTotal = spend.getInstanceConfirmedUsd();
-        BigDecimal ownProviderTotal = spend.getOwnProviderConfirmedUsd();
-        BigDecimal instanceCapSpend = pricedTotal.add(spend.getInstanceUpperBoundUsd());
-        BigDecimal ownProviderCapSpend = ownProviderTotal.add(spend.getOwnProviderUpperBoundUsd());
-        BigDecimal instanceBudget = workspace.instanceBudgetUsd();
-        BigDecimal ownProviderBudget = workspace.ownProviderBudgetUsd();
+        var current = isCurrentMonth(month);
+        var history = current ? null : usageRepository.aggregateSpend(workspaceId, window.from(), window.to());
+        var shared = workspace.instance();
+        var own = workspace.own();
+        BigDecimal pricedTotal = history == null ? shared.confirmedUsd() : history.getInstanceConfirmedUsd();
+        BigDecimal ownProviderTotal = history == null ? own.confirmedUsd() : history.getOwnProviderConfirmedUsd();
+        var sharedBound = history == null ? shared.upperBoundUsd() : history.getInstanceUpperBoundUsd();
+        var ownBound = history == null ? own.upperBoundUsd() : history.getOwnProviderUpperBoundUsd();
+        BigDecimal instanceCapSpend = pricedTotal.add(sharedBound);
+        BigDecimal ownProviderCapSpend = ownProviderTotal.add(ownBound);
+        BigDecimal instanceBudget = shared.monthlyUsd();
+        BigDecimal ownProviderBudget = own.monthlyUsd();
         long unpricedRuns = usageRepository.countUnpricedRuns(workspaceId, window.from(), window.to());
         LlmBudgetVerdict instanceVerdict = LlmBudgetService.verdictFor(
                 instanceCapSpend,
-                usageRepository.existsUnpricedInstanceFunded(workspaceId, window.from(), window.to()),
+                current
+                        ? shared.unknown()
+                        : usageRepository.existsUnpricedInstanceFunded(workspaceId, window.from(), window.to()),
                 instanceBudget);
         LlmBudgetVerdict ownProviderVerdict = LlmBudgetService.verdictFor(
                 ownProviderCapSpend,
-                usageRepository.existsUnpricedWorkspaceFunded(workspaceId, window.from(), window.to()),
+                current
+                        ? own.unknown()
+                        : usageRepository.existsUnpricedWorkspaceFunded(workspaceId, window.from(), window.to()),
                 ownProviderBudget);
         LlmBudgetDecision decision = livePauseDecision(workspaceId, month);
         boolean ownProviderInUse = ownProviderInUse(
                 month,
                 usageRepository.isOwnProviderConnected(workspaceId),
-                usageRepository.existsWorkspaceFunded(workspaceId, window.from(), window.to()));
+                (current && (own.spent().signum() > 0 || own.unknown() || own.unmeasuredCalls() > 0))
+                        || usageRepository.existsWorkspaceFunded(workspaceId, window.from(), window.to()));
         return new WorkspaceLlmUsageReportDTO(
                 month.toString(),
                 instanceBudget,
                 ownProviderBudget,
-                LlmBudgetChoice.of(instanceBudget, workspace.instanceUnlimitedOrigin()),
-                LlmBudgetChoice.of(ownProviderBudget, workspace.ownProviderUnlimitedOrigin()),
+                LlmBudgetChoice.of(instanceBudget, shared.unlimitedOrigin()),
+                LlmBudgetChoice.of(ownProviderBudget, own.unlimitedOrigin()),
                 pricedTotal,
                 ownProviderTotal,
-                new LlmUnmeasuredUsageDTO(spend.getInstanceCalls(), spend.getInstanceUpperBoundUsd()),
-                new LlmUnmeasuredUsageDTO(spend.getOwnProviderCalls(), spend.getOwnProviderUpperBoundUsd()),
+                new LlmUnmeasuredUsageDTO(
+                        history == null ? shared.unmeasuredCalls() : history.getInstanceCalls(), sharedBound),
+                new LlmUnmeasuredUsageDTO(
+                        history == null ? own.unmeasuredCalls() : history.getOwnProviderCalls(), ownBound),
                 ownProviderInUse,
                 unpricedRuns,
                 instanceVerdict,
@@ -136,7 +145,7 @@ public class LlmUsageService {
      */
     @Transactional
     public void updateOwnProviderBudget(Long workspaceId, @Nullable BigDecimal monthlyBudgetUsd) {
-        var change = workspaceCommands.updateOwnProviderLlmBudget(workspaceId, monthlyBudgetUsd);
+        var change = workspaceBudgets.chooseOwn(workspaceId, monthlyBudgetUsd);
         configAudit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_OWN_PROVIDER_LLM_BUDGET,
                 workspaceId,

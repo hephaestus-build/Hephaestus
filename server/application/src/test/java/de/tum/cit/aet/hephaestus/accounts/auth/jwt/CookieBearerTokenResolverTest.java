@@ -10,7 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-/** Verifies the cookie-first precedence contract from ADR 0017. */
+/** Verifies the cookie-first precedence contract from ADR 0187, decision 5. */
 class CookieBearerTokenResolverTest extends BaseUnitTest {
 
     private static final String COOKIE_NAME = AuthProperties.DEFAULT_COOKIE_NAME;

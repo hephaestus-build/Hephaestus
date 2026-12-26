@@ -19,21 +19,20 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
@@ -105,7 +104,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 7L;
     private static final String SERVER_URL = "https://outline.example.test";
-    private static final Grant REF = new Grant(
+    private static final DocumentGrant REF = new DocumentGrant(
             WORKSPACE, "team-1", SERVER_URL, new ConnectionFencingToken(CONNECTION, IntegrationKind.OUTLINE, 3L, 7L));
     private static final String COLLECTION_ID = "col-1";
     private static final String COLLECTION_ID_B = "col-2";
@@ -342,7 +341,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private void connected(ConnectionFencingToken token) {
-        workspaces.connect(OutlineClientFixture.connection(new Grant(WORKSPACE, "team-1", SERVER_URL, token)), "token");
+        workspaces.connect(
+                OutlineClientFixture.connection(new DocumentGrant(WORKSPACE, "team-1", SERVER_URL, token)), "token");
     }
 
     private static ConnectionFencingToken generations(long lifecycle, long credential) {
@@ -352,7 +352,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
         var scheduler = new OutlineDocumentSyncScheduler(
-                mock(ConnectionQueries.class),
                 new OutlineConnectionResolver(
                         workspaces.query(),
                         workspaces,
@@ -1142,7 +1141,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(newer.getBodyMarkdown()).isNull();
         assertThat(collection.getState()).isEqualTo(MirrorState.DELETED);
         assertThat(collection.getLastSyncError()).contains("deleted in Outline");
-        verify(inbox).endByHeader(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventHeaders.COLLECTION, COLLECTION_ID);
+        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventResources.collection(COLLECTION_ID));
     }
 
     @Test
@@ -1190,7 +1189,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         assertThat(row.getBodyMarkdown()).isNull();
         assertThat(row.getOutlineUpdatedAt()).isEqualTo(T2);
-        verify(inbox).endByHeader(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventHeaders.DOCUMENT, "doc-1");
+        verify(inbox).endAbout(WORKSPACE, IntegrationKind.OUTLINE, OutlineEventResources.document("doc-1"));
         verifyNoInteractions(outlineApiClient);
     }
 

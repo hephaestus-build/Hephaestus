@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -30,30 +28,24 @@ public class WorkspaceService {
 
     // Core repositories
     private final WorkspaceRepository workspaceRepository;
-    private final RepositoryToMonitorRepository repositoryToMonitorRepository;
 
     // Services
     private final WorkspaceSlugService workspaceSlugService;
     private final WorkspaceSettingsService workspaceSettingsService;
     private final MembershipService workspaceMembershipService;
     private final ApplicationEventPublisher events;
-    private final NewWorkspaceBudgets newWorkspaceBudgets;
 
     public WorkspaceService(
             WorkspaceRepository workspaceRepository,
-            RepositoryToMonitorRepository repositoryToMonitorRepository,
             WorkspaceSlugService workspaceSlugService,
             WorkspaceSettingsService workspaceSettingsService,
             MembershipService workspaceMembershipService,
-            ApplicationEventPublisher events,
-            NewWorkspaceBudgets newWorkspaceBudgets) {
+            ApplicationEventPublisher events) {
         this.workspaceRepository = workspaceRepository;
-        this.repositoryToMonitorRepository = repositoryToMonitorRepository;
         this.workspaceSlugService = workspaceSlugService;
         this.workspaceSettingsService = workspaceSettingsService;
         this.workspaceMembershipService = workspaceMembershipService;
         this.events = events;
-        this.newWorkspaceBudgets = newWorkspaceBudgets;
     }
 
     public Optional<Workspace> getWorkspaceBySlug(String slug) {
@@ -72,10 +64,10 @@ public class WorkspaceService {
     }
 
     /**
-     * The workspace of a provider's installation. It has no owner if no person can be named for the installation.
+     * An installation without a person can start a workspace without an owner.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Workspace createForInstallation(
+    public Workspace createForAccount(
             String slug,
             String displayName,
             String accountLogin,
@@ -104,8 +96,7 @@ public class WorkspaceService {
             throw new WorkspaceSlugConflictException(slug);
         }
 
-        Workspace workspace =
-                Workspace.create(slug, displayName, accountLogin, accountType, newWorkspaceBudgets.sharedModelBudget());
+        Workspace workspace = Workspace.create(slug, displayName, accountLogin, accountType);
 
         try {
             Workspace saved = workspaceRepository.saveAndFlush(workspace);
@@ -126,31 +117,6 @@ public class WorkspaceService {
         }
     }
 
-    /**
-     * The workspace of a confirmed source, with its owner and the repositories to follow. It joins the transaction of the
-     * caller, so a source that cannot connect also undoes all of them.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Workspace createWithSource(
-            String slug, String displayName, FirstSource.Confirmed source, long ownerAccount) {
-        Workspace workspace = createWorkspaceInTransaction(
-                slug, displayName, source.account(), source.accountType(), () -> ownerAccount);
-        RepositorySelection selection = source.selection();
-        if (selection != null) {
-            workspace.setRepositorySelection(selection);
-        }
-        workspaceRepository.save(workspace);
-        for (FirstSource.Repository repository : source.repositories()) {
-            RepositoryToMonitor monitor = new RepositoryToMonitor();
-            monitor.setNameWithOwner(repository.nameWithOwner());
-            monitor.setNativeId(repository.nativeId());
-            monitor.setWorkspace(workspace);
-            repositoryToMonitorRepository.save(monitor);
-            workspace.getRepositoriesToMonitor().add(monitor);
-        }
-        return workspace;
-    }
-
     private long ownerAccount(@Nullable Long ownerUserId) {
         if (ownerUserId == null) {
             throw new IllegalStateException("We could not create this workspace because your account has no connected"
@@ -158,22 +124,6 @@ public class WorkspaceService {
                     + " again.");
         }
         return workspaceMembershipService.accountIdForUser(ownerUserId);
-    }
-
-    @Transactional
-    public Workspace updateAccountLogin(Long workspaceId, String accountLogin) {
-        Workspace workspace = workspaceRepository
-                .findById(workspaceId)
-                .orElseThrow(() -> new InvalidInputException("We could not find that workspace. It may have been"
-                        + " deleted. Reload the page to see what is"
-                        + " current."));
-
-        if (!Objects.equals(workspace.getAccountLogin(), accountLogin)) {
-            workspace.setAccountLogin(accountLogin);
-            workspace = workspaceRepository.save(workspace);
-        }
-
-        return workspace;
     }
 
     public Workspace updatePublicActivity(WorkspaceContext workspaceContext, PublicActivityChoice choice) {

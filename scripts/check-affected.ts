@@ -81,7 +81,7 @@ const serverInputsOfTheWebapp = [
 	/^server\/application\/src\/main\/resources\/practices\/guidance\//u,
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
 	/^server\/application\/src\/test\/resources\/agent\/internal-feedback-terms\.json$/u,
-	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/PracticeGuidanceRules\.java$/u,
+	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/version\/PracticeGuidanceRules\.java$/u,
 ];
 
 // The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
@@ -274,7 +274,13 @@ export function pathFilters(workflow: string): Record<string, string[]> {
 					return Object.fromEntries(
 						Object.entries(filters)
 							.filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]))
-							.map(([name, globs]) => [name, globs.map(String)]),
+							// A record names the kinds of change that its glob selects.
+							.map(([name, globs]) => [
+								name,
+								globs
+									.flatMap((glob) => (isRecord(glob) ? Object.values(glob) : [glob]))
+									.map(String),
+							]),
 					);
 				}
 			}

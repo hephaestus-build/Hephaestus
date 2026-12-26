@@ -16,8 +16,8 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -41,7 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Mock
-    private SlackConnections workspaceResolver;
+    private MessageTeams teams;
 
     @Mock
     private SlackConversationIdentityResolver identityResolver;
@@ -75,7 +75,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = new SlackAppHomeService(
-                workspaceResolver,
+                teams,
                 identityResolver,
                 participantConsentRepository,
                 monitoredChannelRepository,
@@ -124,6 +124,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
         assertThat(rendered).contains("Enabled for you"); // conversation-status anchor
         assertThat(rendered)
                 .contains(
+                        "Hephaestus gets to know you and helps you grow.",
                         "In the Messages tab, ask about your team's practices and ways of working.",
                         "Ask in the app about your own work and feedback.",
                         "In Slack, Hephaestus replies in direct messages.",
@@ -185,7 +186,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotPublishInvitationWhenMemberReadinessFails() {
-        when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
         linked();
         when(conversationAdmission.refusal(7L, 314L)).thenThrow(new IllegalStateException("Admission unavailable"));
 
@@ -252,7 +253,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void onHomeOpened_unknownTeam_doesNotPublish() {
-        when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.empty());
+        when(teams.findWorkspaceId("T1")).thenReturn(Optional.empty());
 
         service.onHomeOpened("T1", "U1");
 
@@ -261,7 +262,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void onHomeOpened_linkedMember_publishesHomeView() {
-        when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
+        when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
         linked();
 
         service.onHomeOpened("T1", "U1");
@@ -281,7 +282,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
         service.onHomeOpened("", "U1");
         service.onHomeOpened("T1", "");
 
-        verifyNoInteractions(workspaceResolver, messageService);
+        verifyNoInteractions(teams, messageService);
     }
 
     private void linked() {

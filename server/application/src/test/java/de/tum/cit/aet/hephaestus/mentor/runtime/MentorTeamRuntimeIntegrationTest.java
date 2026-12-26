@@ -10,8 +10,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.MentorModelProxy;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
@@ -22,11 +30,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewPrompt;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,6 +51,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -114,6 +126,18 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext context;
 
+    @Autowired
+    private LlmBudgetService budgets;
+
+    @Autowired
+    private LlmUsageRecorder usage;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -136,6 +160,12 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() - interval '1 second'");
         if (state.equals("LEASED")) lease(attempt, "now() + interval '1 minute'", 1);
 
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+        assertThat(lines(review)).isEmpty();
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
+        assertThat(listed()).contains(team);
         assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
 
         assertThat(row("mentor_request", review.request()))
@@ -446,10 +476,74 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 2)))
                 .as("another epoch")
                 .isFalse();
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 1)))
+                .as("a suspended workspace")
+                .isFalse();
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
         owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
         assertThat(tx.<Boolean>execute(status -> callSources.holdForCall(attempt, 1)))
                 .as("a lapsed lease")
                 .isFalse();
+    }
+
+    /**
+     * The call holds its budget and has not written its row when the purge starts. The purge must wait before it locks
+     * the workspace against the row's foreign key. Else each waits for the other.
+     */
+    @Test
+    void shouldLetAPurgeWaitUntilTheCallsRowCommits() throws Exception {
+        WorkspaceTestFixtures.chooseTestBudgets(owner, workspace);
+        var review = request(team, "now() + interval '1 hour'");
+        UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
+        lease(attempt, "now() + interval '1 minute'", 1);
+        String slug = workspaces.findById(workspace).orElseThrow().getWorkspaceSlug();
+        var opened = new AtomicReference<UUID>();
+        var call = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> {
+                    assertThat(callSources.holdForCall(attempt, 1)).isTrue();
+                    assertThat(budgets.hold(
+                                    workspace,
+                                    UsageSourceType.MENTOR_ATTEMPT,
+                                    UsageFundingSource.INSTANCE,
+                                    UsagePricingState.NO_CHARGE,
+                                    BigDecimal.ZERO))
+                            .isEqualTo(LlmBudgetHold.FITS);
+                },
+                () -> opened.set(usage.open(freeCall(attempt, review))));
+
+        var purge = CompletableFuture.runAsync(() -> lifecycle.purgeWorkspace(slug));
+        call.commitAfter(purge, () -> assertThat(purge).isNotDone());
+
+        purge.get(20, TimeUnit.SECONDS);
+        assertThat(opened.get()).isNotNull();
+        assertThat(owner.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspace))
+                .isEqualTo("PURGED");
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM llm_budget WHERE workspace_id = ?", Long.class, workspace))
+                .isZero();
+    }
+
+    private LlmUsageRecorder.OpenCall freeCall(UUID attempt, Review review) {
+        return new LlmUsageRecorder.OpenCall(
+                workspace,
+                null,
+                null,
+                UsageSourceType.MENTOR_ATTEMPT.name(),
+                UsageSourceType.MENTOR_ATTEMPT,
+                attempt,
+                1,
+                review.review(),
+                ModelKind.CHAT,
+                null,
+                "free-model",
+                new LlmPriceSnapshot(
+                        UsageFundingSource.INSTANCE, UsagePricingState.NO_CHARGE, null, null, null, null, null, null),
+                BigDecimal.ZERO,
+                null,
+                Instant.now().plusSeconds(600));
     }
 
     /** A team holds at most two leases, and background work at most one of them, as a person does. */
@@ -723,6 +817,21 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(listed()).doesNotContain(team).contains(waiting);
     }
 
+    @Test
+    void shouldListTheNextTeamWhileTheFirstWorkspaceIsPaused() {
+        var next = team(workspace());
+        var after = new ReviewScope.Team(workspace, new UUID(0, 0));
+        String deadline = "now() + interval '1 hour'";
+        attempt(request(team, deadline), WorkClass.BACKGROUND, deadline);
+        attempt(question(next, deadline), WorkClass.INTERACTIVE, deadline);
+
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        assertThat(attempts.teams(after, 1)).containsExactly(next);
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspace);
+        assertThat(attempts.teams(after, 1)).containsExactly(team);
+    }
+
     private List<ReviewScope.Team> listed() {
         var all = new ArrayList<ReviewScope.Team>();
         ReviewScope.@Nullable Team after = null;
@@ -805,13 +914,15 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         // A review's audience never changes after insert, so it is written as the review is.
         owner.update(
                 """
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,
+                INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,
                     audience, audience_team_id, feedback_producer)
-                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', ?, ?, ?)
+                VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', ?, ?, ?)
                 """,
                 review,
                 in,
                 item,
+                item,
+                in,
                 of == null ? "PERSONAL" : "TEAM",
                 of == null ? null : of.teamId(),
                 of == null ? null : "TEAM");

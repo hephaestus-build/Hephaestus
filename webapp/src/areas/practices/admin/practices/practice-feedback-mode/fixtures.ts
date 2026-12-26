@@ -1,15 +1,15 @@
 import type {
 	FeedbackModeAssignment,
 	FeedbackModeRollup,
+	FeedbackSettings,
 	Practice,
 	PracticeDefinition,
 	PracticeGroup,
-	PracticeReviewSettings,
 	PracticeSettings,
 } from "@/api/types.gen";
 import {
+	feedbackSettings,
 	practiceSettings,
-	reviewSettings,
 } from "@/areas/practices/admin/practices/review/fixtures";
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { mockPullRequestReviewedBy, mockPullRequestReviewFields } from "@/mocks/fixtures/practice";
@@ -34,7 +34,7 @@ export interface GroupSpec {
 
 export interface FeedbackModeFixture {
 	practiceSettings: PracticeSettings;
-	reviewSettings: PracticeReviewSettings;
+	feedbackSettings: FeedbackSettings;
 	rollup: FeedbackModeRollup;
 	groups: PracticeGroup[];
 	practices: Practice[];
@@ -93,6 +93,7 @@ function practiceOf(spec: PracticeSpec, slug: string, groupSlug: string | null, 
 	};
 	return {
 		id: String(position + 1),
+		etag: `"${slug}"`,
 		slug,
 		kind: spec.kind ?? "scm.pull_request",
 		state: "ACTIVE" as const,
@@ -144,6 +145,7 @@ export function buildFeedbackModeFixture({
 		const groupCopyInEffect = workCopy && (group.override ? (group.workCopy ?? true) : true);
 		if (group.slug !== null) {
 			practiceGroups.push({
+				etag: `"${group.slug}"`,
 				id: `group-${practiceGroups.length + 1}`,
 				slug: group.slug,
 				name: group.name ?? group.slug,
@@ -200,7 +202,7 @@ export function buildFeedbackModeFixture({
 			defaultFeedbackModeOverride: workspaceDefault ?? null,
 			workCopyEnabled: workCopy,
 		}),
-		reviewSettings: reviewSettings(),
+		feedbackSettings: feedbackSettings(),
 		rollup: {
 			off: counts.OFF,
 			onRequest: counts.ON_REQUEST,

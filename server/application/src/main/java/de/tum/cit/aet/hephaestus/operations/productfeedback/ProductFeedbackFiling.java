@@ -10,7 +10,6 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -19,7 +18,8 @@ import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One report's way to GitHub: its state, route and reason, the draft, the frozen destination and the issue it became.
+ * One report's way to GitHub: its state, route and reason, the draft and the frozen destination. {@link ReportIssues} knows
+ * the issues that the report became.
  * Sweepers claim rows with a lease; every write checks the attempt it was claimed under, so a stale server's result is
  * dropped. The row is deleted with its report.
  */
@@ -110,35 +110,6 @@ public class ProductFeedbackFiling {
     @Column(name = "issue_text", columnDefinition = "text")
     private @Nullable String issueText;
 
-    /** The private issue a promotion closed. It keeps its text, so erasure must still reach it. */
-    @Column(name = "predecessor_repository", length = 200)
-    private @Nullable String predecessorRepository;
-
-    @Column(name = "predecessor_repository_id")
-    private @Nullable Long predecessorRepositoryId;
-
-    @Column(name = "predecessor_installation_id")
-    private @Nullable Long predecessorInstallationId;
-
-    @Column(name = "predecessor_issue_number")
-    private @Nullable Long predecessorIssueNumber;
-
-    @Column(name = "predecessor_issue_node_id", length = 100)
-    private @Nullable String predecessorIssueNodeId;
-
-    /** The public repository a promotion writes to, frozen before its first write so a retry reconciles there. */
-    @Column(name = "promotion_repository", length = 200)
-    private @Nullable String promotionRepository;
-
-    @Column(name = "promotion_repository_id")
-    private @Nullable Long promotionRepositoryId;
-
-    @Column(name = "promotion_installation_id")
-    private @Nullable Long promotionInstallationId;
-
-    @Column(name = "promotion_repository_node_id", length = 100)
-    private @Nullable String promotionRepositoryNodeId;
-
     /** The page route as it may reach the model and an issue, redacted; null when there is none or the report is latched. */
     @Column(name = "page_route", length = 500)
     private @Nullable String pageRoute;
@@ -187,15 +158,6 @@ public class ProductFeedbackFiling {
     @Column(name = "first_attempt_at")
     private @Nullable Instant firstAttemptAt;
 
-    @Column(name = "issue_number")
-    private @Nullable Long issueNumber;
-
-    @Column(name = "issue_node_id", length = 100)
-    private @Nullable String issueNodeId;
-
-    @Column(name = "issue_url", length = 300)
-    private @Nullable String issueUrl;
-
     @Column(name = "issue_open")
     private @Nullable Boolean issueOpen;
 
@@ -225,28 +187,26 @@ public class ProductFeedbackFiling {
         this.updatedAt = now;
     }
 
-    /** Call it before the row takes on the public issue: the private locator would be gone after that. */
-    void keepPredecessor() {
-        predecessorRepository = repository;
-        predecessorRepositoryId = repositoryId;
-        predecessorInstallationId = installationId;
-        predecessorIssueNumber = issueNumber;
-        predecessorIssueNodeId = issueNodeId;
+    /** Records that the report's issue is in this private repository, so the report no longer allows a public one. */
+    void keepPrivateAt(IssuePlace place) {
+        route = FilingRoute.PRIVATE;
+        reason = FilingReason.OPTED_OUT;
+        allowPublic = false;
+        moveTo(place);
     }
 
-    /** The marker of the public issue that a promotion of the current private issue creates. */
-    UUID promotionMarker() {
-        return IssueRenderer.promotionMarker(feedbackId, Objects.requireNonNull(issueNodeId));
+    /** The repository that now has the report's issue. */
+    void moveTo(IssuePlace place) {
+        repository = place.repository();
+        repositoryId = place.repositoryId();
+        repositoryNodeId = place.repositoryNodeId();
+        installationId = place.installationId();
     }
 
-    /**
-     * The marker that the current issue carries. Only a promotion keeps a predecessor, and it keeps the issue that it
-     * published from, so with one the current issue is that publication, also after a move to private.
-     */
-    UUID issueMarker() {
-        return predecessorIssueNodeId == null
-                ? feedbackId
-                : IssueRenderer.promotionMarker(feedbackId, predecessorIssueNodeId);
+    /** The {@code /publish} command got its answer or is taken back. */
+    void endPublishRequest() {
+        publishRequestedBy = null;
+        publishRequestedAt = null;
     }
 
     /** The only way a state changes. An event the lifecycle does not allow from here throws and changes nothing. */

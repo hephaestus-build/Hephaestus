@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -31,7 +30,7 @@ public class ReviewJobEventListener {
     public void onReviewRequested(ReviewRequested event) {
         var review = reviews.find(event.workspaceId(), event.reviewId())
                 .orElseThrow(() -> new IllegalStateException("The requested review is unavailable"));
-        if (review.kind() == ReviewKind.ITEM) {
+        if (review.kind().checksOneItem()) {
             var selected = assignments.executable(
                     review.workspaceId(), review.id(), review.item().itemId());
             if (selected.isEmpty()) {

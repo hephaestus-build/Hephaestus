@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.time.Duration;
 import java.time.Instant;
@@ -310,9 +310,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback.getId()))
                 .isEqualTo("DELIVERED");
         assertThat(jdbc.queryForObject(
-                        "SELECT person_account_id FROM feedback_basis WHERE feedback_id=?",
-                        Long.class,
-                        feedback.getId()))
+                        "SELECT person_account_id FROM text_source WHERE feedback_id=?", Long.class, feedback.getId()))
                 .isEqualTo(targetId);
         assertThat(jdbc.queryForObject("SELECT external_ref FROM feedback_copy WHERE id=?", String.class, copyId))
                 .isEqualTo("retained-copy");

@@ -25,4 +25,3 @@ Work SourceCapture x1
 Work SourceCaptureState x1
 Work SourceFingerprint x1
 Work SourceKind x1
-Work item reads x1

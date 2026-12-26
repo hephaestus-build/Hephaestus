@@ -1,6 +1,6 @@
 # debt: shrink-only
 # Provider names in mentor and conversation types, fields and columns. Keep provider details in adapters.
-field de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge$SourceKind#OUTLINE_DOCUMENT | The persisted source kind identifies an Outline document.
+field de.tum.cit.aet.hephaestus.mentor.basis.SourceKind#OUTLINE_DOCUMENT | The persisted source kind identifies an Outline document.
 field de.tum.cit.aet.hephaestus.mentor.conversation.Conversation#slackChannelId | The existing conversation locator includes the Slack channel.
 field de.tum.cit.aet.hephaestus.mentor.conversation.Conversation#slackTeamId | The existing conversation locator includes the Slack workspace.
 field de.tum.cit.aet.hephaestus.mentor.conversation.Conversation#slackUserId | The existing conversation locator includes the Slack user.

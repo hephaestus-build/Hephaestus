@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -121,6 +124,34 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                 .containsOnlyKeys(ConnectionProblemType.CREDENTIAL_REFUSED);
     }
 
+    @Test
+    void shouldReportARefusedAppOnceAndEndItWithTheNextToken() {
+        long installation = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        Connection connection = connection(IntegrationKind.GITHUB, new GitHubAppConfig(installation, null));
+        recorder.observeInstallation(installation, true);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .as("a connection that is not active reports nothing")
+                .isEmpty();
+        move(connection, ConnectionState.ACTIVE);
+
+        recorder.observeInstallation(installation, false);
+        recorder.observeInstallation(installation, true);
+        recorder.observeInstallation(installation, true);
+        assertThat(ConnectionFixtures.problemsOf(current(connection)))
+                .containsExactly(ConnectionProblemType.PROVIDER_REFUSED);
+        recorder.observeInstallation(installation, false);
+
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+        assertThat(events.of(
+                        ConnectionProblemChangedEvent.class,
+                        ConnectionProblemChangedEvent::connectionId,
+                        connection.getId()))
+                .extracting(ConnectionProblemChangedEvent::problem, ConnectionProblemChangedEvent::recovered)
+                .containsExactly(
+                        tuple(ConnectionProblemType.PROVIDER_REFUSED, false),
+                        tuple(ConnectionProblemType.PROVIDER_REFUSED, true));
+    }
+
     /** The answer to a request can arrive after a person connected again or stored another token. */
     @Test
     void shouldReportNothingAboutTheWebhooksOfAnEarlierStartOrCredential() {
@@ -154,12 +185,17 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         long workspace = connection.getWorkspaceId();
         long id = connection.getId();
 
-        recorder.reportRestoredWebhooks(id, workspace + 1000000);
+        recorder.reportRestoredAccess(connection.fencingToken(), workspace + 1000000);
         assertThat(restored(id)).isEmpty();
 
-        recorder.reportRestoredWebhooks(id, workspace);
-        assertThat(restored(id))
-                .containsExactly(new ConnectionWebhooksRestoredEvent(id, workspace, IntegrationKind.GITLAB));
+        recorder.reportRestoredAccess(connection.fencingToken(), workspace);
+        assertThat(restored(id)).singleElement().satisfies(event -> {
+            assertThat(event.workspaceId()).isEqualTo(workspace);
+            assertThat(event.kind()).isEqualTo(IntegrationKind.GITLAB);
+            assertThat(event.initial()).isFalse();
+            assertThat(event.readAfter()).isNotNull();
+            assertThat(event.generation()).isEqualTo(current(connection).getLifecycleGeneration());
+        });
     }
 
     @Test
@@ -180,9 +216,58 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(restored(id)).hasSize(1);
     }
 
-    private List<ConnectionWebhooksRestoredEvent> restored(long connectionId) {
+    @Test
+    void shouldIgnoreAnOldWebhookCheckAndAnOldTokenAfterAReconnect() {
+        var connection = active(IntegrationKind.GITLAB);
+        var replacement = new ConnectionCredentialsReplacedEvent(
+                connection.getId(),
+                connection.getWorkspaceId(),
+                connection.getKind(),
+                ConnectionProblemType.CREDENTIAL_REFUSED,
+                Instant.EPOCH.plusSeconds(1));
+        var checked = Instant.now();
+        recorder.reportRestoredAccess(replacement);
+        assertThat(restored(connection.getId()))
+                .singleElement()
+                .satisfies(event -> assertThat(event.readAfter())
+                        .as("a sync between the replacement and the end of the check misses what no webhook delivered")
+                        .isAfterOrEqualTo(checked));
+        transactions.executeWithoutResult(tx -> {
+            var stored = current(connection);
+            stored.end();
+            stored.connect(Instant.EPOCH.plusSeconds(2));
+        });
+        recorder.reportRestoredAccess(connection.fencingToken(), connection.getWorkspaceId());
+        recorder.reportRestoredAccess(replacement);
+        assertThat(restored(connection.getId())).hasSize(1);
+    }
+
+    @Test
+    void shouldAnnounceThatWebhooksDeliverAgainWhenATokenWasRenewedDuringTheCheck() {
+        var connection = active(IntegrationKind.GITLAB);
+        var checked = connection.fencingToken();
+        var stored = current(connection);
+        stored.setCredentials(new BearerToken("renewed", null), converter);
+        connections.save(stored);
+        assertThat(current(connection).fencingToken()).isNotEqualTo(checked);
+
+        recorder.reportRestoredAccess(checked, connection.getWorkspaceId());
+
+        assertThat(restored(connection.getId())).hasSize(1);
+    }
+
+    @Test
+    void shouldReadOnceWhenTheProviderAcceptsTheSameTokenAgain() {
+        var connection = active(IntegrationKind.GITLAB);
+        refuse(connection);
+        for (int attempt = 0; attempt < 2; attempt++)
+            recorder.observeCredential(connection.getWorkspaceId(), connection.fencingToken(), Instant.MAX, false);
+        assertThat(restored(connection.getId())).hasSize(1);
+    }
+
+    private List<ConnectionAccessRestoredEvent> restored(long connectionId) {
         return events.of(
-                ConnectionWebhooksRestoredEvent.class, ConnectionWebhooksRestoredEvent::connectionId, connectionId);
+                ConnectionAccessRestoredEvent.class, ConnectionAccessRestoredEvent::connectionId, connectionId);
     }
 
     @Test
@@ -338,19 +423,27 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(problems.isCurrent(again)).isTrue();
     }
 
-    /** The workspace follows a suspension that is published, and a connection that ended must not pause it. */
+    /** The end of a suspension starts a sync, so a report that changes nothing must publish nothing. */
     @Test
-    void shouldPublishASuspensionOnlyWhileTheConnectionIsActive() {
+    void shouldAnnounceTheEndOfASuspensionOnceAndOnlyWhileTheConnectionIsActive() {
         Connection connection = connection();
         move(connection, ConnectionState.ACTIVE);
+        end(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
         report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
-        assertThat(suspensionsOf(connection)).hasSize(1);
+        report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+        end(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+        end(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+        assertThat(restored(connection.getId()))
+                .extracting(ConnectionAccessRestoredEvent::initial)
+                .containsExactly(true);
 
         move(connection, ConnectionState.DISCONNECTED);
         recorder.report(
                 connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        recorder.report(
+                connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, true);
 
-        assertThat(suspensionsOf(connection)).hasSize(1);
+        assertThat(restored(connection.getId())).hasSize(1);
     }
 
     @Test
@@ -371,6 +464,20 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                         .map(ConnectionProblemChangedEvent::problem))
                 .containsExactlyInAnyOrder(
                         ConnectionProblemType.WEBHOOK_UNAVAILABLE, ConnectionProblemType.CREDENTIAL_REFUSED);
+    }
+
+    /** The activation announces the access itself, and a second announcement would ask for a second sync. */
+    @Test
+    void shouldAnnounceNoAccessOfItsOwnWhenAnActivationEndsASuspension() {
+        Connection connection = connection();
+        move(connection, ConnectionState.ACTIVE);
+        report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+
+        transactions.executeWithoutResult(tx -> publisher.publishEvent(new ConnectionLifecycleEvent.Activated(
+                connection.getId(), connection.getWorkspaceId(), IntegrationKind.SLACK)));
+
+        assertThat(ConnectionFixtures.problemsOf(current(connection))).isEmpty();
+        assertThat(restored(connection.getId())).isEmpty();
     }
 
     @Test
@@ -448,13 +555,6 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(syncConnections.hasProblem(connection.getWorkspaceId(), connection.getId()))
                 .isEqualTo(problem.isPresent());
         return problem;
-    }
-
-    private List<ConnectionLifecycleEvent.SuspensionReported> suspensionsOf(Connection connection) {
-        return events.of(
-                ConnectionLifecycleEvent.SuspensionReported.class,
-                ConnectionLifecycleEvent.SuspensionReported::connectionId,
-                connection.getId());
     }
 
     private ConnectionProblemChangedEvent refuse(Connection connection) {

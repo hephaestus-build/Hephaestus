@@ -41,9 +41,8 @@ public record WorkspaceContext(
     }
 
     /**
-     * Builds a context from a {@link Workspace} plus a pre-resolved {@code installationId}
-     * (typically pulled from {@code WorkspaceSourceConnection.appInstallationId(...)} at the call
-     * site so the context record itself stays free of Spring service dependencies).
+     * Builds a context from a {@link Workspace} plus a pre-resolved {@code installationId}, so that the context record
+     * itself stays free of Spring service dependencies.
      */
     public static WorkspaceContext fromWorkspace(
             Workspace workspace, @Nullable Set<WorkspaceRole> roles, @Nullable Long installationId) {

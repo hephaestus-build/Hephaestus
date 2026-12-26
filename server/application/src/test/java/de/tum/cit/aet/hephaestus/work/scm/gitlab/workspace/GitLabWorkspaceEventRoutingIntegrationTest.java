@@ -18,7 +18,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRows;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRows;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -37,10 +37,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
@@ -68,6 +67,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -118,6 +118,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnect
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
@@ -130,22 +131,20 @@ import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionHealth;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobProgressDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.net.URI;
 import java.time.Duration;
@@ -225,8 +224,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private static final String HOOK_MERGE_COMMIT = "b186370e62e2ae348df64fb187c13aff4008457b";
     private static final Instant MERGED_AT = Instant.parse("2026-01-31T18:04:07Z");
     private static final int CLOSED_ISSUE_IID = 5;
-    private static final List<String> PROOF_HEADERS =
-            List.of(ProviderEvent.ROUTE_REGISTRATION, ProviderEvent.ROUTE_HOOK, ProviderEvent.ROUTE_LIFECYCLE);
 
     @DynamicPropertySource
     static void natsProperties(DynamicPropertyRegistry registry) {
@@ -710,9 +707,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         stopClaimers();
         deliver(connected, fixture("gitlab/issue.open.json"), "legacy");
         long event = storedEvent(connected, fixture("gitlab/issue.open.json"), "legacy");
-        for (String header : PROOF_HEADERS) {
-            eventJdbc.update("UPDATE provider_event SET headers = headers - ?::text WHERE id = ?", header, event);
-        }
+        eventJdbc.update("UPDATE provider_event SET sender = NULL WHERE id = ?", event);
 
         startClaimers();
         awaitAcknowledged();
@@ -726,52 +721,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         deliver(connected, fixture("gitlab/issue.open.json"), "issue");
         deliver(connected, fixture("gitlab/note.issue.create.json"), "note");
         assertIssueAndNotePersistedOnce();
-    }
-
-    @Test
-    void shouldHoldAnEventThatAServerOfAnEarlierVersionStoresAfterTheUpgrade() throws Exception {
-        Workspace connected = connectGroup();
-        awaitMonitoringIdle();
-        JsonNode payload = fixture("gitlab/issue.open.json");
-
-        // That server names the route of the connection, with the path of the group, but no registration.
-        eventStore.store(List.of(new InboxArrivals.Arrival(
-                connected.getId(),
-                IntegrationKind.GITLAB,
-                subjectKeyDeriver.deriveConnectionSubject(connectionId(connected), payload),
-                dedupKey(connected, payload, "late"),
-                false,
-                Map.of(
-                        ProviderEvent.ROUTE_WORKSPACE,
-                        Long.toString(connected.getId()),
-                        ProviderEvent.ROUTE_ORIGIN,
-                        SERVER_URL,
-                        ProviderEvent.ROUTE_GROUP_ID,
-                        Long.toString(GROUP_ID),
-                        "Hephaestus-Route-Group-Path",
-                        GROUP),
-                bytes(payload))));
-
-        awaitAcknowledged();
-        assertHeldWithoutProof(storedEvent(connected, payload, "late"));
-    }
-
-    @Test
-    void shouldEndAnEventWithAMalformedProofWithoutHoldingIt() throws Exception {
-        Workspace connected = connectGroup();
-        awaitMonitoringIdle();
-        stopClaimers();
-        deliver(connected, fixture("gitlab/issue.open.json"), "malformed");
-        long event = storedEvent(connected, fixture("gitlab/issue.open.json"), "malformed");
-        eventJdbc.update(
-                "UPDATE provider_event SET headers = headers || jsonb_build_object(?::text, 'other') WHERE id = ?",
-                ProviderEvent.ROUTE_REGISTRATION,
-                event);
-
-        startClaimers();
-
-        awaitAcknowledged();
-        assertEndedUnhandled(event);
     }
 
     @Test
@@ -1800,9 +1749,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .findByWorkspaceIdAndNameWithOwner(workspaceId, REPOSITORY)
                 .orElseThrow()
                 .getId();
-        Workspace selecting = workspaceRepository.findById(workspaceId).orElseThrow();
-        selecting.getReviewSettings().setReviewScopeRepositories(ReviewScopeMode.SELECTED);
-        workspaceRepository.save(selecting);
+        ReviewSettingsFixtures.select(workspaceId, ReviewScopeMode.SELECTED, ReviewScopeMode.ALL);
         practiceReviewRepositoryTargetRepository.save(new ReviewScopeRepository(workspaceId, original, List.of()));
         String renamed = GROUP + "/renamed-repository";
         doReturn(Optional.of(reported(projectId, renamed)))
@@ -2472,11 +2419,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(eventJdbc.queryForMap("SELECT state, error_class FROM provider_event WHERE id = ?", event))
                 .containsEntry("state", "DEAD")
                 .containsEntry("error_class", UnprovenDeliveryException.class.getName());
-        for (String header : PROOF_HEADERS) {
-            assertThat(eventJdbc.queryForObject(
-                            "SELECT headers ->> ?::text FROM provider_event WHERE id = ?", String.class, header, event))
-                    .isNull();
-        }
+        assertThat(eventJdbc.queryForObject(
+                        "SELECT sender IS NULL FROM provider_event WHERE id = ?", Boolean.class, event))
+                .isTrue();
         assertThat(issueRepository.findAll()).noneMatch(issue -> NATIVE_ISSUE_ID.equals(issue.getNativeId()));
     }
 

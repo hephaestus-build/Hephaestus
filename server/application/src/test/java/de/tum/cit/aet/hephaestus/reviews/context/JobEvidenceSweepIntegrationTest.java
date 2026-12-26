@@ -66,6 +66,8 @@ class JobEvidenceSweepIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRemoveEveryFolderThatNoRunningAttemptReadsWhenTheServerStarts() throws IOException {
         var sweep = new Folders();
+        // A sweep must never reach jobs in another test JVM's database.
+        assertThat(layout.root()).startsWith(Path.of(System.getProperty("java.io.tmpdir")));
 
         maintenance.cleanAfterRestart();
 

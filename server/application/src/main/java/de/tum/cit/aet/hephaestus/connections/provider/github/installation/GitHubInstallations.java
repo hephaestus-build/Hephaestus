@@ -8,11 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -49,7 +48,7 @@ public class GitHubInstallations {
     private final GitProviderRegistry providers;
     private final Removals removals;
     private final PersonDataCopyFence copies;
-    private final WorkspaceClosing closing;
+    private final AccountWorkspaces accountWorkspaces;
     private final StoredConnectionQuery connections;
     private final OpenConnectAttempts attempts;
     private final WorkspaceSummaryQuery workspaces;
@@ -62,7 +61,7 @@ public class GitHubInstallations {
             GitProviderRegistry providers,
             Removals removals,
             PersonDataCopyFence copies,
-            WorkspaceClosing closing,
+            AccountWorkspaces accountWorkspaces,
             StoredConnectionQuery connections,
             OpenConnectAttempts attempts,
             WorkspaceSummaryQuery workspaces,
@@ -73,7 +72,7 @@ public class GitHubInstallations {
         this.providers = providers;
         this.removals = removals;
         this.copies = copies;
-        this.closing = closing;
+        this.accountWorkspaces = accountWorkspaces;
         this.connections = connections;
         this.attempts = attempts;
         this.workspaces = workspaces;
@@ -96,10 +95,10 @@ public class GitHubInstallations {
      * GitHub in its workspace, or an instance admin approves its new one.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean needsPerson(@Nullable Long accountId, AccountType kind) {
+    public boolean needsPerson(@Nullable Long accountId, GitHubAccountType kind) {
         if (isDisconnected(accountId, kind)) return true;
         if (!requiresApproval()) return false;
-        return kind != AccountType.USER
+        return kind != GitHubAccountType.USER
                 || accountId == null
                 || joined(accountId, workspaces::findStateForUpdate).isEmpty();
     }
@@ -124,7 +123,7 @@ public class GitHubInstallations {
      * @return whether Hephaestus may record the account
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean hold(long installationId, @Nullable Long accountId, AccountType kind) {
+    public boolean hold(long installationId, @Nullable Long accountId, GitHubAccountType kind) {
         boolean admitted = admitAccount(accountId, kind);
         requests.lock(installationId);
         return admitted && accountId != null;
@@ -142,7 +141,7 @@ public class GitHubInstallations {
 
     /** Records the workspace of an installation, so that it is known after a disconnect. The caller holds both. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordBound(long installationId, @Nullable Long accountId, AccountType kind, long workspaceId) {
+    public void recordBound(long installationId, @Nullable Long accountId, GitHubAccountType kind, long workspaceId) {
         requests.recordBound(installationId, Objects.requireNonNull(accountId), kind.name(), workspaceId);
     }
 
@@ -153,17 +152,17 @@ public class GitHubInstallations {
      * deletes does not count either: its deletion ends the connection, and nobody can connect it again.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean belongsToDisconnectedWorkspace(@Nullable Long accountId, AccountType kind) {
+    public boolean belongsToDisconnectedWorkspace(@Nullable Long accountId, GitHubAccountType kind) {
         return isDisconnected(accountId, kind);
     }
 
-    private boolean isDisconnected(@Nullable Long accountId, AccountType kind) {
+    private boolean isDisconnected(@Nullable Long accountId, GitHubAccountType kind) {
         if (accountId == null) return false;
         return requests.findBoundByAccount(accountId, kind, Limit.of(1)).stream()
                 .anyMatch(latest -> {
                     long workspaceId = Objects.requireNonNull(latest.getWorkspaceId());
-                    return !closing.isClosed(workspaceId)
-                            && !closing.isBeingDeleted(workspaceId)
+                    return !isClosed(workspaceId)
+                            && !isBeingDeleted(workspaceId)
                             && waits(workspaceId, latest.getInstallationId());
                 });
     }
@@ -194,17 +193,17 @@ public class GitHubInstallations {
         boolean joins = state.apply(workspaceId)
                         .filter(workspace -> !WorkspaceStatus.PURGED.name().equals(workspace.status()))
                         .isPresent()
-                && !closing.isBeingDeleted(workspaceId)
+                && !isBeingDeleted(workspaceId)
                 && onlyAccount(workspaceId).isPresent()
                 && !hasLeft(workspaceId, accountId)
-                && (closing.isClosed(workspaceId) || !waits(workspaceId, earlier.getInstallationId()));
+                && (isClosed(workspaceId) || !waits(workspaceId, earlier.getInstallationId()));
         return joins ? Optional.of(workspaceId) : Optional.empty();
     }
 
     /** Reopens the workspace if an uninstall closed it. The caller holds it and binds an installation to it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void reopen(long workspaceId) {
-        closing.reopen(workspaceId);
+        accountWorkspaces.reopen(workspaceId);
     }
 
     /**
@@ -218,12 +217,26 @@ public class GitHubInstallations {
                                 .map(GitHubInstallation::getWorkspaceId)
                                 .filter(latest -> latest == workspaceId)
                                 .isPresent()
-                        && !closing.isBeingDeleted(workspaceId)
+                        && !isBeingDeleted(workspaceId)
                         && !hasLeft(workspaceId, accountId));
     }
 
+    private boolean isClosed(long workspaceId) {
+        return accountWorkspaces
+                .find(workspaceId)
+                .filter(AccountWorkspaces.State::closed)
+                .isPresent();
+    }
+
+    private boolean isBeingDeleted(long workspaceId) {
+        return accountWorkspaces
+                .find(workspaceId)
+                .filter(AccountWorkspaces.State::beingDeleted)
+                .isPresent();
+    }
+
     private Optional<GitHubInstallation> latestOfPerson(long accountId) {
-        return requests.findBoundByAccount(accountId, AccountType.USER, Limit.of(1)).stream()
+        return requests.findBoundByAccount(accountId, GitHubAccountType.USER, Limit.of(1)).stream()
                 .findFirst();
     }
 
@@ -262,7 +275,8 @@ public class GitHubInstallations {
      * @return whether the installation is recorded
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean recordPending(long installationId, @Nullable Long accountId, String accountLogin, AccountType kind) {
+    public boolean recordPending(
+            long installationId, @Nullable Long accountId, String accountLogin, GitHubAccountType kind) {
         if (!admitAccount(accountId, kind)) {
             log.info("Skipped installation record: reason=accountNotAdmitted, installationId={}", installationId);
             return false;
@@ -277,14 +291,14 @@ public class GitHubInstallations {
      * the copy fence later in the adoption, so the adoption takes it first (#6190). A record without an adoption takes
      * no copy fence, so it does not wait for an erasure's whole pass.
      */
-    boolean admit(@Nullable Long accountId, AccountType kind) {
+    boolean admit(@Nullable Long accountId, GitHubAccountType kind) {
         copies.holdForCapture();
         return admitAccount(accountId, kind);
     }
 
     /** Holds a personal account's person-data write fence until the caller's transaction ends. */
-    private boolean admitAccount(@Nullable Long accountId, AccountType kind) {
-        if (kind == AccountType.ORGANIZATION) {
+    private boolean admitAccount(@Nullable Long accountId, GitHubAccountType kind) {
+        if (kind == GitHubAccountType.ORGANIZATION) {
             return true;
         }
         if (accountId == null) {
@@ -293,7 +307,7 @@ public class GitHubInstallations {
         return removals.holdForWrite(List.of(new PersonIdentity(gitHubProviderId(), accountId.toString(), null)));
     }
 
-    private long gitHubProviderId() {
+    long gitHubProviderId() {
         return providers
                 .findProviderId("GITHUB", GITHUB_SERVER_URL)
                 .orElseThrow(() -> new IllegalStateException("GitHub is not set up on this instance."));
@@ -304,7 +318,8 @@ public class GitHubInstallations {
      * that it filters out and that has no workspace still waits for the admin's decision.
      */
     @Transactional
-    public void recordFiltered(long installationId, @Nullable Long accountId, String accountLogin, AccountType kind) {
+    public void recordFiltered(
+            long installationId, @Nullable Long accountId, String accountLogin, GitHubAccountType kind) {
         if (!requiresApproval() || !admitAccount(accountId, kind)) return;
         // A person can be connecting the installation: look for its workspace after they finished.
         requests.lock(installationId);

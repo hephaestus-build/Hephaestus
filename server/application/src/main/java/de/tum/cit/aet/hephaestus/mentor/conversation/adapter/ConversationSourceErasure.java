@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * A source that loses its words takes back what Hephaestus wrote from it: every entry whose attempt read the source
+ * A document that loses its words takes back what Hephaestus wrote from it: every entry whose attempt read the source
  * ({@link ConversationBasis#entriesThatReadSources}), and every entry derived from those ({@link ConversationRedaction}).
  * It joins the erasing transaction, after Work holds every source row that it changes, so a failure rolls the erasure
  * back. It holds the workspace's context fence first ({@link ConversationContextFence}), so it waits for every
@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class ConversationSourceErasure implements ItemErasure {
     private static final ItemKind DOCUMENT = new ItemKind("docs.document");
+    private static final ItemKind THREAD = new ItemKind("chat.thread");
 
     private final ConversationBasis basis;
     private final ConversationRedaction redaction;
@@ -41,11 +42,15 @@ class ConversationSourceErasure implements ItemErasure {
     @Transactional(propagation = Propagation.MANDATORY)
     public void erase(long workspaceId, ItemKind kind, Collection<Long> sourceIds, Reason reason) {
         if (reason == Reason.TOO_OLD) return;
-        // Refused, not skipped: a skipped kind would keep the words of its items.
+        // A channel withdrawal already takes the answers that showed feedback through FeedbackErasure.
+        // SlackChannelErasure applies its consent period and replay cutoff to the copying tool results, even
+        // when no thread survives. Source ids alone cannot decide which of those answers to remove.
+        if (kind.equals(THREAD) && reason == Reason.REMOVED_HERE) return;
+        // Refuse unknown sources so a new kind cannot silently keep its answers.
         if (!kind.equals(DOCUMENT))
             throw new IllegalArgumentException("Cannot find the answers that read an item of the kind " + kind.value());
         fence.exclude(List.of(workspaceId));
-        var source = BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT;
+        var source = SourceKind.OUTLINE_DOCUMENT;
         Set<Long> accounts = new HashSet<>(
                 redaction.redactWithReaders(basis.entriesThatReadSources(workspaceId, source, sourceIds)));
         accounts.addAll(basis.accountsStillReading(workspaceId, source, sourceIds));

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.submission;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkRetentionDTO;
+import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkShorteningDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Clock;
@@ -67,7 +68,7 @@ public class TeamWorkRetentionService {
     private final TeamWorkRetentionProperties properties;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final PrivacyJournal journal;
     private final Clock clock;
 
@@ -80,20 +81,17 @@ public class TeamWorkRetentionService {
 
     /**
      * Sets the default project end and moves every later stored end of the workspace's available versions to the
-     * keep-until. A change that would end any of them earlier than planned needs {@code confirmed}: it cannot be
-     * undone.
+     * keep-until. A change that would end any of them earlier than planned needs {@code confirmed} with the current values:
+     * it cannot be undone.
      */
-    public TeamWorkRetentionDTO set(long workspaceId, LocalDate defaultProjectEndsOn, boolean confirmed) {
+    public TeamWorkRetentionDTO set(
+            long workspaceId, LocalDate defaultProjectEndsOn, @Nullable TeamWorkShorteningDTO confirmed) {
         holdForChange(workspaceId);
         requireSupportedEnd(defaultProjectEndsOn);
         @Nullable
         LocalDate before = retention.findDefaultProjectEnd(workspaceId).orElse(null);
         Instant keepUntil = keepUntil(defaultProjectEndsOn);
-        long shortened = retention.countShortened(workspaceId, keepUntil);
-        if (shortened > 0 && !confirmed) {
-            long endedNow = keepUntil.isAfter(clock.instant()) ? 0 : shortened;
-            throw new TeamWorkRetentionShortensException(shortened, endedNow, keepUntil);
-        }
+        requireConfirmed(retention.countShortened(workspaceId, keepUntil), keepUntil, confirmed);
         retention.save(workspaceId, defaultProjectEndsOn);
         int moved = retention.shorten(workspaceId, keepUntil);
         if (!defaultProjectEndsOn.equals(before)) {
@@ -216,6 +214,17 @@ public class TeamWorkRetentionService {
         if (one == null) return other;
         if (other == null) return one;
         return one.isBefore(other) ? one : other;
+    }
+
+    /**
+     * Refuses a change that ends work earlier than planned unless {@code confirmed} has the current values. The
+     * caller holds the lock of the workspace's ends, so no version is submitted between the count and the change.
+     */
+    public void requireConfirmed(long shortened, Instant keepUntil, @Nullable TeamWorkShorteningDTO confirmed) {
+        if (shortened == 0) return;
+        long endedNow = keepUntil.isAfter(clock.instant()) ? 0 : shortened;
+        var shortening = new TeamWorkShorteningDTO(shortened, endedNow, keepUntil);
+        if (!shortening.equals(confirmed)) throw new TeamWorkRetentionShortensException(shortening);
     }
 
     /** An end outside this range is a typing mistake, and far dates overflow the date arithmetic. */

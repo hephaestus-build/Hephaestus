@@ -23,11 +23,13 @@ function restoreReviewedBy(draft: ReviewedByDraft, saved: ReviewedByDraft): Revi
 		humanReason: sameLimit(draft.humanReason, saved.humanReason)
 			? saved.humanReason
 			: draft.humanReason,
-		// A typed limit has no code. One that still has its code was not touched.
-		limits: draft.limits.map((limit) =>
-			limit.code === undefined
-				? (saved.limits.find((entry) => sameLimit(entry, limit)) ?? limit)
-				: limit,
+		// A typed limit has no code, so any saved limit that shows the same gives it one back.
+		limits: draft.limits.map(
+			(limit) =>
+				saved.limits.find(
+					(entry) =>
+						(limit.code === undefined || limit.code === entry.code) && sameLimit(entry, limit),
+				) ?? limit,
 		),
 	};
 }
@@ -43,6 +45,37 @@ function restoreAppliesWhen(draft: AppliesWhenDraft, saved: AppliesWhenDraft): A
 				) ?? clause,
 		),
 		otherwise: restoreText(draft.otherwise, saved.otherwise, inInput),
+	};
+}
+
+/**
+ * The draft as its fields show it, to start the form from: a field asks for that value, and UI SDK
+ * warns in development when the form keeps another. {@link restoreSaved} gives the saved text back.
+ */
+export function asShown(draft: PracticeDefinitionDraft): PracticeDefinitionDraft {
+	const { reviewedBy } = draft;
+	return {
+		...draft,
+		name: inInput(draft.name),
+		appliesWhen: { ...draft.appliesWhen, otherwise: inInput(draft.appliesWhen.otherwise) },
+		reviewedBy: {
+			...reviewedBy,
+			humanReason: {
+				...reviewedBy.humanReason,
+				description: inInput(reviewedBy.humanReason.description),
+			},
+			limits: reviewedBy.limits.map((limit) => ({
+				...limit,
+				description: inInput(limit.description),
+			})),
+		},
+		criteria: inTextArea(draft.criteria),
+		script: inTextArea(draft.script),
+		whyItMatters: inTextArea(draft.whyItMatters),
+		whatGoodLooksLike: inTextArea(draft.whatGoodLooksLike),
+		goingWell: inTextArea(draft.goingWell),
+		visual: { svg: inTextArea(draft.visual.svg), alt: inTextArea(draft.visual.alt) },
+		guide: { ...draft.guide, markdown: inTextArea(draft.guide.markdown) },
 	};
 }
 

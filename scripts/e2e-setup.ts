@@ -611,16 +611,6 @@ async function main(): Promise<void> {
 			practiceReviewEventEnabled: true,
 			practiceReviewRequestEnabled: true,
 		});
-		const reviewSettingsPath = `/workspaces/${config.workspaceSlug}/practices/review-settings`;
-		const reviewSettings = object(await api("GET", reviewSettingsPath), "practice-review settings");
-		await api(
-			"PATCH",
-			reviewSettingsPath,
-			{ cooldownMinutes: 0 },
-			{
-				"if-match": textField(reviewSettings, "etag", "practice-review settings"),
-			},
-		);
 		const modelId = await configureLlm(api, config);
 		await ensureProviderBudget(api, config.workspaceSlug);
 		await assignModels(api, config, modelId);

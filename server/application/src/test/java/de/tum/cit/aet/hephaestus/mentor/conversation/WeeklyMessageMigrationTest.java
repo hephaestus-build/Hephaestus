@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCheckInPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
@@ -46,7 +47,7 @@ class WeeklyMessageMigrationTest {
         var checkIns = new MentorCheckInPersonDataCatalog(new NamedParameterJdbcTemplate(jdbc), new ObjectMapper())
                 .contributors()
                 .getFirst();
-        assertThat(checkIns.export(checkIns.select(scope), scope))
+        assertThat(PersonDataBundles.records(checkIns, checkIns.select(scope), scope))
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.path("id").asString()).isEqualTo("eb510000-0000-4000-8000-000000000003");

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798238920000-1" author="hephaestus">
+        <comment>The pause of sending and the count of its pauses move from the workspace into a table of the module that sends feedback, with one row for each workspace. The choice to post feedback after a merge goes away: merged or closed work takes no feedback.</comment>
+        <createTable tableName="feedback_settings">
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="feedback_settingsPK"/>
+            </column>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="delivery_status" type="VARCHAR(16)" defaultValue="ACTIVE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="pause_count" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE public.feedback_settings
+    ADD CONSTRAINT ck_feedback_settings_delivery_status CHECK (delivery_status IN ('ACTIVE', 'PAUSED')),
+    ADD CONSTRAINT sfk_feedback_settings_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace (id) ON DELETE CASCADE;
+ALTER TABLE public.feedback_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY feedback_settings_owner ON public.feedback_settings TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+INSERT INTO public.feedback_settings (workspace_id, version, delivery_status, pause_count)
+SELECT w.id, 0, w.practice_delivery_status, w.practice_rollout_revision FROM public.workspace w;
+
+DO $$
+DECLARE
+    missing bigint;
+BEGIN
+    SELECT count(*) INTO missing FROM public.workspace w
+    WHERE NOT EXISTS (
+        SELECT FROM public.feedback_settings s
+        WHERE s.workspace_id = w.id
+          AND s.delivery_status = w.practice_delivery_status
+          AND s.pause_count = w.practice_rollout_revision);
+    IF missing > 0 THEN
+        RAISE EXCEPTION '% workspaces have no feedback settings with their pause of sending', missing;
+    END IF;
+END
+$$;
+ALTER TABLE public.workspace
+    DROP COLUMN practice_delivery_status,
+    DROP COLUMN practice_rollout_revision,
+    DROP COLUMN practice_deliver_to_merged;
+
+-- Whether one workspace sends feedback, for a reader that is bound to a person, to a team or to nothing, and so cannot
+-- bind the workspace. A workspace without its row is an error, because "not paused" would send. A workspace that is
+-- gone has no answer.
+CREATE FUNCTION public.workspace_feedback_sending(p_workspace bigint)
+    RETURNS TABLE(delivery_status varchar, pause_count bigint)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF p_workspace <> public.current_owner_workspace() THEN
+        RAISE EXCEPTION 'workspace_feedback_sending: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN QUERY SELECT s.delivery_status, s.pause_count FROM public.feedback_settings s
+        WHERE s.workspace_id = p_workspace;
+    IF NOT FOUND AND EXISTS (SELECT FROM public.workspace w WHERE w.id = p_workspace) THEN
+        RAISE EXCEPTION 'workspace_feedback_sending: workspace % has no feedback settings', p_workspace
+            USING ERRCODE = 'no_data_found';
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.workspace_feedback_sending(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.workspace_feedback_sending(bigint) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+DROP FUNCTION public.workspace_feedback_sending(bigint);
+ALTER TABLE public.workspace
+    ADD COLUMN practice_delivery_status varchar(16) DEFAULT 'ACTIVE' NOT NULL
+        CONSTRAINT chk_workspace_practice_delivery_status CHECK (practice_delivery_status IN ('ACTIVE', 'PAUSED')),
+    ADD COLUMN practice_rollout_revision bigint DEFAULT 0 NOT NULL,
+    ADD COLUMN practice_deliver_to_merged boolean;
+UPDATE public.workspace w
+SET practice_delivery_status = s.delivery_status, practice_rollout_revision = s.pause_count
+FROM public.feedback_settings s
+WHERE s.workspace_id = w.id;
+DROP TABLE public.feedback_settings;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

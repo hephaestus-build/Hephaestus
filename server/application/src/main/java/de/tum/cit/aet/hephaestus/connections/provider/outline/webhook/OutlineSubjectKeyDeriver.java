@@ -1,17 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.Map;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -60,7 +59,7 @@ public class OutlineSubjectKeyDeriver {
                 deriveSubject(payload),
                 subscription.isEmpty() ? null : new Subscription(subscription, route),
                 OutlineDeletion.in(payload).isPresent(),
-                headers(payload, route));
+                resources(payload));
     }
 
     /**
@@ -94,24 +93,21 @@ public class OutlineSubjectKeyDeriver {
         }
     }
 
-    private static Map<String, String> headers(JsonNode payload, String route) {
-        var headers = new HashMap<String, String>();
-        headers.put(ProviderEvent.ROUTE, route);
+    private static List<String> resources(JsonNode payload) {
         String event = textOrEmpty(payload, "event");
-        if (OutlineDeletion.isReportedBy(event)) return headers;
+        if (OutlineDeletion.isReportedBy(event)) return List.of();
         JsonNode about = payload.path("payload");
         OutlineEventType type = OutlineEventType.of(event).orElse(null);
+        var resources = new ArrayList<String>();
+        String id = textOrEmpty(about, "id");
         if (type == OutlineEventType.DOCUMENT) {
-            putNamed(headers, OutlineEventHeaders.DOCUMENT, textOrEmpty(about, "id"));
-            putNamed(headers, OutlineEventHeaders.COLLECTION, textOrEmpty(about.path("model"), "collectionId"));
-        } else if (type == OutlineEventType.COLLECTION) {
-            putNamed(headers, OutlineEventHeaders.COLLECTION, textOrEmpty(about, "id"));
+            if (!id.isBlank()) resources.add(OutlineEventResources.document(id));
+            String collection = textOrEmpty(about.path("model"), "collectionId");
+            if (!collection.isBlank()) resources.add(OutlineEventResources.collection(collection));
+        } else if (type == OutlineEventType.COLLECTION && !id.isBlank()) {
+            resources.add(OutlineEventResources.collection(id));
         }
-        return headers;
-    }
-
-    private static void putNamed(Map<String, String> headers, String key, String value) {
-        if (!value.isBlank()) headers.put(key, value);
+        return resources;
     }
 
     public String deriveSubject(JsonNode payload) {

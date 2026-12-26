@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventPartitionMaintenance;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountFeature;
@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
-import de.tum.cit.aet.hephaestus.practices.adapter.ReviewPracticeFilterConfiguration;
+import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
@@ -290,6 +290,7 @@ class ProductionSchemaContractIntegrationTest {
     @Test
     void shouldRejectUnknownScopeModes() {
         long workspaceId = insertWorkspace("coverage-mode-check");
+        jdbcTemplate.update("INSERT INTO review_settings (workspace_id, version) VALUES (?, 0)", workspaceId);
 
         assertThatCode(() -> setScopeMode(workspaceId, "review_scope_repositories", "SELECTED"))
                 .as("a declared mode is what the entity writes")
@@ -297,11 +298,11 @@ class ProductionSchemaContractIntegrationTest {
 
         assertThatThrownBy(() -> setScopeMode(workspaceId, "review_scope_repositories", "EVERYONE"))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_workspace_scope_repositories");
+                .hasMessageContaining("ck_review_settings_scope_repositories");
 
         assertThatThrownBy(() -> setScopeMode(workspaceId, "review_scope_people", "EVERYONE"))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_workspace_scope_people");
+                .hasMessageContaining("ck_review_settings_scope_people");
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                         "INSERT INTO practice_settings (workspace_id, version, default_feedback_mode)"
@@ -310,8 +311,17 @@ class ProductionSchemaContractIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_practice_settings_default_feedback_mode");
 
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                        "INSERT INTO feedback_settings (workspace_id, version, delivery_status)"
+                                + " VALUES (?, 0, 'INVALID')",
+                        workspaceId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_feedback_settings_delivery_status");
+
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT review_scope_repositories FROM workspace WHERE id = ?", String.class, workspaceId))
+                        "SELECT review_scope_repositories FROM review_settings WHERE workspace_id = ?",
+                        String.class,
+                        workspaceId))
                 .as("a refused write leaves the last accepted mode in force")
                 .isEqualTo("SELECTED");
     }
@@ -380,7 +390,7 @@ class ProductionSchemaContractIntegrationTest {
     }
 
     private void setScopeMode(long workspaceId, String column, String mode) {
-        jdbcTemplate.update("UPDATE workspace SET " + column + " = ? WHERE id = ?", mode, workspaceId);
+        jdbcTemplate.update("UPDATE review_settings SET " + column + " = ? WHERE workspace_id = ?", mode, workspaceId);
     }
 
     private void assertIndexExists(String indexName) {

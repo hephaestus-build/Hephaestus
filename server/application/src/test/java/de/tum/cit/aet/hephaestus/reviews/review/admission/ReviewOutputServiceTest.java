@@ -14,15 +14,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
-import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.practices.PracticeReads;
-import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.version.ScanDefinition;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -97,6 +97,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -1845,7 +1846,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         review.id(),
                         review.workspaceId(),
                         review.item(),
-                        review.kind(),
+                        ReviewKind.TRIAL,
                         review.version(),
                         ReviewOrigin.TRIAL,
                         review.rolloutRevision(),
@@ -2136,6 +2137,43 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertThat(staged)
                 .singleElement()
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.COULD_NOT_DETERMINE));
+    }
+
+    /** What the runner states itself when its reviews of a team's work came to three different outcomes. */
+    @Test
+    void shouldAdmitTheRunnersOwnResultForReviewsThatDisagreed() throws IOException {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, DESIGN_LIMITS);
+        var unsettled = live("e79c4683-c91d-45d3-8cd6-382e9c4664d6");
+        unsettled
+                .put("outcome", "COULD_NOT_DETERMINE")
+                .put("summary", runnerText("summary"))
+                .put("explanation", runnerText("explanation"));
+        unsettled.remove("example");
+        ((ArrayNode) unsettled.path("citations")).remove(1);
+        unsettled
+                .putObject("evidence")
+                .putArray("openQuestions")
+                .addObject()
+                .put("openQuestion", runnerText("openQuestion"))
+                .put("wouldSettleIt", runnerText("wouldSettleIt"));
+        var request = submitted(unsettled);
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged)
+                .singleElement()
+                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.COULD_NOT_DETERMINE));
+    }
+
+    /** A text of `PASSES_UNSETTLED` in the runner. */
+    private static String runnerText(String key) throws IOException {
+        var text = Pattern.compile("\\b" + key + ":\\s*\"([^\"]+)\"")
+                .matcher(Files.readString(Path.of("src/main/resources/agent/pi-review-passes.ts")));
+        assertThat(text.find()).as(key).isTrue();
+        return text.group(1);
     }
 
     /**

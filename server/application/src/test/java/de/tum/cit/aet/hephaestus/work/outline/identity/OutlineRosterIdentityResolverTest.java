@@ -8,8 +8,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -21,11 +21,11 @@ import org.junit.jupiter.api.Test;
 class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     @Test
     void creatorsAndEditorsResolveOnceOnTheirOwningServerAndTeamWithoutChangingMembershipControls() {
-        var connections = mock(OutlineSources.class);
+        var connections = mock(DocumentHistory.class);
         var providers = mock(GitProviderRegistry.class);
         var memberships = mock(MembershipRoster.class);
         String url = "https://wiki.example.com";
-        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
+        var connection = new DocumentServer(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         var document = new OutlineDocument();
@@ -50,11 +50,11 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     /** #5774 A8: the write holds the fence for every subject and strips exactly the refused ones. The words stay. */
     @Test
     void shouldStripOnlyTheRefusedPeopleAndKeepTheWordsWhenAWriteAdmitsADocument() {
-        var connections = mock(OutlineSources.class);
+        var connections = mock(DocumentHistory.class);
         var providers = mock(GitProviderRegistry.class);
         var removals = mock(Removals.class);
         String url = "https://wiki.example.com";
-        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
+        var connection = new DocumentServer(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         // The editor is erased: the whole set is refused, and so is the editor alone.
@@ -99,11 +99,11 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     /** A5: a document whose people are all admitted is written as it came. */
     @Test
     void shouldKeepADocumentWhosePeopleAreAllAdmitted() {
-        var connections = mock(OutlineSources.class);
+        var connections = mock(DocumentHistory.class);
         var providers = mock(GitProviderRegistry.class);
         var removals = mock(Removals.class);
         String url = "https://wiki.example.com";
-        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
+        var connection = new DocumentServer(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         when(removals.holdForWrite(List.of(

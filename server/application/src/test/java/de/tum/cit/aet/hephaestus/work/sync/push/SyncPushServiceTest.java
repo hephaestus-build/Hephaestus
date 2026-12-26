@@ -10,11 +10,11 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositoriesChangedEvent;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.StoppedRepositoriesChangedEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -109,7 +109,9 @@ class SyncPushServiceTest extends BaseUnitTest {
 
     @Test
     void shouldPublishConnectionLifecycleInvalidationsThroughTheDatabase() {
-        service().onConnectionActivated(new ConnectionLifecycleEvent.Activated(7, 42, IntegrationKind.GITHUB));
+        service()
+                .onConnectionActivated(
+                        new ConnectionAccessRestoredEvent(7, 42, IntegrationKind.GITHUB, 1, false, null));
         verify(syncJobs)
                 .notifySyncStatus(
                         eq(SyncPushService.CHANNEL),

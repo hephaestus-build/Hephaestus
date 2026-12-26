@@ -1,11 +1,12 @@
 # The ten modules that the server moves to: docs/contributor/system-design.mdx § Module borders.
 # From low to high. A module can use the modules above it in this list. A closed module is used only through its contract.
+# A module can close its tables first: then no other module adds a read of them, and its classes stay open.
 Accounts	open
 Workspaces	open
 Connections	open
 Delivery	open
 AI	open
-Work	open
+Work	tables-closed
 Practices	closed
 Reviews	open
 Mentor	open
@@ -61,8 +62,6 @@ mentor.slack.retention	Work
 mentor.slack.sync	Work
 mentor.slack.thread	Work
 operations	Instance
-operations.settings.ReviewHistoryStartAdapter	Reviews
-operations.settings.spi.ReviewHistoryStart	Reviews
 platform	platform
 practices	Practices
 reviews	Reviews
@@ -109,20 +108,9 @@ reviews.spi.SealedTeamReviewHandoff	Mentor
 reviews.spi.TeamFeedbackPort	Mentor
 work	Work
 workspaces	Workspaces
-workspaces.MonitoredReadersProof	Work
-workspaces.ProviderSync	Work
-workspaces.ProviderSyncLocks	Work
-workspaces.RepositoryReadersMeter	Work
+workspaces.ProviderSync	Workspaces
+workspaces.ProviderSyncLocks	Workspaces
 workspaces.RepositorySelection	Work
-workspaces.RepositoryToMonitor	Work
-workspaces.RepositoryToMonitorRepository	Work
-workspaces.ResourceReader	Work
-workspaces.ResourceReaderRepository	Work
-workspaces.StoppedRepository	Work
-workspaces.StoppedRepositoryRepository	Work
-workspaces.WorkspaceStoppedRepositories	Work
-workspaces.adapter.WorkspaceSyncContextProvider	Work
-workspaces.adapter.WorkspaceSyncTargetProvider	Work
 workspaces.authority.spi.PersonalContextGrants	Mentor
 workspaces.project.TeamDecision	Mentor
 workspaces.project.TeamDecisionController	Mentor
@@ -137,11 +125,6 @@ workspaces.project.dto.TeamDecisionProblemDTO	Mentor
 workspaces.resource	Work
 workspaces.review	Reviews
 workspaces.settings	Reviews
-workspaces.spi.FeedbackDestination	Practices
-workspaces.spi.FeedbackMode	Practices
-workspaces.spi.FeedbackModeQuery	Practices
-workspaces.spi.FeedbackModeSource	Practices
-workspaces.spi.FeedbackPlaces	Practices
 workspaces.spi.ReviewAudience	Reviews
 workspaces.spi.ReviewCadence	Reviews
 workspaces.spi.ReviewRepositoryScope	Reviews

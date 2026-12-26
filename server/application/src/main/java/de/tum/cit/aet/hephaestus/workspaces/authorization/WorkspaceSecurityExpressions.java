@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.authorization;
 
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import org.springframework.stereotype.Component;
 
 @Component("workspaceSecure")
@@ -66,17 +65,5 @@ public class WorkspaceSecurityExpressions {
      */
     public boolean isAdminWithoutElevation() {
         return accessService.isAdminWithoutElevation();
-    }
-
-    /**
-     * Check if user has permission to manage the specified role. OWNER can manage all roles, ADMIN
-     * can manage ADMIN and MEMBER. Can be used in
-     * SpEL: @PreAuthorize("@workspaceSecure.canManageRole(#role)")
-     *
-     * @param role Role to manage
-     * @return true if user can manage this role
-     */
-    public boolean canManageRole(WorkspaceRole role) {
-        return accessService.canManageRole(role);
     }
 }

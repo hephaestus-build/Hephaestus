@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -34,9 +35,9 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -108,7 +109,7 @@ import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemExclusionReason;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -610,7 +611,17 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 scan.getId(),
                 null,
                 20,
-                new ScanMembershipQueries.ItemFilter(null, null, null, null, null));
+                new ScanMembershipQueries.ItemFilter(
+                        null, null, null, null, scenario.file().getPath()));
+        assertThat(reportItems
+                        .items(
+                                scan.getWorkspaceId(),
+                                scan.getId(),
+                                null,
+                                20,
+                                new ScanMembershipQueries.ItemFilter(null, null, null, null, "absent-file.java"))
+                        .content())
+                .isEmpty();
         assertThat(removed.content())
                 .singleElement()
                 .isInstanceOfSatisfying(
@@ -977,6 +988,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .reviewId(scan.getId())
                     .practiceId(scenario.owner().practice().getId())
                     .itemId(created.getId())
+                    .itemKind(created.getKind().value())
+                    .itemPath(created.getPath())
                     .itemVersion("file-version-two")
                     .build());
             jdbc.sql("UPDATE review_practice SET items_listed=2 WHERE workspace_id=:ws AND review_id=:review AND"
@@ -1308,6 +1321,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .reviewId(current.getId())
                     .practiceId(practice)
                     .itemId(file.getId())
+                    .itemKind(file.getKind().value())
+                    .itemPath(file.getPath())
                     .itemVersion(ScanReportTestData.version())
                     .build());
         }
@@ -1802,7 +1817,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         var selection = copies.select(person);
 
-        assertThat(copies.export(selection, person))
+        assertThat(PersonDataBundles.records(copies, selection, person))
                 .singleElement()
                 .satisfies(row ->
                         assertThat(row.toString()).contains("outline-person", "team-1", "\"made_change\":false"));
@@ -1988,6 +2003,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     /** The scan's member for {@code itemId}, created when the scan has none yet. */
     private ReviewItem member(Review scan, long itemId) {
+        var workItem =
+                items.findByIdAndWorkspaceId(itemId, scan.getWorkspaceId()).orElseThrow();
         return membership
                 .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                         scan.getWorkspaceId(),
@@ -1999,6 +2016,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .reviewId(scan.getId())
                         .practiceId(scenario.owner().practice().getId())
                         .itemId(itemId)
+                        .itemKind(workItem.getKind().value())
+                        .itemPath(workItem.getPath())
                         .itemVersion(ScanReportTestData.version())
                         .detail(json.createObjectNode().putNull("developerId"))
                         .build()));

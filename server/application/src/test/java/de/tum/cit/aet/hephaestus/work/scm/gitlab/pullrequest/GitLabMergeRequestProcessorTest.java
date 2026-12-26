@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -136,7 +137,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         gitLabUserService,
                         userRepository,
                         labelRepository,
-                        () -> "https://gitlab.example.com",
+                        GitLabCallsFixture.at("https://gitlab.example.com"),
                         milestoneRepository,
                         issueRepository,
                         eventPublisher),

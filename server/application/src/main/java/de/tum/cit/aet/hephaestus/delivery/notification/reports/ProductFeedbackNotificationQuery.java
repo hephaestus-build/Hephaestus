@@ -8,7 +8,7 @@ public interface ProductFeedbackNotificationQuery {
     boolean exists(UUID feedbackId);
 
     /**
-     * The GitHub issues of these cleanup records that still wait for a maintainer, one line each: a link, or the
+     * The GitHub issues of these removals that still wait for a maintainer, one line each: a link, or the
      * repository and the marker that the issue body carries when the number is unknown. Confirmed steps are left out.
      */
     List<String> waitingCleanupIssues(List<UUID> cleanupIds);

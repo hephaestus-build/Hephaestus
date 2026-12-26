@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,12 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code state == ACTIVE} independently.
  */
 @Component
+@ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackChannelConsentGate {
 
+    private final MessageTeams teams;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
 
-    public SlackChannelConsentGate(SlackMonitoredChannelRepository monitoredChannelRepository) {
+    public SlackChannelConsentGate(MessageTeams teams, SlackMonitoredChannelRepository monitoredChannelRepository) {
+        this.teams = teams;
         this.monitoredChannelRepository = monitoredChannelRepository;
     }
 
@@ -31,6 +37,16 @@ public class SlackChannelConsentGate {
      */
     @Transactional(readOnly = true)
     public boolean ingestAllowed(long workspaceId, String teamId, String channelId) {
+        return isActive(workspaceId, teamId, channelId);
+    }
+
+    /** The workspace that owns the team now, if it lets the content of this channel in. */
+    @Transactional(readOnly = true)
+    public Optional<Long> ingestWorkspaceId(String teamId, String channelId) {
+        return teams.findWorkspaceId(teamId).filter(workspaceId -> isActive(workspaceId, teamId, channelId));
+    }
+
+    private boolean isActive(long workspaceId, String teamId, String channelId) {
         return (monitoredChannelRepository
                         .findConsentState(workspaceId, teamId, channelId)
                         .orElse(ConsentState.PENDING)

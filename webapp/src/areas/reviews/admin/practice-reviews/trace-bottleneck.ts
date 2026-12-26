@@ -120,6 +120,7 @@ export function traceReview(
 		// The detail read still sends null for a missing value; the reference leaves it out.
 		return {
 			...detail,
+			feedbackAfterReview: detail.feedbackAfterReview ?? undefined,
 			completedAt: detail.completedAt ?? undefined,
 			itemVersion: detail.itemVersion ?? undefined,
 		};

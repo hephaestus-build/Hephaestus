@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -15,7 +12,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -45,26 +41,27 @@ class LlmUsageServiceTest extends BaseUnitTest {
     void shouldReportConfirmedSpendFromTheReadThatGaveTheBoundsWhenACallEndsBetweenReads() {
         Workspace workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
-        workspace.chooseInstanceLlmBudget(new BigDecimal("1.40"));
         when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
-        var spend = mock(LlmUsageEventRepository.MonthSpend.class);
-        when(spend.getInstanceConfirmedUsd()).thenReturn(new BigDecimal("1.00"));
-        when(spend.getInstanceCalls()).thenReturn(1L);
-        when(spend.getInstanceUpperBoundUsd()).thenReturn(new BigDecimal("0.50"));
-        when(spend.getOwnProviderConfirmedUsd()).thenReturn(BigDecimal.ZERO);
-        when(spend.getOwnProviderUpperBoundUsd()).thenReturn(BigDecimal.ZERO);
-        when(usageRepository.aggregateSpend(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(spend);
-        lenient()
-                .when(usageRepository.sumCost(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(new BigDecimal("1.20"));
+        var balances = mock(WorkspaceBudgets.class);
+        when(balances.read(WORKSPACE_ID))
+                .thenReturn(new WorkspaceBudgets.Pair(
+                        new LlmBudget.Balance(
+                                "INSTANCE",
+                                new BigDecimal("1.40"),
+                                null,
+                                BigDecimal.ONE,
+                                new BigDecimal("0.50"),
+                                new BigDecimal("0.50"),
+                                1,
+                                false),
+                        LlmBudget.Balance.empty("WORKSPACE")));
         when(budgetService.decide(WORKSPACE_ID)).thenReturn(LlmBudgetDecision.ALLOWED);
         var service = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),
-                WorkspacePortFixtures.commands(workspaceRepository),
+                balances,
                 budgetService,
-                mock(ConfigAuditPort.class),
+                mock(AuditLog.class),
                 mock(AgentRuns.class),
                 fxRateLookup);
 

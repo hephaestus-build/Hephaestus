@@ -147,7 +147,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         verify(publisher)
                 .receive(
                         eq(IntegrationKind.GITHUB),
-                        eq(new VerifiedEvent("github.acme.repo.push", null, false, Map.of("From-Payload", "opened"))),
+                        eq(new VerifiedEvent("github.acme.repo.push", null, false, List.of("action:opened"))),
                         eq("github-DEADBEEF"),
                         eq("{\"action\":\"opened\"}".getBytes(StandardCharsets.UTF_8)));
     }
@@ -438,7 +438,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     void shouldReceiveTheContentThatTheAdapterReadAndGiveTheAnswerThatTheProviderNeeds() {
         String subject = "slack.T1.workspace.block_actions";
         byte[] content = "{\"action\":\"withdraw\"}".getBytes(StandardCharsets.UTF_8);
-        var event = new VerifiedEvent(subject, null, false, true, Map.of());
+        var event = new VerifiedEvent(subject, null, false, true, List.of());
         var pipeline = pipeline(List.of(stubVerifier(
                 IntegrationKind.SLACK,
                 new VerificationResult.Verified(() -> "click", payload -> event, () -> content, true))));
@@ -538,7 +538,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                         subject,
                         null,
                         false,
-                        Map.of("From-Payload", payload.path("action").asString(""))));
+                        List.of("action:" + payload.path("action").asString(""))));
     }
 
     private static Map<String, String> headers(String... kv) {

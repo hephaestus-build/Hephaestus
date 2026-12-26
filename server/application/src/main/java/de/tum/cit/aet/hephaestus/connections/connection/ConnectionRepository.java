@@ -205,7 +205,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.SyncConnections$Source(
-                c.workspaceId, c.id, c.kind, c.state, c.providerAccountId)
+                c.workspaceId, c.id, c.kind, c.state, c.providerAccountId, c.lifecycleGeneration)
             FROM Connection c WHERE c.workspaceId = :workspaceId AND c.id = :connectionId
             """)
     Optional<SyncConnections.Source> findSyncSource(long workspaceId, long connectionId);
@@ -611,6 +611,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             LIMIT 1
             """)
     Optional<Long> findInstallationWorkspaceId(long installationId);
+
+    @WorkspaceAgnostic("GitHub answers for an App installation, and the installation finds its one connection")
+    @Query("""
+            SELECT c FROM Connection c
+            WHERE c.config.installationId = :installationId
+              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+            """)
+    Optional<Connection> findActiveByInstallation(long installationId);
 
     interface ActiveGrantRow {
         long getId();

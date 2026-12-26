@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import java.time.Instant;
 import java.util.List;
@@ -33,10 +33,13 @@ public class GitHubInstallationRepositoriesEventHandler
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRepositoriesEventHandler.class);
 
-    private final GitHubProvisioningAdapter provisioning;
+    private final GitHubInstalledRepositories installed;
+    private final WorkspaceRepositoryMonitorService monitors;
 
-    GitHubInstallationRepositoriesEventHandler(GitHubProvisioningAdapter provisioning) {
-        this.provisioning = provisioning;
+    GitHubInstallationRepositoriesEventHandler(
+            GitHubInstalledRepositories installed, WorkspaceRepositoryMonitorService monitors) {
+        this.installed = installed;
+        this.monitors = monitors;
     }
 
     @Override
@@ -81,7 +84,7 @@ public class GitHubInstallationRepositoriesEventHandler
             List<RepositoryRemoval> removedNames = removed.stream()
                     .map(ref -> new RepositoryRemoval(ref.id(), ref.fullName()))
                     .toList();
-            provisioning.onRepositoriesRemoved(installationId, removedNames);
+            monitors.removeRepositoryMonitorsForInstallation(installationId, removedNames);
             log.info(
                     "Removed repositories from installation: installationId={}, repoCount={}",
                     installationId,
@@ -89,11 +92,11 @@ public class GitHubInstallationRepositoriesEventHandler
         }
 
         if (!added.isEmpty()) {
-            List<RepositorySnapshot> addedSnapshots = added.stream()
-                    .map(ref -> new RepositorySnapshot(
+            List<FirstRepository> addedSnapshots = added.stream()
+                    .map(ref -> new FirstRepository(
                             Objects.requireNonNull(ref.id()), ref.fullName(), ref.name(), ref.isPrivate(), arrivedAt))
                     .toList();
-            provisioning.addRepositories(installationId, addedSnapshots);
+            installed.add(installationId, addedSnapshots);
             log.info(
                     "Added repositories to installation: installationId={}, repoCount={}",
                     installationId,

@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.work.outline.documentation;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -27,22 +28,25 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional(readOnly = true)
 public class OutlineDocumentPermission {
     private final OutlineDocumentRepository documents;
-    private final OutlineSources connections;
+    private final DocumentServers activeServers;
+    private final DocumentHistory connections;
     private final GitProviderRegistry providers;
     private final PersonIdentityResolver identities;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final Removals removals;
     private final OutlineOriginPolicy origins;
 
     public OutlineDocumentPermission(
             OutlineDocumentRepository documents,
-            OutlineSources connections,
+            DocumentServers activeServers,
+            DocumentHistory connections,
             GitProviderRegistry providers,
             PersonIdentityResolver identities,
-            AccountDirectory accounts,
+            People accounts,
             Removals removals,
             OutlineOriginPolicy origins) {
         this.documents = documents;
+        this.activeServers = activeServers;
         this.connections = connections;
         this.providers = providers;
         this.identities = identities;
@@ -100,7 +104,7 @@ public class OutlineDocumentPermission {
     }
 
     public boolean workspaceReadable(long workspaceId) {
-        return connections.findActive(workspaceId).stream()
+        return activeServers.findActive(workspaceId).stream()
                 .anyMatch(config -> config.serverUrl() != null && origins.allows(config.serverUrl()));
     }
 
@@ -129,5 +133,5 @@ public class OutlineDocumentPermission {
                         }));
     }
 
-    private record Context(OutlineSource connection, List<PersonIdentity> people) {}
+    private record Context(DocumentServer connection, List<PersonIdentity> people) {}
 }

@@ -23,7 +23,7 @@ interface ContentAudienceGuardRepository extends Repository<Review, UUID> {
         SELECT r.audienceTeamId FROM Review r
         WHERE r.workspaceId = :workspaceId AND r.id = :reviewId AND r.audience = :audience
           AND r.audienceTeamId IS NOT NULL
-          AND r.origin <> de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+          AND r.kind <> de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind.TRIAL
         """)
     Optional<UUID> findTeamOfReview(
             @Param("workspaceId") long workspaceId,

@@ -11,8 +11,9 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
@@ -70,8 +71,21 @@ public class PracticeTrialService {
      * the provider. The caller is a workspace admin; a trial reads someone else's work, so it needs the admin
      * passkey proof that such a request needs.
      */
-    public UUID start(long workspaceId, StartTrialRequestDTO request, long accountId) {
+    public UUID start(long workspaceId, StartTrialRequestDTO request, long accountId, UUID key) {
         adminAssurance.require(true);
+        // Resolve defaults only for a new trial. Both the current practice and the readable work can change.
+        var digest = new CanonicalDigest()
+                .add("trial")
+                .add(Long.toString(accountId))
+                .add(request.practiceSlug())
+                .addNullable(request.practiceVersionId())
+                .addNullable(request.itemId())
+                .addNullable(request.itemUrl())
+                .addNullable(Objects.toString(request.versionId(), null))
+                .hex();
+        var replay = trials.replay(workspaceId, key, digest);
+        if (replay.isPresent()) return replay.orElseThrow();
+
         // A draft practice exists to be tried, so the trial reads drafts too.
         long practice = practices.matching(workspaceId, request.practiceSlug(), null).stream()
                 .findFirst()
@@ -80,9 +94,11 @@ public class PracticeTrialService {
         var trial = ReviewRequest.builder()
                 .workspaceId(workspaceId)
                 .itemId(item.itemId())
-                .kind(ReviewKind.ITEM)
+                .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(accountId)
+                .requestKey(key)
+                .requestDigest(digest)
                 .practiceIds(List.of(practice))
                 .practiceVersionId(
                         request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()));

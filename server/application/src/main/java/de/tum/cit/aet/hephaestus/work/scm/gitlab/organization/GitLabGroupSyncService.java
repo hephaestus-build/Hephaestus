@@ -8,7 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
@@ -60,7 +60,7 @@ public class GitLabGroupSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabGroupProcessor groupProcessor;
     private final GitLabProjectProcessor projectProcessor;
-    private final GitLabInstance gitLabInstance;
+    private final GitLabCalls gitLabInstance;
     private final GitLabSyncProperties gitLabProperties;
     private final IdentityProviderLookup identityProviders;
     private final GitLabProjectAdmission admission;
@@ -71,7 +71,7 @@ public class GitLabGroupSyncService {
             GitLabGraphQlResponseHandler responseHandler,
             GitLabGroupProcessor groupProcessor,
             GitLabProjectProcessor projectProcessor,
-            GitLabInstance gitLabInstance,
+            GitLabCalls gitLabInstance,
             GitLabSyncProperties gitLabProperties,
             IdentityProviderLookup identityProviders,
             GitLabProjectAdmission admission,

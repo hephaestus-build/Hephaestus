@@ -12,11 +12,11 @@ import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -99,7 +99,7 @@ public class CompositionController {
             var finished = EnumSet.noneOf(FeedbackDestination.class);
             finished.addAll(request.finished());
             var deadline = notAfter(composing);
-            boolean last = closing.lastAttempt(composing.job());
+            boolean last = closing.lastAttempt(composing.identity());
             return sessions.next(composing.job(), composing.identity(), finished)
                     .map(next -> switch (next) {
                         case CompositionSessions.Session session -> {
