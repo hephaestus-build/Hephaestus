@@ -20,8 +20,12 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+@ExtendWith(OutputCaptureExtension.class)
 class WorkspaceSyncStarterTest extends BaseUnitTest {
     private static final long WORKSPACE = 5L;
     private static final WorkspaceContext CONTEXT =
@@ -66,15 +70,53 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
         };
     }
 
-    /** An app installation has no stored token to read. */
+    /** An app installation has no stored token to read. A second context would warn about a leak that is none. */
     @Test
-    void shouldStartAnAppInstallationWithoutAStoredToken() {
+    void shouldStartAnAppInstallationWithoutAStoredToken(CapturedOutput output) {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
 
         starter.start(CONTEXT, false);
 
         assertThat(started).containsExactly("GITHUB 5 false 7");
         assertThat(WorkspaceContextHolder.getContext()).isNull();
+        assertThat(output).contains("Completed monitoring").doesNotContain("Detected context overwrite");
+    }
+
+    @Test
+    void shouldLogAFailedStartAndLeaveNoContext(CapturedOutput output) {
+        when(sources.findActive(WORKSPACE))
+                .thenThrow(new IllegalStateException("two active source connections"))
+                .thenReturn(Optional.of(gitHubApp(1L, 7L)));
+        var failing = new WorkspaceSyncStarter(sources, List.of(failingTrigger()));
+
+        failing.start(CONTEXT, true);
+        failing.start(CONTEXT, true);
+
+        assertThat(output)
+                .contains(
+                        "errorType=java.lang.IllegalStateException",
+                        "errorType=java.lang.UnsupportedOperationException");
+        assertThat(WorkspaceContextHolder.getContext()).isNull();
+    }
+
+    private WorkspaceDataSyncTrigger failingTrigger() {
+        return new WorkspaceDataSyncTrigger() {
+            @Override
+            public IntegrationKind kind() {
+                return IntegrationKind.GITHUB;
+            }
+
+            @Override
+            public void syncOnStartup(long workspaceId, boolean fullSync) {
+                throw new UnsupportedOperationException("The sync failed");
+            }
+
+            @Override
+            public void syncAllRepositories(long workspaceId) {}
+
+            @Override
+            public void syncSingleSyncTarget(long syncTargetId) {}
+        };
     }
 
     @Test

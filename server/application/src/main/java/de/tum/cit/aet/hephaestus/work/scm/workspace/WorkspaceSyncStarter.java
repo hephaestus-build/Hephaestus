@@ -41,7 +41,6 @@ class WorkspaceSyncStarter implements WorkspaceSyncStart {
 
     @Override
     public void start(WorkspaceContext workspace, boolean fullSync) {
-        WorkspaceContextHolder.setContext(workspace);
         try {
             var source = sources.findActive(workspace.id()).orElse(null);
             if (source == null) {

@@ -18,8 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Activates workspaces on application startup, and one workspace when an admin resumes it: its sync
- * then runs beside those of the other workspaces.
+ * Activates workspaces on application startup, and one workspace when an admin resumes it. Each workspace starts in a
+ * task of its own.
  */
 @Service
 public class WorkspaceActivationService {

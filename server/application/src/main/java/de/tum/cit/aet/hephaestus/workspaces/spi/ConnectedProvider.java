@@ -35,7 +35,10 @@ public interface ConnectedProvider {
     /** When the connection to the provider was made. It keeps this time when it reconnects. */
     Optional<Instant> findConnectedAt(long workspaceId);
 
-    /** Whether the provider says who is a member of the workspace: one with repositories is connected. */
+    /**
+     * Whether a source connection is active, whose sync also reads the members of an organization or group. Unlike {@link
+     * #find}, two of them are no error here.
+     */
     boolean syncsMembers(long workspaceId);
 
     /** The connections that a member links an account to during onboarding, also those that ended. */
