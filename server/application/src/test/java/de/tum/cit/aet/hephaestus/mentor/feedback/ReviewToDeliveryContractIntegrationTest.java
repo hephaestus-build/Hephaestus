@@ -3721,6 +3721,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .toString(),
                             // A second application context on a CI runner beside the test's own: bound its heap.
                             "-Xmx768m",
+                            // Recovery must see the attempt folder of the server that was killed.
+                            "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                             // It lives for seconds, too short for the optimizing compiler to pay off.
                             "-XX:TieredStopAtLevel=1",
                             "-cp",
