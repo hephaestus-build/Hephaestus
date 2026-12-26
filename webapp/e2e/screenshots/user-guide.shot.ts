@@ -30,6 +30,8 @@ interface Shot {
 	name: string;
 	route: string;
 	role: WorkspaceMembership["role"];
+	instanceAdmin?: boolean;
+	prepare?: (page: Page) => Promise<void>;
 	ready: (page: Page) => Locator;
 	/** What the image must show when it is below the first screen; the capture scrolls it to the middle of the window. */
 	inView?: (page: Page) => Locator;
@@ -49,6 +51,36 @@ const shots: Shot[] = [
 		route: `/w/${WORKSPACE}/admin/integrations`,
 		role: "ADMIN",
 		ready: (page) => page.getByRole("heading", { name: "Integrations" }),
+	},
+	{
+		page: "practices",
+		name: "setup",
+		route: `/w/${WORKSPACE}/admin/practices`,
+		role: "ADMIN",
+		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
+	},
+	{
+		page: "practices",
+		name: "drafts",
+		route: `/w/${WORKSPACE}/admin/practices`,
+		role: "ADMIN",
+		prepare: (page) => page.getByRole("button", { name: "Review drafts" }).click(),
+		ready: (page) => page.getByRole("button", { name: "Review version 1" }),
+	},
+	{
+		page: "practices",
+		name: "updates",
+		route: `/w/${WORKSPACE}/admin/practices/releases`,
+		role: "ADMIN",
+		ready: (page) => page.getByText("Describe what changed and why", { exact: true }).first(),
+	},
+	{
+		page: "practice-catalog",
+		name: "overview",
+		route: "/admin/catalog",
+		role: "ADMIN",
+		instanceAdmin: true,
+		ready: (page) => page.getByText("Packaging work for review", { exact: true }).first(),
 	},
 	{
 		page: "practice-profile",
@@ -124,7 +156,7 @@ async function open(
 	await context.route(`${API}/**`, async (route) => {
 		const request = route.request();
 		const response = await getResponse(
-			handlers(shot.role),
+			handlers(shot.role, shot.instanceAdmin),
 			// A screen only reads, so a request carries no body.
 			new Request(request.url(), { method: request.method(), headers: request.headers() }),
 		);
@@ -179,6 +211,7 @@ for (const shot of shots) {
 				const unanswered = new Set<string>();
 				const page = await open(browser, shot, colorScheme, unanswered);
 				await page.goto(shot.route);
+				await shot.prepare?.(page);
 				await expect(shot.ready(page)).toBeVisible();
 				await scrollToSubject(page, shot);
 				await settled(page);
