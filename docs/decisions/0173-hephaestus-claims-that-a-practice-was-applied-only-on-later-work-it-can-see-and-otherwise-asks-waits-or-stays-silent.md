@@ -4,6 +4,8 @@
 **Date:** 2026-12-01
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The full rule for claims about later work remains a design. See [#5800](https://github.com/hephaestus-build/Hephaestus/issues/5800) and [#5804](https://github.com/hephaestus-build/Hephaestus/issues/5804) for the team case.
+
 **Amends:**
 
 - [ADR 0130](0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md) decisions 7, 9 and 10. A growth point records the help before its review. The help mode is no longer a ladder. Fading counts only later work with no recorded help.

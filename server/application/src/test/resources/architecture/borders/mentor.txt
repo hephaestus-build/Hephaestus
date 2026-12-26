@@ -14,7 +14,7 @@ Reviews review_batch writes x1
 Reviews review_item writes x1
 Reviews review_item_copied_identity writes x1
 Reviews review_schedule writes x1
-Work item reads x2
+Work item reads x1
 Work slack_channel_consent_event writes x1
 Work slack_message reads x2
 Work slack_message writes x1

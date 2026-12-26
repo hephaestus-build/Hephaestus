@@ -215,12 +215,13 @@ public final class RuntimeJobTestData {
                     practice.getCurrentVersion().getId(),
                     mapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
             jdbc.update(
-                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,detail)"
-                            + " VALUES (?,?,?,?,'test:1','{\"developerId\":null}')",
+                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail)"
+                            + " SELECT ?,workspace_id,?,id,kind,path,'test:1','{\"developerId\":null}' FROM item"
+                            + " WHERE id=? AND workspace_id=?",
                     job.getReviewId(),
-                    job.getWorkspaceId(),
                     practice.getId(),
-                    itemId);
+                    itemId,
+                    job.getWorkspaceId());
         }
         job.setInput(new ReviewJobInput(
                 itemId,
@@ -242,11 +243,12 @@ public final class RuntimeJobTestData {
         if (itemId == null) throw new IllegalStateException("Fixture item was not inserted");
         boolean scan = kind == ReviewKind.SCAN;
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience,"
-                        + "budget_usd) VALUES (?, ?, ?, ?, 'test:1', 'REQUEST', now(), ?, ?, ?)",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,"
+                        + "budget_usd) VALUES (?, ?, ?, ?, ?, 'test:1', 'REQUEST', now(), ?, ?, ?)",
                 job.getReviewId(),
                 job.getWorkspaceId(),
                 itemId,
+                itemKind,
                 kind.name(),
                 ReviewVersionKind.of(kind).name(),
                 NoSetupAudience.of(kind).name(),

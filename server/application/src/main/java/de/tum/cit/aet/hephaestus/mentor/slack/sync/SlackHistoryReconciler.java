@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -110,7 +110,7 @@ public class SlackHistoryReconciler {
      * @return whether every stored reply was compared too
      */
     boolean removeAbsent(
-            Grant connection,
+            MessageGrant connection,
             SlackMonitoredChannel channel,
             List<SlackLiveMessage> stored,
             Map<String, Message> returned,
@@ -143,7 +143,10 @@ public class SlackHistoryReconciler {
      * @return how many channels failed; a connection that ends stops the check and counts once
      */
     int reconcileOlder(
-            Grant connection, List<SlackMonitoredChannel> channels, String retentionFloor, BooleanSupplier cancelled) {
+            MessageGrant connection,
+            List<SlackMonitoredChannel> channels,
+            String retentionFloor,
+            BooleanSupplier cancelled) {
         if (properties.reconcileRequestBudget() == 0) {
             return 0;
         }
@@ -186,7 +189,7 @@ public class SlackHistoryReconciler {
 
     /** Continue one channel's pass from where it stopped, until it ends or a read cannot finish. */
     private void reconcileChannel(
-            Grant connection,
+            MessageGrant connection,
             SlackMonitoredChannel channel,
             String retentionFloor,
             SlackSyncBudget budget,
@@ -245,7 +248,7 @@ public class SlackHistoryReconciler {
 
     /** Every message Slack returns for the range of these rows by {@code ts}, or {@code null} when the read stopped. */
     private @Nullable Map<String, Message> readRange(
-            Grant connection,
+            MessageGrant connection,
             SlackMonitoredChannel channel,
             List<SlackLiveMessage> rows,
             SlackSyncBudget budget,
@@ -276,7 +279,7 @@ public class SlackHistoryReconciler {
 
     /** @return whether the whole thread was read and compared */
     private boolean removeAbsentReplies(
-            Grant connection,
+            MessageGrant connection,
             SlackMonitoredChannel channel,
             String rootTs,
             List<SlackLiveMessage> replies,

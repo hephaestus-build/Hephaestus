@@ -1277,12 +1277,16 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     practice.getId());
             jdbc.update(
-                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)"
-                            + " SELECT ?,?,?,?,item_version FROM review WHERE workspace_id=? AND id=?",
+                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)"
+                            + " SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version FROM review WHERE workspace_id=? AND id=?",
                     job.getReviewId(),
                     workspace.getId(),
                     sibling.getId(),
                     itemId,
+                    itemId,
+                    workspace.getId(),
+                    itemId,
+                    workspace.getId(),
                     workspace.getId(),
                     job.getReviewId());
             job.setInput(new ReviewJobInput(
@@ -1304,6 +1308,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     String.class,
                     workspace.getId(),
                     job.getReviewId()));
+            var workItem = privateItems
+                    .findByIdAndWorkspaceId(job.getInput().itemId(), job.getWorkspaceId())
+                    .orElseThrow();
             var row = practiceResultRepository.saveAndFlush(Result.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(job.getWorkspaceId())
@@ -1311,6 +1318,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .practiceId(about.getId())
                     .practiceVersionId(about.getCurrentVersion().getId())
                     .itemId(job.getInput().itemId())
+                    .itemKind(workItem.getKind().value())
+                    .itemPath(workItem.getPath())
                     .itemVersion(version)
                     .developerId(accountId)
                     .outcome(ResultOutcome.NOT_MET)
@@ -2092,6 +2101,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             UUID id = UUID.randomUUID();
+            var workItem = privateItems
+                    .findByIdAndWorkspaceId(job.getInput().itemId(), job.getWorkspaceId())
+                    .orElseThrow();
             var row = Result.builder()
                     .id(id)
                     .workspaceId(job.getWorkspaceId())
@@ -2099,6 +2111,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .practiceId(practice.getId())
                     .practiceVersionId(practice.getCurrentVersion().getId())
                     .itemId(job.getInput().itemId())
+                    .itemKind(workItem.getKind().value())
+                    .itemPath(workItem.getPath())
                     .itemVersion("fixture:one")
                     .developerId(null)
                     .outcome(ResultOutcome.MET)
@@ -2253,11 +2267,13 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             itemVersion = privateItemSource.pin(preparedWork, null).version().value();
         }
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
-                        + " (?,?,?,?,?,?,now(),'ITEM_REVISION',?)",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
+                        + " (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,?,now(),'ITEM_REVISION',?)",
                 job.getReviewId(),
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 origin == ReviewOrigin.TRIAL ? "TRIAL" : "ITEM",
                 itemVersion,
                 origin.name(),
@@ -2278,12 +2294,16 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 practice.getCurrentVersion().getId(),
                 objectMapper.writeValueAsString(new ReviewMethod(1, digest, slots)));
         jdbc.update(
-                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,detail) VALUES"
-                        + " (?,?,?,?,?,'{\"developerId\":null}')",
+                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,detail) VALUES"
+                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'{\"developerId\":null}')",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
+                itemId,
+                workspace.getId(),
                 itemVersion);
         job.setInput(new ReviewJobInput(
                 itemId, List.of(new ReviewAssignmentId(job.getReviewId(), practice.getId(), itemId))));

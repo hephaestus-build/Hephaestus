@@ -71,13 +71,14 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
      * id name at most one item of a workspace ({@code uk_item_source}).
      */
     @Query(
-            value = "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\" FROM item"
-                    + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id IN (:sourceIds)",
+            value =
+                    "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\" FROM item"
+                            + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id=ANY(CAST(:sourceIds AS bigint[]))",
             nativeQuery = true)
     List<SourceItem> findSources(
             @Param("workspaceId") long workspaceId,
             @Param("kinds") Collection<String> kinds,
-            @Param("sourceIds") Collection<Long> sourceIds);
+            @Param("sourceIds") Long[] sourceIds);
 
     interface SourceItem {
         long getId();
@@ -94,23 +95,23 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query(value = """
             WITH RECURSIVE tree(workspace_id, id, removed_at) AS (
               SELECT s.workspace_id, s.id, s.removed_at FROM item s
-              WHERE s.kind = :kind AND s.source_id IN (:sourceIds)
+              WHERE s.kind = :kind AND s.source_id = ANY(CAST(:sourceIds AS bigint[]))
               UNION ALL
               SELECT c.workspace_id, c.id, c.removed_at FROM item c
               JOIN tree t ON c.workspace_id = t.workspace_id AND c.parent_id = t.id
             )
             SELECT DISTINCT workspace_id FROM tree WHERE removed_at IS NULL
             """, nativeQuery = true)
-    List<Long> findWorkspaceIdsHoldingSources(
-            @Param("kind") String kind, @Param("sourceIds") Collection<Long> sourceIds);
+    List<Long> findWorkspaceIdsHoldingSources(@Param("kind") String kind, @Param("sourceIds") Long[] sourceIds);
 
     @WorkspaceAgnostic(
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
     @Query(
-            value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds) AND source_id IN (:sourceIds)",
+            value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds)"
+                    + " AND source_id = ANY(CAST(:sourceIds AS bigint[]))",
             nativeQuery = true)
     List<Long> findWorkspaceIdsWithSources(
-            @Param("kinds") Collection<String> kinds, @Param("sourceIds") Collection<Long> sourceIds);
+            @Param("kinds") Collection<String> kinds, @Param("sourceIds") Long[] sourceIds);
 
     @Modifying
     @Query(

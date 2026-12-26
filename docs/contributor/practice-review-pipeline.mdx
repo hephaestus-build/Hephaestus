@@ -148,10 +148,8 @@ The review's sandbox stays for both runs and goes when the review has no queued 
 
 ## Select a review
 
-[ADR 0062](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0062-the-item-is-the-review-scope.md) decides a quiet window and supersede for item reviews.
-[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) decides readiness per practice, freshness by source fingerprints, and a composer agent that sees its earlier feedback.
-The quiet window, readiness per practice, and source fingerprints are shipped.
-The composer correction loop is not shipped yet.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) covers the quiet window and readiness for each practice (decisions 4 and 5).
+[ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) defines freshness by source fingerprints (decision 11).
 
 An item event joins its item's quiet window, unless its item kind marks it as immediate.
 These events are immediate: merged, closed, a submitted pull request review, a closed or deleted issue, and an archived document.
@@ -315,7 +313,7 @@ Measured practices do not change the reason.
 
 A person's request selects every practice, with no such removal.
 At capture, each ready practice can keep its result instead of running.
-It keeps a result that a scan could also reuse (`ReuseCandidateQuery`), under [ADR 0069's freshness and capture comparison](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#freshness-by-source-fingerprints).
+It keeps a result that a scan could also reuse (`ReuseCandidateQuery`) if the inputs match ([ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decisions 11 and 14).
 A scan also requires the same frozen work version.
 
 The membership becomes `REUSED`. If no practice is left, the review ends with no sandbox and no model call. Feedback composition covers only what the review measured, so a reused result sends nothing new.
@@ -447,7 +445,7 @@ When a newer version of the work replaces the occasion, the comparison reads the
 When the occasion's record expires, the comparison cannot read it, and the result is unverifiable.
 `ItemSource.recordFingerprints` is the one read for these comparisons.
 
-Git source fingerprints follow [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#freshness-by-source-fingerprints).
+Git source fingerprints follow [ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 11.
 
 A freshness read never fetches from a provider: an SCM record source reads the synced mirror as it is.
 Commits are content-addressed, so the answer is exact when the mirror has the reviewed commits.
@@ -983,7 +981,7 @@ Before it records the decision, `ReviewJobOutput` checks that the job, attempt, 
 
 Of the review settings, admission asks only the review scope. It withholds a practice with `OUTSIDE_REVIEW_SCOPE` when the scope no longer covers the work or its person.
 
-[ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0063-each-practice-is-staged-when-it-ends.md) owns per-practice staging and one seal. Each completed practice is verified and retained privately. A retry measures only open practices, then seals the retained set once. [ADR 0064](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0064-one-evidence-contract-for-every-producer.md) owns the evidence contract.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) owns per-practice staging and one seal. Each completed practice is verified and retained privately. A retry measures only open practices, then seals the retained set once. [ADR 0064](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0064-one-evidence-contract-for-every-producer.md) owns the evidence contract.
 
 ### Submitted versions that end
 
@@ -1047,7 +1045,7 @@ OpenAI Responses uses explicit cache boundaries at the system prompt and the end
 The provider's implicit session cache keeps its own slot.
 OpenAI keeps its provider-default retention.
 The API does not accept a five-minute TTL.
-Anthropic's native Messages layout uses five minutes in L5 of [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md#update--2026-10-28).
+The native Anthropic Messages layout sets a five-minute lifetime for explicit cache entries (`pi-assessment-cache.ts`).
 Completions protocols receive no explicit cache markers.
 
 Live cache gain remains unverified until staging measurement after L3 merges.
@@ -1305,18 +1303,22 @@ Staging admits it, or withholds it with its first refusal.
 
 Only a review gets the correction. A conversation answer does not use the check.
 
-The server grants one correction for each practice in an attempt.
-The passes over a team's work share it.
-It records the correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
-A check of the same result again gets the same answer, so an answer that a timeout lost does not cost the correction.
-A later pass over a team's work that submits exactly that result thus gets the correction too.
-The runner also records the codes in `runner-debug.json`, under `corrections`.
+In an attempt, the server grants a practice at most one correction for each [pass](#passes-over-a-teams-work) that the runner can make over it.
+So a practice of a team's work gets at most three, and every other practice gets one.
+In each pass, the runner gives the session at most one. The server counts the grants and does not know the pass.
+If the answer to a check is lost, the runner can check another result in the same pass.
+On a team's work, that check can use another grant, and a later pass can then find none left.
+
+It records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
+A check of a result that has a correction gets the same answer and uses no other one.
+So an answer that a timeout lost does not cost the correction.
+The runner also records the codes of each correction in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
 Every session reads the change and the checkout through Git.
 Otherwise admission withholds the result as `undeclared_source_cited`.
 The runner refuses such a result first and gives the session a repair turn, so this reason guards against a runner defect.
-[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) decides it.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decision 8, states the admission rule.
 
 The same sources decide later whether a page or a delivery may show the result's text.
 These are the sources that the result cites and the sources that it names as consulted.
@@ -1374,7 +1376,7 @@ On a team's work, the `ctx.review` of a practice's program runs two passes, one 
 On every other kind of work, it runs one review.
 A program that decides without `ctx.review` runs no pass.
 
-A **pass** is one complete review of the practice, with new sessions, its own budget and its own count of refusals.
+A **pass** is one complete review of the practice, with new sessions, its own budget, its own count of refusals and at most one correction.
 The runner gives no pass the text or the result of an earlier one.
 
 A later pass has a shell in the same workspace.
@@ -1500,7 +1502,7 @@ The identity of a scan problem can also be a digest over the exact quote, and la
 
 ## Compose feedback
 
-[ADR 0061](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0061-review-seals-then-feedback-composes.md) records why composition follows the seal, and its update of 2026-11-10 records where it runs.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) explains why composition follows the seal.
 
 The review run measures and admits, and never composes.
 A review that admitted results then hands on to a `review_compose` run in the same review sandbox.
@@ -2258,7 +2260,7 @@ The note keeps its posted anchor for a quiet edit or withdrawal.
 If the range no longer matches, the edit stops.
 Hephaestus does not post another note.
 
-[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) owns the correction budgets, immutable revisions and human-thread-state rules.
+[ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md), decisions 12 and 13, covers the edit limits and the check for threads that a person resolved.
 [Data retention](/admin/data-retention) owns the capsule and tool trace's expiry.
 
 The readback of the review on the work also lists its repeats, by the check's rule above.
@@ -2698,7 +2700,8 @@ If GitLab confirms that an open merge request has no source branch, delivery rec
 A work-state refusal does not erase the result.
 Practice-page and conversation feedback retain their own visibility checks.
 
-The feedback record and each copy can store a specific reason for a change.
+When a version check stops delivery, the check combines the changes across the supporting results.
+The feedback record and its withheld copies show the reason.
 `WORK_CHANGED` identifies a change to the work.
 `PRACTICE_CHANGED` identifies a change to the question that the practice asks.
 `WORK_AND_PRACTICE_CHANGED` identifies both changes.
@@ -2711,7 +2714,7 @@ An example is a push event that waits in the inbox, or one that a restart lost.
 Thus, before a send writes a package on a pull or merge request, it reads the head from GitHub or GitLab.
 GitLab refreshes a merge request's head after a push, so the send also reads the source branch, in the fork for a fork.
 
-If the head moved past the reviewed version, the piece is withheld as `REVIEWED_VERSION_CHANGED` and nothing is written.
+If the head moved past the reviewed version, the piece is withheld as `WORK_CHANGED` and nothing is written.
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
 A rate limit before the first write of new feedback spends no attempt.
 The copy deadline still ends the wait of a send that a review's seal made on its own.
@@ -3012,7 +3015,7 @@ The reviews module compares these keys and does not read `practice_version`.
 Reuse requires the same composed file version, which includes the assigned blob and declared context inventory.
 Complete read coverage does not establish a complete dependency set.
 The host does not record dependency receipts for script listings, searches or tree citations.
-[ADR 0056](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0056-one-practice-model-for-items-and-scans.md#dependency-based-scan-reuse) owns the prerequisite for reuse across different context inventories.
+[ADR 0085](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 14, requires the same item version for scan reuse.
 
 The SCM adapter shares a pinned tree index across file versions and context grants.
 After the listing completes, reuse makes one pass with durable progress for each pair.

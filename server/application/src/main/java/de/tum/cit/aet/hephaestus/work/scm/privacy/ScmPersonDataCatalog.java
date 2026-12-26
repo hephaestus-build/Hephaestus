@@ -246,6 +246,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                 // removed out of every later write (#6850). So an author or committer who is another person by now gets
                 // none.
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "git_commit",
@@ -264,6 +265,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                     }
                 },
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "commit_contributor",
@@ -285,6 +287,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "",
                         195),
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "commit_file_change",
@@ -298,6 +301,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         // take the list of a commit that keeps its message.
                         "t.commit_id IN (SELECT c.id FROM git_commit c WHERE c.authored_text_erased)"),
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "git_commit_authored_content",
@@ -327,6 +331,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                     }
                 },
                 new CommitPersonDataStore(
+                        commitEmails,
                         jdbc,
                         mapper,
                         "git_commit_committer",
@@ -383,11 +388,13 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
      * an earlier step deletes the contributor rows that it reads.
      */
     private static class CommitPersonDataStore extends JdbcPersonDataStore {
+        private final CommitEmailErasure commits;
         private final String table;
         private final boolean deletes;
         private final String stillTheirs;
 
         CommitPersonDataStore(
+                CommitEmailErasure commits,
                 NamedParameterJdbcTemplate jdbc,
                 ObjectMapper mapper,
                 String store,
@@ -399,6 +406,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                 int order,
                 String stillTheirs) {
             super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+            this.commits = commits;
             this.table = table;
             this.deletes = redaction.isEmpty();
             this.stillTheirs = stillTheirs;
@@ -407,6 +415,10 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
         /** The mark of a commit can remove a selected row before its own step does, and the receipt counts that row. */
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            String commitId = table.equals("git_commit") ? "t.id" : "t.commit_id";
+            commits.lock(querySelected("DISTINCT " + commitId, table + " t", selection).stream()
+                    .map(JsonNode::asLong)
+                    .toList());
             long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
             return deletes
                     ? selection.rows().size()

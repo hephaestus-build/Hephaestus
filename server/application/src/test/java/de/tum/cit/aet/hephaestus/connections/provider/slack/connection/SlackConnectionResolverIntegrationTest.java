@@ -4,19 +4,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.time.Duration;
+import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A signed Slack request names its workspace only through the one active connection of its team. A team that no
@@ -31,13 +41,22 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
     @Autowired
     private SlackConnectionResolver resolver;
 
+    @Autowired
+    private SlackGrants grants;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
     @Test
     void shouldNameTheInstalledTeamWhenItDoesNotMatchTheRoute() {
         var owner = workspace();
         var connection = new Connection(owner.getId(), IntegrationKind.SLACK, new SlackConfig("T-OTHER", null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        assertThat(resolver.findActiveTeamId(owner.getId())).contains("T-OTHER");
+        assertThat(resolver.findActive(owner.getId())).map(MessageTeam::teamId).contains("T-OTHER");
     }
 
     @Test
@@ -45,16 +64,16 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = workspace();
         connect(workspace, "T-BOUND", ConnectionState.ACTIVE);
 
-        assertThat(resolver.resolveWorkspaceId("T-BOUND")).contains(workspace.getId());
+        assertThat(resolver.findWorkspaceId("T-BOUND")).contains(workspace.getId());
     }
 
     @Test
     void shouldNameNoWorkspaceForATeamThatNoActiveConnectionHolds() {
         connect(workspace(), "T-ENDED", ConnectionState.DISCONNECTED);
 
-        assertThat(resolver.resolveWorkspaceId("T-UNBOUND")).isEmpty();
-        assertThat(resolver.resolveWorkspaceId("T-ENDED")).isEmpty();
-        assertThat(resolver.resolveWorkspaceId("")).isEmpty();
+        assertThat(resolver.findWorkspaceId("T-UNBOUND")).isEmpty();
+        assertThat(resolver.findWorkspaceId("T-ENDED")).isEmpty();
+        assertThat(resolver.findWorkspaceId("")).isEmpty();
     }
 
     @Test
@@ -65,7 +84,7 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         assertThatThrownBy(() -> connect(workspace(), "T-SHARED", ConnectionState.ACTIVE))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_connection_one_active_slack_per_team");
-        assertThat(resolver.resolveWorkspaceId("T-SHARED")).contains(first.getId());
+        assertThat(resolver.findWorkspaceId("T-SHARED")).contains(first.getId());
     }
 
     @Test
@@ -75,7 +94,7 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace now = workspace();
         connect(now, "T-MOVED", ConnectionState.ACTIVE);
 
-        assertThat(resolver.resolveWorkspaceId("T-MOVED")).contains(now.getId());
+        assertThat(resolver.findWorkspaceId("T-MOVED")).contains(now.getId());
     }
 
     @Test
@@ -85,7 +104,7 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace active = workspace();
         connect(active, "T-MANY", ConnectionState.ACTIVE);
 
-        assertThat(resolver.resolveWorkspaceId("T-MANY")).contains(active.getId());
+        assertThat(resolver.findWorkspaceId("T-MANY")).contains(active.getId());
     }
 
     /** Two servers read the same row, so no server can keep the bot of the installation before. */
@@ -93,12 +112,16 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldNameTheNewBotOnceTheWorkspaceConnectedAgainWithAnotherApp() {
         Workspace workspace = workspace();
         Connection before = connect(workspace, "T-REBOT", ConnectionState.ACTIVE, "U-OLD");
-        assertThat(resolver.findBotUserId(workspace.getId())).contains("U-OLD");
+        assertThat(resolver.findActive(workspace.getId()))
+                .map(MessageTeam::botUserId)
+                .contains("U-OLD");
 
         before.setConfig(slack("T-REBOT", "U-NEW"));
         connections.saveAndFlush(before);
 
-        assertThat(resolver.findBotUserId(workspace.getId())).contains("U-NEW");
+        assertThat(resolver.findActive(workspace.getId()))
+                .map(MessageTeam::botUserId)
+                .contains("U-NEW");
     }
 
     @Test
@@ -106,7 +129,68 @@ class SlackConnectionResolverIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace = workspace();
         connect(workspace, "T-NOBOT", ConnectionState.DISCONNECTED, "U-OLD");
 
-        assertThat(resolver.findBotUserId(workspace.getId())).isEmpty();
+        assertThat(resolver.findActive(workspace.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldFindTheStoredMessagesOfARemovedConnectionButNoPlaceForNewOnes() {
+        Workspace workspace = workspace();
+        removeAndKeep(workspace, "T-REMOVED");
+
+        assertThat(resolver.findStoredWorkspaceId("T-REMOVED")).contains(workspace.getId());
+        assertThat(resolver.findStoredTeamId(workspace.getId())).contains("T-REMOVED");
+        assertThat(resolver.findWorkspaceId("T-REMOVED")).isEmpty();
+        assertThat(resolver.findActive(workspace.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldPreferTheActiveConnectionForAChangeOfStoredMessages() {
+        removeAndKeep(workspace(), "T-BOTH");
+        Workspace now = workspace();
+        connect(now, "T-BOTH", ConnectionState.ACTIVE);
+
+        assertThat(resolver.findStoredWorkspaceId("T-BOTH")).contains(now.getId());
+    }
+
+    @Test
+    void shouldFindNoStoredMessagesAfterTheErasureOrInTwoWorkspaces() {
+        connect(workspace(), "T-ERASED", ConnectionState.DISCONNECTED);
+        removeAndKeep(workspace(), "T-TWICE");
+        removeAndKeep(workspace(), "T-TWICE");
+
+        assertThat(resolver.findStoredWorkspaceId("T-ERASED")).isEmpty();
+        assertThat(resolver.findStoredWorkspaceId("T-TWICE")).isEmpty();
+        assertThat(resolver.findStoredWorkspaceId("")).isEmpty();
+    }
+
+    /** The person was eligible in the team of the first read, so the team that connects meanwhile gets no reply. */
+    @Test
+    void shouldAnswerForTheTeamThatWasConnectedWhenThePersonWasEligible() {
+        Workspace workspace = workspace();
+        Connection connection = connect(workspace, "T-ELIGIBLE", ConnectionState.ACTIVE, null);
+        connection.setCredentials(new BearerToken("xoxb-eligible", null), credentials);
+        connections.saveAndFlush(connection);
+        var meanwhile = new TransactionTemplate(transactions);
+        meanwhile.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        var grant = grants.find(workspace.getId(), "T-LATER", ConnectionPurpose.WORK, () -> {
+            assertThat(resolver.findActive(workspace.getId()))
+                    .map(MessageTeam::teamId)
+                    .contains("T-ELIGIBLE");
+            meanwhile.executeWithoutResult(
+                    _ -> connections.findById(connection.getId()).orElseThrow().setConfig(slack("T-LATER", null)));
+            return true;
+        });
+
+        assertThat(grant).isEmpty();
+        assertThat(grants.find(workspace.getId(), "T-LATER", ConnectionPurpose.WORK, () -> true))
+                .isPresent();
+    }
+
+    private void removeAndKeep(Workspace workspace, String team) {
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.SLACK, slack(team, null));
+        ConnectionFixtures.removeAndKeepData(connection, Instant.now().plus(Duration.ofDays(1)));
+        connections.saveAndFlush(connection);
     }
 
     private Workspace workspace() {

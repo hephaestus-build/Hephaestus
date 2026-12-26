@@ -210,6 +210,7 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
 1. Apply each phase's values after your profile and site values, so that they take precedence.
    Use `--wait=watcher --wait-for-jobs --timeout 45m`, without automatic rollback.
    Do not stop PostgreSQL yourself in these phases.
+   To check the new release before people and webhooks reach it, also [keep access closed](#keep-access-closed).
    Use `server.stopped=true` to stop the server, not `server.replicas=0` or `sandbox.enabled=false`.
    `server.stopped` keeps `server.replicas`, which sizes PostgreSQL's connections, so the stop does not restart PostgreSQL.
 2. Do phase 1.
@@ -238,6 +239,60 @@ The removal restarts PostgreSQL once.
 A refused migration can follow changesets that it already committed.
 An image or Helm rollback does not undo them.
 Before you return to the old release, restore the matching pre-upgrade backup.
+
+### Keep access closed
+
+After people use the new release, a return to the backup loses what they did.
+You can start the new server while no request from outside the cluster reaches it.
+The Gateway then answers with an error, such as `502`, also to webhooks.
+
+This step needs a network plugin that enforces NetworkPolicies.
+If you can limit the public address to your own addresses at a firewall or load balancer, do that instead.
+Then you can also sign in while access is closed.
+
+1. Write a values file with one more label for the Gateway Pods. No Gateway Pod may have this label:
+
+   ```yaml title="closed.yaml"
+   networkPolicy:
+     gateway:
+       podLabels:
+         hephaestus.build/access: closed
+   ```
+
+   Helm adds it to the labels in your site values, so the network policy matches no Pod.
+2. In phase 2 and in phase 3, add `--values closed.yaml` after your other values files.
+   Add it before the new server starts. On a server that already runs, the open connections of the Gateway keep working.
+3. After phase 3, prove from outside the cluster that the public address does not answer:
+
+   ```bash
+   curl --silent --output /dev/null --write-out '%{http_code}\n' https://<host>/
+   ```
+
+   If it prints `200`, access is open.
+   Check that the upgrade used `closed.yaml` and that your network plugin enforces NetworkPolicies.
+   If you added the label to a running server, restart it, wait for the new Pods, and check again:
+
+   ```bash
+   kubectl --namespace "$namespace" rollout restart deployment "$release-server"
+   kubectl --namespace "$namespace" rollout status deployment "$release-server"
+   ```
+
+4. Check the migration log and the Pods, as [Check that it worked](#check-that-it-worked) describes.
+   Read the page and the API with `kubectl --namespace "$namespace" port-forward "deployment/$release-server" 8080:8080`.
+   A sign-in needs the public address.
+   A model that this cluster's own Gateway serves cannot be reached while access is closed.
+5. To open access, run the command of phase 3 again without `closed.yaml` and with all your other values files.
+   Do not use `--reuse-values`: it keeps the label. The server does not restart.
+6. Repeat the command of step 3. It must print `200`.
+   Then sign in, and do the checks of phase 3 that need a sign-in.
+7. If you use GitLab, open **Settings → Webhooks** of the group or project.
+   GitLab pauses a webhook after 4 failures in a row, for up to 24 hours. A successful test request ends the pause.
+   [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again) says how the missed events come back.
+
+On a pull-based host, the reconciler starts the new server, so a separate values file has no effect.
+Add the label to `/etc/hephaestus/chart.yaml` instead, while the timer is paused and before you start it for phase 2.
+To open access, pause the timer, remove the label, and start the timer again. The next tick applies the file.
+A promotion reads the version from the public address, so its check fails if access stays closed for more than 15 minutes.
 
 ### Take a logical restore point without backups
 
@@ -1521,7 +1576,7 @@ Do the recovery even if you found no erasure, because it also holds the sends th
    Add `postgresql.majorVersion=18` to your site values, and use `server.stopped=true` and `migration.enabled=true`.
    Wait until the migration Job is `Complete`.
    Then stay on that release, because the earlier release cannot use the migrated database.
-4. Turn off Hephaestus in numbers, as step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
+4. Close the public pages, as step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
 5. Continue with step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation), and do all its later steps.
    After a copy and after a link, use the `start` time in `receipt.txt` of the final archive as the recovery point.
    No server wrote between that time and the upgrade to PostgreSQL 19.

@@ -48,13 +48,13 @@ public enum ActionKind {
     RESOLVE_FEEDBACK_THREAD(false, false, RestoreTreatment.CHECK, RestoreScopeRule.NOT_NEEDED),
 
     /**
-     * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its entry in its metadata, so an
+     * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its key in its metadata, so an
      * attempt whose post may have reached Slack reads the history first. The same action takes the reply back when the
      * author of the question deletes it, or when a person's erasure does ({@link Wanted#GONE}).
      */
     SLACK_POST(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
-    /** A durable Slack DM notice, identified in Slack metadata and retried only after proven absence. */
+    /** A durable Slack DM notice. An empty history cannot authorize another post after an unknown write. */
     SLACK_NOTICE(false, false, RestoreTreatment.CHECK, RestoreScopeRule.SOURCE_TIME),
 
     /** One immutable, authorized Mentor effect on Slack. A possible write is reconciled in its original location. */
@@ -104,11 +104,11 @@ public enum ActionKind {
     }
 
     /**
-     * Whether a complete read proves that an earlier write did not arrive: of a Slack history, or of a channel
-     * membership. People can delete a comment, an issue or an answer to a command, so not finding one proves nothing.
+     * Whether the rule treats a complete read with no match as proof of absence. A Slack answer has a separate
+     * rule because a person can delete the first post.
      */
     boolean absenceProvable() {
-        return this == SLACK_POST || this == MENTOR_EFFECT || this == SLACK_JOIN;
+        return this == MENTOR_EFFECT || this == SLACK_JOIN;
     }
 
     /**

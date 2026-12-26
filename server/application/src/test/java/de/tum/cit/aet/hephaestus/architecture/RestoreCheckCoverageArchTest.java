@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreTreatment;
-import java.util.List;
+import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 
 class RestoreCheckCoverageArchTest extends HephaestusArchitectureTest {
@@ -24,32 +24,19 @@ class RestoreCheckCoverageArchTest extends HephaestusArchitectureTest {
         });
     }
 
-    /**
-     * The default check proves nothing, so one live action of a checked kind would hold the restore barrier for ever. An
-     * adapter that does not declare {@code check} itself, also one that inherits it, must name its kinds as constants in
-     * {@code kind()}, and none of them may be checked.
-     */
     @Test
-    void shouldGiveEveryCheckedActionKindACheckOfItsOwn() {
+    void shouldRequireEveryAdapterToDeclareItsRestoreCheckAndEnd() {
+        assertThat(ActionAdapter.class.getDeclaredMethods()).noneMatch(Method::isDefault);
         var adapters = classes.stream()
                 .filter(type -> !type.isInterface() && type.isAssignableTo(ActionAdapter.class))
                 .toList();
         assertThat(adapters).isNotEmpty().allSatisfy(adapter -> {
-            if (adapter.tryGetMethod("check", ActionCheck.class).isPresent()) return;
-            assertThat(kinds(adapter))
-                    .as("%s has no check of its own, so its kind() must name only unchecked kinds", adapter.getName())
-                    .isNotEmpty()
-                    .allSatisfy(kind -> assertThat(kind.restoreTreatment())
-                            .as("%s check for %s", adapter.getSimpleName(), kind)
-                            .isNotEqualTo(RestoreTreatment.CHECK));
+            assertThat(adapter.tryGetMethod("check", ActionCheck.class))
+                    .as(adapter.getName())
+                    .isPresent();
+            assertThat(adapter.tryGetMethod("ended", ActionEnded.class))
+                    .as(adapter.getName())
+                    .isPresent();
         });
-    }
-
-    private static List<ActionKind> kinds(JavaClass adapter) {
-        return adapter.tryGetMethod("kind").stream()
-                .flatMap(kind -> kind.getFieldAccesses().stream())
-                .filter(access -> access.getTargetOwner().isEquivalentTo(ActionKind.class))
-                .map(access -> ActionKind.valueOf(access.getTarget().getName()))
-                .toList();
     }
 }

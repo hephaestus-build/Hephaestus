@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -12,15 +12,15 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 public final class LocalSlackMessages extends SlackMessageService implements AutoCloseable {
     private final SlackCalls calls;
 
-    public LocalSlackMessages(SlackAccess access, SlackCalls calls) {
+    public LocalSlackMessages(MessageRequests access, SlackCalls calls) {
         this(access, calls, EgressGuards.open());
     }
 
-    public LocalSlackMessages(SlackAccess access, SlackCalls calls, OutboundEgressGuard guard) {
+    public LocalSlackMessages(MessageRequests access, SlackCalls calls, OutboundEgressGuard guard) {
         this(access, calls, guard, SlackTime.SYSTEM);
     }
 
-    LocalSlackMessages(SlackAccess access, SlackCalls calls, OutboundEgressGuard guard, SlackTime time) {
+    LocalSlackMessages(MessageRequests access, SlackCalls calls, OutboundEgressGuard guard, SlackTime time) {
         super(access, calls, guard, new SlackMetrics(new SimpleMeterRegistry()), time);
         this.calls = calls;
     }

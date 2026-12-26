@@ -9,6 +9,12 @@ public interface FirstSourceRules {
     IntegrationKind kind();
 
     /**
+     * The address that the setup page shows and opens. Empty when this instance turns the tool off or lacks a setting
+     * that the setup needs. Blank when the operator left the address of the server blank.
+     */
+    Optional<String> setupUrl();
+
+    /**
      * The server that the token of a new workspace is sent to.
      *
      * @param requested the server that the person named, or null for the usual one of the tool

@@ -428,11 +428,11 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, seeds.workspace(), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         review = UUID.randomUUID();
         owner.update("""
-                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,
+                INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,
                     audience, audience_team_id, feedback_producer, status, completed_at)
-                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'TEAM', ?, 'TEAM', ?,
+                VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'TEAM', ?, 'TEAM', ?,
                     CASE WHEN ? = 'RUNNING' THEN NULL ELSE now() END)
-                """, review, seeds.workspace(), item, team.teamId(), status, status);
+                """, review, seeds.workspace(), item, item, seeds.workspace(), team.teamId(), status, status);
         UUID job = seeds.job(review, MentorReviewFixture.DIGEST);
         UUID event = UUID.randomUUID();
         owner.update("""

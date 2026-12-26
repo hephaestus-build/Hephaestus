@@ -55,6 +55,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisionReferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.List;
@@ -135,7 +136,8 @@ class ConnectionsStartsAloneIntegrationTest {
             TeamReviewSetupPractices.class,
             TeamStandingItems.class,
             TeamWorkReads.class,
-            WorkspaceAiAvailability.class);
+            WorkspaceAiAvailability.class,
+            WorkspaceSyncStart.class);
 
     private static final List<Class<?>> ASKED_BY_ACCOUNTS =
             List.of(ErasureReplyRemovals.class, ScmIdentityLookup.class);

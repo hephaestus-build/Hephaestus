@@ -147,7 +147,8 @@ public class PracticesPersonDataCatalog
                     + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
-                    + resultsOfItems(NAMED_THE_PERSON) + " AND (" + namesThePerson("to_jsonb(result)::text") + " OR "
+                    + resultsOfItems(NAMED_THE_PERSON) + " AND ("
+                    + namesThePerson("(to_jsonb(result)-'item_kind'-'item_path')::text") + " OR "
                     + aProblemOf("result", namesThePerson("to_jsonb(p)::text") + " OFFSET 0") + "))";
 
     /**
@@ -209,6 +210,7 @@ public class PracticesPersonDataCatalog
     /**
      * A migrated result keeps no derivable source kinds once its evidence is gone. When the upgrade could not record
      * them, the result stays withheld: a citation without a source kind withholds it as it did before.
+     * Erasure keeps the item identity, including its kind and file path, as Work keeps the item itself.
      */
     static final String WITHHELD_EVIDENCE = EvidenceVersion.CLEARED_EVIDENCE;
 
@@ -533,7 +535,7 @@ public class PracticesPersonDataCatalog
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
                                         + "(" + COPIED_THE_PERSON + " OR (m.result_id IS NULL AND "
                                         + NAMED_THE_PERSON + ")))",
-                                "workspace_id,review_id,practice_id,item_id,item_version,state,result_id,job_id,attempted_at,reason,detail,staged_attempt",
+                                "workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id,job_id,attempted_at,reason,detail,staged_attempt",
                                 "workspace_id,review_id,practice_id,item_id",
                                 "",
                                 -175),
@@ -562,7 +564,7 @@ public class PracticesPersonDataCatalog
                                 "result",
                                 "result",
                                 "t.id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,coverage,evidence_version,recorded_at,ended_at,end_reason",
+                                "id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,outcome,summary,explanation,severity,evidence,example,coverage,evidence_version,recorded_at,ended_at,end_reason",
                                 "id,workspace_id",
                                 "",
                                 -150) {
@@ -649,7 +651,8 @@ public class PracticesPersonDataCatalog
                         },
                         // A result of migrated history has no copy record, so nothing tells whose words it
                         // holds. In each workspace where the person was active, its text goes and its facts stay:
-                        // practice and version, item and version, developer, outcome, severity, dates and end reason.
+                        // practice and version, item with its kind, path and version, developer, outcome, severity,
+                        // dates and end reason.
                         // The text of its problems and marks goes in the same transaction. The rows that the result
                         // step deletes are not selected. A person export lists these results by their keys alone.
                         new CopyingPersonDataStore(

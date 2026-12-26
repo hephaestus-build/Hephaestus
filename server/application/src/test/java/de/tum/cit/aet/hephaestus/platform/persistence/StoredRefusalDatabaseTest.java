@@ -39,9 +39,9 @@ class StoredRefusalDatabaseTest {
     private static final String REPOSITORY_SCAN = """
             INSERT INTO item(id,workspace_id,kind,source_id) VALUES(978110,978001,'scm.repository',4210);
             INSERT INTO item(id,workspace_id,kind,parent_id,path) VALUES(978112,978001,'scm.file',978110,'a.ts');
-            INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,budget_usd,
+            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,budget_usd,
                 version_kind,audience)
-            VALUES('%s',978001,978110,'SCAN','head','REQUEST','QUEUED',now(),1,'REPOSITORY_COMMIT','OPERATIONAL');
+            VALUES('%s',978001,978110,'scm.repository','SCAN','head','REQUEST','QUEUED',now(),1,'REPOSITORY_COMMIT','OPERATIONAL');
             """.formatted(SCAN);
 
     private static final String MONITORED_REPOSITORY = """
@@ -275,9 +275,9 @@ class StoredRefusalDatabaseTest {
                     "a result with another lineage than its review",
                     REVIEW_SETUP,
                     """
-                    INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
+                    INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
                         person_account_id,lineage_setup_id,outcome,summary,coverage,recorded_at)
-                    SELECT gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
+                    SELECT gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
                         978007,'00000000-0000-0000-0000-000000978031',outcome,summary,coverage,recorded_at
                     FROM result WHERE id='%s'""".formatted(RESULT),
                     "a result takes the lineage of its review"),
@@ -385,9 +385,9 @@ class StoredRefusalDatabaseTest {
                     "review",
                     names(ReviewStatus.values()),
                     """
-                INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience,
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience,
                     status,completed_at,stop_reason)
-                SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'ITEM','v1','REQUEST',now(),'ITEM_REVISION',
+                SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'scm.pull_request','ITEM','v1','REQUEST',now(),'ITEM_REVISION',
                     'PERSONAL',':status',CASE WHEN ':status' NOT IN ('QUEUED','RUNNING') THEN now() END,
                     CASE WHEN ':status' NOT IN ('QUEUED','RUNNING','COMPLETE') THEN 'EXECUTION_INCOMPLETE' END""",
                     """
@@ -452,8 +452,8 @@ class StoredRefusalDatabaseTest {
 
     private static String reviewItem(long item, String version) {
         return """
-            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
-            VALUES('%s',978001,978004,%d,'%s')""".formatted(SCAN, item, version);
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)
+            SELECT '%s',978001,978004,id,kind,path,'%s' FROM item WHERE workspace_id=978001 AND id=%d""".formatted(SCAN, version, item);
     }
 
     private static String permit(String band, String workspace) {

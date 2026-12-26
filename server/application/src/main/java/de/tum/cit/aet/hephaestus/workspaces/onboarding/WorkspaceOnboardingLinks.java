@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class WorkspaceOnboardingLinks {
-    private final WorkspaceLinkableConnections connections;
+    private final ConnectedProvider connected;
     private final LoginProviderQuery providers;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry registry;
@@ -27,7 +27,7 @@ class WorkspaceOnboardingLinks {
         var links = identities.activeLinksForAccount(accountId);
         var enabledProviders = providers.enabledProviders();
         var result = new ArrayList<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO>();
-        for (var connection : connections.of(workspaceId)) {
+        for (var connection : connected.findLinkable(workspaceId)) {
             String type = connection.kind().name();
             String server = connection.serverUrl();
             String team = connection.teamId();

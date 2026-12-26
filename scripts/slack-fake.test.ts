@@ -154,38 +154,48 @@ await test("the fake lists a posted message with its channel, its text and wheth
 			"application/json; charset=utf-8",
 		);
 		assert.equal(asJson.channel, "D2");
-		assert.deepEqual(await received(base), [
-			{
-				method: "chat.postMessage",
-				authorized: false,
-				channel: "D1",
-				threadTs: null,
-				text: "no",
-				blocksText: null,
-				ts: null,
-				error: "invalid_auth",
-			},
-			{
-				method: "chat.postMessage",
-				authorized: true,
-				channel: "D1",
-				threadTs: "1760000000.000100",
-				text: "an answer",
-				blocksText: null,
-				ts: posted.ts,
-				error: null,
-			},
-			{
-				method: "chat.postMessage",
-				authorized: true,
-				channel: "D2",
-				threadTs: null,
-				text: "as JSON",
-				blocksText: "x",
-				ts: asJson.ts,
-				error: null,
-			},
-		]);
+		const calls = await received(base);
+		for (const { at } of calls) {
+			assert.equal(new Date(at).toISOString(), at);
+		}
+		assert.deepEqual(
+			calls.map((call) => ({ ...call, at: "" })),
+			[
+				{
+					at: "",
+					method: "chat.postMessage",
+					authorized: false,
+					channel: "D1",
+					threadTs: null,
+					text: "no",
+					blocksText: null,
+					ts: null,
+					error: "invalid_auth",
+				},
+				{
+					at: "",
+					method: "chat.postMessage",
+					authorized: true,
+					channel: "D1",
+					threadTs: "1760000000.000100",
+					text: "an answer",
+					blocksText: null,
+					ts: posted.ts,
+					error: null,
+				},
+				{
+					at: "",
+					method: "chat.postMessage",
+					authorized: true,
+					channel: "D2",
+					threadTs: null,
+					text: "as JSON",
+					blocksText: "x",
+					ts: asJson.ts,
+					error: null,
+				},
+			],
+		);
 	});
 });
 

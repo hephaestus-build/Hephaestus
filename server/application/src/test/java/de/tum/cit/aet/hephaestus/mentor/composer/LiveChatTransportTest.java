@@ -23,14 +23,15 @@ import tools.jackson.databind.json.JsonMapper;
 class LiveChatTransportTest {
     private static final JsonMapper MAPPER = new JsonMapper();
     private final AtomicInteger calls = new AtomicInteger();
+    private volatile boolean namesItsModel = true;
     private HttpServer endpoint;
 
     @BeforeEach
     void startTheEndpoint() throws IOException {
         endpoint = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         endpoint.createContext("/v1/chat/completions", exchange -> {
-            byte[] body = ("{\"model\":\"served-" + calls.incrementAndGet() + "\",\"choices\":[]}")
-                    .getBytes(StandardCharsets.UTF_8);
+            String model = "\"model\":\"served-" + calls.incrementAndGet() + "\",";
+            byte[] body = ("{" + (namesItsModel ? model : "") + "\"choices\":[]}").getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(200, body.length);
             try (var out = exchange.getResponseBody()) {
                 out.write(body);
@@ -59,6 +60,24 @@ class LiveChatTransportTest {
     }
 
     @Test
+    void shouldReportNoServedModelWhenOneAnswerOfTheCaseNamesNone() {
+        var transport = new LiveChatTransport(new LiveLlmCredentials(
+                "http://127.0.0.1:" + endpoint.getAddress().getPort(), "test-key", "requested"));
+        transport.call("{}".getBytes(StandardCharsets.UTF_8));
+
+        namesItsModel = false;
+        transport.call("{}".getBytes(StandardCharsets.UTF_8));
+        assertThat(transport.servedModels()).isEmpty();
+        assertThat(transport.answers()).isEqualTo(2);
+
+        namesItsModel = true;
+        transport.startCase();
+        transport.call("{}".getBytes(StandardCharsets.UTF_8));
+        assertThat(transport.servedModels()).containsExactly("served-3");
+        assertThat(transport.answers()).isEqualTo(1);
+    }
+
+    @Test
     void shouldCountEveryRequestTheEndpointReceivesAndSendNoSecondRequestAfterANotFound() throws IOException {
         var received = new AtomicInteger();
         var missing = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -77,6 +96,9 @@ class LiveChatTransportTest {
             assertThat(answer.status()).isEqualTo(404);
             assertThat(received.get()).isEqualTo(1);
             assertThat(transport.requests()).isEqualTo(received.get());
+            assertThat(transport.answers())
+                    .as("a refused request has no answer")
+                    .isZero();
         } finally {
             missing.stop(0);
         }

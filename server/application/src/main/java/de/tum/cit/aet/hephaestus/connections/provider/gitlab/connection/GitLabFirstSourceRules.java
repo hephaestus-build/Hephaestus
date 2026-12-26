@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -31,6 +32,11 @@ class GitLabFirstSourceRules implements FirstSourceRules {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public Optional<String> setupUrl() {
+        return instance.setupUrl();
     }
 
     @Override

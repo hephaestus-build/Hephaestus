@@ -3,19 +3,16 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerStreamAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmCredentials;
+import de.tum.cit.aet.hephaestus.testconfig.ServedModels;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.function.Function;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -30,8 +27,9 @@ final class LiveChatTransport {
     private final HttpClient client =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
     private final LiveLlmCredentials creds;
-    private final Set<String> servedModels = new HashSet<>();
+    private final ServedModels servedModels = new ServedModels();
     private int requests;
+    private int answers;
 
     LiveChatTransport(LiveLlmCredentials creds) {
         this.creds = creds;
@@ -39,10 +37,10 @@ final class LiveChatTransport {
 
     /**
      * The model names the endpoint reported serving since the last {@link #startCase}, which can differ from
-     * the one requested.
+     * the one requested. Sorted, and empty when an answer named no model.
      */
-    Set<String> servedModels() {
-        return Set.copyOf(servedModels);
+    List<String> servedModels() {
+        return servedModels.names();
     }
 
     /**
@@ -66,11 +64,17 @@ final class LiveChatTransport {
     void startCase() {
         servedModels.clear();
         requests = 0;
+        answers = 0;
     }
 
     /** The HTTP requests sent since the last {@link #startCase}: one for each model call, never a second one. */
     int requests() {
         return requests;
+    }
+
+    /** The requests that the endpoint answered since the last {@link #startCase}. A refused or failed one has no answer. */
+    int answers() {
+        return answers;
     }
 
     ModelAnswer call(byte[] body) {
@@ -91,7 +95,7 @@ final class LiveChatTransport {
                 return new ModelAnswer(response.statusCode(), response.body(), null);
             }
             if (!isEventStream(response)) {
-                noteServedModel(MAPPER.readTree(response.body()));
+                noteServedModel(response.body(), false);
                 return new ModelAnswer(200, response.body(), null);
             }
             var streamed = new ComposerStreamAnswer(LlmApiProtocol.OPENAI_COMPLETIONS, MAPPER);
@@ -99,7 +103,7 @@ final class LiveChatTransport {
             JsonNode answer = streamed.answer();
             // A stream cut before its end has no answer: the endpoint failed, as the proxy reports it.
             if (answer == null) return new ModelAnswer(503, new byte[0], null);
-            noteStreamedModel(response.body());
+            noteServedModel(response.body(), true);
             return new ModelAnswer(200, MAPPER.writeValueAsBytes(answer), null);
         } catch (IOException failed) {
             return new ModelAnswer(503, new byte[0], null);
@@ -116,22 +120,10 @@ final class LiveChatTransport {
                 .orElse(false);
     }
 
-    private void noteServedModel(JsonNode answer) {
-        String served = answer.path("model").asString("");
-        if (!served.isBlank()) servedModels.add(served);
-    }
-
-    /** The model that a stream's chunks name: the assembled answer keeps the reply, not the chunks' model. */
-    private void noteStreamedModel(byte[] stream) {
-        for (String line : new String(stream, StandardCharsets.UTF_8).lines().toList()) {
-            if (!line.startsWith("data:")) continue;
-            String data = line.substring(5).strip();
-            if (data.isEmpty() || data.equals("[DONE]")) continue;
-            try {
-                noteServedModel(MAPPER.readTree(data));
-            } catch (JacksonException unreadable) {
-                // An event that is not JSON names no model; the assembler has already judged the stream.
-            }
-        }
+    private void noteServedModel(byte[] body, boolean eventStream) {
+        answers++;
+        var answer = servedModels.answer(eventStream);
+        answer.accept(body, body.length);
+        answer.end();
     }
 }

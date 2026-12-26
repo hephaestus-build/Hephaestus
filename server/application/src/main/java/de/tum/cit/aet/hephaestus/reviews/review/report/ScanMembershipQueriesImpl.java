@@ -41,7 +41,7 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
                 "r.outcome=:outcome",
                 "outcome",
                 filter.outcome() == null ? null : filter.outcome().name());
-        add(where, params, "i.path=:path", "path", filter.path());
+        add(where, params, "m.item_path=:path", "path", filter.path());
         add(where, params, "(m.state='REUSED')=:reused", "reused", filter.reused());
         add(
                 where,
@@ -52,20 +52,19 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
                 "status",
                 filter.status());
         if (after != null) {
-            where.append(" AND (COALESCE(i.path,''),m.practice_id,m.item_id)>(:lastPath,:lastPractice,:lastItem)");
+            where.append(" AND (COALESCE(m.item_path,''),m.practice_id,m.item_id)>(:lastPath,:lastPractice,:lastItem)");
             params.put("lastPath", after.path());
             params.put("lastPractice", after.practiceId());
             params.put("lastItem", after.itemId());
         }
         return session()
                 .createNativeQuery(
-                        "SELECT COALESCE(i.path,'') AS path,m.practice_id,m.item_id,m.result_id, (SELECT count(*) FROM"
+                        "SELECT COALESCE(m.item_path,'') AS path,m.practice_id,m.item_id,m.result_id, (SELECT count(*) FROM"
                                 + " problem child WHERE child.workspace_id=m.workspace_id AND child.result_id=m.result_id)"
                                 + " AS problem_count FROM review_item m JOIN review v ON v.id=m.review_id AND"
-                                + " v.workspace_id=m.workspace_id JOIN item i ON i.id=m.item_id AND"
-                                + " i.workspace_id=m.workspace_id LEFT JOIN result r ON r.id=m.result_id AND"
+                                + " v.workspace_id=m.workspace_id LEFT JOIN result r ON r.id=m.result_id AND"
                                 + " r.workspace_id=m.workspace_id"
-                                + where + " ORDER BY COALESCE(i.path,''),m.practice_id,m.item_id LIMIT :limit",
+                                + where + " ORDER BY COALESCE(m.item_path,''),m.practice_id,m.item_id LIMIT :limit",
                         Tuple.class)
                 .setProperties(params)
                 .setParameter("limit", size)
@@ -84,22 +83,20 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
     }
 
     private static final String CURRENT_PROBLEMS = """
-        SELECT m.practice_id,m.item_id,p.position,p.id AS problem_id,r.id AS result_id,COALESCE(i.path,'') AS path,
+        SELECT m.practice_id,m.item_id,p.position,p.id AS problem_id,r.id AS result_id,COALESCE(m.item_path,'') AS path,
           COALESCE((SELECT c->>'state' FROM jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c WHERE c->>'problemId'=p.id::text LIMIT 1),CASE WHEN v.report IS NOT NULL AND v.report->>'baselineScanId' IS NULL AND m.item_id<>v.item_id THEN 'NEW' ELSE NULL END) AS baseline_state,
           (SELECT (c->>'previousProblemId')::uuid FROM jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c WHERE c->>'problemId'=p.id::text LIMIT 1) AS previous_problem_id
         FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
         JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
         JOIN problem p ON p.result_id=r.id AND p.workspace_id=r.workspace_id
-        JOIN item i ON i.id=m.item_id AND i.workspace_id=m.workspace_id
         WHERE m.workspace_id=:ws AND m.review_id=:scan
         """;
     private static final String ABSENT_PROBLEMS = """
-        SELECT m.practice_id,m.item_id,p.position,p.id AS problem_id,r.id AS result_id,COALESCE(i.path,'') AS path,c->>'state' AS baseline_state,(c->>'previousProblemId')::uuid AS previous_problem_id
+        SELECT m.practice_id,m.item_id,p.position,p.id AS problem_id,r.id AS result_id,COALESCE(m.item_path,'') AS path,c->>'state' AS baseline_state,(c->>'previousProblemId')::uuid AS previous_problem_id
         FROM review_item m JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
         CROSS JOIN LATERAL jsonb_array_elements(COALESCE(m.detail->'problemComparison','[]'::jsonb)) c
         JOIN problem p ON p.id=(c->>'problemId')::uuid AND p.workspace_id=m.workspace_id
         JOIN result r ON r.id=p.result_id AND r.workspace_id=p.workspace_id
-        JOIN item i ON i.id=m.item_id AND i.workspace_id=m.workspace_id
         WHERE m.workspace_id=:ws AND m.review_id=:scan AND c->>'state'='ABSENT'
         """;
 
@@ -222,9 +219,8 @@ public class ScanMembershipQueriesImpl implements ScanMembershipQueries {
         }
         return session()
                 .createNativeQuery(
-                        "SELECT m.practice_id,m.item_id,COALESCE(i.path,'') AS path FROM review_item m JOIN result r"
-                                + " ON r.id=m.result_id AND r.workspace_id=m.workspace_id JOIN item i ON i.id=m.item_id"
-                                + " AND i.workspace_id=m.workspace_id LEFT JOIN review_item prior ON"
+                        "SELECT m.practice_id,m.item_id,COALESCE(m.item_path,'') AS path FROM review_item m JOIN result r"
+                                + " ON r.id=m.result_id AND r.workspace_id=m.workspace_id LEFT JOIN review_item prior ON"
                                 + " prior.review_id=CAST(:baseline AS uuid) AND prior.workspace_id=m.workspace_id AND"
                                 + " prior.practice_id=m.practice_id AND prior.item_id=m.item_id LEFT JOIN result old ON"
                                 + " old.id=prior.result_id AND old.workspace_id=prior.workspace_id"

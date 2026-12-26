@@ -311,6 +311,9 @@ export const caseGoodMeasure = defineMeasure({
 	},
 });
 
+/** The observation that names the model which answered a trial. */
+export const SERVED_MODEL = "model.composer.served";
+
 /**
  * Reads the result files of `CompositionEvalLiveTest`, one per arm and replicate, named `<arm>-r<replicate>.json`. A
  * case whose request failed at the endpoint is an infrastructure failure, so missing; a planned case absent from the
@@ -318,7 +321,7 @@ export const caseGoodMeasure = defineMeasure({
  */
 export const compositionRuns: Importer<"hephaestus/composition-runs"> = {
 	id: "hephaestus/composition-runs",
-	version: "2.0.0",
+	version: "2.1.0",
 	description: "CompositionEvalLiveTest result files, one per arm and replicate (<arm>-r<k>.json).",
 	async run({ files, options }) {
 		const arms = Array.isArray(options.arms)
@@ -364,6 +367,11 @@ export const compositionRuns: Importer<"hephaestus/composition-runs"> = {
 								? "infrastructure_failure"
 								: "completed",
 						dataClass: "none",
+						// The part `model` makes Ichnaea refuse a comparison whose arms report different models.
+						observed: (output.servedModels ?? []).map((model) => ({
+							name: SERVED_MODEL,
+							value: model,
+						})),
 						output: {
 							accepted: output.accepted,
 							failure,

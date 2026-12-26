@@ -301,8 +301,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
      * trial runs one practice, so its cost would pull the mean of a complete review down.
      */
     @Query(value = """
-        SELECT r.id FROM review r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
-        WHERE r.workspace_id = :workspaceId AND i.kind = :itemKind AND r.""" + REVIEWED_WORK + """
+        SELECT r.id FROM review r
+        WHERE r.workspace_id = :workspaceId AND r.item_kind = :itemKind AND r.""" + REVIEWED_WORK + """
 
           AND r.status IN ('COMPLETE', 'PARTIAL') AND r.completed_at >= :since
         """, nativeQuery = true)

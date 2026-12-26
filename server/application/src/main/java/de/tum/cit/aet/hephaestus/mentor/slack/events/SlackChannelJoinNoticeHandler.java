@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
@@ -36,24 +37,21 @@ public class SlackChannelJoinNoticeHandler {
 
     private static final Logger log = LoggerFactory.getLogger(SlackChannelJoinNoticeHandler.class);
 
-    private final SlackConnections workspaceResolver;
     private final SlackChannelConsentGate consentGate;
     private final SlackParticipantConsentGate participantConsentGate;
-    private final SlackConnections slackConnections;
+    private final MessageTeams teams;
     private final SlackInteractiveReplyAdapter replies;
     private final SlackChannelConsentService consentService;
 
     public SlackChannelJoinNoticeHandler(
-            SlackConnections workspaceResolver,
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
-            SlackConnections slackConnections,
+            MessageTeams teams,
             SlackInteractiveReplyAdapter replies,
             SlackChannelConsentService consentService) {
-        this.workspaceResolver = workspaceResolver;
         this.consentGate = consentGate;
         this.participantConsentGate = participantConsentGate;
-        this.slackConnections = slackConnections;
+        this.teams = teams;
         this.replies = replies;
         this.consentService = consentService;
     }
@@ -73,7 +71,7 @@ public class SlackChannelJoinNoticeHandler {
         if (channelId.isBlank() || joinerUserId.isBlank()) {
             return;
         }
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
+        Optional<Long> workspaceOpt = teams.findWorkspaceId(teamId);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -82,8 +80,8 @@ public class SlackChannelJoinNoticeHandler {
 
         // Adding the app to a channel is Slack-native discovery. Register PENDING only; an admin still has to
         // activate the channel before anything is read.
-        if (slackConnections
-                .findBotUserId(workspaceId)
+        if (teams.findActive(workspaceId)
+                .map(MessageTeam::botUserId)
                 .filter(joinerUserId::equals)
                 .isPresent()) {
             consentService.register(workspaceId, channelId, null, attempt);

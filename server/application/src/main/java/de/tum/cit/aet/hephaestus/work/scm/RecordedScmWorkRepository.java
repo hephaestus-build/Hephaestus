@@ -56,6 +56,31 @@ interface RecordedScmWorkRepository extends RecordedScmWork, Repository<Issue, L
         return repositoryIds.isEmpty() ? Set.of() : findUnlinkedRepositories(repositoryIds.toArray(Long[]::new));
     }
 
+    String PERSON_ITEMS = "A person's erasure finds the workspaces that indexed their issues and pull requests"
+            + " by the ids of these sources, including workspaces the person has left";
+
+    @Override
+    @WorkspaceAgnostic(PERSON_ITEMS)
+    default Set<Long> workspacesOf(PersonScope person) {
+        var ids = person.scmArtifactIds();
+        return ids.isEmpty() ? Set.of() : findWorkspaces(ids.toArray(Long[]::new));
+    }
+
+    @WorkspaceAgnostic(PERSON_ITEMS)
+    @Query(value = """
+        SELECT DISTINCT workspace_id FROM item
+        WHERE kind IN ('scm.issue', 'scm.pull_request') AND source_id = ANY(CAST(:sourceIds AS bigint[]))
+        """, nativeQuery = true)
+    Set<Long> findWorkspaces(Long[] sourceIds);
+
+    @Override
+    @WorkspaceAgnostic(PERSON)
+    default Set<Long> commitRepositoriesOf(PersonScope person) {
+        return person.userIds().isEmpty()
+                ? Set.of()
+                : findRepositories(person.userIds().toArray(Long[]::new), new Long[0]);
+    }
+
     @Override
     @WorkspaceAgnostic(PERSON)
     default Set<Long> repositoriesOf(PersonScope person) {

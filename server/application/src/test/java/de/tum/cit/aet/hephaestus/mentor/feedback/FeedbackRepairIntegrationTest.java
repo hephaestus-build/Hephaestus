@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -85,6 +86,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     CommentRemoval removal;
+
+    @Autowired
+    FeedbackCardService cards;
 
     @Autowired
     OnWorkFeedback onWork;
@@ -1264,6 +1268,46 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .as("the edit that waited")
                 .extracting(FeedbackCopy::getState)
                 .containsOnly(FeedbackCopyState.WITHHELD);
+    }
+
+    @Test
+    void shouldOfferRemovalAgainOnTheNewResultWhenTheEditWaitedAndTheDeleteWasNotConfirmed() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID prior = feedbackId;
+        createReviewOn(itemId);
+        supportingResult = negativeResult();
+        UUID edit = submitCorrection(prior, supportingResult);
+        var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, Instant.now());
+        bind(card, supportingResult);
+
+        askToRemove(card.getId());
+        transport.sender().send(workspace.getId(), edit);
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK' AND state = 'ADMITTED'",
+                workspace.getId());
+        provider.deletion = CopyUpdateKind.TRANSIENT;
+        transport.sender().send(workspace.getId(), prior);
+
+        assertThat(sends.findById(prior).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), prior))
+                .extracting(FeedbackCopy::getReadback)
+                .contains(FeedbackCopyReadback.TRANSIENT);
+        assertThat(removable(card.getId())).isTrue();
+
+        provider.deletion = CopyUpdateKind.GONE;
+        askToRemove(card.getId());
+        transport.sender().send(workspace.getId(), prior);
+        assertThat(provider.physical).isEmpty();
+        assertThat(removable(card.getId())).isFalse();
+    }
+
+    private boolean removable(UUID card) {
+        return Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(card), false)
+                        .summaries()
+                        .get(card))
+                .removable();
     }
 
     @Test

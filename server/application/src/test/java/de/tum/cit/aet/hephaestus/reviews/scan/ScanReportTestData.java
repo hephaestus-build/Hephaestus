@@ -175,6 +175,7 @@ public class ScanReportTestData {
                 .id(UUID.randomUUID())
                 .workspaceId(scenario.owner().workspace().getId())
                 .itemId(scenario.repository().getId())
+                .itemKind(scenario.repository().getKind().value())
                 .kind(ReviewKind.SCAN)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.REPOSITORY_COMMIT)
@@ -230,6 +231,8 @@ public class ScanReportTestData {
                 .reviewId(review.getId())
                 .practiceId(scenario.owner().practice().getId())
                 .itemId(scenario.file().getId())
+                .itemKind(scenario.file().getKind().value())
+                .itemPath(scenario.file().getPath())
                 .itemVersion(version())
                 .detail(json.createObjectNode().putNull("developerId"))
                 .build());
@@ -277,6 +280,8 @@ public class ScanReportTestData {
                 .practiceVersionId(
                         scenario.owner().practice().getCurrentVersion().getId())
                 .itemId(scenario.file().getId())
+                .itemKind(scenario.file().getKind().value())
+                .itemPath(scenario.file().getPath())
                 .itemVersion(version())
                 .developerId(developerId)
                 .outcome(ResultOutcome.NOT_MET)
@@ -377,6 +382,8 @@ public class ScanReportTestData {
                 .reviewId(review.getId())
                 .practiceId(practice.getId())
                 .itemId(scenario.repository().getId())
+                .itemKind(scenario.repository().getKind().value())
+                .itemPath(scenario.repository().getPath())
                 .itemVersion(review.getItemVersion())
                 .detail(json.createObjectNode().putNull("developerId"))
                 .build());
@@ -401,6 +408,8 @@ public class ScanReportTestData {
                 .practiceId(practice.getId())
                 .practiceVersionId(practice.getCurrentVersion().getId())
                 .itemId(scenario.repository().getId())
+                .itemKind(scenario.repository().getKind().value())
+                .itemPath(scenario.repository().getPath())
                 .itemVersion(review.getItemVersion())
                 .outcome(ResultOutcome.NOT_MET)
                 .severity(Severity.MAJOR)

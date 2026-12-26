@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect.ReconnectSource;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -56,6 +57,11 @@ public final class ConnectionFixtures {
 
     public static void deleteUnreadable(JdbcTemplate jdbc, long workspaceId) {
         jdbc.update("DELETE FROM connection WHERE workspace_id = ? AND kind = 'FIGMA'", workspaceId);
+    }
+
+    /** The active team as a caller outside Connections reads it, for a test that needs no stored connection. */
+    public static MessageTeam messageTeam(String teamId, @Nullable String botUserId) {
+        return new MessageTeam(teamId, botUserId, new ConnectionFencingToken(1L, IntegrationKind.SLACK, 0L, 0L));
     }
 
     /** A connection that its provider removed and whose data stays until {@code eraseAfter}. */

@@ -1715,11 +1715,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         workspace.getId());
             }
             jdbc.update(
-                    "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
-                            + " audience, audience_team_id) VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), ?, ?, ?)",
+                    "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
+                            + " audience, audience_team_id) VALUES (?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), 'ITEM', 'test:1', 'REQUEST', now(), ?, ?, ?)",
                     job.getReviewId(),
                     workspace.getId(),
                     item,
+                    item,
+                    workspace.getId(),
                     "ITEM_REVISION",
                     teamAudience ? "TEAM" : "PERSONAL",
                     team);
@@ -2014,14 +2016,18 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                             method);
                     jdbc.update(
                             """
-                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version,job_id,detail)
-                            SELECT ?,?,?,?,item_version,?,'{"developerId":1}'::jsonb
+                            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version,job_id,detail)
+                            SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version,?,'{"developerId":1}'::jsonb
                             FROM review WHERE workspace_id=? AND id=?
                             """,
                             job.getReviewId(),
                             job.getWorkspaceId(),
                             practice.getId(),
                             item,
+                            item,
+                            job.getWorkspaceId(),
+                            item,
+                            job.getWorkspaceId(),
                             job.getId(),
                             job.getWorkspaceId(),
                             job.getReviewId());

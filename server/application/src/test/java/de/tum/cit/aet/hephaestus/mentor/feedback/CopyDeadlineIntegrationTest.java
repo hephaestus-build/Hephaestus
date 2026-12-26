@@ -129,7 +129,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(children()).allSatisfy(copy -> {
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
             assertThat(copy.getLastError()).isNull();
             assertThat(copy.getWriteStartedAt()).isNull();
         });

@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  * measured. A call opens only while its own bound fits under the cap ({@link #holdRefusal}), like an authorization
  * hold. The holds of one workspace run one at a time ({@link LlmBudgetService#hold}), so calls that open at the same
  * time cannot pass the cap together.
- * The bound: {@code docs/decisions/0026-per-purpose-agent-bindings-and-llm-governance.md}.
+ * The bound: {@code docs/decisions/0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md}.
  */
 @Component
 @ConditionalOnAgentRuntime

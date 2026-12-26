@@ -1064,8 +1064,8 @@ if (scenario !== undefined && scenario !== "" && (realSdkCwd === undefined || re
 	const grantedCorrections = new Map<string, string>();
 	const lostChecks = new Map<string, number>();
 	const checkResult = (init?: RequestInit): Response => {
-		// As on the server, the first check that finds a refusal grants the practice's one correction, and a check of
-		// the same result again answers as the grant did.
+		// As on the server, the first check that finds a refusal grants a correction, and a check of the same result
+		// again answers as the grant did. The server can grant a practice of a team's work more; this host grants one.
 		assert.ok(typeof init?.body === "string");
 		const request = parseJson(init.body);
 		assert.ok(isJsonObject(request));

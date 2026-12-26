@@ -71,6 +71,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String SHOWN = " e.event_type IN (:#{T(de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind)"
             + ".storedEventTypes()}) ";
 
+    /** Whether event {@code e} has a kind that a public page shows. */
+    String PUBLISHED = " e.event_type IN (:#{T(de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind)"
+            + ".publicStoredEventTypes()}) ";
+
     String PUBLIC_REPOSITORY_CONDITION = "r.visibility = 'PUBLIC' AND NOT r.is_private";
     String PUBLIC_MONITOR = PublicRepositoryVisibility.MONITOR;
     String MONITOR_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm WHERE rtm.id = m.id AND "
@@ -117,8 +121,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
     String PUBLIC_SOURCE = """
               AND u.id IN (SELECT id FROM public_people)
-              AND e.event_type IN ('PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'REVIEW_APPROVED', 'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED', 'ISSUE_CREATED')
-        """;
+              AND""" + PUBLISHED;
     String COUNTED_EVENTS = """
               AND e.repository_id IN (:#{#scope.repositoryIds()})
               AND (:#{#scope.teamIds().isEmpty()} = true OR (
@@ -382,9 +385,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
           AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
             WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id
               AND r.provider_id = u.provider_id AND e.repository_id IN (:#{#scope.repositoryIds()})
-              AND e.event_type IN ('PULL_REQUEST_OPENED', 'PULL_REQUEST_MERGED', 'REVIEW_APPROVED',
-                'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED', 'ISSUE_CREATED')
-        """ + PUBLIC_REPOSITORY + """
+              AND""" + PUBLISHED + PUBLIC_REPOSITORY + """
           ) ORDER BY u.id LIMIT 2
         """, nativeQuery = true)
     List<ContributorRow> findPublicContributor(@Param("scope") ActivityScope scope, @Param("login") String login);
@@ -451,37 +452,31 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     }
 
     /**
-     * The scope's first event, for a query that ends with {@link #FIRST}. The ordered limit reads the
-     * workspace's time index from its start; {@code min()} over these joins reads every event of the workspace.
+     * The first event of a kind that the scope shows, in the repositories {@code r} that the end of the query selects.
+     * One search of {@code idx_activity_event_repository_first} for each repository and kind: one ordered read over all
+     * of them walks the events of the workspace until one matches, or sorts all events of the repositories.
+     *
+     * <p>A public scope reads every public event, whoever is shown, so a person's choice to hide does not move the date.
      */
-    String EARLIEST = """
-            SELECT e.occurred_at FROM activity_event e JOIN repository r ON r.id = e.repository_id
-            JOIN "user" u ON u.id = e.actor_id
-            WHERE e.workspace_id = :#{#scope.workspaceId()} AND""" + SHOWN + """
-                AND e.repository_id IN (:#{#scope.repositoryIds()}) AND EXISTS (
-                SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :#{#scope.workspaceId()} AND m.name_with_owner = r.name_with_owner)
-        """ + PUBLIC_REPOSITORY;
+    String FIRST_EVENT = """
+            SELECT min(first.occurred_at) FROM repository r
+            CROSS JOIN unnest(CAST(:#{#scope.storedEventTypes()} AS text[])) AS kind(event_type)
+            CROSS JOIN LATERAL (
+                SELECT e.occurred_at FROM activity_event e
+                WHERE e.repository_id = r.id AND e.workspace_id = :#{#scope.workspaceId()}
+                    AND e.event_type = kind.event_type AND e.actor_id IS NOT NULL
+                ORDER BY e.occurred_at LIMIT 1
+            ) first
+            WHERE r.id IN (:#{#scope.repositoryIds()})
+        """;
 
-    default @Nullable Instant findEarliest(ActivityScope scope) {
-        return scope.publicOnly() ? findPublicEarliest(scope) : findInternalEarliest(scope);
-    }
-
-    String FIRST = " ORDER BY e.occurred_at LIMIT 1 ";
-
-    @Query(value = EARLIEST + FIRST, nativeQuery = true)
+    @Query(value = FIRST_EVENT + PUBLIC_REPOSITORY, nativeQuery = true)
     @Nullable
-    Instant findInternalEarliest(@Param("scope") ActivityScope scope);
+    Instant findEarliest(@Param("scope") ActivityScope scope);
 
-    // The period and the coverage read every public event in the published repositories, whoever is shown, so a
-    // person's choice to hide moves neither of them.
-    @Query(value = PUBLIC_PEOPLE + EARLIEST + """
-            AND e.event_type IN ('PULL_REQUEST_OPENED', 'ISSUE_CREATED', 'REVIEW_APPROVED', 'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED')
-        """ + FIRST, nativeQuery = true)
-    @Nullable
-    Instant findPublicEarliest(@Param("scope") ActivityScope scope);
-
-    String COVERAGE_HEAD = """
-            monitors AS (
+    @Query(
+            value = """
+            WITH monitors AS (
                 SELECT m.*, (issue_backfill_high_water_mark IS NOT NULL
                     AND pull_request_backfill_high_water_mark IS NOT NULL
                     AND (issue_backfill_high_water_mark = 0 OR issue_backfill_checkpoint <= 0)
@@ -492,26 +487,13 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         """ + " AND " + MONITOR_AUTHORITY + PUBLIC_REPOSITORY_FILTER + """
                     )
             )
-            SELECT count(*) AS total, count(*) FILTER (WHERE complete) AS complete,
-                (SELECT e.occurred_at FROM activity_event e JOIN repository r ON r.id = e.repository_id
-                    WHERE e.workspace_id = :#{#scope.workspaceId()} AND""" + SHOWN + """
-                        AND e.repository_id IN (:#{#scope.repositoryIds()}) AND EXISTS (SELECT 1 FROM monitors m
-                        WHERE m.complete AND m.name_with_owner = r.name_with_owner)
-        """;
-    String PUBLIC_COVERAGE_FILTER = """
-                    AND e.event_type IN ('PULL_REQUEST_OPENED', 'ISSUE_CREATED', 'REVIEW_APPROVED', 'REVIEW_CHANGES_REQUESTED', 'REVIEW_COMMENTED')
-        """;
-    String COVERAGE_TAIL = FIRST + ") AS since FROM monitors ";
-
-    default CoverageRow findCoverage(ActivityScope scope) {
-        return scope.publicOnly() ? findPublicCoverage(scope) : findInternalCoverage(scope);
-    }
-
-    @Query(value = "WITH " + COVERAGE_HEAD + COVERAGE_TAIL, nativeQuery = true)
-    CoverageRow findInternalCoverage(@Param("scope") ActivityScope scope);
-
-    @Query(value = PUBLIC_PEOPLE + ", " + COVERAGE_HEAD + PUBLIC_COVERAGE_FILTER + COVERAGE_TAIL, nativeQuery = true)
-    CoverageRow findPublicCoverage(@Param("scope") ActivityScope scope);
+            SELECT count(*) AS total, count(*) FILTER (WHERE complete) AS complete, (
+        """ + FIRST_EVENT + """
+                AND EXISTS (SELECT 1 FROM monitors m WHERE m.complete AND m.name_with_owner = r.name_with_owner)
+            ) AS since FROM monitors
+        """,
+            nativeQuery = true)
+    CoverageRow findCoverage(@Param("scope") ActivityScope scope);
 
     default ActivityCoverageDTO coverage(ActivityScope scope) {
         var row = findCoverage(scope);

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPasses;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
@@ -31,7 +32,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 /** Reviews' real answers to the model proxy, over a proxy test's own mocks. */
 public final class ReviewCallFixtures {
     public static final int WORK_MARGIN = ReviewCallLimits.WORK_MARGIN;
-    public static final int TEAM_PASSES = ReviewCallLimits.TEAM_PASSES;
+    public static final int TEAM_PASSES = ReviewPasses.TEAM;
 
     private ReviewCallFixtures() {}
 

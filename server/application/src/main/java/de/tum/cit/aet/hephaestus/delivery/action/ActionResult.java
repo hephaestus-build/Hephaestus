@@ -46,8 +46,8 @@ public sealed interface ActionResult {
     record Reread(Duration after) implements ActionResult {}
 
     /**
-     * A complete read proves that the effect of an earlier write does not exist, so the action may write again. {@link
-     * MessageRule} accepts it only for the kinds where such a read is a proof. For any other kind it is a {@link Reread}.
+     * A complete read found no effect. {@link MessageRule} decides whether this permits another write. For a Slack
+     * answer even a complete read cannot prove that the first post never arrived.
      *
      * @param counts whether the read spends the attempt
      */

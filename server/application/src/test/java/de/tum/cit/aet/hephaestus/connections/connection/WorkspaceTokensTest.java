@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -53,6 +55,31 @@ class WorkspaceTokensTest extends BaseUnitTest {
         when(rules.kind()).thenReturn(IntegrationKind.GITLAB);
         when(check.kind()).thenReturn(IntegrationKind.GITLAB);
         source = new WorkspaceTokens(List.of(rules), new TokenChecks(List.of(check)), connect);
+    }
+
+    @Test
+    void shouldListEachToolThatIsAvailableAndLeaveOutTheOthers() {
+        String installation = "https://github.com/apps/hephaestus/installations/new";
+
+        assertThat(sourceOf(tool(IntegrationKind.GITLAB, SERVER), tool(IntegrationKind.GITHUB, installation))
+                        .available())
+                .containsExactly(
+                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITHUB, installation),
+                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, SERVER));
+        assertThat(sourceOf(tool(IntegrationKind.GITLAB, " "), tool(IntegrationKind.GITHUB, null))
+                        .available())
+                .isEmpty();
+    }
+
+    private WorkspaceTokens sourceOf(FirstSourceRules... tools) {
+        return new WorkspaceTokens(List.of(tools), new TokenChecks(List.of(check)), connect);
+    }
+
+    private static FirstSourceRules tool(IntegrationKind kind, @Nullable String setupUrl) {
+        FirstSourceRules tool = mock(FirstSourceRules.class);
+        when(tool.kind()).thenReturn(kind);
+        when(tool.setupUrl()).thenReturn(Optional.ofNullable(setupUrl));
+        return tool;
     }
 
     private static Request request(@Nullable Long accountId, @Nullable Set<Long> chosen) {

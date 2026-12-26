@@ -4,6 +4,8 @@
 **Date:** 2026-11-23
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** The project has deferred the decision on a contact hold.
+
 **Relates to:**
 
 - ADR 0139 (proposed in #4865, the contact policy and the person's own controls)

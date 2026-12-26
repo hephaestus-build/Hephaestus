@@ -101,7 +101,7 @@ class ComposerReplayLiveTest {
         var unreplayed = report.putArray("notReplayed");
         notReplayed.forEach(unreplayed::add);
         var served = report.putArray("servedModels");
-        transport.servedModels().stream().sorted().forEach(served::add);
+        transport.servedModels().forEach(served::add);
         Files.writeString(
                 Path.of(reportFile),
                 ComposerReplay.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(report) + "\n",

@@ -51,6 +51,7 @@ class SlackConsentActionsTest extends BaseUnitTest {
         String providerPost = SlackTs.ofInstant(Instant.parse("2026-11-13T12:00:01Z"));
         assertThat(SlackTs.compare(providerPost, payload.oldestTs())).isPositive();
         assertThat(payload.marker()).isEqualTo(channel.getConsentAnnouncementId());
+        assertThat(payload.firstActivation()).isEqualTo(Instant.parse("2026-11-13T12:02:00Z"));
     }
 
     @Test

@@ -26,7 +26,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     /**
      * Whether a stored message may be read at all: tenant, the team of the active connection, an active channel consent,
      * not tombstoned, its author not opted out, and not erased. The one home of these clauses for every reader. The
-     * caller asks {@code SlackConnections} for the active team first. Without one, nothing may be read.
+     * caller asks {@code ActiveConnections.MessageTeams} for the active team first. Without one, nothing may be read.
      */
     String MESSAGE_VISIBILITY_GUARD = """
           AND m.workspace_id=:workspaceId AND c.workspace_id=:workspaceId AND m.slack_team_id=c.slack_team_id
