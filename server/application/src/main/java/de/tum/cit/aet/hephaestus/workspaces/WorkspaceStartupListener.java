@@ -68,7 +68,7 @@ public class WorkspaceStartupListener {
             try {
                 hook.reconcile();
             } catch (Exception e) {
-                log.error("Provisioning hook failed: kind={}", hook.kind(), e);
+                log.error("Provisioning hook failed: hook={}", hook.getClass().getSimpleName(), e);
             }
         }
 

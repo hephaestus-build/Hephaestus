@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -242,6 +243,34 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldFollowTheNamedRepositoriesOfAConnectedGitHubWorkspace() {
+        databaseTestUtils.cleanDatabase();
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        String login = "pat-" + UUID.randomUUID();
+        var repository = new SelectedRepository(4711L, login + "/course");
+
+        gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login, List.of(repository))
+                .reconcile();
+
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login))
+                .singleElement()
+                .satisfies(created -> {
+                    assertThat(connections.findActiveBearerToken(created.getId(), IntegrationKind.GITHUB))
+                            .isPresent();
+                    assertThat(jdbc.queryForObject(
+                                    "SELECT repository_selection FROM workspace WHERE id = ?",
+                                    String.class,
+                                    created.getId()))
+                            .isEqualTo("SELECTED");
+                    assertThat(jdbc.queryForList(
+                                    "SELECT native_id FROM repository_to_monitor WHERE workspace_id = ?",
+                                    Long.class,
+                                    created.getId()))
+                            .containsExactly(repository.nativeId());
+                });
+    }
+
+    @Test
     void shouldHoldNoOwnerWhileTheGitHubBootstrapWaitsForAnErasure() throws Exception {
         databaseTestUtils.cleanDatabase();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
@@ -356,6 +385,15 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     /** The GitHub PAT bootstrap for {@code login}; this test answers for GitHub. */
     private WorkspaceProvisioningHook gitHubService(
             String login, ErasedScmPeople erasure, long reportedNativeId, String reportedLogin) {
+        return gitHubService(login, erasure, reportedNativeId, reportedLogin, List.of());
+    }
+
+    private WorkspaceProvisioningHook gitHubService(
+            String login,
+            ErasedScmPeople erasure,
+            long reportedNativeId,
+            String reportedLogin,
+            List<SelectedRepository> repositories) {
         Function<String, BootstrapOwner> github = asked -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
@@ -369,7 +407,13 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                     null);
         };
         var settings = new GitHubDefaultWorkspace.Settings(
-                true, new GitHubDefaultWorkspace.Account(login, "pat-token", List.of()));
+                true,
+                new GitHubDefaultWorkspace.Account(
+                        login,
+                        "pat-token",
+                        repositories.stream()
+                                .map(SelectedRepository::nameWithOwner)
+                                .toList()));
         return new GitHubDefaultWorkspace(
                 settings,
                 new WorkspaceProvisioningService(
@@ -380,7 +424,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                         context.getBean(IdentityProviderLookup.class),
                         context.getBean(IdentityProviderLookup.Registration.class),
                         copies,
-                        source(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github),
+                        source(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github, repositories),
                         context.getBean(ActiveConnections.class),
                         transactions,
                         List.of()));
@@ -413,7 +457,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                         context.getBean(IdentityProviderLookup.class),
                         context.getBean(IdentityProviderLookup.Registration.class),
                         copies,
-                        source(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab),
+                        source(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab, List.of()),
                         context.getBean(ActiveConnections.class),
                         transactions,
                         List.of()));
@@ -425,11 +469,19 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
             String serverUrl,
             ConnectionProvisioning connect,
             Runnable onConfirm,
-            Function<String, BootstrapOwner> owner) {
+            Function<String, BootstrapOwner> owner,
+            List<SelectedRepository> repositories) {
         var rules = mock(FirstSourceRules.class);
         when(rules.kind()).thenReturn(kind);
         when(rules.serverUrl(any())).thenReturn(serverUrl);
         when(rules.findOwner(any(), any(), any())).thenAnswer(call -> owner.apply(call.getArgument(2)));
+        when(rules.findRepository(any(), any(), any()))
+                .thenAnswer(call -> repositories.stream()
+                        .filter(repository -> repository.nameWithOwner().equals(call.getArgument(2)))
+                        .findFirst());
+        doThrow(new AssertionError("The start of the server has no signed-in person"))
+                .when(rules)
+                .requireLinkedPerson(any());
         var check = mock(TokenCheck.class);
         when(check.kind()).thenReturn(kind);
         when(check.check(any())).thenAnswer(call -> {

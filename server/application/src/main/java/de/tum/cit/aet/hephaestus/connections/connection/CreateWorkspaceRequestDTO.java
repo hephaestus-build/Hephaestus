@@ -72,7 +72,7 @@ public record CreateWorkspaceRequestDTO(
 
         @Schema(
                 description =
-                        "The configured server for this tool. Omit this field to use that server. The tool refuses any other server.",
+                        "The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.",
                 example = "https://git.example.com")
         @Nullable
         @ScmServerUrl

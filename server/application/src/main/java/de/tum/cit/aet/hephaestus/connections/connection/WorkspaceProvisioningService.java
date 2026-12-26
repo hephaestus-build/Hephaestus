@@ -155,7 +155,10 @@ public class WorkspaceProvisioningService {
                     return () -> {
                         long provider = providers
                                 .findId(kind.scmProviderType(), serverUrl)
-                                .orElseGet(() -> namespaces.createIdentityProvider(kind.scmProviderType(), serverUrl));
+                                .orElseGet(() -> {
+                                    log.info("Creating the identity provider of a new server: serverUrl={}", serverUrl);
+                                    return namespaces.createIdentityProvider(kind.scmProviderType(), serverUrl);
+                                });
                         return people.store(provider, user, login, Objects.requireNonNullElse(user.name(), login));
                     };
                 });
