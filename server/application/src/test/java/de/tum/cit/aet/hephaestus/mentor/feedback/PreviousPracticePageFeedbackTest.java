@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeStop;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import java.time.Instant;
 import java.util.List;
@@ -23,16 +25,19 @@ class PreviousPracticePageFeedbackTest {
     @Test
     void shouldNeverExposeACardWithUnreadableBasis() {
         var feedback = mock(FeedbackRepository.class);
+        var practices = mock(Practices.class);
+        when(practices.bySlug(1, "testing")).thenReturn(Optional.of(new PracticeStop(3L, null)));
         var basis = mock(PracticePageFeedbackBasis.class);
         var id = UUID.randomUUID();
-        when(feedback.findLatestPracticePage(1, 2, "testing"))
+        when(feedback.findLatestPracticePage(1, 2, 3L, null))
                 .thenReturn(List.of(
                         Feedback.builder().id(id).createdAt(Instant.EPOCH).build()));
         assertThat(new PreviousPracticePageFeedback(
                                 feedback,
                                 basis,
                                 mock(FeedbackResponseRepository.class),
-                                mock(FeedbackVisibilityService.class))
+                                mock(FeedbackVisibilityService.class),
+                                practices)
                         .find(1, 2, "testing", Instant.EPOCH, null))
                 .isEmpty();
     }
@@ -40,6 +45,8 @@ class PreviousPracticePageFeedbackTest {
     @Test
     void shouldUseThePlanCutoffForAnswersAndCheckWithdrawalNow() {
         var feedback = mock(FeedbackRepository.class);
+        var practices = mock(Practices.class);
+        when(practices.bySlug(1, "testing")).thenReturn(Optional.of(new PracticeStop(3L, null)));
         var basis = mock(PracticePageFeedbackBasis.class);
         var responses = mock(FeedbackResponseRepository.class);
         var visibility = mock(FeedbackVisibilityService.class);
@@ -47,7 +54,7 @@ class PreviousPracticePageFeedbackTest {
         var cutoff = Instant.parse("2026-10-14T00:00:00Z");
         var now = cutoff.plusSeconds(5);
         var card = Feedback.builder().id(id).createdAt(cutoff.minusSeconds(30)).build();
-        when(feedback.findLatestPracticePage(1, 2, "testing")).thenReturn(List.of(card));
+        when(feedback.findLatestPracticePage(1, 2, 3L, null)).thenReturn(List.of(card));
         when(basis.visibleEvidence(1, List.of(id))).thenReturn(Map.of(id, List.of()));
         when(responses.findCurrentBefore(1, id, now.plusSeconds(1)))
                 .thenReturn(Optional.of(FeedbackResponse.builder()
@@ -56,7 +63,7 @@ class PreviousPracticePageFeedbackTest {
                         .build()));
         when(responses.findCurrentBefore(1, id, cutoff)).thenReturn(Optional.empty());
         when(visibility.withdrawn(1, id)).thenReturn(true);
-        var previous = new PreviousPracticePageFeedback(feedback, basis, responses, visibility);
+        var previous = new PreviousPracticePageFeedback(feedback, basis, responses, visibility, practices);
 
         var afterAnswer =
                 previous.find(1, 2, "testing", now, now.plusSeconds(1)).orElseThrow();

@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ResultRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchRows.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchWindow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import java.time.Instant;
 import java.util.Comparator;
@@ -41,14 +41,14 @@ class ResearchDatasetReader {
     private final ResearchDatasetRepository rows;
     private final ResearchParticipationQuery consent;
     private final List<ResearchDatasetSource> sources;
-    private final ResearchPractices practices;
+    private final Practices practices;
     private final WorkItems workItems;
 
     ResearchDatasetReader(
             ResearchDatasetRepository rows,
             ResearchParticipationQuery consent,
             List<ResearchDatasetSource> sources,
-            ResearchPractices practices,
+            Practices practices,
             WorkItems workItems) {
         this.rows = rows;
         this.consent = consent;
@@ -101,8 +101,6 @@ class ResearchDatasetReader {
                         read.reviewPractices().stream().map(ReviewPracticeRow::practiceVersionId))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return read.withPractices(practices.practices(workspaceId, practiceIds))
-                .withPracticeVersions(practices.versions(workspaceId, versionIds))
-                .withBundled(practices.shipped());
+        return read.withBundle(practices.bundleMatches(workspaceId, practiceIds, versionIds));
     }
 }

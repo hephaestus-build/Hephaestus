@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class PracticePageSupportReaderTest {
     private final PreviousPracticePageFeedback previous = mock(PreviousPracticePageFeedback.class);
-    private final PracticeVersions practices = mock(PracticeVersions.class);
+    private final Practices practices = mock(Practices.class);
     private final FeedbackQueryRepository queries = mock(FeedbackQueryRepository.class);
     private final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     private final ReviewContextResults context = mock(ReviewContextResults.class);
@@ -66,7 +66,7 @@ class PracticePageSupportReaderTest {
     void shouldFindThePreviousCardByTheSlugAfterThePracticeChanged() {
         var row = result(now);
         var renamed = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
-        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(renamed)));
+        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(renamed)));
         when(previous.find(1, 7, "focused-tests", now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(1, 7, 5, now.minus(Duration.ofDays(90)), ResultMarkKind.INCORRECT))
                 .thenReturn(List.of(row));
@@ -81,7 +81,7 @@ class PracticePageSupportReaderTest {
         assertThatThrownBy(() -> reader.select(1, 7, 5, reviewId, now, null))
                 .isInstanceOf(NoSuchElementException.class);
         var draft = PracticeContractFixtures.version(9, 1, "Draft", "AUTHOR");
-        when(practices.practices(1, Set.of(5L)))
+        when(practices.facts(1, Set.of(5L)))
                 .thenReturn(Map.of(5L, PracticeContractFixtures.practice(draft, false, null)));
         assertThatThrownBy(() -> reader.select(1, 7, 5, reviewId, now, null))
                 .isInstanceOf(NoSuchElementException.class);

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PracticePageSupportReader {
     private static final Duration LOOKBACK = Duration.ofDays(90);
     private final PreviousPracticePageFeedback previous;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final FeedbackQueryRepository queries;
     private final ReviewContextResults context;
 
@@ -46,7 +46,7 @@ public class PracticePageSupportReader {
             Instant now,
             @Nullable Instant answerAsOf) {
         var practice = Optional.ofNullable(
-                        practices.practices(workspaceId, Set.of(practiceId)).get(practiceId))
+                        practices.facts(workspaceId, Set.of(practiceId)).get(practiceId))
                 .filter(PresentPractice::inUse)
                 .orElseThrow();
         var prior = previous.find(workspaceId, developerId, practice.slug(), now, answerAsOf);

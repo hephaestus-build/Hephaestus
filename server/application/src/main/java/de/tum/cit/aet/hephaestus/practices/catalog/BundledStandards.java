@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ShippedDefinition;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ShippedDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 /** Public criteria for matching a recorded review to the catalog shipped with this release. */
 @Component
 @ConditionalOnServerRole
-class BundledStandards {
+public class BundledStandards {
     private final BundledPracticeCatalogLoader bundled;
     private final PracticeReviewDigest digest;
     private volatile @Nullable Map<String, ShippedDefinition> bundledStandards;
@@ -26,7 +26,7 @@ class BundledStandards {
      * catalogue only, never from the effective catalogue, which instance overrides can change. Scripts
      * are not taken.
      */
-    Map<String, ShippedDefinition> bySlug() {
+    public Map<String, ShippedDefinition> bySlug() {
         Map<String, ShippedDefinition> known = bundledStandards;
         if (known == null) {
             Map<String, ShippedDefinition> computed = new LinkedHashMap<>();

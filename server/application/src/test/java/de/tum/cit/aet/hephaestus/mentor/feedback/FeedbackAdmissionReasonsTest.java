@@ -24,7 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -103,7 +103,7 @@ class FeedbackAdmissionReasonsTest {
             .build();
     private final ReviewSnapshotQuery reviews = mock(ReviewSnapshotQuery.class);
     private final ResultRepository results = mock(ResultRepository.class);
-    private final PracticeVersions practices = mock(PracticeVersions.class);
+    private final Practices practices = mock(Practices.class);
     private final FeedbackQueryRepository queries = mock(FeedbackQueryRepository.class);
     private final FeedbackGate gate = mock(FeedbackGate.class);
     private final ItemDescriptorRegistry catalog = mock(ItemDescriptorRegistry.class);
@@ -147,7 +147,7 @@ class FeedbackAdmissionReasonsTest {
         var version = PracticeContractFixtures.version(8, 1, "Focused tests", "AUTHOR");
         when(practices.versions(1, Set.of(8L))).thenReturn(Map.of(8L, version));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(current.getId()))).thenReturn(List.of(current));
-        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(version)));
+        when(practices.facts(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(version)));
         when(previous.find(1, 7, "focused-tests", now, null)).thenReturn(Optional.empty());
         when(queries.findPageSupport(anyLong(), anyLong(), anyLong(), any(), any()))
                 .thenReturn(List.of(current));

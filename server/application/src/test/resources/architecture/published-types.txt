@@ -16,8 +16,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageSource is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamThread is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseActivation is an entity
 de.tum.cit.aet.hephaestus.operations.release.ReleaseStart is an entity
-de.tum.cit.aet.hephaestus.practices.practice.Practice is an entity
-de.tum.cit.aet.hephaestus.practices.version.PracticeVersion is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Problem is an entity
 de.tum.cit.aet.hephaestus.reviews.model.Result is an entity
 de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation is an entity
@@ -77,8 +75,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository is a r
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageExportRepository is a repository
-de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository is a repository
-de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.result.ResultRepository is a repository
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository is a repository
@@ -393,7 +389,6 @@ de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField is a class
 de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace is a class
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds is a class
 de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
-de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
