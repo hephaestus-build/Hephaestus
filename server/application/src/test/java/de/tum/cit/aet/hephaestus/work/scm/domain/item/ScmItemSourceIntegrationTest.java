@@ -2359,7 +2359,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
 
         transactions.executeWithoutResult(ignored -> publisher.publishEvent(missed));
-        assertThat(reviewOccasions.due(Instant.now().plusSeconds(60), Integer.MAX_VALUE))
+        assertThat(reviewOccasions.due(Instant.now().plusSeconds(301), Integer.MAX_VALUE))
                 .doesNotContain(missed);
         assertThat(results.findById(current.getId()).orElseThrow().getEndReason())
                 .isEqualTo(ResultEndReason.WORK_CHANGED);
@@ -2487,7 +2487,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewWakeEvent pendingWake(ItemRef item, @Nullable UUID event) {
-        var pending = reviewOccasions.due(Instant.now().plusSeconds(60), Integer.MAX_VALUE).stream()
+        var pending = reviewOccasions.due(Instant.now().plusSeconds(301), Integer.MAX_VALUE).stream()
                 .filter(wake -> wake.workspaceId() == item.workspaceId()
                         && wake.itemId() == item.itemId()
                         && Objects.equals(event, wake.eventId()))

@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
@@ -81,7 +82,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -706,12 +706,13 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(waiting.getReason()).isNull();
             assertNoReviewOrResult(recording);
             assertThat(incompletePublication(recording)).isEmpty();
-            assertThat(jdbc.queryForList(
-                            "SELECT event_id FROM public.due_review_wakes(?, 1000) WHERE workspace_id=? AND event_id=?",
-                            UUID.class,
-                            Timestamp.from(clock.instant()),
-                            recording.item().workspaceId(),
-                            recording.eventId()))
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT event_id FROM review_occasion WHERE workspace_id=? AND event_id=?"
+                                            + " AND wake_id IS NOT NULL AND wake_retry_at IS NOT NULL",
+                                    UUID.class,
+                                    recording.item().workspaceId(),
+                                    recording.eventId()))
                     .containsExactly(recording.eventId());
 
             jdbc.update(

@@ -307,8 +307,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(PostgreSQLTestContainer.ownerJdbc().update("""
                 WITH work AS (INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.repository',42)
                     RETURNING id,workspace_id)
-                INSERT INTO review_occasion(id,workspace_id,item_id,state,wake_id,wake_at)
-                SELECT gen_random_uuid(),workspace_id,id,'OBSERVED',gen_random_uuid(),now() FROM work
+                INSERT INTO review_occasion(id,workspace_id,item_id,state,decided_at,wake_id,wake_at)
+                SELECT gen_random_uuid(),workspace_id,id,'OBSERVED',now(),gen_random_uuid(),now() FROM work
                 """, spaceId)).isOne();
         UUID conversation = PersonalSpaceFixtures.insertFinishedTurn(jdbc, spaceId, personId);
         var otherPerson = persistUser("personal-space-copy-other");
