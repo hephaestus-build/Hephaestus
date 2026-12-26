@@ -2,12 +2,20 @@ package de.tum.cit.aet.hephaestus.work.submission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.CaptureRoute;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
+import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkShorteningDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,13 +26,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * An end that ends submitted work earlier than planned is set only with a confirmation that has the current values: how
@@ -54,6 +66,12 @@ class TeamWorkEndConfirmationIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private TeamSubmissions submissions;
 
     private Workspace workspace;
     private long admin;
@@ -110,6 +128,21 @@ class TeamWorkEndConfirmationIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(ends()).isEqualTo(before);
         accepted(put(route, endsOn, now));
         assertThat(ends()).hasSize(3).containsOnly(keepUntil(endsOn));
+    }
+
+    /** The change waits for a submit that has not committed yet, and then counts its version. */
+    @ParameterizedTest
+    @EnumSource
+    void shouldWaitForARunningSubmitAndThenAnswerWithTheNewCount(Route route) throws Exception {
+        LocalDate endsOn = today().plusDays(10);
+        TeamWorkShorteningDTO asked = refused(put(route, endsOn, null));
+        var submitting = HeldTransaction.holdIn(transactions, jdbc, this::submit);
+
+        var changing = CompletableFuture.supplyAsync(() -> refused(put(route, endsOn, asked)));
+        submitting.commitAfter(changing);
+
+        assertThat(changing.get(20, TimeUnit.SECONDS)).isEqualTo(new TeamWorkShorteningDTO(3L, 0L, keepUntil(endsOn)));
+        assertThat(ends()).hasSize(3).doesNotContain(keepUntil(endsOn));
     }
 
     @ParameterizedTest
@@ -225,6 +258,28 @@ class TeamWorkEndConfirmationIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectBody(TeamWorkShorteningDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private void submit() {
+        byte[] document;
+        try {
+            document = new ClassPathResource("team-review/figma-v1.json").getContentAsByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        submissions.submit(
+                new Sender(workspaceId(), team, admin),
+                CaptureRoute.PLUGIN_CAPTURE,
+                new Draft(
+                        null,
+                        new ItemKind("team.board"),
+                        "figma-selection/1",
+                        document,
+                        "Cup return",
+                        null,
+                        null,
+                        null),
+                UUID.randomUUID());
     }
 
     private UUID version() {
