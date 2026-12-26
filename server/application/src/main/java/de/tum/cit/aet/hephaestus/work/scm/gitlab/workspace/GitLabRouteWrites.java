@@ -8,6 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInt
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -261,7 +262,10 @@ public class GitLabRouteWrites {
             reported = projectSyncService
                     .fetchProjectById(route.workspaceId(), nativeId)
                     .orElse(null);
-        } catch (RepositoryNotFoundOnGitProviderException | WebClientResponseException.NotFound e) {
+        } catch (RepositoryNotFoundOnGitProviderException | WebClientResponseException e) {
+            if (e instanceof WebClientResponseException refusal
+                    && !(ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                            instanceof ProviderReply.NotFound)) throw e;
             handleMissingProject(route, read, metadata, destroy, true, attempt);
             return false;
         }

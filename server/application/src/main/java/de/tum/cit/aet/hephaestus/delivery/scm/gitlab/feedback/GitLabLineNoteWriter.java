@@ -303,12 +303,21 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     entry.setValue(linked);
                     created = http.exchange(HttpMethod.POST, staging.request(""), linked);
                 }
-                int status = created.status();
                 // Only a client error proves GitLab refused the draft. A server error or a timeout, such as a proxy's
                 // 504, can answer while GitLab still saves it: that draft is settled by a later readback.
-                if (status >= 400 && status < 500 && status != 408)
-                    return discarded(target, staging, publication, status == 429 ? Level.INFO : Level.WARN);
-                if (status < 200 || status >= 300) return publication.attempted();
+                switch (created.reply()) {
+                    case ProviderReply.Ok() -> {}
+                    case ProviderReply.Throttled ignored -> {
+                        return discarded(target, staging, publication, Level.INFO);
+                    }
+                    case ProviderReply.Failed failed
+                    when failed.kind() != ProviderReply.FailureKind.CLIENT -> {
+                        return publication.attempted();
+                    }
+                    default -> {
+                        return discarded(target, staging, publication, Level.WARN);
+                    }
+                }
             }
             // Bulk publish includes every draft of this token. Refuse drafts outside this exact checked package.
             if (ownDrafts(staging, scan.author(), expected, Map.of()).size() != expected.size())
@@ -335,7 +344,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                             mr.iid());
             }
             var submitted = http.exchange(HttpMethod.POST, staging.request("/bulk_publish"), fields);
-            if (submitted.status() < 200 || submitted.status() >= 300) return publication.attempted();
+            if (!(submitted.reply() instanceof ProviderReply.Ok)) return publication.attempted();
             var posted = findPosted(target, publication, access);
             return posted == null || posted.size() != publication.copyIds().size()
                     ? publication.attempted()
@@ -414,7 +423,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     private List<JsonNode> drafts(Staging staging) {
         var response = http.exchange(HttpMethod.GET, staging.request(""), null);
         var rows = response.json();
-        if (response.status() != 200 || rows == null || !rows.isArray())
+        if (rows == null || !rows.isArray())
             throw new FeedbackDeliveryException("GitLab pending notes were not read completely");
         var result = new ArrayList<JsonNode>();
         rows.forEach(result::add);
@@ -456,9 +465,9 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
 
     /** Deletes one draft; a draft that is already gone counts as deleted. */
     private boolean delete(Staging staging, long draft) {
-        int status = http.exchange(HttpMethod.DELETE, staging.request("/{draft}", draft), null)
-                .status();
-        return (status >= 200 && status < 300) || status == 404;
+        var reply = http.exchange(HttpMethod.DELETE, staging.request("/{draft}", draft), null)
+                .reply();
+        return reply instanceof ProviderReply.Ok || reply instanceof ProviderReply.NotFound;
     }
 
     private List<JsonNode> notes(GitLabCalls.Access gitlab, MrCoordinates mr) {
@@ -469,7 +478,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     GitLabNotesApi.mergeRequest(gitlab, mr, "/notes?per_page=100&page={page}", page),
                     null);
             var rows = response.json();
-            if (response.status() != 200 || rows == null || !rows.isArray())
+            if (rows == null || !rows.isArray())
                 throw new FeedbackDeliveryException("GitLab pending notes were not read completely");
             rows.forEach(result::add);
             if (rows.size() < 100) return List.copyOf(result);
@@ -701,7 +710,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         GitLabNotesApi.Answer answer =
                 http.exchange(HttpMethod.GET, GitLabNotesApi.discussion(gitlab, mr, segment), null);
         JsonNode thread = answer.json();
-        if (answer.status() != 200 || thread == null || !thread.path("notes").isArray())
+        if (thread == null || !thread.path("notes").isArray())
             throw new FeedbackDeliveryException("A GitLab range thread was not read");
         JsonNode note = null;
         for (JsonNode candidate : thread.path("notes"))

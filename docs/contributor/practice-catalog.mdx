@@ -54,6 +54,10 @@ The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns what 
 
 ## Workspace adoption lifecycle
 
+The adoption preview tag covers the inherited feedback mode, its source and the choice to show a copy on the work.
+The tag for a group includes the tag for each practice.
+If the tag changes, request a new preview before adoption.
+
 Adoption copies the selected instance definition into a new workspace practice version.
 The workspace retains the exact catalog base used for comparison.
 Later catalog changes are proposals rather than implicit changes to a local practice.
@@ -65,6 +69,10 @@ Reset replaces local customization with the current catalog definition.
 
 Include and exclude control whether workspaces can adopt an entry.
 Neither action rewrites existing workspace definitions or past results.
+
+To set the order of practice groups, send the complete list of group slugs to `PUT /workspaces/{workspaceSlug}/practice-groups/order`.
+To edit one group, use `PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}`.
+The slugs `order` and `reorder` are valid for both operations.
 
 ## Release behavior
 
@@ -107,6 +115,10 @@ Both answers list the practices by slug, in the order of the database.
 A list that shows practices keeps this order and does not sort again.
 `matching` gives the IDs for a slug and a group. A list with such a filter compares only these IDs in its own query.
 Thus, no other module needs a join on the tables of Practices to filter or to sort.
+
+`ReviewDigests` compares versions by their review digest.
+`withCurrentDigest` keeps the versions that have the review digest of the current version of their practice.
+`reviewKeys` groups the versions of a practice that ask for the same review. A query can compare these keys without a read of `practice_version`.
 
 `PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
 

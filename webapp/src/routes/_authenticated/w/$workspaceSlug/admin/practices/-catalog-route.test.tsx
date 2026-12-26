@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import type { CatalogGroupAdoptionPreview } from "@/api/types.gen";
 import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
@@ -9,7 +10,12 @@ import type { Wire } from "@/lib/dates";
 import { saveBlobFile } from "@/lib/download";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAtWithRouter,
+	renderRouteAt,
+} from "@/test/router-harness";
 
 import {
 	practiceSetupHandlers,
@@ -503,4 +509,31 @@ describe("downloading a practice as files", () => {
 
 		await screen.findByText("We could not download the practice. Nothing was changed. Try again.");
 	});
+});
+
+it("starts with fresh choices when switching between cached workspaces", async () => {
+	server.use(
+		...practicesHandlers([
+			wirePractice({ slug: "small-changes", definition: definitionOf({ name: "Small changes" }) }),
+		]),
+	);
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
+		),
+	);
+	const { router } = renderRouteAtWithRouter("/w/other/admin/practices");
+	const change = async (workspaceSlug: string) => {
+		await act(async () => {
+			await router.navigate({ to: "/w/$workspaceSlug/admin/practices", params: { workspaceSlug } });
+		});
+	};
+	await screen.findByRole("button", { name: "More actions for Small changes" }, ROUTE_RENDER_WAIT);
+	await change("acme");
+	await screen.findByRole("button", { name: "More actions for Small changes" }, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "More actions for Small changes" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Stop practice" }));
+	await screen.findByRole("alertdialog");
+	await change("other");
+	expect(screen.queryByRole("alertdialog")).toBeNull();
 });

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeScriptRunDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import io.swagger.v3.oas.annotations.media.Schema;

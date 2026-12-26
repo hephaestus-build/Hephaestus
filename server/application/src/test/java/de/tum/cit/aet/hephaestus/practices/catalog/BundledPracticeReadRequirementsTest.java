@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
@@ -28,14 +27,14 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
     private final JsonMapper objectMapper = JsonMapper.builder().build();
     private final ClasspathSourceCatalogRegistry registry =
             new ClasspathSourceCatalogRegistry(objectMapper, Clock.systemUTC());
-    private final PracticeItemOptions itemOptions = new PracticeItemOptions(new ItemDescriptorRegistry(List.of(
+    private final ItemDescriptorRegistry itemOptions = new ItemDescriptorRegistry(List.of(
             new PullRequestItemDescriptor(),
             new PullRequestReviewItemDescriptor(),
             new IssueItemDescriptor(),
             new FileItemDescriptor(),
             new RepositoryItemDescriptor(),
             new ThreadItemDescriptor(),
-            new DocumentItemDescriptor())));
+            new DocumentItemDescriptor()));
     private final BundledPracticeCatalogLoader loader =
             new BundledPracticeCatalogLoader(objectMapper, new PracticeDefinitionValidator(registry, itemOptions));
 

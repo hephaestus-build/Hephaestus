@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;

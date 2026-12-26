@@ -6,6 +6,7 @@ import {
 	PracticeDefinitionForm,
 	type PracticeDefinitionSubmission,
 } from "@/areas/practices/admin/practice-editor/PracticeDefinitionForm";
+import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -29,7 +30,7 @@ interface CatalogPracticeFormBaseProps {
 	/** Holds every field while the host replaces the practice from outside the form. */
 	disabled?: boolean;
 	conflict?: boolean;
-	onContinueWithDraft?: () => void;
+	onContinueWithDraft?: (dirty: boolean) => void;
 	isResetPending?: boolean;
 	isKeepPending?: boolean;
 	onUseHephaestusVersion?: () => void;
@@ -114,9 +115,18 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 						</AlertDescription>
 					</Alert>
 					{onContinueWithDraft && (
-						<Button type="button" variant="outline" size="sm" onClick={onContinueWithDraft}>
-							Continue with your draft
-						</Button>
+						<UnsavedPracticeDraft.Consumer>
+							{(dirty) => (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => onContinueWithDraft(dirty)}
+								>
+									Continue with your draft
+								</Button>
+							)}
+						</UnsavedPracticeDraft.Consumer>
 					)}
 				</div>
 			)}

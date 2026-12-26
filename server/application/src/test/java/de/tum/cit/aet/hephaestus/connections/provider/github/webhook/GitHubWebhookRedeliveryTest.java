@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -271,7 +272,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         respond(deliveries(delivery(64, "first", 40, 503), delivery(65, "second", 20, 503)), null);
         github.enqueue(new MockResponse.Builder().code(202).build());
         GitHubWebhookRedelivery crashing = new GitHubWebhookRedelivery(
-                app(github), Clock.fixed(NOW, ZoneOffset.UTC), meters, positions, () -> true, duration -> {
+                app(github), Clock.fixed(NOW, ZoneOffset.UTC), meters, positions, changesWhen(() -> true), duration -> {
                     throw new IllegalStateException("the server stopped");
                 });
 
@@ -313,7 +314,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 meters,
                 positions,
-                changesAllowed::get,
+                changesWhen(changesAllowed::get),
                 duration -> changesAllowed.set(false));
 
         held.redeliverFailed();
@@ -472,7 +473,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 meters,
                 positions,
-                changesAllowed::get,
+                changesWhen(changesAllowed::get),
                 waits::add);
 
         job.redeliverFailed();
@@ -538,7 +539,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 new TickingClock(NOW, Duration.ofSeconds(100)),
                 meters,
                 positions,
-                changesAllowed::get,
+                changesWhen(changesAllowed::get),
                 waits::add);
         respond(
                 deliveries(
@@ -719,7 +720,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
             stalled.start();
             lastRunMeters = new SimpleMeterRegistry();
             GitHubWebhookRedelivery job = new GitHubWebhookRedelivery(
-                    app(stalled), clock, lastRunMeters, positions, () -> true, duration -> {});
+                    app(stalled), clock, lastRunMeters, positions, changesWhen(() -> true), duration -> {});
             for (Instant run = NOW.plus(firstRun);
                     run.isBefore(NOW.plus(GitHubWebhookRedelivery.WINDOW));
                     run = run.plus(GitHubWebhookRedelivery.INTERVAL)) {
@@ -801,7 +802,8 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     /** A job of a server of its own: in one registry, the gauges of the first job would hide those of a later one. */
     private GitHubWebhookRedelivery jobAt(Clock clock) {
         meters = new SimpleMeterRegistry();
-        return new GitHubWebhookRedelivery(app(github), clock, meters, positions, changesAllowed::get, waits::add);
+        return new GitHubWebhookRedelivery(
+                app(github), clock, meters, positions, changesWhen(changesAllowed::get), waits::add);
     }
 
     private static String next(String cursor) {

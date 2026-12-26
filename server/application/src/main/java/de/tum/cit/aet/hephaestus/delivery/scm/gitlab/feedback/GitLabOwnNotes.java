@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -15,7 +16,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -48,9 +48,8 @@ final class GitLabOwnNotes {
             if (original.equals(rewritten)) return GitLabDiscussionNotes.edited(copy);
             egressGuard.requireDeliveryAllowed("gitlab.correct-feedback-copy");
             GitLabNotesApi.Answer written = http.exchange(HttpMethod.PUT, note.address(), Map.of("body", rewritten));
-            if (written.status() == HttpStatus.TOO_MANY_REQUESTS.value())
-                return CopyUpdateReceipt.limited(copy.copyId());
-            JsonNode stored = written.status() == 200 ? written.json() : null;
+            if (written.reply() instanceof ProviderReply.Throttled) return CopyUpdateReceipt.limited(copy.copyId());
+            JsonNode stored = written.json();
             boolean confirmed = stored != null
                     && GitLabDiscussionNotes.ownNote(stored, note.id(), note.type(), note.author())
                     && rewritten.equals(GitLabDiscussionNotes.text(stored, "body"));
@@ -65,9 +64,9 @@ final class GitLabOwnNotes {
             egressGuard.requireDeliveryAllowed("gitlab.delete-feedback-copy");
             GitLabNotesApi.Answer deleted = http.exchange(HttpMethod.DELETE, note.address(), null);
             // Without a confirmation, the next attempt reads the note first and finds it gone.
-            return switch (deleted.status()) {
-                case 200, 202, 204 -> CopyUpdateReceipt.gone(copy.copyId(), "The provider copy was deleted");
-                case 429 -> CopyUpdateReceipt.limited(copy.copyId());
+            return switch (deleted.reply()) {
+                case ProviderReply.Ok() -> CopyUpdateReceipt.gone(copy.copyId(), "The provider copy was deleted");
+                case ProviderReply.Throttled ignored -> CopyUpdateReceipt.limited(copy.copyId());
                 default -> CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the deletion");
             };
         });
@@ -128,7 +127,7 @@ final class GitLabOwnNotes {
                                             copy.copyId(), "The merge request could not be read"));
                     continue;
                 }
-                JsonNode found = read.status() == 200 ? read.json() : null;
+                JsonNode found = read.json();
                 if (found == null) {
                     outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Existing copy could not be read"));
                     continue;

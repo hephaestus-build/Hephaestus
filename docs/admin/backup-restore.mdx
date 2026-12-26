@@ -359,6 +359,7 @@ Then a mistake in the values cannot change the source's backups.
 8. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
    While the server is still stopped, apply the lockdown SQL of step 6 again.
    The migration can add the hold of changes to webhooks and tokens, which an older backup does not have.
+   The restored clone holds provider changes until an instance admin confirms the address.
    Without a hold, a server can store its own public address in a database that has none.
    If the SQL prints a message that starts with `restore clone lockdown did not`, stop.
    Then turn off Hephaestus in numbers, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.

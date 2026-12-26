@@ -12,11 +12,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Limited;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Refused;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Unknown;
 import java.net.URI;
-import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -86,7 +83,7 @@ final class GitHubProductFeedbackApi {
             if (cause instanceof Held held) return held;
             if (cause instanceof ProviderReply.ThrottleException limit) return limited(limit);
             if (cause instanceof WebClientResponseException response) {
-                return httpFailure(response.getStatusCode().value(), response.getHeaders(), failure);
+                return refusal(response, failure);
             }
         }
         return new Unknown(withoutAnswer, failure);
@@ -169,8 +166,10 @@ final class GitHubProductFeedbackApi {
     private static Optional<ResponseEntity<JsonNode>> find(GitHubCalls.Access github, String uri, Object... variables) {
         try {
             return Optional.of(github.read(LONGEST, JsonNode.class, uri, variables));
-        } catch (WebClientResponseException.NotFound failure) {
-            return Optional.empty();
+        } catch (WebClientResponseException failure) {
+            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                    instanceof ProviderReply.NotFound) return Optional.empty();
+            throw failure;
         }
     }
 
@@ -196,22 +195,26 @@ final class GitHubProductFeedbackApi {
         return new Limited("GitHub rate limit reached. Retry at " + limit.until() + ".", limit);
     }
 
-    private static RuntimeException httpFailure(int status, HttpHeaders headers, @Nullable Throwable cause) {
-        if (status == 429
-                || (status == 403
-                        && (headers.containsHeader(HttpHeaders.RETRY_AFTER)
-                                || "0".equals(headers.getFirst("x-ratelimit-remaining"))))) {
-            var limit = new ProviderReply.ThrottleException(retryAt(headers));
-            if (cause != null) limit.initCause(cause);
-            return limited(limit);
-        }
-        // GitHub can end the App's token early. A REST read then takes a new one, and a later attempt uses it.
-        if (status >= 400 && status < 500 && status != 401) {
-            var refused = new Refused("GitHub refused the request (HTTP " + status + ").");
-            if (cause != null) refused.initCause(cause);
-            return refused;
-        }
-        return new Unknown("GitHub request outcome is unknown (HTTP " + status + ").", cause);
+    private static RuntimeException refusal(WebClientResponseException response, RuntimeException failure) {
+        var signal = ProviderReply.signalOf(response);
+        return switch (ProviderReply.classify(signal, Instant.now())) {
+            case ProviderReply.Throttled(Instant until) -> {
+                var limit = new ProviderReply.ThrottleException(until);
+                limit.initCause(failure);
+                yield limited(limit);
+            }
+            case ProviderReply.NotFound(), ProviderReply.Forbidden() -> refused(signal, failure);
+            case ProviderReply.Failed failed
+            when failed.kind() == ProviderReply.FailureKind.CLIENT -> refused(signal, failure);
+            // GitHub can end the App's token early. A REST read then takes a new one, and a later attempt uses it.
+            default -> new Unknown("GitHub request outcome is unknown (HTTP " + signal.status() + ").", failure);
+        };
+    }
+
+    private static Refused refused(ProviderReply.Signal signal, RuntimeException failure) {
+        var refused = new Refused("GitHub refused the request (HTTP " + signal.status() + ").");
+        refused.initCause(failure);
+        return refused;
     }
 
     JsonNode query(long installationId, String document, Map<String, Object> variables) {
@@ -281,26 +284,6 @@ final class GitHubProductFeedbackApi {
             if (value.contains("rel=\"next\"")) throw incomplete();
         }
         return null;
-    }
-
-    private static Instant retryAt(HttpHeaders headers) {
-        Instant now = Instant.now();
-        String retryAfter = headers.getFirst(HttpHeaders.RETRY_AFTER);
-        String reset = headers.getFirst("x-ratelimit-reset");
-        try {
-            if (retryAfter != null) {
-                try {
-                    return now.plusSeconds(Math.max(0, Long.parseLong(retryAfter)));
-                } catch (NumberFormatException ignored) {
-                    return ZonedDateTime.parse(retryAfter, DateTimeFormatter.RFC_1123_DATE_TIME)
-                            .toInstant();
-                }
-            }
-            if (reset != null) return Instant.ofEpochSecond(Long.parseLong(reset));
-        } catch (DateTimeException | NumberFormatException | ArithmeticException ignored) {
-            // A malformed header must not turn a rate limit into a permanent refusal.
-        }
-        return now.plusSeconds(60);
     }
 
     static JsonNode body(ResponseEntity<JsonNode> response) {

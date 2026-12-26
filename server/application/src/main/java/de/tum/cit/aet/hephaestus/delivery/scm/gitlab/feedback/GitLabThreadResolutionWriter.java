@@ -94,7 +94,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
                                 copy.copyId(), ThreadChange.Outcome.TRANSIENT, "The merge request could not be read");
             }
             // A failed read says nothing about the thread: it is read again, never taken for a thread that is not ours.
-            JsonNode found = read.status() == 200 ? read.json() : null;
+            JsonNode found = read.json();
             if (found == null)
                 return ThreadChange.of(
                         copy.copyId(), ThreadChange.Outcome.TRANSIENT, "The discussion could not be read");
@@ -133,8 +133,8 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
                         copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Provider thread change outcome is unknown");
             }
             // GitLab counts before it writes, so a limited change was not made.
-            if (written.status() == 429) return limited;
-            JsonNode answer = written.status() == 200 ? written.json() : null;
+            if (written.reply() instanceof ProviderReply.Throttled) return limited;
+            JsonNode answer = written.json();
             Boolean stored = answer == null ? null : threadState(answer, locator.noteId(), locator.type(), author);
             return Objects.equals(stored, resolved)
                     ? ThreadChange.done(copy.copyId())
@@ -165,7 +165,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
         } catch (RuntimeException unavailable) {
             return null;
         }
-        var found = read.status() == 200 ? read.json() : null;
+        var found = read.json();
         return found == null ? null : threadState(found, locator.noteId(), locator.type(), Long.parseLong(actor));
     }
 

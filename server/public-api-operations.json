@@ -1401,10 +1401,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/reorder",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/{groupSlug}",
 		"access": "internal"
 	},
@@ -2177,6 +2173,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practice-groups/order",
 		"access": "internal"
 	},
 	{

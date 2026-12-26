@@ -2,6 +2,7 @@ import type {
 	AppliesWhen,
 	PracticeDefinition,
 	PracticeReadSource,
+	PracticeReads,
 	PracticeReleaseField,
 	PracticeVersion,
 	ReviewedBy,
@@ -100,9 +101,24 @@ export function appliesWhenLines(appliesWhen: AppliesWhen | null): string[] {
 		...appliesWhen.anyOf.flatMap((clause) => [
 			...(clause.changedPath ? [`Changes a path matching ${clause.changedPath.join(", ")}`] : []),
 			...(clause.diffContains ? [`The change contains ${clause.diffContains.join(", ")}`] : []),
+			...(clause.merged === undefined
+				? []
+				: [clause.merged ? "The work has merged" : "The work has not merged"]),
 			...(hasText(clause.hasItems) ? [`Has ${clause.hasItems}`] : []),
 		]),
 		`Otherwise: ${appliesWhen.otherwise}`,
+	];
+}
+
+export function readLines(
+	reads: PracticeReads,
+	sourceLabel: (source: string) => string = (source) => source,
+): string[] {
+	return [
+		`Read contract: ${reads.contract}`,
+		...reads.sources.map(
+			({ source, need }) => `${sourceLabel(source)} (${READ_NEED_LABELS[need]})`,
+		),
 	];
 }
 
@@ -121,6 +137,17 @@ export function scanLines(scan: ScanDefinition | null, itemKind?: string): strin
 	];
 }
 
+export function scanComparisonLines(
+	scan: ScanDefinition | null,
+	itemKind?: string,
+	sourceLabel?: (source: string) => string,
+): string[] {
+	if (scan === null) {
+		return scanLines(scan, itemKind);
+	}
+	return [`Item kind: ${scan.itemKind}`, ...readLines(scan.reads, sourceLabel), ...scanLines(scan)];
+}
+
 export function definitionFieldText(
 	definition: PracticeDefinition,
 	field: PracticeDefinitionField,
@@ -136,7 +163,9 @@ export function definitionFieldText(
 			const questions = definition.questions ?? [];
 			return questions.length === 0
 				? "No questions"
-				: questions.map((question, index) => `${index + 1}. ${question.text}`).join("\n");
+				: questions
+						.map((question, index) => `${index + 1}. ${question.text} (key: ${question.key})`)
+						.join("\n");
 		}
 		case "SCRIPT": {
 			return definition.script ?? "Built-in";
@@ -154,12 +183,10 @@ export function definitionFieldText(
 			return appliesWhenLines(definition.appliesWhen).join("\n");
 		}
 		case "SCAN": {
-			return scanLines(definition.scan).join("\n");
+			return scanComparisonLines(definition.scan).join("\n");
 		}
 		case "READS": {
-			return definition.reads.sources
-				.map(({ source, need }) => `${source} (${READ_NEED_LABELS[need]})`)
-				.join("\n");
+			return readLines(definition.reads).join("\n");
 		}
 		case "REVIEW_ON": {
 			return [

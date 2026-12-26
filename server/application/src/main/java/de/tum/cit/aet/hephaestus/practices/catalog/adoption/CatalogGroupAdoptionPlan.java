@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.catalog.adoption;
 
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
 import java.util.List;
 
 public record CatalogGroupAdoptionPlan(

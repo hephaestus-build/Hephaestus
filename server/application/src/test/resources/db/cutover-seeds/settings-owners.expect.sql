@@ -10,3 +10,15 @@ BEGIN
     END IF;
 END
 $$;
+
+-- Before the address setting existed there was nothing to copy. Otherwise all three fields travel together.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM connection_public_address WHERE id = 1 AND
+            ((public_address IS NULL AND public_address_confirmed_at IS NULL AND NOT provider_changes_held)
+            OR (public_address = 'https://source.example.org' AND public_address_confirmed_at = '2026-12-22 11:15:30.123456+00'
+                AND provider_changes_held AND version = 7))) THEN
+        RAISE EXCEPTION 'The stored address, confirmation or hold did not survive the upgrade';
+    END IF;
+END
+$$;

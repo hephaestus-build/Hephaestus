@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.Reposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlFixture;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -449,7 +449,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 collaboratorRepository,
                 observations,
                 graphQlClientProvider,
-                new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
+                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
                 users,
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 new TransactionTemplate(transactions),

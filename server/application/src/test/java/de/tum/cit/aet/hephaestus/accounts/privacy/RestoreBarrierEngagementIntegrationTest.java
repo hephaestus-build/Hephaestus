@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierEngagement;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoredProviderChanges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
@@ -106,25 +107,48 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHoldProviderChangesWhenTheBackupHasNoPublicAddress() throws IOException {
         recover();
-        assertThat(settings.get().isProviderChangesHeld()).isTrue();
-        assertThat(settings.get().getPublicAddress()).isNull();
-        long version = settings.get().getVersion();
+        long revision = heldAddressRevision();
 
         recover();
 
-        assertThat(settings.get().isProviderChangesHeld()).isTrue();
-        assertThat(settings.get().getPublicAddress()).isNull();
-        assertThat(settings.get().getVersion()).isEqualTo(version);
+        assertThat(heldAddressRevision()).isEqualTo(revision);
+    }
+
+    private long heldAddressRevision() {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT version FROM connection_public_address
+                WHERE id = 1 AND provider_changes_held AND public_address IS NULL
+                """, Long.class));
     }
 
     @Test
     void shouldLeaveTheDecisionToTheStoredAddressWhenTheBackupHasOne() throws IOException {
-        jdbc.update("UPDATE instance_settings SET public_address = 'https://old.example.org' WHERE id = 1");
+        jdbc.update("INSERT INTO connection_public_address (id, public_address) VALUES (1, 'https://old.example.org')");
 
         recover();
 
-        assertThat(settings.get().isProviderChangesHeld()).isFalse();
-        assertThat(settings.get().getPublicAddress()).isEqualTo("https://old.example.org");
+        assertThat(jdbc.queryForObject("""
+                SELECT public_address FROM connection_public_address WHERE id = 1 AND NOT provider_changes_held
+                """, String.class)).isEqualTo("https://old.example.org");
+    }
+
+    @Test
+    void shouldRollBackAllHoldsIfTheAddressDecisionFails() throws IOException {
+        try (var context = recovery(true)) {
+            context.registerBean(
+                    RestoredProviderChanges.class,
+                    () -> () -> {
+                        server.getBean(RestoredProviderChanges.class).holdIfAddressMissing();
+                        throw new IllegalStateException("Address decision failed");
+                    },
+                    definition -> definition.setPrimary(true));
+            assertThatThrownBy(context::refresh).hasRootCauseMessage("Address decision failed");
+        }
+
+        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(barrier.isUp()).isFalse();
+        assertThat(jdbc.queryForList("SELECT id FROM connection_public_address WHERE id = 1", Long.class))
+                .isEmpty();
     }
 
     private void assertRestartPreservesProgress(Instant held) throws IOException {

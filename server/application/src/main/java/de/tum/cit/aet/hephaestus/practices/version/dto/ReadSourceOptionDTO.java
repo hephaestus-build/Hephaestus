@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
 import java.util.List;
 

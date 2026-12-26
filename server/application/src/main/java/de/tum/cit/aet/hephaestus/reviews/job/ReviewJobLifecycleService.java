@@ -55,7 +55,7 @@ public class ReviewJobLifecycleService {
     }
 
     /** A cancellation publication has no work left for a job that disappeared or ended in the meantime. */
-    void cancelIfActive(long workspaceId, UUID jobId, ReviewJobCancellationReason reason) {
+    public void cancelIfActive(long workspaceId, UUID jobId, ReviewJobCancellationReason reason) {
         transactionTemplate.executeWithoutResult(status -> cancelTransition(workspaceId, jobId, reason));
     }
 

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -180,10 +181,13 @@ public class ContributorService implements ProjectContributors {
                 var user = github.read(left, GitHubUserResponse.class, "/users/{login}", login)
                         .getBody();
                 return user != null ? user.name() : null;
-            } catch (WebClientResponseException.NotFound e) {
-                log.debug("GitHub has no user for a contributor: githubUserId={}", githubUserId);
-                return null;
             } catch (RuntimeException e) {
+                if (e instanceof WebClientResponseException refusal
+                        && ProviderReply.classify(ProviderReply.signalOf(refusal), clock.instant())
+                                instanceof ProviderReply.NotFound) {
+                    log.debug("GitHub has no user for a contributor: githubUserId={}", githubUserId);
+                    return null;
+                }
                 complete = false;
                 log.warn(
                         "GitHub did not answer for a full name, so the other names are left out: githubUserId={}, errorType={}",

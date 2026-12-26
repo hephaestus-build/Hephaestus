@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -176,9 +177,9 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
                         resources,
                         new InstanceWebhooksFixture(new PublicApiUrls(
                                 AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))),
-                () -> addressConfirmed,
+                changesWhen(() -> addressConfirmed),
                 Clock.systemUTC());
-        dispatcher = services.dispatcher(() -> addressConfirmed, () -> silent, new SimpleMeterRegistry());
+        dispatcher = services.dispatcher(changesWhen(() -> addressConfirmed), () -> silent, new SimpleMeterRegistry());
     }
 
     /** An active connection of this server that stays would be compared with the token of the next test. */
@@ -520,7 +521,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     void shouldHoldTheTokenWhenSilentModeStartsDuringTheAttempt() {
         var asked = new ArrayList<Boolean>();
         var engaging = services.dispatcher(
-                () -> true,
+                changesWhen(() -> true),
                 () -> {
                     asked.add(true);
                     return asked.size() > 1;

@@ -24,9 +24,6 @@ class ReviewPracticeQueriesAdapterTest extends BaseUnitTest {
     @Mock
     private PracticeGroupRepository groups;
 
-    @Mock
-    private ReviewPracticeFilterRepository filters;
-
     @InjectMocks
     private ReviewPracticeQueriesAdapter queries;
 
@@ -52,13 +49,10 @@ class ReviewPracticeQueriesAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldSkipStorageWhenNoKeysAreRequested() {
-        assertThat(queries.assignedPractices(1, Set.of())).isEmpty();
         assertThat(queries.inUseById(1, Set.of())).isEmpty();
         assertThat(queries.idsInUse(1, Set.of())).isEmpty();
         assertThat(queries.versions(1, Set.of())).isEmpty();
         assertThat(queries.reviewDigestsAt(1, Set.of(), Instant.EPOCH)).isEmpty();
-        assertThat(queries.matchingPracticeIds(1, null, null)).isEmpty();
-        assertThat(queries.versionsWithCurrentDigest(1, Set.of())).isEmpty();
-        verifyNoInteractions(practices, versions, groups, filters);
+        verifyNoInteractions(practices, versions, groups);
     }
 }

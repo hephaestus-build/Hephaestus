@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.practices.catalog.adoption;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -57,30 +57,61 @@ class CatalogAdoptionControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
-    void shouldRejectAStalePreviewWithoutChangingTheWorkspacePractice() {
+    void shouldRejectPracticeAdoptionWhenTheInheritedModeChanges() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("adopt-stale", "Adopt", "adopt-org", AccountType.ORG, owner);
-        var source = catalog.effectiveCatalog().installablePractices().getFirst();
-        var before = practices
-                .findByWorkspaceIdAndSlug(workspace.getId(), source.slug())
-                .map(practice ->
-                        Objects.requireNonNull(practice.getCurrentVersion().getId()));
-        client.post()
-                .uri(
-                        "/workspaces/{workspace}/practice-catalog/adoption/{slug}",
-                        workspace.getWorkspaceSlug(),
-                        source.slug())
+        String slug =
+                catalog.effectiveCatalog().installablePractices().getFirst().slug();
+        PracticeSettingsFixtures.defaultMode(workspace.getId(), "OFF");
+        String path = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-catalog/adoption/" + slug;
+        String tag = previewTag(path);
+
+        PracticeSettingsFixtures.defaultMode(workspace.getId(), "ON_REQUEST");
+        expectStale(path, tag);
+        assertThat(practices.findByWorkspaceIdAndSlug(workspace.getId(), slug)).isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRejectGroupAdoptionWhenTheWorkCopyChoiceChanges() {
+        var owner = persistUser("admin");
+        var workspace = createWorkspace("adopt-copy", "Adopt", "adopt-org", AccountType.ORG, owner);
+        String group = catalog.effectiveCatalog().installablePractices().stream()
+                .map(offer -> offer.effective().groupSlug())
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElseThrow();
+        PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        String path = "/workspaces/" + workspace.getWorkspaceSlug() + "/practice-catalog/adoption/groups/" + group;
+        String tag = previewTag(path);
+
+        PracticeSettingsFixtures.workCopyOff(workspace.getId());
+        expectStale(path, tag);
+        assertThat(jdbc.queryForList("SELECT slug FROM practice WHERE workspace_id=?", String.class, workspace.getId()))
+                .isEmpty();
+    }
+
+    private String previewTag(String path) {
+        var preview = client.get()
+                .uri(path)
                 .headers(TestAuthUtils.withCurrentUser())
-                .header("If-Match", EntityTagPrecondition.format("stale"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .returnResult();
+        return Objects.requireNonNull(preview.getResponseHeaders().getETag());
+    }
+
+    private void expectStale(String path, String tag) {
+        client.post()
+                .uri(path)
+                .headers(TestAuthUtils.withCurrentUser())
+                .header("If-Match", tag)
                 .exchange()
                 .expectStatus()
                 .isEqualTo(412)
                 .expectBody(Void.class);
-        assertThat(practices
-                        .findByWorkspaceIdAndSlug(workspace.getId(), source.slug())
-                        .map(practice -> Objects.requireNonNull(
-                                practice.getCurrentVersion().getId())))
-                .isEqualTo(before);
     }
 
     @Test

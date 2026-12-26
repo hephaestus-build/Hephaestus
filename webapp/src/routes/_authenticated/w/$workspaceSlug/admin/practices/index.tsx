@@ -220,6 +220,7 @@ function PracticeSetupLevel({ queryKey, query, children }: PracticeSetupLevelPro
 }
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/")({
+	remountDeps: ({ params }) => params.workspaceSlug,
 	head: workspaceAdminHead("Practice setup"),
 	validateSearch: practiceSetupSearchSchema,
 	search: { middlewares: [retainSearchParams(PRACTICE_SEARCH_PARAMS)] },
@@ -608,7 +609,7 @@ function PracticeCatalogRoute() {
 		const update = async (
 			practice: Practice,
 			request: UpdatePracticeRequest,
-			groupSlug: string | null,
+			groupSlug?: string | null,
 		) => {
 			try {
 				await editor.update(practice, request, groupSlug);

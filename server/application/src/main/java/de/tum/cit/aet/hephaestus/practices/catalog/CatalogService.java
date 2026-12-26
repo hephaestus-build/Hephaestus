@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseFieldDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;

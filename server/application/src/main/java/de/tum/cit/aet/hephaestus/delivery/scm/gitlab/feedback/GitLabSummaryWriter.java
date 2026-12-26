@@ -157,7 +157,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
                 return http.readable(parent, item.iid())
                         ? CopyUpdateReceipt.gone(copyId, "The summary no longer exists")
                         : CopyUpdateReceipt.transientFailure(copyId, "The merge request or issue could not be read");
-            JsonNode note = read.status() == 200 ? read.json() : null;
+            JsonNode note = read.json();
             if (note == null) return CopyUpdateReceipt.transientFailure(copyId, "The summary could not be read");
             long account = http.currentUser(GitLabNotesApi.account(access));
             return GitLabDiscussionNotes.writtenByAnother(note, noteId, ref.group(1), account)

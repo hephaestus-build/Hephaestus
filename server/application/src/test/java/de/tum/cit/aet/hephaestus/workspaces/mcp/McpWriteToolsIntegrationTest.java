@@ -1149,6 +1149,30 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldRejectCatalogAdoptionWhenOnlyTheModeSourceChanges() {
+        String slug =
+                catalog.effectiveCatalog().installablePractices().getFirst().slug();
+        PracticeSettingsFixtures.workCopyOff(workspace.getId());
+        JsonNode preview = structured(call(writeToken, "preview_catalog_practice", Map.of("slug", slug)));
+        assertThat(preview.path("inheritedFeedbackMode").asString()).isEqualTo("AUTOMATIC");
+        assertThat(preview.path("inheritedFeedbackModeSource").asString()).isEqualTo("INSTANCE");
+
+        PracticeSettingsFixtures.defaultMode(workspace.getId(), "AUTOMATIC");
+        JsonNode stale = call(
+                writeToken,
+                "adopt_catalog_practice",
+                Map.of("slug", slug, "previewEtag", preview.path("previewEtag").asString()));
+        assertThat(stale.path("isError").asBoolean()).isTrue();
+        assertThat(problem(stale).path("status").asInt()).isEqualTo(412);
+        assertThat(jdbc.queryForList(
+                        "SELECT slug FROM practice WHERE workspace_id=? AND slug=?",
+                        String.class,
+                        workspace.getId(),
+                        slug))
+                .isEmpty();
+    }
+
+    @Test
     void shouldAdoptACatalogPracticeAsPreviewedAndResetItAfterAChange() {
         String slug =
                 catalog.effectiveCatalog().installablePractices().getFirst().slug();

@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -51,6 +51,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
@@ -355,11 +357,15 @@ class AttemptCallGuardTest extends BaseUnitTest {
 
     /** The same review, on one item instead of a scan: no scan budget, only the attempt's work bound. */
     private void ordinaryReview() {
+        ordinaryReview(scan.item());
+    }
+
+    private void ordinaryReview(ItemRef item) {
         when(reviews.find(1, job.getReviewId()))
                 .thenReturn(Optional.of(new ReviewSnapshot(
                         scan.id(),
                         scan.workspaceId(),
-                        scan.item(),
+                        item,
                         ReviewKind.ITEM,
                         scan.version(),
                         scan.origin(),
@@ -412,6 +418,21 @@ class AttemptCallGuardTest extends BaseUnitTest {
 
         outputTokens = 0;
         inputTokens = ReviewCallFixtures.WORK_MARGIN * loopInputTokens();
+        refusedForWork(route());
+    }
+
+    @Test
+    void shouldCountTheBudgetOfEachPassInTheWorkBoundOfATeamsReview() {
+        ordinaryReview(new ItemRef(1, 7, new ItemKind("team.board"), 9L, null, null));
+        int bound = ReviewCallFixtures.WORK_MARGIN * ReviewCallFixtures.TEAM_PASSES;
+        calls = bound * loopCalls() - 1;
+        outputTokens = bound * loopOutputTokens() - 1;
+        inputTokens = bound * loopInputTokens() - 1;
+
+        assertThat(guard.acquire(route(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .containsSame(AttemptCallLimits.Hold.NONE);
+
+        calls = bound * loopCalls();
         refusedForWork(route());
     }
 

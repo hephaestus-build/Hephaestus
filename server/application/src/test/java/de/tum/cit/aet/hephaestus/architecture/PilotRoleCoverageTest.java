@@ -51,7 +51,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             // Instance settings and policy that every role reads.
             "operations.settings.InstanceSettingsService",
             "operations.settings.OperatorStatementService",
-            "operations.settings.ProviderChangesAdapter",
             "operations.settings.PublicUsagePolicyService",
             "operations.settings.SettingsAccountErasureAdapter",
             "operations.configuration.ConfigurationReadinessEvaluator",

@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -55,7 +56,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -118,11 +118,9 @@ public class GitHubHistoricalBackfillService {
     private static final String PRS_HISTORICAL_QUERY = "GetRepositoryPullRequestsHistorical";
 
     /**
-     * Cooldown period for repositories after 5xx errors.
-     * When a repository experiences 502/504 errors, skip it for this duration
-     * to avoid hammering a failing endpoint and allow GitHub to recover.
+     * How long a repository is left alone after a failed batch or another transient failure, so that GitHub can recover.
      */
-    private static final Duration COOLDOWN_AFTER_5XX_ERROR = Duration.ofMinutes(5);
+    private static final Duration COOLDOWN_AFTER_TRANSIENT_FAILURE = Duration.ofMinutes(5);
 
     /**
      * Maximum consecutive failures before entering extended cooldown.
@@ -1571,7 +1569,7 @@ public class GitHubHistoricalBackfillService {
     }
 
     /**
-     * Marks a repository for cooldown after experiencing 5xx errors.
+     * Marks a repository for cooldown after a failed batch or another transient failure.
      * Uses escalating cooldowns based on consecutive failure count.
      *
      * @param syncTargetId the sync target ID
@@ -1589,7 +1587,7 @@ public class GitHubHistoricalBackfillService {
                     safeRepoName,
                     cooldownDuration.toMinutes());
         } else {
-            cooldownDuration = COOLDOWN_AFTER_5XX_ERROR;
+            cooldownDuration = COOLDOWN_AFTER_TRANSIENT_FAILURE;
             log.info(
                     "Repository entering cooldown after transient error: repo={}, failures={}, cooldownMinutes={}",
                     safeRepoName,
@@ -1634,57 +1632,7 @@ public class GitHubHistoricalBackfillService {
             return;
         }
 
-        // Check if this is a retryable transient error (5xx or transport errors)
-        boolean isTransientError = false;
-        Throwable cause = e;
-        while (cause != null) {
-            String message = cause.getMessage();
-            String className = cause.getClass().getSimpleName();
-            String fullClassName = cause.getClass().getName();
-
-            // Check for PrematureCloseException (connection closed during response)
-            if (fullClassName.contains("PrematureCloseException")) {
-                isTransientError = true;
-                break;
-            }
-
-            // Check for GraphQlTransportException (wraps transport errors)
-            if (fullClassName.contains("GraphQlTransportException")) {
-                isTransientError = true;
-                break;
-            }
-
-            // Check for WebClientResponseException with 5xx status
-            if (className.equals("WebClientResponseException") && message != null) {
-                if (message.contains("502")
-                        || message.contains("503")
-                        || message.contains("504")
-                        || message.contains("500")) {
-                    isTransientError = true;
-                    break;
-                }
-            }
-
-            // Check message content for 5xx indicators, transport errors, or timeouts
-            if (message != null) {
-                String lowerMessage = message.toLowerCase(Locale.ROOT);
-                if (message.contains("502")
-                        || message.contains("503")
-                        || message.contains("504")
-                        || message.contains("500 Internal")
-                        || lowerMessage.contains("connection prematurely closed")
-                        || lowerMessage.contains("connection reset")
-                        || lowerMessage.contains("transport error")) {
-                    isTransientError = true;
-                    break;
-                }
-            }
-
-            cause = cause.getCause();
-        }
-
-        if (isTransientError) {
-            // Transient infrastructure or transport error - apply cooldown
+        if (TransientFailures.isTransient(e)) {
             markForCooldown(target.id(), safeRepoName);
             log.warn(
                     "Backfill failed with transient error, repository in cooldown: repo={}, errorType={}",
