@@ -14,8 +14,8 @@ public interface PersonDataCatalog {
      * The removal registry only needs the contributor. */
     interface Store extends PersonDataContributor {
         /**
-         * Use the frozen row keys without resolving the person again. For proof about other people, disclose only
-         * the IDs and counts needed for cleanup.
+         * Use the frozen row keys unless the store documents why it includes current rows. Never resolve the
+         * person again. For proof about other people, disclose only the IDs and counts needed for cleanup.
          */
         List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope);
     }
