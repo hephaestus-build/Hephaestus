@@ -81,7 +81,8 @@ public interface RecordedConnections {
 
     /**
      * The messages that stay stored after the provider removed the connection, until their erasure or a reconnect. It
-     * serves the erasure, the retention, the export and the changes of stored messages. No answer permits to store a new
+     * serves the erasure, the retention, the export, the changes of stored messages, the Slack settings of a person, and
+     * the date of a removal for the Mentor. No answer permits to store a new
      * message: that needs {@link ActiveConnections.MessageTeams}.
      */
     @NamedInterface(name = "connection", propagate = false)

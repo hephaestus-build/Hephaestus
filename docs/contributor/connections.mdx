@@ -71,7 +71,7 @@ Some interfaces need more than their name:
   `ActiveConnections.DocumentRequests` gives Work the team, address and connection number for a call.
   Work gives this grant to `OutlineContentClient`. Only the adapter reads the key for the call.
   `RecordedConnections` also finds ended connections.
-  For every tool, its `EndedConnections` tells the cleanup after an end if the connection is still in the life that ended, and when its data is erased.
+  For every tool, its `EndedConnections` tells the work after an end if the connection is still in the life that ended, and when its data is erased.
   Its `DocumentHistory` identifies the servers that documents came from, for export and erasure, even when the operator disables Outline.
   For Slack, `ActiveConnections.MessageTeams` gives the active team of a workspace, its bot, its start time and the numbers that a write compares.
   Its `findUse` says if a sync, a review or an answer can use the stored messages now. It names no team while the workspace is suspended or Slack refuses the token.
@@ -79,8 +79,9 @@ Some interfaces need more than their name:
   A caller that creates, reads or sends something asks these two for the connection.
   A caller that cleans up asks `RecordedConnections.MessageHistory`: retention, erasure, export, and a late change of a stored message.
   It also answers for a removed connection until the erasure of its data, even when the operator disables Slack.
-  Three answers go further. The history sync also asks for the retention time, so that it reads no older message.
+  Four answers go further. The history sync also asks for the retention time, so that it reads no older message.
   The Slack settings of a person list the stored teams, because a person can still stop the use of messages after Slack removed the connection.
+  The Mentor asks when Slack removed the connection or began to refuse the token, before it shows what came from Slack.
   And the workspaces of a team stay known after the erasure, for the export and the erasure of a person.
 - **Stored Credentials.** The adapter asks for the credential when it makes a call. The answer can also be that the connection has ended.
 - **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app. The GitHub adapter also reports that an account installed our app, and whether the account may get a new workspace. An adapter asks here for the default workspace that the server settings name.

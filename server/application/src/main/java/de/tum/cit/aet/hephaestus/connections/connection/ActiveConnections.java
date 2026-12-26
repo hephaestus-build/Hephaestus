@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The active connections of a workspace, without credentials. The source control methods select GitHub or GitLab. Only
- * {@link #findActiveId} answers for every tool.
+ * The active connections of a workspace, without credentials. The source control methods select GitHub or GitLab.
+ * {@link #findActiveId}, {@link #hasToken} and {@link #hasWebhook} answer for every tool.
  * {@link RecordedConnections} answers for the ended connections too.
  */
 @SourceControlContract
