@@ -108,8 +108,8 @@ condition) mean that field is not confirmed.
 Runs of Hephaestus's automated practice review about this developer within `coverage`. Each `attempts` entry gives
 `reviewId`, `jobId`, `itemId`, `itemKind`, `attempt`, execution `status`, `processingStatus` and the run times
 `availableAt` (when a run could start; a retry moves it), `startedAt` and `completedAt`, and `work` (the reviewed
-work's `number`, `title` and `url` as its source names it now; absent when it cannot). They do not say who asked
-for the review or why. These describe a run, not what it observed and not whether feedback reached anyone. `reviewStatus` gives the review's
+work's `number`, `title` and `url` as its source names it now; absent when it cannot). A deleted document has the
+`title` `document`. The entries do not say who asked for the review or why. These describe a run, not what it observed and not whether feedback reached anyone. `reviewStatus` gives the review's
 status as the screens show it (`QUEUED` while its run waits to start), with `reviewStopReason` where it recorded one; a `COMPLETED` run can belong to a `PARTIAL` review.
 `assignmentCounts` counts that review's practices about this developer on this work: `total`, then `judged`,
 `reused`, `withheld` and `pending`. They are not outcomes. A practice counted in `reused` was not measured again: nothing it reads had changed, so the review kept its earlier observation. Never say that a review with only `reused` practices looked at the work again. A field is absent where it could not be read completely.
