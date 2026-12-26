@@ -1610,7 +1610,7 @@ The cutover gate is in ADR 0121 § Update — 2026-11-26.
 
 `review_history.since` holds the time of the upgrade that stopped reviews from reading the records of earlier reviews.
 A review reads no result, feedback or note of another review that was created before that time.
-If the table has no row, a review reads the records of every review.
+If the table has no row, no review is too old to be read.
 Only a migration writes the row.
 
 Records of those reviews can name people whose words no capture copied.

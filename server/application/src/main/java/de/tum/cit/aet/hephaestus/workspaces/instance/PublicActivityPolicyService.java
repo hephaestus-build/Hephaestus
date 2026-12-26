@@ -36,7 +36,7 @@ class PublicActivityPolicyService implements PublicActivityPolicy {
 
     /**
      * @param allowed what applies now
-     * @param revision the version of the saved choice that a change must name; 0 while nobody saved one
+     * @param revision the version of the stored row, which a change must name; 0 without a row
      */
     record State(boolean allowed, long revision) {}
 
@@ -54,7 +54,7 @@ class PublicActivityPolicyService implements PublicActivityPolicy {
     @Transactional
     public State update(boolean allowed, @Nullable EntityTagPrecondition precondition) {
         long actor = CurrentAccount.requireId();
-        // The account before the choice, the order in which an erasure takes them.
+        // The account before the choice: the lock order of docs/contributor/transactions.mdx.
         if (!accounts.holdActiveAccount(actor)) {
             throw new AccessDeniedException("The acting account is no longer active");
         }
