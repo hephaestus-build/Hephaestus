@@ -1,0 +1,36 @@
+package de.tum.cit.aet.hephaestus.workspaces;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/** What the provider reports about the workspace's members, keyed by mirror user id. */
+public interface ProviderMembers {
+    enum Role {
+        ADMIN,
+        MEMBER
+    }
+
+    sealed interface Update {}
+
+    /** The whole roster, even when empty. An omission can end a membership. */
+    record Complete(Map<Long, Role> roles) implements Update {}
+
+    /**
+     * The stored roster and teams name these people, of whom the provider listed some in this pass.
+     * An omission ends no membership, but a person who can no longer take an account can lose a stored grant on erasure.
+     */
+    record Incomplete(Set<Long> named, Set<Long> listed) implements Update {}
+
+    /** The role of one person, or an empty role when the provider no longer lists them. */
+    record One(long userId, Optional<Role> role) implements Update {}
+
+    /**
+     * Take the hold with {@link ProviderSyncLocks} first, in the same transaction. Lock the people's keys,
+     * then the workspace row, then the account rows, before writing memberships.
+     *
+     * @return the count for the sync log: people reported for a complete roster or one event, grants recorded
+     *     for an incomplete roster
+     */
+    int apply(ProviderSync sync, Update update);
+}

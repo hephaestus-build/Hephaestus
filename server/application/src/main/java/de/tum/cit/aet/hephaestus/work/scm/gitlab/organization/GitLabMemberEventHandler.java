@@ -25,9 +25,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter.MembershipChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.MembershipChangedEvent;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -66,7 +66,7 @@ public class GitLabMemberEventHandler implements ProviderEventHandler<GitLabMemb
     private final ProviderSyncLocks syncLocks;
 
     @Nullable
-    private final OrganizationMembershipListener membershipListener;
+    private final WorkspaceOrganizationMembershipAdapter membershipListener;
 
     GitLabMemberEventHandler(
             OrganizationRepository organizationRepository,
@@ -78,7 +78,7 @@ public class GitLabMemberEventHandler implements ProviderEventHandler<GitLabMemb
             GitLabUserService gitLabUserService,
             ErasedScmPeople erased,
             ProviderSyncLocks syncLocks,
-            @Nullable OrganizationMembershipListener membershipListener) {
+            @Nullable WorkspaceOrganizationMembershipAdapter membershipListener) {
         this.organizationRepository = organizationRepository;
         this.membershipRepository = membershipRepository;
         this.userRepository = userRepository;

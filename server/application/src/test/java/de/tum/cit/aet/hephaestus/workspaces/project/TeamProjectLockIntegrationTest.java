@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -57,6 +58,9 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
+
+    @Autowired
+    private ProviderMembers providerMembers;
 
     @Autowired
     private TeamProjectService teamProjects;
@@ -575,7 +579,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     void shouldJoinAfterAProviderRosterSyncThatRanBeside() throws Exception {
         long classmate = classmate();
         String token = link();
-        var held = hold(() -> ProviderSyncs.sync(transactions, providerSyncLocks, memberships, course, Map.of()));
+        var held = hold(() -> ProviderSyncs.sync(transactions, providerSyncLocks, providerMembers, course, Map.of()));
 
         var joining =
                 CompletableFuture.supplyAsync(() -> teamProjects.join(course.getWorkspaceSlug(), classmate, token));
@@ -594,7 +598,7 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
         var held = hold(() -> teamProjects.join(course.getWorkspaceSlug(), newcomer, token));
 
         var syncing = CompletableFuture.runAsync(
-                () -> ProviderSyncs.sync(transactions, providerSyncLocks, memberships, course, Map.of()));
+                () -> ProviderSyncs.sync(transactions, providerSyncLocks, providerMembers, course, Map.of()));
         held.commitAfter(syncing, () -> assertThat(syncing).isNotDone());
         syncing.get(20, TimeUnit.SECONDS);
 

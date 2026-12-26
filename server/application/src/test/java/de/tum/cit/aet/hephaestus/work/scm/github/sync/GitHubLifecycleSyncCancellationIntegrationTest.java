@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncServ
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -64,7 +65,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -339,7 +339,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 properties,
                 identityProviders,
                 syncTargets,
-                mock(OrganizationMembershipListener.class),
+                mock(WorkspaceOrganizationMembershipAdapter.class),
                 repositoryRepository,
                 mock(GitHubLabelSyncService.class),
                 mock(GitHubMilestoneSyncService.class),

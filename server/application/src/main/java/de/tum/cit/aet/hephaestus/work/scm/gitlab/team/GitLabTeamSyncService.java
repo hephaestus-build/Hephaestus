@@ -37,8 +37,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener.TeamsSyncedEvent;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter.TeamsSyncedEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -61,7 +61,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Network calls must hold no database connection; use explicit transactions because Spring ignores self-invocation.
- * Incomplete listings retain memberships; {@link TeamMembershipListener} must know whether reconciliation is complete.
+ * Incomplete listings retain memberships; {@link WorkspaceTeamMembershipAdapter} must know whether reconciliation is complete.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -93,7 +93,7 @@ public class GitLabTeamSyncService {
     private final GitLabSyncProperties gitLabProperties;
     private final RepositoryCollaboratorRepository collaboratorRepository;
     private final SourceWrites sourceWrites;
-    private final @Nullable TeamMembershipListener teamMembershipListener;
+    private final @Nullable WorkspaceTeamMembershipAdapter teamMembershipListener;
 
     public GitLabTeamSyncService(
             TeamRepository teamRepository,
@@ -107,7 +107,7 @@ public class GitLabTeamSyncService {
             GitLabSyncProperties gitLabProperties,
             RepositoryCollaboratorRepository collaboratorRepository,
             SourceWrites sourceWrites,
-            @Nullable TeamMembershipListener teamMembershipListener) {
+            @Nullable WorkspaceTeamMembershipAdapter teamMembershipListener) {
         this.teamRepository = teamRepository;
         this.teamMembershipRepository = teamMembershipRepository;
         this.repositoryRepository = repositoryRepository;

@@ -73,6 +73,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ProviderSyncLocks providerSyncLocks;
 
     @Autowired
+    private ProviderMembers providerMembers;
+
+    @Autowired
     private TransactionTemplate transactionTemplate;
 
     @Autowired
@@ -934,10 +937,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
                 member.getId(),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
         long accountId = accountId(member);
         assertThat(roleSource(workspace, accountId)).isEqualTo(Membership.RoleSource.PROVIDER);
 
@@ -959,10 +962,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
                 member.getId(),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
         assertThat(workspaceMembershipService
                         .getMembership(workspace.getId(), accountId)
                         .getRole())
@@ -991,10 +994,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
                 member.getId(),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
         assertThat(workspaceMembershipService
                         .getMembership(workspace.getId(), accountId)
                         .getRole())
@@ -1238,10 +1241,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User visibleUser = persistUser("visible-user");
         workspaceMembershipService.createMembership(workspace, accountId(visibleUser), WorkspaceRole.MEMBER);
 
-        Map<Long, WorkspaceRole> desiredRoles = new HashMap<>();
-        desiredRoles.put(owner.getId(), WorkspaceRole.OWNER);
+        Map<Long, ProviderMembers.Role> desiredRoles = new HashMap<>();
+        desiredRoles.put(owner.getId(), ProviderMembers.Role.ADMIN);
 
-        ProviderSyncs.sync(transactionTemplate, providerSyncLocks, workspaceMembershipService, workspace, desiredRoles);
+        ProviderSyncs.sync(transactionTemplate, providerSyncLocks, providerMembers, workspace, desiredRoles);
         assertMembershipEnding(workspace.getId(), accountId(hiddenUser));
 
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
@@ -1255,8 +1258,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .extracting(Membership::getLeftAt)
                 .isNotNull();
 
-        desiredRoles.put(hiddenUser.getId(), WorkspaceRole.MEMBER);
-        ProviderSyncs.sync(transactionTemplate, providerSyncLocks, workspaceMembershipService, workspace, desiredRoles);
+        desiredRoles.put(hiddenUser.getId(), ProviderMembers.Role.MEMBER);
+        ProviderSyncs.sync(transactionTemplate, providerSyncLocks, providerMembers, workspace, desiredRoles);
 
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         workspace.getId(), accountId(hiddenUser)))
@@ -1280,12 +1283,12 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         User promoted = persistUser("rolechange-promoted");
         workspaceMembershipService.createMembership(workspace, accountId(promoted), WorkspaceRole.MEMBER);
 
-        Map<Long, WorkspaceRole> desiredRoles = new HashMap<>();
-        desiredRoles.put(owner.getId(), WorkspaceRole.OWNER);
-        desiredRoles.put(hiddenUser.getId(), WorkspaceRole.MEMBER);
-        desiredRoles.put(promoted.getId(), WorkspaceRole.ADMIN);
+        Map<Long, ProviderMembers.Role> desiredRoles = new HashMap<>();
+        desiredRoles.put(owner.getId(), ProviderMembers.Role.ADMIN);
+        desiredRoles.put(hiddenUser.getId(), ProviderMembers.Role.MEMBER);
+        desiredRoles.put(promoted.getId(), ProviderMembers.Role.ADMIN);
 
-        ProviderSyncs.sync(transactionTemplate, providerSyncLocks, workspaceMembershipService, workspace, desiredRoles);
+        ProviderSyncs.sync(transactionTemplate, providerSyncLocks, providerMembers, workspace, desiredRoles);
 
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         workspace.getId(), accountId(hiddenUser)))
@@ -1329,10 +1332,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
                 mentor.getId(),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
         long accountId = accountId(mentor);
 
         webTestClient
@@ -1353,16 +1356,16 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
                 mentor.getId(),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
         ProviderSyncs.sync(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
-                Map.of(mentor.getId(), WorkspaceRole.MEMBER));
+                Map.of(mentor.getId(), ProviderMembers.Role.MEMBER));
         assertThat(workspaceMembershipService
                         .getMembership(workspace.getId(), accountId)
                         .getLeftAt())
@@ -1480,10 +1483,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
                 member.getId(),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
         long accountId = accountId(member);
         webTestClient
                 .post()
@@ -1497,16 +1500,15 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody(Void.class);
 
         // The provider drops the person and lists them again: they did not choose to leave.
-        ProviderSyncs.grant(
-                transactionTemplate, providerSyncLocks, workspaceMembershipService, workspace, member.getId(), null);
+        ProviderSyncs.grant(transactionTemplate, providerSyncLocks, providerMembers, workspace, member.getId(), null);
         assertThat(roleSource(workspace, accountId)).isEqualTo(Membership.RoleSource.PROVIDER);
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
                 member.getId(),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
 
         Membership back = workspaceMembershipService.getMembership(workspace.getId(), accountId);
         assertThat(back.getLeftAt()).isNull();
@@ -1523,10 +1525,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProviderSyncs.grant(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
                 member.getId(),
-                WorkspaceRole.MEMBER);
+                ProviderMembers.Role.MEMBER);
         long accountId = accountId(member);
 
         webTestClient
@@ -1542,9 +1544,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProviderSyncs.sync(
                 transactionTemplate,
                 providerSyncLocks,
-                workspaceMembershipService,
+                providerMembers,
                 workspace,
-                Map.of(member.getId(), WorkspaceRole.MEMBER));
+                Map.of(member.getId(), ProviderMembers.Role.MEMBER));
 
         assertThat(workspaceMembershipService
                         .getMembership(workspace.getId(), accountId)
