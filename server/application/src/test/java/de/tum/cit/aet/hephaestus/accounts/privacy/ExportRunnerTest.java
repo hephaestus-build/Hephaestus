@@ -49,9 +49,21 @@ class ExportRunnerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepThePortableFieldNamesAndOrderIncludingAbsentValues() {
-        assertThat(Arrays.stream(PortableField.values()).map(PortableField::key))
+    void shouldKeepAllPortableFieldNamesAndTheirOrderInTheFile() {
+        var runner = runner();
+        owners.set(0, new Source(owners.getFirst().owner()) {
+            @Override
+            public List<Section> export(ExportRequest request) {
+                return Arrays.stream(PortableField.values())
+                        .map(field -> new Section(field, mapper.createArrayNode()))
+                        .toList();
+            }
+        });
+        var file = runner.render(new Current(42), null);
+        assertThat(file.propertyNames())
                 .containsExactly(
+                        "schemaVersion",
+                        "generatedAt",
                         "account",
                         "identities",
                         "workspaceMemberships",
@@ -173,6 +185,7 @@ class ExportRunnerTest extends BaseUnitTest {
         @Override
         public List<Section> export(ExportRequest request) {
             calls.add(owner);
+            if (request instanceof Current) return List.of();
             if (request instanceof Frozen frozen)
                 assertThat(frozen.selections().keySet()).isEqualTo(stores());
             return List.of(new Section(owner.name(), mapper.createArrayNode()));

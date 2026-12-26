@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -78,7 +79,7 @@ public class ExportRunner {
 
         Map<String, JsonNode> answers = new HashMap<>();
         for (var id : ORDER) {
-            var module = modules.get(id);
+            var module = Objects.requireNonNull(modules.get(id));
             var part = request instanceof Frozen frozen ? select(frozen, module.stores()) : request;
             for (var section : module.export(part)) {
                 if (part instanceof Frozen && !module.stores().contains(section.name()))
@@ -90,7 +91,7 @@ public class ExportRunner {
         var order = request instanceof Current ? PORTABLE : names;
         if (!answers.keySet().equals(Set.copyOf(order))) throw new IllegalStateException("Incomplete export");
         for (var name : order) {
-            var value = answers.get(name);
+            var value = Objects.requireNonNull(answers.get(name));
             if (!value.isNull()) body.set(name, value);
         }
         return file;
