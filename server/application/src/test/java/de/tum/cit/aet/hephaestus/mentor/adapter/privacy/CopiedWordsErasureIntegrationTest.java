@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -33,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -41,8 +43,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -797,6 +801,21 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
                 .isZero();
+    }
+
+    @Test
+    void shouldRefuseAnEarlierTextOfAnotherDeveloperInTheSameWorkspace() {
+        var other = anotherDevelopersResult();
+        var earlier = feedback(other);
+        var read = new PrivateSources(Set.of(), Set.of(earlier), true);
+        long developer = Objects.requireNonNull(result.getDeveloperId());
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> copies.privateCall(
+                        result.getWorkspaceId(), result.getReviewId(), developer, read, Set.of(other.getId()))))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refusal -> {
+                    assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(refusal.getReason()).isEqualTo("An earlier feedback text is no longer available.");
+                });
     }
 
     @Test

@@ -320,6 +320,8 @@ public class CompositionAdmissions {
                 ? read.withCopiedPeople(publicHistory.people(identity, request, () -> admission.ownedJob(identity)))
                 : read;
         return transactions.execute(status -> {
+            // The package can need copy receipts after it locks the job, the review and the results.
+            receipts.holdCopyAdmission();
             ReviewJob job = admission.ownedJob(identity);
             if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
                 throw new AdmissionConflictException();

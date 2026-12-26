@@ -519,9 +519,12 @@ It includes the turns after the preview, and exports none of what they stored. T
 after every step that erases data that a turn can read. It also removes the turn
 sandboxes of those workspaces.
 
-`text_source` records what feedback cites, what the writer of a private card read and what a conversation turn could read.
-It stores source IDs without the words of the sources.
-For a turn, it names the repositories, Slack threads, results and feedback.
+`text_source` stores source IDs without the words of the sources.
+For feedback, it records the citations and what Hephaestus read to write private feedback on the practice page or in a conversation.
+The `feedback_basis` store exports the citations. When Hephaestus deletes feedback, it also deletes the rows for its citations and private reads.
+
+For a conversation turn, `text_source` records what the turn could read.
+It names the repositories, Slack threads, results and feedback.
 For issues and pull requests, it names each person with a role on them, because their comment can be gone before the erasure.
 It also names a pull request with a commit that has an unlinked author or co-author, because a later sync can link that person.
 
@@ -532,8 +535,9 @@ A commit whose author text an earlier erasure removed counts as such a commit.
 A thread that is gone or lost a message counts too, in a workspace that ever read a channel of the person's Slack workspace.
 Feedback counts too when the answer that showed it is redacted.
 
-No export has these rows, because they tell what another person's answer could read.
-The same step deletes the rows that name the erased person. The other rows go with their turn.
+No export includes the source rows of a turn, because they tell what another person's answer could read.
+For each turn, the erasure step deletes the source rows that name the erased person.
+When Hephaestus deletes the turn, it deletes the remaining source rows.
 
 A turn from before this record, and a turn with evidence of a project team, has no complete record.
 The step then redacts every context folder result of that turn.
