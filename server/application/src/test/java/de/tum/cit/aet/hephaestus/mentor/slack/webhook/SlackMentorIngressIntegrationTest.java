@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
@@ -38,7 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -59,6 +58,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -70,7 +70,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -506,7 +505,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                                         "slack." + TEAM + ".CREVOKING.message",
                                         "slack-EvRevoking",
                                         false,
-                                        Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://slack.com"),
+                                        ProviderEvents.from("https://slack.com"),
                                         event),
                                 handoff(true)))
                         .isTrue());
@@ -747,7 +746,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldNotTakeTheAuthorOfAnotherWorkspacesMessageForADeletionThatNamesNone() throws Exception {
         var other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("other-mentor-ingress"));
         String source = SlackTs.ofInstant(Instant.now());
-        insertReceipt(Objects.requireNonNull(other.getId()), "EvElsewhere", "DONE", receiptHeaders(source, true));
+        insertReceipt(Objects.requireNonNull(other.getId()), "EvElsewhere", "DONE", source, true);
 
         accept(withoutAuthor(delivery("EvForeignOrigin", deletion(source))));
 
@@ -790,8 +789,8 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldNotTakeTheAuthorOfARowThatIsNotAHandledMentorReceipt() throws Exception {
         String source = SlackTs.ofInstant(Instant.now());
         // Neither a row of another producer nor one that the queue still holds is the mentor's receipt.
-        insertReceipt(workspaceId, "EvOtherProducer", "DONE", receiptHeaders(source, false));
-        insertReceipt(workspaceId, "EvStillQueued", "QUEUED", receiptHeaders(source, true));
+        insertReceipt(workspaceId, "EvOtherProducer", "DONE", source, false);
+        insertReceipt(workspaceId, "EvStillQueued", "QUEUED", source, true);
 
         accept(withoutAuthor(delivery("EvNotAReceipt", deletion(source))));
 
@@ -806,10 +805,12 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(delivery("EvHeaderLinked", message(linked)));
         accept(delivery("EvHeaderUnlinked", message(unlinked).put("user", "UUNLINKED")));
 
-        assertThat(header("EvHeaderLinked", SlackEventHeaders.SOURCE)).isEqualTo(CHANNEL + "/" + linked);
-        assertThat(header("EvHeaderLinked", SlackEventHeaders.SOURCE_AUTHOR)).isEqualTo(ACTOR);
-        assertThat(header("EvHeaderUnlinked", SlackEventHeaders.SOURCE)).isEqualTo(CHANNEL + "/" + unlinked);
-        assertThat(header("EvHeaderUnlinked", SlackEventHeaders.SOURCE_AUTHOR)).isNull();
+        assertThat(receipt("EvHeaderLinked"))
+                .containsEntry("resource", SlackEventResources.source(CHANNEL, linked))
+                .containsEntry("author", ACTOR);
+        assertThat(receipt("EvHeaderUnlinked"))
+                .containsEntry("resource", SlackEventResources.source(CHANNEL, unlinked))
+                .containsEntry("author", null);
     }
 
     private ObjectNode message(String ts) {
@@ -903,27 +904,21 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "slack-" + eventId);
     }
 
-    private Map<String, String> receiptHeaders(String source, boolean producer) {
-        var headers = new LinkedHashMap<String, String>();
-        if (producer) headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        headers.put(SlackEventHeaders.SOURCE, CHANNEL + "/" + source);
-        headers.put(SlackEventHeaders.SOURCE_AUTHOR, ACTOR);
-        return headers;
-    }
-
-    private void insertReceipt(long workspace, String eventId, String state, Map<String, String> headers) {
+    private void insertReceipt(long workspace, String eventId, String state, String source, boolean producer) {
         jdbc.update(
                 """
                 INSERT INTO provider_event
-                  (workspace_id, provider, subject, scope_key, delivery_key, headers, payload, state, attempt, failures,
+                  (workspace_id, provider, subject, scope_key, delivery_key, producer, about, author, payload, state, attempt, failures,
                    lease_epoch, ended_at)
-                VALUES (?, 'slack', 'slack.TMENTOR.UASKER.message_im', ?, ?, CAST(? AS jsonb), '{}', ?, 0, 0, 0,
+                VALUES (?, 'slack', 'slack.TMENTOR.UASKER.message_im', ?, ?, ?, ARRAY[CAST(? AS text)], ?, '{}', ?, 0, 0, 0,
                         CASE WHEN ? = 'QUEUED' THEN NULL ELSE now() END)
                 """,
                 workspace,
                 workspace + ":slack.TMENTOR.UASKER",
                 "slack-" + eventId,
-                mapper.writeValueAsString(headers),
+                producer ? Producer.MENTOR.name() : null,
+                SlackEventResources.source(CHANNEL, source),
+                ACTOR,
                 state,
                 state);
     }
@@ -941,20 +936,17 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         return mapper.writeValueAsBytes(envelope);
     }
 
-    private @Nullable String header(String eventId, String name) {
-        return jdbc.queryForObject(
-                "SELECT headers->>? FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
-                String.class,
-                name,
+    private Map<String, @Nullable Object> receipt(String eventId) {
+        return jdbc.queryForMap(
+                "SELECT about[1] AS resource, author FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 workspaceId,
                 "slack-" + eventId);
     }
 
     private @Nullable String producer(String eventId) {
         return jdbc.queryForObject(
-                "SELECT headers->>? FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
+                "SELECT producer FROM provider_event WHERE workspace_id = ? AND delivery_key = ?",
                 String.class,
-                ProviderEvent.PRODUCER,
                 workspaceId,
                 "slack-" + eventId);
     }

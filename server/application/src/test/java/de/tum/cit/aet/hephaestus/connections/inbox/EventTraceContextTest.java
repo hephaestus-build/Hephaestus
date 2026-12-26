@@ -7,6 +7,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
@@ -126,7 +127,11 @@ class EventTraceContextTest extends BaseUnitTest {
     @Test
     void shouldNameTheProviderAndTheEventButNotTheRepositoryOrItsOwner() {
         traceContext.process(
-                new ProviderEvent("github.octocat.hello~world.pull_request", Map.of(), new byte[0], Instant.now()),
+                new ProviderEvent(
+                        "github.octocat.hello~world.pull_request",
+                        ProviderEvents.details(),
+                        new byte[0],
+                        Instant.now()),
                 () -> {});
 
         assertThat(only(SpanKind.CONSUMER).getAttributes().asMap())
@@ -159,7 +164,11 @@ class EventTraceContextTest extends BaseUnitTest {
     }
 
     private static ProviderEvent message(Map<String, String> headers) {
-        return new ProviderEvent("github.1.pull_request", headers, new byte[0], Instant.now());
+        return new ProviderEvent(
+                "github.1.pull_request",
+                new ProviderEvent.Details(null, null, List.of(), null, null, headers),
+                new byte[0],
+                Instant.now());
     }
 
     private SpanData only(SpanKind kind) {

@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.AbstractExecutorService;
@@ -110,7 +109,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     private void handleBlockActions(ObjectNode payload) {
         assertThat(handler.receive(payload, new EventArrivalFixture(WORKSPACE_ID, 3, 5, RECEIVED_AT)))
                 .as("the row keeps no content and no header about the person")
-                .isEqualTo(new Answer.Handled(Map.of(), false));
+                .isEqualTo(new Answer.Handled(null, null, null, false));
     }
 
     private ObjectNode blockActions(String actionId, String value) {

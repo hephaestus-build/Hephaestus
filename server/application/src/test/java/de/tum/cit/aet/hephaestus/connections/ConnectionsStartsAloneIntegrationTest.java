@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Provider
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -116,6 +117,7 @@ class ConnectionsStartsAloneIntegrationTest {
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
             GitLabGraphQlModel.class,
+            OutlineChanges.class,
             ProcessedEventListener.class,
             RestoreBarrierHistory.class,
             SilentModeQuery.class);

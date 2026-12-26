@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.nio.charset.StandardCharsets;
@@ -59,7 +58,7 @@ class GitHubEventItemsMigrationTest {
                 byte[] payload = file.getContentAsByteArray();
                 var event = deriver.read(
                         mapper.readTree(payload), Map.of("X-GitHub-Event", name.substring(0, name.indexOf('.'))));
-                received.put(name, items(event.headers().get(GitHubEventHeaders.ITEMS)));
+                received.put(name, new TreeSet<>(event.about()));
                 jdbc.update(INSERT, "github", event.subject(), name, payload, "QUEUED");
             }
             // Each place of an issue, with a pinned comment in it.
@@ -73,7 +72,7 @@ class GitHubEventItemsMigrationTest {
                          "blocking_issue":{"id":12,"pinned_comment":{"id":13}}}
                         """.formatted(action).getBytes(StandardCharsets.UTF_8);
                 var event = deriver.read(mapper.readTree(pinned), Map.of("X-GitHub-Event", "issues"));
-                received.put(action, items(event.headers().get(GitHubEventHeaders.ITEMS)));
+                received.put(action, new TreeSet<>(event.about()));
                 jdbc.update(INSERT, "github", event.subject(), action, pinned, "QUEUED");
             }
             byte[] issue = "{\"issue\":{\"id\":1}}".getBytes(StandardCharsets.UTF_8);
@@ -91,7 +90,7 @@ class GitHubEventItemsMigrationTest {
                     row -> {
                         upgraded.put(row.getString("delivery_key"), items(row.getString("items")));
                     },
-                    GitHubEventHeaders.ITEMS);
+                    "Hephaestus-GitHub-Items");
             assertThat(upgraded).isEqualTo(received);
             assertThat(upgraded.get("issue_comment.deleted.json")).hasSize(2);
             assertThat(upgraded.get("labeled")).hasSize(13);

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Duration;
-import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -45,11 +44,15 @@ public interface ProviderEventAdmission<T> {
         /**
          * The work is done, and the queue never sees the event.
          *
-         * @param headers what the row keeps in addition, such as the author that an erasure looks for
+         * @param resource the message that the admission identified, or null to keep the resources of the delivery
          * @param keepsContent whether the row keeps the content too
          */
         @NamedInterface(name = "spi", propagate = false)
-        record Handled(Map<String, String> headers, boolean keepsContent) implements Answer {}
+        record Handled(
+                @Nullable String producer,
+                @Nullable String resource,
+                @Nullable String author,
+                boolean keepsContent) implements Answer {}
 
         /**
          * The queue gives the event to the handler of its subject.

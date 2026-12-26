@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.domain.common.DateTimeUtils.uri
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWebhookEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
@@ -31,10 +31,10 @@ public record GitHubIssueCommentEventDTO(
         return GitHubEventAction.IssueComment.fromString(action);
     }
 
-    /** The comment that was deleted, as {@link GitHubEventHeaders} writes it. Empty for every other event. */
+    /** The comment that was deleted, as {@link GitHubEventResources} writes it. Empty for every other event. */
     public Optional<String> deletedItem() {
         return actionType() == GitHubEventAction.IssueComment.DELETED && comment != null
-                ? Optional.ofNullable(comment.id()).map(GitHubEventHeaders::issueComment)
+                ? Optional.ofNullable(comment.id()).map(GitHubEventResources::issueComment)
                 : Optional.empty();
     }
 
