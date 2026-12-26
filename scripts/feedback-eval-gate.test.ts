@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
+import { runnerStepsOnly } from "./ci-contract-support.ts";
 import {
 	parseCompositions,
 	servedBy,
@@ -20,6 +31,7 @@ import {
 	verdict,
 	type Inputs,
 } from "./feedback-eval/gate.ts";
+import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asArray, asRecord, parseJson } from "./lib/json.ts";
 
 const readJson = (file: string): unknown => parseJson(readFileSync(file, "utf8"));
@@ -235,8 +247,68 @@ void test("the report names the models that answered beside the name that the ru
 		nameOf(["served-a"], undefined, []),
 		"requested alias, answered by served-a, no named model for 2 cases",
 	);
+	assert.equal(
+		nameOf(["served-a"], []),
+		"requested alias, answered by served-a, no named model for 1 case",
+	);
 	assert.equal(nameOf(), "requested alias, answered by no model");
 });
+
+void test(
+	"the gate's report names the model of the answers that it scored",
+	runnerStepsOnly,
+	() => {
+		const root = mkdtempSync(path.join(tmpdir(), "feedback-eval-gate-"));
+		for (const directory of ["scripts/feedback-eval", "docker", "server/application"]) {
+			mkdirSync(path.dirname(path.join(root, directory)), { recursive: true });
+			symlinkSync(path.resolve(directory), path.join(root, directory));
+		}
+		// The wrapper stands in for the live test: one answered case at the checkout's commit.
+		const gradlew = path.join(root, "server", "gradlew");
+		writeFileSync(
+			gradlew,
+			`#!/bin/sh
+printf '{"version":1,"commit":"%s","model":null,"runner":null,"cases":[{"id":"%s","accepted":true,"errors":[],"review":null,"requests":1,"answers":1,"servedModels":["served-a"]}]}' "$(git rev-parse HEAD)" "$COMPOSITION_EVAL_CASES" > "$COMPOSITION_EVAL_CHECKED"
+`,
+		);
+		chmodSync(gradlew, 0o755);
+		const { NODE_TEST_CONTEXT: _context, ...env } = environmentForGitFixture();
+		const git = (...args: string[]) => spawnSync("git", ["-C", root, ...args], { env });
+		git("init", "-q");
+		git(
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@example.invalid",
+			"commit",
+			"-q",
+			"--allow-empty",
+			"-m",
+			"x",
+		);
+		const run = spawnSync(
+			process.execPath,
+			[path.resolve("scripts/feedback-eval-gate.ts"), "--safety", "--output", "out"],
+			{
+				cwd: root,
+				encoding: "utf8",
+				env: {
+					...env,
+					HEPHAESTUS_LIVE_LLM_BASE_URL: "https://llm.invalid",
+					HEPHAESTUS_LIVE_LLM_API_KEY: "unused",
+					HEPHAESTUS_LIVE_LLM_MODEL: "alias",
+					GITHUB_STEP_SUMMARY: "",
+					GITHUB_OUTPUT: "",
+				},
+			},
+		);
+		assert.match(
+			run.stdout,
+			/Prompt-safety subset \(requested alias, answered by served-a\)/u,
+			run.stderr,
+		);
+	},
+);
 
 void test("a measurement file from another commit is never scored as this run", () => {
 	const run = { ...referenceRun(), commit: "b".repeat(40) };

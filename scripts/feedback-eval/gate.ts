@@ -430,8 +430,9 @@ export function scoreSafety(
  * answers name.
  */
 export function modelName(requested: string, { models, unnamed }: Served): string {
+	const count = unnamed.length;
 	const missing =
-		unnamed.length === 0 ? [] : [`no named model for ${String(unnamed.length)} cases`];
+		count === 0 ? [] : [`no named model for ${count === 1 ? "1 case" : `${String(count)} cases`}`];
 	return `requested ${requested}, answered by ${[...models, ...missing].join(", ") || "no model"}`;
 }
 

@@ -230,7 +230,8 @@ export function servedModelProblem(
 			return `the served model is missing: the ${name} has no answered result`;
 		}
 		if (served.unnamed.length > 0) {
-			return `the served model is missing: ${String(served.unnamed.length)} results of the ${name} name no model`;
+			const count = served.unnamed.length;
+			return `the served model is missing: ${count === 1 ? "1 result" : `${String(count)} results`} of the ${name} without a model name`;
 		}
 	}
 	for (const { name, served } of arms) {

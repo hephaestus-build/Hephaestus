@@ -570,6 +570,8 @@ export async function ask(
 		console.log(
 			`eval ${name} servedModel=${served.toString()} call_limit tools=${trace.join(",")}`,
 		);
+	} else if (end.outcome !== "DONE") {
+		console.log(`eval ${name} servedModel=${served.toString()} outcome=${end.outcome}`);
 	}
 	assert.equal(end.outcome, "DONE", `the turn ended ${end.outcome}: ${end.detail ?? ""}`);
 	const tools = toolRuns(worker.appended);

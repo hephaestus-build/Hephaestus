@@ -371,7 +371,7 @@ void test("the arms are compared only if one known model answered both, whatever
 		[
 			"missing in both",
 			{ base: () => undefined, candidate: () => undefined },
-			/^the served model is missing: 173 results of the base /u,
+			/^the served model is missing: 173 results of the base without a model name$/u,
 		],
 		[
 			"missing in one case",
@@ -401,7 +401,7 @@ void test("a case that no model answered misses no served model, and an answer w
 	assert.equal(servedModelProblem([row], [row, refused]), null);
 	assert.match(
 		servedModelProblem([{ ...refused, answers: 1 }, row], [row]) ?? "",
-		/1 results of the base name no model/u,
+		/: 1 result of the base without a model name$/u,
 	);
 });
 

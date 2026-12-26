@@ -417,6 +417,8 @@ Such a run has compositions, but no decision record.
 
 A case that failed at the endpoint is not a result, so this check ignores it.
 Each result also records `answers`, the number of answered requests. A case with 0 answers has no served model to miss, and it stays in the comparison.
+If an arm has no answered result, because every case was refused or failed at the endpoint, the run is INVALID.
+
 A base commit whose live test records no `servedModels` cannot be compared.
 The check cannot find a model that changed behind the same served name.
 
@@ -471,7 +473,7 @@ Thus the decision is **not ready** until a new noise plan runs on the current mo
 - The noise plan, its runs with their seeds and results, and its deviations.
 - The scope of ready: trial design, base model, endpoint, concurrency, measure digests and arm order.
 - When the record goes stale. A new noise plan restores ready. After a change to the measures only, a replay with equal values also restores it.
-- The card lines on every job summary. They say what ready rules out, and what P4 can detect.
+- The card lines on each job summary that holds Ichnaea's report. They say what ready rules out, and what P4 can detect.
 
 A test fails when the suite's trial design or a measure digest no longer matches the record.
 
@@ -492,7 +494,9 @@ The [release feedback eval](#release-feedback-eval) labels the wording, and rema
 
 ### Records
 
-The job summary shows Ichnaea's report: each measure's rates, difference, bound and margin, the flips, the power statement and the limitations.
+When the arms were compared, the job summary shows Ichnaea's report.
+It gives each measure's rates, difference, bound and margin, the flips, the power statement and the limitations.
+
 The workflow keeps the compositions, the records and the report as artifacts. They hold the reviews and the model name, never the endpoint or the key.
 `scripts/feedback-eval/ichnaea/` holds the cases as Ichnaea records and the suite. `scripts/feedback-eval/ichnaea-*.ts` hold the measures, the importer, the configuration and the compose script.
 After a change to `compositions.json`, regenerate the records:
