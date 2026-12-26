@@ -64,7 +64,7 @@ class MonthlyBudgetMigrationTest {
         PracticeMigrationFixture.execute(db, """
                 INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,pricing_state,
                     initial_pricing_state,funding_source,call_state,cost_usd,started_at,occurred_at)
-                VALUES (gen_random_uuid(),986013,'PROBE','PROBE',gen_random_uuid(),'CHAT','PRICED',
+                VALUES (gen_random_uuid(),986013,'MENTOR_ATTEMPT','MENTOR_ATTEMPT',gen_random_uuid(),'CHAT','PRICED',
                     'PRICED','INSTANCE','ENDED',0.10,now(),now())
                 """);
         assertThat(PracticeMigrationFixture.column(db, "SELECT purse FROM llm_budget WHERE workspace_id=986013"))
