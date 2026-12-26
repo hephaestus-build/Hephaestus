@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.practices.practice;
+package de.tum.cit.aet.hephaestus.practices.catalog;
 
-import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import org.springframework.context.ApplicationContext;

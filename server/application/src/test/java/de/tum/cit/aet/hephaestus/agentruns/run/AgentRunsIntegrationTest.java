@@ -389,7 +389,7 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadServerRunsWithoutOfferingThemToAnySandbox() {
         String place = "place:" + UUID.randomUUID();
-        var answer = personalAnswer(place);
+        var answer = personalAnswer(inserted("INSERT INTO account(display_name) VALUES ('Asker') RETURNING id"), place);
         var feedback = new AgentRunRef(UUID.randomUUID(), workspace);
         String review = "review:" + UUID.randomUUID();
         jdbc.update("""
@@ -427,9 +427,10 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseASecondLeaseInTheSamePersonalPlace() {
         String place = "place:" + UUID.randomUUID();
-        var first = personalAnswer(place);
-        var second = personalAnswer(place);
-        var another = personalAnswer("place:" + UUID.randomUUID());
+        long account = inserted("INSERT INTO account(display_name) VALUES ('Asker') RETURNING id");
+        var first = personalAnswer(account, place);
+        var second = personalAnswer(account, place);
+        var another = personalAnswer(account, "place:" + UUID.randomUUID());
         String lease = """
                 UPDATE agent_run SET state = 'LEASED', lease_epoch = 1, started_at = now(),
                     leased_until = now() + interval '1 minute' WHERE id = ?
@@ -441,12 +442,12 @@ class AgentRunsIntegrationTest extends BaseIntegrationTest {
         assertThat(state(second.id())).isEqualTo("QUEUED");
     }
 
-    private AgentRunRef personalAnswer(String place) {
+    private AgentRunRef personalAnswer(long account, String place) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO agent_run(id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
-                VALUES (?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":7}')
-                """, id, place);
+                INSERT INTO agent_run(id, account_id, holder, kind, band, concurrency_key, deadline, authorization_stamp)
+                VALUES (?, ?, 'SERVER', 'ANSWER', 'INTERACTIVE', ?, now() + interval '1 hour', '{"account":7}')
+                """, id, account, place);
         return new AgentRunRef(id, AgentRunRef.INSTANCE_SCOPE);
     }
 

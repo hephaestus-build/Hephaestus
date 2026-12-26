@@ -240,14 +240,8 @@ enum TableScope {
                         "slack_personal_context_grant",
                         "support_share");
             case INSTANCE_OR_WORKSPACE ->
-                Set.of(
-                        "agent_action",
-                        "agent_run",
-                        "agent_sandbox",
-                        "config_audit_event",
-                        "product_feedback",
-                        "provider_event");
-            case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("llm_usage_event");
+                Set.of("agent_action", "agent_sandbox", "config_audit_event", "product_feedback", "provider_event");
+            case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("agent_run", "llm_usage_event");
             case PERSON_OR_AUDIENCE ->
                 Set.of(
                         "mentor_attempt",
