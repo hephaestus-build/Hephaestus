@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { passedSkippedSuites, renameOnly } from "./detect-rename-only.ts";
 import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
+import { databaseJobs } from "./lib/integration-durations.ts";
 
 const next = (name: string) => `${NEXT_CHANGELOG_DIRECTORY}/${name}`;
 const OLD = next("20261117100000-add-trial.xml");
@@ -135,28 +136,31 @@ const shard = (index: number, conclusion: string | null = "success") => ({
 	name: `Server tests / Integration (${index} of 3)`,
 	conclusion,
 });
-const database = (conclusion: string | null = "success") => ({
-	name: "Build / Database migrations",
-	conclusion,
-});
+const database = (conclusion: string | null = "success") =>
+	databaseJobs().map((name) => ({ name, conclusion }));
 
 void test("a baseline counts only when the database tests passed", () => {
-	assert.equal(passedSkippedSuites([shard(1), shard(2), shard(3), database()]), true);
+	assert.equal(passedSkippedSuites([shard(1), shard(2), shard(3), ...database()]), true);
 	// A ready same-repository run leaves the numbered shards to the merge group.
 	assert.equal(
 		passedSkippedSuites([
 			{ name: "Server tests / Integration (review)", conclusion: "success" },
-			database(),
+			...database(),
 		]),
 		true,
 	);
 	// A draft or a stack layer: the database tests skipped, yet the run is green.
-	assert.equal(passedSkippedSuites([shard(1, "skipped"), database("skipped")]), false);
+	assert.equal(passedSkippedSuites([shard(1, "skipped"), ...database("skipped")]), false);
 	assert.equal(
 		passedSkippedSuites([{ name: "Server tests / Integration (review)", conclusion: "success" }]),
 		false,
 	);
 	assert.equal(passedSkippedSuites([shard(1), shard(2), shard(3)]), false, "no database tests");
-	assert.equal(passedSkippedSuites([database("cancelled")]), false);
+	assert.equal(passedSkippedSuites(database("cancelled")), false);
+	for (const { name } of database()) {
+		const others = database().filter((job) => job.name !== name);
+		assert.equal(passedSkippedSuites(others), false, `${name} is missing`);
+		assert.equal(passedSkippedSuites([...others, { name, conclusion: "failure" }]), false, name);
+	}
 	assert.equal(passedSkippedSuites([]), false);
 });

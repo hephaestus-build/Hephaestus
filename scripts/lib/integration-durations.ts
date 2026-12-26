@@ -29,6 +29,12 @@ export const COMMITTED = path.resolve(
 	"../../server/application/integration-test-durations.json",
 );
 
+/** The seconds of each database test class. Gradle splits the database test jobs by them. */
+const COMMITTED_DATABASE = path.resolve(
+	import.meta.dirname,
+	"../../server/application/database-test-durations.json",
+);
+
 const parseSeconds = (value: unknown, label: string): Record<string, number> => {
 	const parsed: Record<string, number> = {};
 	for (const [name, time] of Object.entries(asRecord(value, label))) {
@@ -211,6 +217,20 @@ export function drift(committed: Durations, runs: readonly RunSeconds[]): Drift 
 	return { coverage, shards, reasons };
 }
 
+const shardsOf = (file: string): number =>
+	parseDurations(parseJson(readFileSync(file, "utf8")), file).shards;
+
 /** The number of numbered integration shards, which the CI matrix lists. */
-export const committedShards = (): number =>
-	parseDurations(parseJson(readFileSync(COMMITTED, "utf8")), COMMITTED).shards;
+export const committedShards = (): number => shardsOf(COMMITTED);
+
+/** The number of database test jobs. */
+export const committedDatabaseShards = (): number => shardsOf(COMMITTED_DATABASE);
+
+/** The names that GitHub lists for the database test jobs. */
+export function databaseJobs(): string[] {
+	const count = committedDatabaseShards();
+	return Array.from(
+		{ length: count },
+		(_, index) => `Build / Database migrations (${index + 1} of ${count})`,
+	);
+}

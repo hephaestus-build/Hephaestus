@@ -5,6 +5,7 @@ import {
 	assertArchitectureInReview,
 	assertCoverage,
 	assertIntegrationParts,
+	assertParts,
 	parameterizedClasses,
 	testIdentities,
 } from "./verify-server-test-selection.ts";
@@ -44,6 +45,17 @@ void test("requires every integration shard to own a non-empty, disjoint part of
 	assert.throws(() => assertCoverage(integration, omitted, true), /omitted/u);
 	const overlapping = [providers, runtimeAndStartup, new Set(["Application#c", "Provider#a"])];
 	assert.throws(() => assertCoverage(integration, overlapping, true), /overlap/u);
+});
+
+void test("the database jobs run each class once, and never split one", () => {
+	const tier = new Set(["A#one", "A$Nested#two", "B#one"]);
+	assertParts(tier, [new Set(["A#one", "A$Nested#two"]), new Set(["B#one"])]);
+	assert.throws(() => assertParts(tier, [new Set(["A#one"]), new Set(["B#one"])]), /omitted/u);
+	assert.throws(() => assertParts(tier, [tier, new Set(["B#one"])]), /overlap/u);
+	assert.throws(
+		() => assertParts(tier, [new Set(["A#one"]), new Set(["A$Nested#two", "B#one"])]),
+		/overlap/u,
+	);
 });
 
 void test("both review parts cover architecture, and even distinct methods of a class stay together", () => {

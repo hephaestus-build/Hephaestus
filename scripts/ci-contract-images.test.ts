@@ -1064,7 +1064,7 @@ await test("The integration and database jobs start no Ryuk", async () => {
 	assert.equal(run.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
 	assert.equal(tests.getIn(["jobs", "server-integration", "runs-on"]), "ubuntu-latest");
 	const build = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
-	const database = namedStep(build, ["jobs", "server-database"], "Run database contract tests");
+	const database = namedStep(build, ["jobs", "server-database-1"], "Run database contract tests");
 	assert.equal(database.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
-	assert.equal(build.getIn(["jobs", "server-database", "runs-on"]), "ubuntu-latest");
+	assert.equal(build.getIn(["jobs", "server-database-1", "runs-on"]), "ubuntu-latest");
 });
