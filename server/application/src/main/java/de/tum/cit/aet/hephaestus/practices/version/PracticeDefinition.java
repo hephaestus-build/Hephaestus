@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;

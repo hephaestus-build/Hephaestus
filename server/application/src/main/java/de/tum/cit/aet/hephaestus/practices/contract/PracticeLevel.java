@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.practices.spi;
+package de.tum.cit.aet.hephaestus.practices.contract;
 
 /**
  * Whether a practice of a review reviews the item itself or each listed member of it (ADR 0167 decision 5). The

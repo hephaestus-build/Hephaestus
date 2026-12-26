@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.practices.version;
+package de.tum.cit.aet.hephaestus.platform.security;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -6,14 +6,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 
 /**
  * SHA-256 over a sequence of fields, each framed by its byte length so that no two different field
  * sequences can produce the same input — {@code ("ab", "c")} and {@code ("a", "bc")} hash apart.
  * Every catalog digest and fingerprint is built here so they all share that guarantee.
  */
-@NamedInterface(name = "version", propagate = false)
 public final class CanonicalDigest {
 
     private final MessageDigest digest = sha256();

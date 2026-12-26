@@ -15,6 +15,7 @@
             "platform::errors",
             "platform::logging",
             "platform::runtime",
+            "platform::security",
             "platform::tenancy",
             "platform::web",
             "work::evidence",

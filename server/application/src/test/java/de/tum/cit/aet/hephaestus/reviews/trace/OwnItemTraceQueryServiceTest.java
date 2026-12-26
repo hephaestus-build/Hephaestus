@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -65,7 +64,7 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
             presentation,
             developer,
             authorization,
-            new PracticeItemOptions(new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()))));
+            new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
 
     @ParameterizedTest
     @CsvSource({

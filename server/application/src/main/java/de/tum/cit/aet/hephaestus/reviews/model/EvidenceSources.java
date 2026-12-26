@@ -1,17 +1,15 @@
-package de.tum.cit.aet.hephaestus.practices.version;
+package de.tum.cit.aet.hephaestus.reviews.model;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.JsonNode;
 
 /**
  * The sources that a result's stored evidence and example name. A new result records its kinds through this extraction.
  */
-@NamedInterface(name = "version", propagate = false)
 public final class EvidenceSources {
     private EvidenceSources() {}
 

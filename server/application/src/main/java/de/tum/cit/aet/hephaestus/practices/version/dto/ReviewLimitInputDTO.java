@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.ClosedPracticeInput;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewLimit;
 import io.swagger.v3.oas.annotations.media.Schema;

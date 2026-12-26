@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.catalog.adoption;
 
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeSource;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import org.jspecify.annotations.Nullable;
 

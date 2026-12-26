@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
@@ -70,7 +69,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ReviewSummaryQueryService {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
-    private final ReviewPracticeAssignments labels;
+    private final PracticeVersions labels;
     private final ReviewPracticeQueries practices;
     private final ReviewRuntimeQuery runtime;
     private final ReviewScriptQuery scripts;
@@ -290,7 +289,7 @@ public class ReviewSummaryQueryService {
     private final class SummaryReads {
         final Map<UUID, Map<ReviewJobStatus, Long>> jobCounts;
         final Map<UUID, List<ReviewPractice>> assignmentsByReview;
-        final Map<Long, AssignedPractice> practicesById;
+        final Map<Long, String> slugs;
         final Map<Long, PracticeVersionFacts> versionById;
         final Map<UUID, List<PracticeScriptRunDTO>> scriptsByReview;
         final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> memberCounts = new HashMap<>();
@@ -322,7 +321,7 @@ public class ReviewSummaryQueryService {
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeId)
                     .collect(Collectors.toSet());
-            practicesById = labels.assignedPractices(ws, practiceIds);
+            slugs = labels.slugs(ws, practiceIds);
             var versionIds = assignmentsByReview.values().stream()
                     .flatMap(List::stream)
                     .map(ReviewPractice::getPracticeVersionId)
@@ -555,11 +554,11 @@ public class ReviewSummaryQueryService {
                 : reads.candidateRefusals.getOrDefault(review.getId(), Map.of());
         return rows.stream()
                 .map(a -> {
-                    var p = Objects.requireNonNull(reads.practicesById.get(a.getPracticeId()));
+                    var slug = Objects.requireNonNull(reads.slugs.get(a.getPracticeId()));
                     var v = PracticeVersionFacts.pinned(reads.versionById, a.getPracticeId(), a.getPracticeVersionId());
                     var itemCounts = itemCounts(review, counts.get(a.getPracticeId()));
                     return new ReviewPracticeDTO(
-                            p.slug(),
+                            slug,
                             practiceName(v),
                             a.getPracticeVersionId() == null
                                     ? null
