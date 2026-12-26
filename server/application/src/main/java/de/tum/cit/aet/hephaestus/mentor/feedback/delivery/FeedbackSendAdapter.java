@@ -66,7 +66,7 @@ public record FeedbackSendAdapter(
     @Override
     public CheckResult check(ActionCheck check) {
         var reader = restore;
-        return reader == null ? ActionAdapter.super.check(check) : reader.check(check);
+        return reader == null ? new CheckResult.Unknown() : reader.check(check);
     }
 
     @Override
