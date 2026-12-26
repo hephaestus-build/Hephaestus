@@ -294,23 +294,26 @@ public class GitHubPullRequestCommitSyncService {
                 .collect(Collectors.toSet());
     }
 
-    /** Stores a commit that no other way brought, without the part of an erased person. */
+    /**
+     * Stores a commit that no other way brought, without the part of an erased person. A commit that is stored already
+     * loses this part too: a capture can have stored it after {@link #removeEmails}.
+     */
     private void storeIfMissing(Repository repository, GHCommit commit, Set<Long> erased) {
         long repositoryId = repository.getId();
-        if (commits.existsByShaAndRepositoryId(commit.getOid(), repositoryId)) return;
         boolean author = isErased(repository, commit.getAuthor(), erased);
         boolean committer = isErased(repository, commit.getCommitter(), erased);
-        new CommitObservation(
-                        repositoryId,
-                        commit.getOid(),
-                        null,
-                        null,
-                        CommitDetailsPersister.fit(commit.getUrl().toString(), Commit.HTML_URL_LENGTH),
-                        instant(commit.getAuthoredDate()),
-                        instant(commit.getCommittedDate()),
-                        actor(repository, commit.getAuthor()),
-                        actor(repository, commit.getCommitter()))
-                .storePush(commits, true, null);
+        if (!commits.existsByShaAndRepositoryId(commit.getOid(), repositoryId))
+            new CommitObservation(
+                            repositoryId,
+                            commit.getOid(),
+                            null,
+                            null,
+                            CommitDetailsPersister.fit(commit.getUrl().toString(), Commit.HTML_URL_LENGTH),
+                            instant(commit.getAuthoredDate()),
+                            instant(commit.getCommittedDate()),
+                            actor(repository, commit.getAuthor()),
+                            actor(repository, commit.getCommitter()))
+                    .storePush(commits, true, null);
         if (!author && !committer) return;
         long id = commits.findByShaAndRepositoryId(commit.getOid(), repositoryId)
                 .map(Commit::getId)

@@ -5,8 +5,12 @@ import de.tum.cit.aet.hephaestus.platform.security.KeyedHash;
 import de.tum.cit.aet.hephaestus.platform.security.StoredSystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -35,6 +39,20 @@ class ErasedAddressHashes implements ErasedAddresses {
                         providerId,
                         hash))
                 .orElse(false);
+    }
+
+    @Override
+    public Set<String> erasedAmong(long providerId, Collection<String> addresses) {
+        var kept = new HashSet<>(jdbc.queryForList(
+                "SELECT provider_user_key FROM identity_restriction WHERE provider_id=? AND kind='ERASED_ADDRESS'",
+                String.class,
+                providerId));
+        if (kept.isEmpty()) return Set.of();
+        return KeyedHash.function(secrets, KEY_NAME)
+                .map(hash -> addresses.stream()
+                        .filter(address -> kept.contains(hash.apply(message(address))))
+                        .collect(Collectors.toSet()))
+                .orElse(Set.of());
     }
 
     @Override

@@ -688,6 +688,23 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         assertThat(traces(grace)).as("the other person keeps their part").isNotEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRemoveAnErasedPersonWithoutAnAccountFromAStoredCommit(boolean author) {
+        PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);
+        OnGitHub listed = commitWith(ada, author ? Place.AUTHOR : Place.COMMITTER);
+        storeAsAClone(listed);
+        erasedAddresses.keep(Objects.requireNonNull(provider.getId()), ada.email());
+        withoutAccount = ada;
+        lists(pullRequest, listed);
+
+        service.readCommits(workspaceId, repository, null);
+
+        assertThat(linked(pullRequest)).containsExactly(sha("a"));
+        assertThat(traces(ada)).isEmpty();
+        assertThat(traces(grace)).as("the other person keeps their part").isNotEmpty();
+    }
+
     @Test
     void shouldNotStoreAPersonWhoIsErasedWhileGitHubAnswers() {
         PullRequest pullRequest = pullRequest(1, Issue.State.CLOSED, NOW);

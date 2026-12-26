@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import java.time.Clock;
@@ -25,6 +26,7 @@ public class CommitEmailErasure {
 
     private final CommitErasureRepository erasures;
     private final CommitPersonAddresses addresses;
+    private final ErasedAddresses erasedAddresses;
     private final TransactionTemplate transactions;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -39,22 +41,23 @@ public class CommitEmailErasure {
     }
 
     /**
-     * Removes the addresses that only this person has from each place on a commit that links nobody. The links of an
-     * erased person tell their addresses, and the steps of the erasure clear these links. So call this before the first
-     * step. It leaves the linked places to the steps: a pass that stopped half way then still finds every address.
+     * Removes the addresses that only erased people had from each place on a commit that links nobody, at the providers of
+     * this person. The steps of the erasure clear the linked places. It finds the addresses by their hashes alone: by now
+     * the sweep can have emptied the profile that held one.
      *
      * <p>Call it after the erasure has waited for the writes that were open at its admission. An earlier call would miss
      * a commit whose writer looked for the address before the admission and commits after it.
      */
     public void removeUnlinked(PersonScope person) {
-        addresses
-                .onlyOf(person)
-                .forEach((providerId, held) ->
-                        held.forEach(address -> inBatches(providerId, address, NO_COMMIT, commitIds -> {
-                            int marked = erasures.markUnlinkedPlacesOfEmail(commitIds, address, clock.instant());
-                            erasures.deleteUnlinkedContributorsWithEmail(commitIds, address);
-                            return marked;
-                        })));
+        if (person.userIds().isEmpty()) return;
+        for (long providerId : erasures.providersOf(person.userIds()))
+            for (String address : erasedAddresses.erasedAmong(providerId, erasures.unlinkedAddresses(providerId)))
+                if (addresses.isNobodyElses(providerId, address))
+                    inBatches(providerId, address, NO_COMMIT, commitIds -> {
+                        int marked = erasures.markUnlinkedPlacesOfEmail(commitIds, address, clock.instant());
+                        erasures.deleteUnlinkedContributorsWithEmail(commitIds, address);
+                        return marked;
+                    });
     }
 
     private int inBatches(long providerId, String email, long exceptCommitId, ToIntFunction<List<Long>> removal) {

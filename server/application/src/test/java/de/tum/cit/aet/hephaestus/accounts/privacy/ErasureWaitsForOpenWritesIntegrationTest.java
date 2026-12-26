@@ -170,6 +170,10 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         UUID request = admit();
         personData.run(request);
         commit(sync);
+        sweep.repairAll();
+        assertThat(profiles())
+                .as("the sweep empties the only place that named the address")
+                .isZero();
 
         personData.run(request);
 

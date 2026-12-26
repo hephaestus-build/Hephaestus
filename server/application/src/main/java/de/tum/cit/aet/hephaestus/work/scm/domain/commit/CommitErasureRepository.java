@@ -54,6 +54,23 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         """, nativeQuery = true)
     boolean heldBySomeoneNotErased(@Param("providerId") long providerId, @Param("address") String address);
 
+    @WorkspaceAgnostic("An erasure reads the providers of one person")
+    @Query(value = "SELECT DISTINCT provider_id FROM \"user\" WHERE id IN (:userIds) ORDER BY 1", nativeQuery = true)
+    List<Long> providersOf(@Param("userIds") Collection<Long> userIds);
+
+    /** The addresses, in lower case, of the places on the provider's commits that link nobody. */
+    @WorkspaceAgnostic("An erasure looks for its addresses in the shared commits of one provider")
+    @Query(value = """
+        SELECT DISTINCT lower(held.address) FROM (
+            SELECT repository_id, author_email AS address FROM git_commit WHERE author_id IS NULL
+            UNION ALL SELECT repository_id, committer_email FROM git_commit WHERE committer_id IS NULL
+            UNION ALL SELECT c.repository_id, cc.email FROM commit_contributor cc JOIN git_commit c ON c.id = cc.commit_id
+                WHERE cc.user_id IS NULL
+        ) held JOIN repository r ON r.id = held.repository_id
+        WHERE r.provider_id = :providerId AND held.address <> ''
+        """, nativeQuery = true)
+    List<String> unlinkedAddresses(@Param("providerId") long providerId);
+
     /** Commits after {@code after} that hold the email as author, committer or contributor. */
     @WorkspaceAgnostic("An erasure removes one person's email from the shared commits of one provider")
     @Query(value = """

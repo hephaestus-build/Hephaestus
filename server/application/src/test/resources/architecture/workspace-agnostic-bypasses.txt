@@ -439,6 +439,8 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.lockCom
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.lockQuestions(java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.markPlacesOfEmail(java.util.List, java.lang.String, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.markUnlinkedPlacesOfEmail(java.util.List, java.lang.String, java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.providersOf(java.util.Collection)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasureRepository.unlinkedAddresses(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateAuthorIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateAuthorIdFromStoredEmail(java.lang.String, java.lang.Long, java.lang.Long)
