@@ -73,6 +73,8 @@ work.scm.domain.issue.DeletedIssues#findIssues -> IssueRepository#findIssuesToPr
 work.scm.domain.issue.DeletedIssues#findPullRequests -> IssueRepository#findPullRequestsToProve | NO_REQUEST the deletion sweep of a sync names the repository
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.item.DeliveredCommentLookupService#findForIssue -> ScmItemSourceQuery#issueItems | NO_REQUEST the provider supplies the issue to the comment importer
+work.scm.domain.item.DeliveredCommentLookupService#findForPullRequest -> ScmItemSourceQuery#recordedComments | HELD the workspace's item identifies the pull request and provider and its feedback supplies the comment references
 work.scm.domain.item.EvidenceAdapter#stored -> IssueRepository#findByIdWithAuthorAndRepository | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 work.scm.domain.item.EvidenceAdapter#stored -> PullRequestRepository#findByIdWithAuthorAndRepository | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place
 work.scm.domain.item.EvidenceAdapter#stored -> PullRequestReviewRepository#findById | CHECKED the adapter checks that the workspace monitors the repository of the row before it returns a place

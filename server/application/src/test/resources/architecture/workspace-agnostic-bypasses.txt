@@ -624,7 +624,7 @@ de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscrip
 de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository
 de.tum.cit.aet.hephaestus.practices.PracticeRepository
 de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository
-de.tum.cit.aet.hephaestus.mentor.adapter.PostedCommentReferences.issueSummaries(java.util.List)
+de.tum.cit.aet.hephaestus.mentor.feedback.PostedCommentReferences.issueSummaries(java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.page(java.util.UUID, int)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper

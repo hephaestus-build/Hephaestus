@@ -216,7 +216,13 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         draft,
                         feedback.findByIdAndWorkspaceId(draft.id(), workspaceId).isPresent()))
                 .toList();
-        var origin = ledger.originForPackage(workspaceId, review.getItemId(), drafts);
+        var itemId = review.getItemId();
+        for (var selected : proposals) {
+            var proposal = selected.draft();
+            if (proposal.destination() == FeedbackDestination.ON_WORK && !Objects.equals(proposal.itemId(), itemId))
+                throw conflict("The feedback must address this review's item.");
+        }
+        var origin = ledger.originForPackage(workspaceId, itemId, drafts);
         // An eraser locks the review, then the results in id order, then their feedback. This composer meets it at the
         // review or at a result, before either side holds a feedback row that the other wants.
         var held = preparation.hold(workspaceId, proposals);
@@ -373,9 +379,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         }
         if (proposal.developerId() <= 0 || proposal.workspaceId() <= 0)
             throw new IllegalArgumentException("Feedback needs positive workspace and developer ids.");
-        if (proposal.destination() == FeedbackDestination.ON_WORK
-                && !Objects.equals(proposal.itemId(), review.getItemId()))
-            throw conflict("The feedback must address this review's item.");
         if (proposal.state() != FeedbackState.READY && proposal.state() != FeedbackState.WITHHELD)
             throw new IllegalArgumentException("Preparation cannot claim a provider write.");
         if (proposal.state() == FeedbackState.WITHHELD && proposal.stopReason() == null)
