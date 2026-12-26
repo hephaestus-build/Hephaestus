@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -48,9 +47,6 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Mock
     private GitHubAppTokenService appTokens;
-
-    @Autowired
-    private WorkspaceSetup workspaceSetup;
 
     @Autowired
     private GitHubInstallationBinding binding;
@@ -95,7 +91,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
         // A local provider boundary keeps the shared Spring context and all transactional
         // provisioning collaborators real, without requiring an App private key or network.
-        handler = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
+        handler = new GitHubInstallationEventHandler(binding, appTokens);
     }
 
     @Test
@@ -343,7 +339,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
         var installation = Objects.requireNonNull(event.installation());
         var account = installation.account();
         transactionTemplate.executeWithoutResult(status -> installations.recordPending(
-                installation.id(), account.id(), account.login(), WorkspaceSetup.AccountType.ORGANIZATION));
+                installation.id(), account.id(), account.login(), GitHubAccountType.ORGANIZATION));
         jdbc.update(
                 "UPDATE github_installation SET status = 'DECLINED', decided_at = now() WHERE installation_id = ?",
                 installation.id());

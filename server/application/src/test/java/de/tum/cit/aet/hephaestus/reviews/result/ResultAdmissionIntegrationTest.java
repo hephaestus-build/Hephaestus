@@ -2625,13 +2625,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         + " WHERE workspace_id=? AND review_id=?",
                 workspace,
                 owing.review().getId());
-        // A comment at the same version ordered a newer review, which judged that practice.
-        var newer =
-                admissions.pending(scenario, owing.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
+        var newer = admissions.pending(
+                scenario,
+                owing.review().getOrderedAt().plusSeconds(60),
+                scenarioAccountId,
+                version,
+                ReviewOrigin.TRIAL);
         admit(newer, ResultOutcome.MET);
-        // A trial measures nothing for the work: it tries the practice out.
-        jdbcTemplate.update(
-                "UPDATE review SET origin='TRIAL' WHERE id=?", newer.review().getId());
 
         settle(owing);
         service.complete(
@@ -2644,7 +2644,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         owing.review().getOrderedAt()));
 
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND review_id=? AND state='JUDGED'",
+                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND review_id=? AND state='TRIED'",
                         Integer.class,
                         workspace,
                         newer.review().getId()))

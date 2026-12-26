@@ -1,16 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -33,15 +30,10 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationEventHandler.class);
 
     private final GitHubInstallationBinding binding;
-    private final WorkspaceSetup workspaceSetup;
     private final GitHubAppTokenService gitHubAppTokenService;
 
-    GitHubInstallationEventHandler(
-            GitHubInstallationBinding binding,
-            WorkspaceSetup workspaceSetup,
-            GitHubAppTokenService gitHubAppTokenService) {
+    GitHubInstallationEventHandler(GitHubInstallationBinding binding, GitHubAppTokenService gitHubAppTokenService) {
         this.binding = binding;
-        this.workspaceSetup = workspaceSetup;
         this.gitHubAppTokenService = gitHubAppTokenService;
     }
 
@@ -135,15 +127,15 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
         String repositorySelection = installation.repositorySelection();
         String avatarUrl = account != null ? account.avatarUrl() : null;
         Long accountId = account != null ? account.id() : null;
-        AccountType accountType = account != null && "Organization".equalsIgnoreCase(account.type())
-                ? AccountType.ORGANIZATION
-                : AccountType.USER;
+        GitHubAccountType accountType = account != null && "Organization".equalsIgnoreCase(account.type())
+                ? GitHubAccountType.ORGANIZATION
+                : GitHubAccountType.USER;
 
         // Extract repository snapshots from the installation event payload
         // These are provided for "created" events with "selected" repository selection
-        List<RepositorySnapshot> repositories = event.repositories() != null
+        List<FirstRepository> repositories = event.repositories() != null
                 ? event.repositories().stream()
-                        .map(ref -> new RepositorySnapshot(
+                        .map(ref -> new FirstRepository(
                                 Objects.requireNonNull(ref.id()),
                                 ref.fullName(),
                                 ref.name(),
@@ -173,13 +165,13 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
                     installationId);
             // It gets no workspace. The connection that it already has pauses.
             binding.reportSuspended(installationData);
-            workspaceSetup.update(installationData, repositorySelection);
+            binding.reportSelection(installationData, repositorySelection);
             binding.reportSuspension(installationId, true);
             return;
         }
 
         binding.report(installationData, RepositorySelection.SELECTED);
-        workspaceSetup.update(installationData, repositorySelection);
+        binding.reportSelection(installationData, repositorySelection);
 
         // A failed status read must not end a suspension.
         if (action == GitHubInstallationAction.Installation.CREATED && status == ProviderStatus.ACTIVE) {
@@ -197,7 +189,7 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
         // The report holds the installation before the workspace.
         binding.report(installation, null);
         binding.reportSuspension(installationId, false);
-        workspaceSetup.update(installation, repositorySelection);
+        binding.reportSelection(installation, repositorySelection);
     }
 
     /** Updates the workspace to GitHub's verified status; a status that could not be read changes nothing. */

@@ -79,7 +79,7 @@ class ReviewRequestAdmission {
             if (prior.isPresent())
                 return new Admission.Replay(prior.orElseThrow().getId());
         }
-        if (request.kind() == ReviewKind.ITEM) requireReadyModel(workspace, request.origin());
+        if (request.kind().checksOneItem()) requireReadyModel(workspace, request.origin());
         if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
             long requester = Objects.requireNonNull(request.requestedById());
             boolean captured = items.find(request.workspaceId(), request.itemId())
@@ -110,10 +110,10 @@ class ReviewRequestAdmission {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.refusal(), skip.eventReason());
         });
-        if (request.origin() == ReviewOrigin.TRIAL
-                && reviews.countByWorkspaceIdAndOriginAndStatusIn(
+        if (request.kind() == ReviewKind.TRIAL
+                && reviews.countByWorkspaceIdAndKindAndStatusIn(
                                 request.workspaceId(),
-                                ReviewOrigin.TRIAL,
+                                ReviewKind.TRIAL,
                                 List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING))
                         >= trials.maxActive())
             throw new ReviewRequestRejected(

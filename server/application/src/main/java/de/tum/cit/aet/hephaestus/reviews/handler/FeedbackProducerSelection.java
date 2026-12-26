@@ -142,7 +142,6 @@ public class FeedbackProducerSelection {
         var review = reviews.audienceFacts(workspaceId, reviewId).orElse(null);
         if (review == null
                 || review.kind() != ReviewKind.ITEM
-                || review.origin() == ReviewOrigin.TRIAL
                 || PERSON_WORK_KINDS.contains(review.item().kind())) return TeamHold.NONE;
         var team = Optional.ofNullable(review.audienceTeamId());
         // The workspace's share lock first: a change of its team mentor switch, which is its rule for team AI, then

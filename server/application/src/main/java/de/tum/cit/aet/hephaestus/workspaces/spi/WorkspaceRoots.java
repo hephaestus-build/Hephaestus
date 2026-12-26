@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The tenant root as providers bind and shape it. Each command joins the caller's transaction and locks the
@@ -27,12 +25,4 @@ public interface WorkspaceRoots {
 
     /** Unbinds the organization and writes it at once, so a following count of its workspaces sees it. */
     void unlinkOrganization(long workspaceId);
-
-    /** Creates a workspace under a slug that the caller validated and allocated. */
-    Workspace create(
-            String slug,
-            String displayName,
-            String accountLogin,
-            AccountType accountType,
-            @Nullable Long ownerAccountId);
 }

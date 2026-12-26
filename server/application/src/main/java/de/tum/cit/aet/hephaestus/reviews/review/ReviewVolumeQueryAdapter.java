@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -15,7 +15,7 @@ class ReviewVolumeQueryAdapter implements PracticeReviewVolumeQuery {
 
     @Override
     public int countSince(long workspaceId, Instant since) {
-        return Math.toIntExact(reviews.countByWorkspaceIdAndOriginNotAndCreatedAtGreaterThanEqual(
-                workspaceId, ReviewOrigin.TRIAL, since));
+        return Math.toIntExact(
+                reviews.countByWorkspaceIdAndKindNotAndCreatedAtGreaterThanEqual(workspaceId, ReviewKind.TRIAL, since));
     }
 }

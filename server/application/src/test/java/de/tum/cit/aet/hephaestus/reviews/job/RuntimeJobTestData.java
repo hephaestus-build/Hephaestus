@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.NoSetupAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
@@ -195,7 +194,7 @@ public final class RuntimeJobTestData {
                     itemId,
                     kind.name(),
                     ReviewVersionKind.of(kind).name(),
-                    NoSetupAudience.of(kind, ReviewOrigin.REQUEST).name(),
+                    NoSetupAudience.of(kind).name(),
                     scan ? BigDecimal.TEN : null);
             job.setInput(new ReviewJobInput(itemId, List.of(new ReviewAssignmentId(job.getReviewId(), 1, itemId))));
         }
