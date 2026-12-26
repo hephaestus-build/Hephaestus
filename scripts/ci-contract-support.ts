@@ -657,6 +657,23 @@ export const UNCANCELLED_PULL_REQUEST_RUNS: Record<string, string> = {
 };
 
 /** A workflow value as the runner expands it: each `${{ }}` evaluated against `context`. */
+/**
+ * Whether `Build / Database migrations` runs one of its two sets of checks for `inputs`: the job must run, and
+ * its own selector must be true. The job runs for either set, so its condition alone does not tell which.
+ */
+export function databaseChecksRun(
+	build: Document,
+	selector: "RUN_DATABASE_TESTS" | "RUN_DRILLS",
+	event: string,
+	inputs: Record<string, unknown>,
+): boolean {
+	return (
+		jobRuns(build, "server-database", event, {}, false, inputs) &&
+		expandExpressions(build.getIn(["jobs", "server-database", "env", selector]), { inputs }) ===
+			"true"
+	);
+}
+
 export function expandExpressions(value: unknown, context: Record<string, unknown>): string {
 	const dictionary: unknown = JSON.parse(JSON.stringify(context), data.reviver);
 	assert.ok(dictionary instanceof data.Dictionary);

@@ -54,10 +54,10 @@ Workflow lint
 Security / Dependencies, secrets and policy
 Image advisories
 Pinned upstream images
-Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories (1 of 2), Webapp stories (2 of 2), Webapp Storybook build, Webapp story plays
+Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests, Windows, Clean install, Webapp stories (1 of 2), Webapp stories (2 of 2), Webapp Storybook build, Webapp story plays
 Server package
 Server test classes
-Build / Generated API, Database migrations, PostgreSQL drills
+Build / Generated API, Database migrations
 Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 7) … Integration (7 of 7)
 Browser tests / Webapp, Extension, Restarts
 Images / linux/amd64, linux/arm64, Tag unchanged images
@@ -72,7 +72,7 @@ The package supplies the artifact to its consumers before their stages can start
 
 A path-filtered stage can be skipped.
 A selected stage shows its servers directly, including static names for skipped servers.
-The tooling gates and the two halves of the tooling tests remain three jobs.
+The tooling gates and the tooling tests are two jobs.
 Each stage and each top-level job after `Changes` has one cancel callback, named `Stop the merge group early`.
 Each callback calls `merge-group-cancel.yml`, the one workflow that cancels a run.
 
@@ -117,8 +117,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Server package | `./gradlew :application:bootJar :application:processTestResources`. Uploads the main classes, the resources and the JARs once | — |
 | Server test classes | `./gradlew :application:compileTestJava`, beside the package. Uploads only the compiled tests | — |
 | Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
-| Build → Database migrations                                            | Gradle `databaseTest` task in four JVMs in CI, each with its own PostgreSQL container                                                                                                                                            | —                                                                        |
-| Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
+| Build → Database migrations | The PostgreSQL drills: `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`. Then the Gradle `databaseTest` task in four JVMs, each with its own PostgreSQL container. A run can select one of the two sets. After a failed check, the others still run. **Re-run failed jobs** repeats all that the run selected | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init`. For `databaseTest`, see [Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure) |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
 | Browser tests → Extension                                                  | Playwright with the extension's `e2e` build — not the production zip — against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run. Then the [promise tests](./e2e-testing.mdx#promises) run on the same server | `vp run test:extension:e2e`                                              |
 | Browser tests → Restarts                                                   | The [promise test](./e2e-testing.mdx#promises) that stops the packaged server and restores its database. It has a server and a database of its own, and no browser | —                                                                        |
@@ -133,7 +132,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Feedback eval gate | The deterministic checks of the [feedback eval gate](./feedback-quality-evals.mdx#feedback-eval-gate): valid fixtures and case lists, literal checks, practice occasions, practice-script snapshots and the call ceiling. Keeps the `feedback-eval-gate` artifact. The model panel and the prompt-safety subset run in `feedback-eval-panel.yml` | `node scripts/feedback-eval-gate.ts` |
 | PR → Validate PR                                                        | Conventional Commit title. Every commit’s primary author resolves to the PR author’s GitHub account (including bot accounts) or a listed review-policy maintainer. The title, body, and every commit message contain no `Claude-Session:` trailer, "Generated with" line, or session link (a `Co-authored-by:` trailer is allowed) | —                                                                        |
 
-The PostgreSQL drills, the three browser test rows, `Build → Database migrations` and the numbered integration shards are the queue tier.
+The three browser test rows, `Build → Database migrations` with its PostgreSQL drills, and the numbered integration shards are the queue tier.
 A migration pull request, a fork pull request and `ci:full` run some of them earlier ([Two verification tiers](#two-verification-tiers)).
 
 The browser jobs retain `webapp-e2e-results`, `extension-e2e-results` and `restarts-e2e-results`, each including
@@ -1402,7 +1401,7 @@ The chart's templates and values do not reach the drills. The cluster legs test 
 Before this filter, the drills first ran on such a change in the merge group.
 In the 7 days to 2026-11-25, 5 of 266 new PRs changed these files.
 Three of them ran the drills anyway for a migration change.
-The drills take a median of 4 runner minutes.
+In a job of their own, the drills took a median of 4 runner minutes.
 
 ### Release checks on the change
 
@@ -1671,7 +1670,7 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality → Android | `android/**` |
 | Quality → Swift format and iOS | Only `ios/**`. Both jobs use the Swift toolchain directly. Shared task changes and the `unfiltered` flag do not select them. |
 | Quality → Server       | `server/**` except `AGENTS.md` and `CLAUDE.md`, `scripts/run-gradlew.ts`, `scripts/check-gradle-verification-metadata.ts`, root package files                                                                                                                                                                                                                                                                                     |
-| Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, each server module's `package-info.java`, instruction files, `.github/renovate.json`. Added or edited pending changesets alone select only the gates, not the two test halves                                                                                                                                                                                                                               |
+| Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, each server module's `package-info.java`, instruction files, `.github/renovate.json`. Added or edited pending changesets alone select only the gates, not the tests                                                                                                                                                                                                                               |
 | Quality → Windows | The Tooling and docs paths without the trees that the [Windows leg](#windows-leg) section names |
 | Quality → Clean install | The workspace's `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `patches/**`, `scripts/enable-hooks.ts`, `scripts/check-toolchain.ts`, `vite.config.ts`, their imports and `.oxfmtrc.json` ([Clean install](#clean-install)) |
 | Quality → Evals tests        | `evals/**`                                                                                                                                                                                                                                                                                                      |
@@ -1790,7 +1789,7 @@ CI then reads Docker Hub images in these ways:
 | --- | --- | --- |
 | `semgrep/semgrep` | Security / Semgrep | Cache |
 | `prom/prometheus` | Quality / Tooling and docs | Cache |
-| `postgres:18-bookworm` | Build / PostgreSQL drills, init drill | Cache |
+| `postgres:18-bookworm` | Build / Database migrations, init drill | Cache |
 | `node` (trixie-slim) | Migrate a seeded database, provider recorder | Cache |
 | `bitnamilegacy/minio`, `axllent/mailpit` | Server tests / Integration | Cache. The fixtures that start them pin the same references |
 | `swift` | Quality / Client generators | Pull with backoff. At 1.2 GB the image is too large for the cache budget |
@@ -2097,18 +2096,18 @@ A commit from before an image was renamed or added published nothing under that 
 - `Security` starts from `Changes`. The jobs that scan images read the advisory
   snapshot, so they wait for `Image advisories`.
 - Quality legs run independently. In a merge group, a failed leg cancels the run.
-- The `Tooling and docs` leg runs in three jobs: the gates, and two halves of `test:tooling` and `test:agents`.
-  Those two suites took 9 of the leg's 12 minutes in one job.
-  Each half runs one suite after the other, with four test files at a time.
-  If one suite fails, the other still runs, and the half fails.
-  A pull request skips the two halves if its only tooling paths are added or edited changesets directly under `.changeset/`.
+- The `Tooling and docs` leg runs in two jobs: the gates, and the suites `test:tooling` and `test:agents`.
+  Thus, a red gate does not wait for the tests.
+  The test job runs one suite after the other, with four test files at a time.
+  If one suite fails, the other still runs, and the job fails.
+  A pull request skips the test job if its only tooling paths are added or edited changesets directly under `.changeset/`.
   The gates job still runs and checks those changesets.
-  A deleted or renamed changeset runs the halves. A merge group runs them too.
-  Before the tests start in a half, a step removes the read permission of the pending changesets.
+  A deleted or renamed changeset runs the tests. A merge group runs them too.
+  Before the tests start, a step removes the read permission of the pending changesets.
   Thus a test that opens one fails, unless the test handles the read error.
   A test that only lists the names, or reads the commit through Git, does not fail.
-  `HEPHAESTUS_NODE_TEST_SHARD` (`1/2` or `2/2`) passes Node's [`--test-shard`](https://nodejs.org/api/cli.html#--test-shard) to both suites, so each test file runs in exactly one half.
-  Locally the variable is unset, and each suite runs whole.
+  `HEPHAESTUS_NODE_TEST_SHARD` passes Node's [`--test-shard`](https://nodejs.org/api/cli.html#--test-shard) to both suites.
+  The job sets `1/1`, which is every test file. Locally the variable is unset, and each suite runs whole too.
 - The `Webapp` leg runs its gates and build in one job and its unit tests in three, with Vitest's `--shard`.
   The unit tests took most of the leg's time in one job.
   Vitest assigns each file by a hash of its path, and the thirds take about the same time.

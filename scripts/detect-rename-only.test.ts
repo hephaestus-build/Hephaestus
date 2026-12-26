@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { passedSkippedSuites, renameOnly } from "./detect-rename-only.ts";
+import { DATABASE_TESTS_STEP, passedSkippedSuites, renameOnly } from "./detect-rename-only.ts";
 import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 
 const next = (name: string) => `${NEXT_CHANGELOG_DIRECTORY}/${name}`;
@@ -138,6 +138,7 @@ const shard = (index: number, conclusion: string | null = "success") => ({
 const database = (conclusion: string | null = "success") => ({
 	name: "Build / Database migrations",
 	conclusion,
+	passedSteps: conclusion === "success" ? [DATABASE_TESTS_STEP] : [],
 });
 
 void test("a baseline counts only when the database tests passed", () => {
@@ -158,5 +159,10 @@ void test("a baseline counts only when the database tests passed", () => {
 	);
 	assert.equal(passedSkippedSuites([shard(1), shard(2), shard(3)]), false, "no database tests");
 	assert.equal(passedSkippedSuites([database("cancelled")]), false);
+	// The job was green, but the run selected only its drills.
+	assert.equal(
+		passedSkippedSuites([{ ...database(), passedSteps: ["Run the PostgreSQL pitr drill"] }]),
+		false,
+	);
 	assert.equal(passedSkippedSuites([]), false);
 });
