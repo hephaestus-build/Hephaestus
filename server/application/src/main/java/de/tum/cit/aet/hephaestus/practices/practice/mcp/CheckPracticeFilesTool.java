@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeFileController;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeFileService;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.LinkedHashMap;
@@ -36,10 +37,10 @@ class CheckPracticeFilesTool implements McpTool {
             {"type": "object", "required": ["slug", "files"], "additionalProperties": false,
              "properties": {
                "slug": {"type": "string", "description": "The folder name, which is the practice slug"},
-               "files": {"type": "object", "minProperties": 1, "maxProperties": 16,
+               "files": {"type": "object", "minProperties": 1, "maxProperties": %d,
                          "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg, script.ts and figures/<name>.svg",
-                         "additionalProperties": {"type": "string", "maxLength": 262144}}}}
-            """;
+                         "additionalProperties": {"type": "string", "maxLength": %d}}}}
+            """.formatted(PracticeFiles.MAX_FILES, PracticeFiles.MAX_FILE_BYTES);
 
     private static final String OUTPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false, "required": ["valid", "name", "kind", "groupSlug", "problems"],
@@ -79,8 +80,11 @@ class CheckPracticeFilesTool implements McpTool {
     @AuditExempt(reason = "A check reads the files that the caller sends and saves nothing")
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         var slug = McpTools.requiredString(arguments, "slug");
-        if (!(arguments.get("files") instanceof Map<?, ?> given) || given.isEmpty() || given.size() > 16)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The argument files needs 1 to 16 files.");
+        if (!(arguments.get("files") instanceof Map<?, ?> given)
+                || given.isEmpty()
+                || given.size() > PracticeFiles.MAX_FILES)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "The argument files needs 1 to " + PracticeFiles.MAX_FILES + " files.");
         var folder = new LinkedHashMap<String, String>();
         for (var entry : given.entrySet()) {
             if (!(entry.getKey() instanceof String path) || !(entry.getValue() instanceof String content))

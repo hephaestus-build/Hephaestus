@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { shippedPractices } from "./lib/shipped-practices.ts";
 
 import { parseCompositions, type Review, type RunFile } from "./feedback-eval/compositions.ts";
 import {
@@ -20,9 +21,7 @@ const readJson = (file: string): unknown => parseJson(readFileSync(file, "utf8")
 const gate = parseGateConfig(readJson("scripts/feedback-eval/gate.json"));
 const compositions = readJson("scripts/feedback-eval/compositions.json");
 const claims = readJson("scripts/feedback-eval/cases.json");
-const catalog = catalogPractices(
-	readJson("server/application/src/main/resources/practices/default-catalog.json"),
-);
+const catalog = catalogPractices(shippedPractices);
 const set = parseCompositions(compositions);
 const inputs = (overrides: Partial<Inputs> = {}): Inputs => ({
 	gate,

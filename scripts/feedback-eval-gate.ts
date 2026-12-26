@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { shippedPractices } from "./lib/shipped-practices.ts";
 
 import { parseCompositions, parseRun, type RunFile } from "./feedback-eval/compositions.ts";
 import {
@@ -43,9 +44,7 @@ mkdirSync(output, { recursive: true });
 const readJson = (file: string): unknown => parseJson(readFileSync(file, "utf8"));
 
 const gate = parseGateConfig(readJson("scripts/feedback-eval/gate.json"));
-const catalog = catalogPractices(
-	readJson("server/application/src/main/resources/practices/default-catalog.json"),
-);
+const catalog = catalogPractices(shippedPractices);
 const compositionsFile = readJson("scripts/feedback-eval/compositions.json");
 
 /**

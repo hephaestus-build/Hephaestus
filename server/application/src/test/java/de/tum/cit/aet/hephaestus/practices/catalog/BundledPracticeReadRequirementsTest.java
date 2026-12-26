@@ -36,8 +36,8 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
             new RepositoryItemDescriptor(),
             new ThreadItemDescriptor(),
             new DocumentItemDescriptor())));
-    private final BundledPracticeCatalogLoader loader =
-            new BundledPracticeCatalogLoader(objectMapper, new PracticeDefinitionValidator(registry, itemOptions));
+    private final BundledPracticeCatalogLoader loader = new BundledPracticeCatalogLoader(
+            objectMapper, new PracticeDefinitionValidator(JsonMapper.builder().build(), registry, itemOptions));
 
     @Test
     void shouldProvideApplicableSourcesForEveryAuthorableItemKind() {

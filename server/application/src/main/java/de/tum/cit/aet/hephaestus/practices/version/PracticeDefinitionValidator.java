@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.practices.definition.DefinitionSize;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -11,12 +12,14 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @RequiredArgsConstructor
 public class PracticeDefinitionValidator {
     private static final Pattern RESULT_WORD =
             Pattern.compile("\\b(?:MET|NOT_MET|DOES_NOT_APPLY|COULD_NOT_DETERMINE)\\b");
+    private final JsonMapper mapper;
     private final ClasspathSourceCatalogRegistry sources;
     private final PracticeItemOptions items;
 
@@ -35,6 +38,7 @@ public class PracticeDefinitionValidator {
     }
 
     private void validate(ItemKind kind, PracticeDefinition definition, boolean bundled) {
+        DefinitionSize.check(mapper, definition);
         var descriptor = items.require(kind);
         var capabilities = descriptor.reviewCapabilities();
         text(definition.name(), 3, 128, "practice name");

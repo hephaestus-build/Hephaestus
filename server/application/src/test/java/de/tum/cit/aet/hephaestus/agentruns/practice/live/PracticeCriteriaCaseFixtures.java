@@ -81,7 +81,8 @@ final class PracticeCriteriaCaseFixtures {
                 new RepositoryItemDescriptor(),
                 new ThreadItemDescriptor(),
                 new DocumentItemDescriptor())));
-        return new BundledPracticeCatalogLoader(MAPPER, new PracticeDefinitionValidator(sources, items)).catalog();
+        return new BundledPracticeCatalogLoader(MAPPER, new PracticeDefinitionValidator(MAPPER, sources, items))
+                .catalog();
     }
 
     private static String content(Path file) throws IOException {

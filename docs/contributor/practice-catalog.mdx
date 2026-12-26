@@ -121,16 +121,15 @@ Thus, no other module needs a join on the tables of Practices to filter or to so
 ## Practice identity
 
 [ADR 0130](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md) gives each practice an identity, so that two workspaces know when they judge the same thing.
-Each bundled practice declares it in `identity`, beside its kind:
+The default identity is `software-engineering/<slug>`.
+In `catalog.yaml`, specify only the fields that differ from the default, next to the practice slug.
 
-```json
-"identity": {
-  "domain": "software-engineering",
-  "key": "states-how-to-verify",
-  "classes": [["v7:<first digest>", "v7:<digest of a reworded version>"]],
-  "related": ["software-engineering/ships-tests-with-the-change"],
-  "formerly": ["software-engineering/verification-steps"]
-}
+```yaml
+- slug: states-how-to-verify
+  identity:
+    classes: [["v7:<first digest>", "v7:<digest of a reworded version>"]]
+    related: [software-engineering/ships-tests-with-the-change]
+    formerly: [software-engineering/verification-steps]
 ```
 
 - `domain` and `key` make the identity key `<domain>/<key>`, at most 160 characters. `local` is not a domain.
@@ -196,6 +195,19 @@ The upgrade runs with every role stopped, so no server of the previous release w
 The upgrade to this schema fills both columns from a copy of the catalog in its changelog. Thus, a later catalog cannot change what an upgrade writes.
 
 ## Changing bundled defaults
+
+### Add a shipped practice
+
+1. Export a practice of the same kind. Use the [practice file format](/user/practice-files).
+2. Put the folder in `server/application/src/main/resources/practices/<group>/<slug>/`.
+   Set `group` in `practice.md` to the group slug. Write the full criteria below the front matter.
+   Keep the script in `script.ts` and the guide in `guide.md`.
+3. In `practices/catalog.yaml`, add `- slug: <slug>` to the group's `practices` list.
+   The order of the groups and the order of the practices in each group set their positions.
+   For a new group, supply the slug, name, description, icon and color. An empty group has `practices: []`.
+4. Check the folder with `PracticeFilesTest`. Run the [checks for a bundled change](#accept-a-bundled-change).
+   Update the matching line in `shipped-definitions.txt` only after you verify the change to the definition.
+   The last field is the SHA-256 digest of the definition as compact UTF-8 JSON with sorted object keys.
 
 Keep stable slugs. A slug identifies a practice rather than its displayed name.
 

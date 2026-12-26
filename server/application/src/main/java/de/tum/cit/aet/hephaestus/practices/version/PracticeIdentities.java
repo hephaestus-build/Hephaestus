@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
+import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -11,10 +11,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The practice identities that the bundled catalog declares (ADR 0130). A practice version stores the domain-qualified
@@ -25,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class PracticeIdentities {
-    static final String CATALOG = "practices/default-catalog.json";
+
     /** The domain of a practice that no catalog declares. Its key never travels to another workspace. */
     static final String LOCAL = "local";
 
@@ -50,8 +49,8 @@ public class PracticeIdentities {
     /** Each identity under its key and under each of its former keys. */
     private final Map<String, Identity> byKey;
 
-    public PracticeIdentities() {
-        this(bundledCatalog());
+    public PracticeIdentities(BundledPracticeCatalogLoader loader) {
+        this(bundledCatalog(loader));
     }
 
     private PracticeIdentities(JsonNode catalog) {
@@ -217,11 +216,19 @@ public class PracticeIdentities {
         return new IllegalArgumentException("The catalog identity of " + subject + " is invalid: " + reason + ".");
     }
 
-    private static JsonNode bundledCatalog() {
-        try (InputStream input = new ClassPathResource(CATALOG).getInputStream()) {
-            return JsonMapper.builder().build().readTree(input);
-        } catch (IOException exception) {
-            throw new IllegalStateException("Cannot read the bundled catalog: " + CATALOG, exception);
+    private static JsonNode bundledCatalog(BundledPracticeCatalogLoader loader) {
+        var index = ShippedPractices.index();
+        var entries = loader.catalog().practices().iterator();
+        for (var group : index.path("groups")) {
+            for (var item : group.path("practices")) {
+                var entry = entries.next();
+                var practice = (ObjectNode) item;
+                practice.put("kind", entry.definition().kind().value());
+                var identity = practice.withObject("/identity");
+                if (!identity.has("domain")) identity.put("domain", "software-engineering");
+                if (!identity.has("key")) identity.put("key", entry.slug());
+            }
         }
+        return index;
     }
 }

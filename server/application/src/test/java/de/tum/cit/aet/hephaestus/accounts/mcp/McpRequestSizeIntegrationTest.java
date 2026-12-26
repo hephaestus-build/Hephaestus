@@ -79,7 +79,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseABodyOverTheLimitWithAProblemWhenTheLengthIsDeclaredOrNot(boolean declared) {
-        send(slug, paddedTo(LIMIT + 1, largestFolder()), declared)
+        send(slug, paddedTo(LIMIT + 1, escapedFolder()), declared)
                 .expectStatus()
                 .isEqualTo(HttpStatus.CONTENT_TOO_LARGE)
                 .expectHeader()
@@ -91,11 +91,11 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("The request body is larger than " + LIMIT + " bytes. Send a smaller one.");
     }
 
-    /** The folder is the largest that a practice may have, with each byte in the longest form that JSON has for it. */
+    /** The request reaches the transport limit after JSON escaping and padding. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldReachTheToolWithTheLargestFolderInABodyAtTheLimit(boolean declared) {
-        send(slug, paddedTo(LIMIT, largestFolder()), declared)
+    void shouldReachTheToolWithAnEscapedFolderInABodyAtTheLimit(boolean declared) {
+        send(slug, paddedTo(LIMIT, escapedFolder()), declared)
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -115,7 +115,7 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         String other = slug + "-o";
         joinAsAdmin(other);
 
-        send(other, paddedTo(LIMIT + 1, largestFolder()), true)
+        send(other, paddedTo(LIMIT + 1, escapedFolder()), true)
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
@@ -170,8 +170,8 @@ class McpRequestSizeIntegrationTest extends RealAuthIntegrationTest {
         return request.body(BodyInserters.fromDataBuffers(buffers)).exchange();
     }
 
-    /** A call with two files of 128 KiB, the limit of a file, which together are the limit of a folder. */
-    private static String largestFolder() {
+    /** A call with two files of 128 KiB before JSON escaping. */
+    private static String escapedFolder() {
         String file = "\\u0021".repeat(128 * 1024);
         return """
                 {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "check_practice_files",

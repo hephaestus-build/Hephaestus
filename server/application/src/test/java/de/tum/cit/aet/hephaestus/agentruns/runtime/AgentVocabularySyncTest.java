@@ -79,10 +79,11 @@ class AgentVocabularySyncTest extends BaseUnitTest {
         // docs/contributor/practice-feedback-language.mdx retires this word for practices and what recurs.
         Pattern retired = Pattern.compile("\\bhabits?\\b", Pattern.CASE_INSENSITIVE);
         List<Path> instructions;
-        try (Stream<Path> agent = Files.walk(resolveResource("agent"))) {
+        try (Stream<Path> agent = Files.walk(resolveResource("agent"));
+                Stream<Path> practices =
+                        Files.walk(resolveResource("practices/catalog.yaml").getParent())) {
             instructions = Stream.concat(
-                            agent.filter(Files::isRegularFile),
-                            Stream.of(resolveResource("practices/default-catalog.json")))
+                            agent.filter(Files::isRegularFile), practices.filter(file -> file.endsWith("practice.md")))
                     .toList();
         }
         assertThat(instructions)

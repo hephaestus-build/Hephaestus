@@ -32,9 +32,7 @@ import { parseJson } from "./lib/json.ts";
 
 const CHART = "deploy/chart/hephaestus/values.schema.json";
 const ALERTS = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
-const CATALOG_SCHEMA =
-	"server/application/src/main/resources/practices/default-catalog.schema.json";
-const CATALOG = "server/application/src/main/resources/practices/default-catalog.json";
+const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const ENTRY = "docker/agents/practice-scripts/lib/api.ts";
 const SCM = "docker/agents/practice-scripts/kits/scm/api.ts";
@@ -70,10 +68,7 @@ const RELEASE = new Map([
         expr: max(agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
 `,
 	],
-	[
-		CATALOG_SCHEMA,
-		JSON.stringify({ type: "object", properties: { $defs: {}, groups: { type: "array" } } }),
-	],
+
 	[
 		CATALOG,
 		JSON.stringify({ groups: [{ slug: "reviews", practices: [{ slug: "clear-comments" }] }] }),
@@ -197,14 +192,7 @@ for (const [name, head, expected] of [
 		after(PROBLEMS, "public enum ProblemType {\n    STEP_UP_REQUIRED;\n}\n"),
 		/problem type sync-not-supported is gone/u,
 	],
-	[
-		"a narrowed definition field",
-		after(
-			CATALOG_SCHEMA,
-			JSON.stringify({ type: "object", properties: { $defs: {}, groups: { type: "object" } } }),
-		),
-		/definition schema narrowed groups: type array is gone/u,
-	],
+
 	[
 		"a lost alert",
 		after(ALERTS, "groups:\n  - name: hephaestus\n    rules: []\n"),
@@ -218,11 +206,7 @@ for (const [name, head, expected] of [
 		),
 		/lost metric agent_run_oldest_due_age_seconds/u,
 	],
-	[
-		"a lost definition field",
-		after(CATALOG_SCHEMA, JSON.stringify({ type: "object", properties: {} })),
-		/definition schema lost groups/u,
-	],
+
 	[
 		"a lost practice slug",
 		after(CATALOG, JSON.stringify({ groups: [{ slug: "reviews", practices: [] }] })),
@@ -610,26 +594,6 @@ void test("a whole-module export and a default count as exports", () => {
 		[...exportedNames('export * from "./a.ts";\nexport const enum E {}\nexport default 1;\n')],
 		["E", 'export * from "./a.ts"', "default"],
 	);
-});
-
-const nestedReads = (reads: object) =>
-	JSON.stringify({
-		type: "object",
-		properties: {
-			definition: {
-				type: "object",
-				$defs: { practiceReads: { type: "object", properties: reads } },
-				properties: { reads: { $ref: "#/$defs/practiceReads" } },
-			},
-		},
-	});
-
-void test("a removed field behind a nested definition counts as lost", () => {
-	const base = after(CATALOG_SCHEMA, nestedReads({ contract: {}, sources: {} }));
-	const head = after(CATALOG_SCHEMA, nestedReads({ contract: {} }));
-	assert.deepEqual(findings(base, head, ROUTES), [
-		"The practice definition schema lost definition.reads.sources",
-	]);
 });
 
 const limitedChart = (maximum: number | undefined, listMaximum: number) =>

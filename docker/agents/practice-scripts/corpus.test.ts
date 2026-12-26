@@ -10,18 +10,9 @@ import { test } from "node:test";
 
 import { CASES } from "./corpus-cases.ts";
 import { DIRECTION_CHARS } from "./lib/core/contract.ts";
-import { runBundledProgram } from "./run-bundled.ts";
+import { runBundledProgram, scriptSlugs as slugs } from "./run-bundled.ts";
 
-const SCRIPTS_DIR = path.resolve(
-	import.meta.dirname,
-	"../../../server/application/src/main/resources/practices/scripts",
-);
 const SNAPSHOTS_DIR = path.join(import.meta.dirname, "corpus", "snapshots");
-
-const files = await readdir(SCRIPTS_DIR);
-const slugs = files
-	.filter((file) => file.endsWith(".ts"))
-	.map((file) => path.basename(file, ".ts"));
 
 void test("a snapshot exists only for a program that exists", async () => {
 	const snapshots = await readdir(SNAPSHOTS_DIR);

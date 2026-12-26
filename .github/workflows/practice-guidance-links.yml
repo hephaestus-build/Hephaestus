@@ -5,7 +5,7 @@ name: Docs / Practice guidance links
 on:
   pull_request:
     paths:
-      - "server/application/src/main/resources/practices/guidance/**"
+      - "server/application/src/main/resources/practices/**"
       - ".github/workflows/practice-guidance-links.yml"
   schedule:
     - cron: "41 5 * * 1"
@@ -41,4 +41,4 @@ jobs:
             --no-progress --scheme https --scheme http
             --accept-timeouts --accept '100..=103,200..=299,502..=504'
             --exclude '^https://doi\.org/10\.1145/' --exclude '^https://www\.chiark\.greenend\.org\.uk/'
-            'server/application/src/main/resources/practices/guidance/**/*.md'
+            'server/application/src/main/resources/practices/*/*/guide.md'

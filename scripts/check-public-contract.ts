@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { practiceIndex, practiceText } from "./lib/practice-folders.ts";
 
 import { parse } from "yaml";
 
@@ -27,9 +28,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 
 const CHART_SCHEMA = "deploy/chart/hephaestus/values.schema.json";
 const ALERT_RULES = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
-const CATALOG_SCHEMA =
-	"server/application/src/main/resources/practices/default-catalog.schema.json";
-const CATALOG = "server/application/src/main/resources/practices/default-catalog.json";
+const CATALOG = "server/application/src/main/resources/practices/catalog.yaml";
 const SCRIPT_CONTRACT = "docker/agents/practice-scripts/lib/core/contract.ts";
 const ROUTE_TREE = "webapp/src/routeTree.gen.ts";
 const PROBLEM_TYPES =
@@ -62,7 +61,6 @@ export const DEEP_LINKS = [
 const CONTRACT_FILES = [
 	CHART_SCHEMA,
 	ALERT_RULES,
-	CATALOG_SCHEMA,
 	CATALOG,
 	SCRIPT_CONTRACT,
 	PROBLEM_TYPES,
@@ -115,7 +113,7 @@ export function alertNames(rules: string): Set<string> {
 /** Each group and practice slug of the bundled catalog. */
 export function catalogSlugs(catalog: string): Set<string> {
 	const slugs = new Set<string>();
-	for (const group of asArray(asRecord(parseJson(catalog), CATALOG).groups, "groups")) {
+	for (const group of asArray(asRecord(parse(catalog), CATALOG).groups, "groups")) {
 		const { slug, practices } = asRecord(group, "group");
 		slugs.add(`group ${asString(slug, "group slug")}`);
 		for (const practice of asArray(practices, "practices")) {
@@ -167,7 +165,7 @@ export function catalogIdentities(catalog: string): Map<string, CatalogIdentity>
 			identities.set(asString(former, "former key"), entry);
 		}
 	};
-	const root = asRecord(parseJson(catalog), CATALOG);
+	const root = asRecord(parse(catalog), CATALOG);
 	for (const group of asArray(root.groups, "groups")) {
 		for (const entry of asArray(asRecord(group, "group").practices, "practices")) {
 			const practice = asRecord(entry, "practice");
@@ -439,6 +437,26 @@ const contentOf = (files: ReadonlyMap<string, string>, file: string) => {
 };
 
 /** Each contract file and each named chart template, as `reader` gives it. */
+async function identitiesAt(read: (file: string) => Promise<string>) {
+	const index = practiceIndex(await read(CATALOG));
+	const groups = await Promise.all(
+		index.groups.map(async (group) => ({
+			...group,
+			practices: await Promise.all(
+				group.practices.map(async ({ slug, identity }) => {
+					const file = `${path.dirname(CATALOG)}/${group.slug}/${slug}/practice.md`;
+					const { kind } = practiceText(group.slug, slug, await read(file));
+					return {
+						slug,
+						kind,
+						identity: { domain: "software-engineering", key: slug, ...identity },
+					};
+				}),
+			),
+		})),
+	);
+	return catalogIdentities(JSON.stringify({ ...index, groups }));
+}
 const contractFiles = async (reader: (file: string) => Promise<string>, templates: string[]) =>
 	new Map(
 		await Promise.all(
@@ -468,13 +486,6 @@ export function findings(
 		...newlyRequiredSecretKeys(templatesIn(base), templatesIn(head)).map(
 			(key) => `The chart now requires the Secret key ${key}`,
 		),
-		...removedChartValues(parseJson(baseOf(CATALOG_SCHEMA)), parseJson(headOf(CATALOG_SCHEMA))).map(
-			(name) => `The practice definition schema lost ${name}`,
-		),
-		...narrowedChartValues(
-			parseJson(baseOf(CATALOG_SCHEMA)),
-			parseJson(headOf(CATALOG_SCHEMA)),
-		).map((line) => `The practice definition schema narrowed ${line}`),
 		...lost(problemSlugs(baseOf(PROBLEM_TYPES)), problemSlugs(headOf(PROBLEM_TYPES))).map(
 			(slug) => `The problem type ${slug} is gone`,
 		),
@@ -560,8 +571,8 @@ async function main(): Promise<void> {
 		await readFile(path.join(ROOT, ROUTE_TREE), "utf8"),
 	);
 	const identityErrors = identityBreaks(
-		catalogIdentities(baseFiles.get(CATALOG) ?? ""),
-		catalogIdentities(await readFile(path.join(ROOT, CATALOG), "utf8")),
+		await identitiesAt(async (file) => fileAt(base, file)),
+		await identitiesAt(async (file) => readFile(path.join(ROOT, file), "utf8")),
 	).map((problem) => `${problem}. No major release waives this (ADR 0130).`);
 	const errors = [...identityErrors, ...(await refusals(ROOT, base, problems))];
 	for (const error of errors) {

@@ -4,17 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 // Script-caused false outcomes belong to script specs; error handling contrasts live in practices/criteria-cases.json.
 class CatalogFalseLapseLineTest extends BaseUnitTest {
@@ -23,13 +19,8 @@ class CatalogFalseLapseLineTest extends BaseUnitTest {
 
     @BeforeAll
     static void loadCatalogue() throws IOException {
-        try (InputStream in = CatalogFalseLapseLineTest.class
-                .getClassLoader()
-                .getResourceAsStream("practices/default-catalog.json")) {
-            assertThat(in).isNotNull();
-            JsonNode catalogue = JsonMapper.builder()
-                    .build()
-                    .readTree(new String(Objects.requireNonNull(in).readAllBytes(), StandardCharsets.UTF_8));
+        {
+            JsonNode catalogue = ShippedCatalogFixture.tree();
             for (JsonNode group : catalogue.path("groups")) {
                 for (JsonNode practice : group.path("practices")) {
                     CRITERIA.put(

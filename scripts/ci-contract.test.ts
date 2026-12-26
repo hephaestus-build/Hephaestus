@@ -1132,7 +1132,7 @@ void test("the prose gate ratchets on Linux and Windows with the base history", 
 	for (const file of [
 		".vale/**",
 		".vale.ini",
-		"server/application/src/main/resources/practices/guidance/**",
+		"server/application/src/main/resources/practices/**",
 	]) {
 		assert.ok(asArray(filters.tooling, "tooling paths").includes(file));
 	}

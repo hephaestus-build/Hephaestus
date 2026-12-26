@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftController;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeFileCheckRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFolderInvalidException;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
@@ -42,10 +43,10 @@ class SavePracticeDraftTool implements McpTool {
             {"type": "object", "required": ["slug", "files"], "additionalProperties": false,
              "properties": {
                "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "The folder name, which is the practice slug"},
-               "files": {"type": "object", "minProperties": 1, "maxProperties": 16,
+               "files": {"type": "object", "minProperties": 1, "maxProperties": %d,
                          "description": "File contents by path in the folder: practice.md, and optionally guide.md, visual.svg, script.ts and figures/<name>.svg",
-                         "additionalProperties": {"type": "string", "maxLength": 262144}}}}
-            """;
+                         "additionalProperties": {"type": "string", "maxLength": %d}}}}
+            """.formatted(PracticeFiles.MAX_FILES, PracticeFiles.MAX_FILE_BYTES);
 
     static final String OUTPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,

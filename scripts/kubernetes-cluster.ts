@@ -4840,6 +4840,7 @@ async function buildLocal(registry: string): Promise<ChartImages> {
 	};
 	await build("agent", "docker/agents", "docker/agents/pi/Dockerfile", [
 		"agent-runtime=server/application/src/main/resources/agent",
+		"practice-folders=server/application/src/main/resources/practices",
 	]);
 	await build("postgres", "docker/postgres");
 	// The server packages the built web app (ADR 0100).

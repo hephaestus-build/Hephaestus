@@ -220,7 +220,7 @@ These budgets are fixed and have no chart value. They stop a runaway client. An 
 
 A request to a workspace MCP endpoint can have a body of up to 2 MiB.
 Hephaestus answers a larger one with 413 and a problem that names the limit in bytes.
-The largest practice folder fits in this limit, which is also fixed.
+If JSON escaping makes a practice folder too large for MCP, use the HTTP API to check the files and save the draft.
 
 ## Check that it worked
 
