@@ -13,6 +13,10 @@ public interface PersonDataCatalog {
     /** A local store projects only the selected keys, using the original scope for redaction.
      * The removal registry only needs the contributor. */
     interface Store extends PersonDataContributor {
+        /**
+         * Use the frozen row keys without resolving the person again. For proof about other people, disclose only
+         * the IDs and counts needed for cleanup.
+         */
         List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope);
     }
 }

@@ -99,6 +99,7 @@ public interface AuthEventRepository extends JpaRepository<AuthEvent, AuthEvent.
     @Query(value = "SELECT 1 FROM (SELECT maintain_auth_event_partitions()) maintained", nativeQuery = true)
     int maintainPartitions();
 
+    /** Acting account IDs and event details stay out of the export because they can identify another person. */
     record Entry(
             @Nullable Instant occurredAt,
             @Nullable String eventType,

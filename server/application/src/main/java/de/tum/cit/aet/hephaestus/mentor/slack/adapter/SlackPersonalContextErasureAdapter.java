@@ -42,7 +42,11 @@ public class SlackPersonalContextErasureAdapter implements AccountErasureContrib
                 .toList();
     }
 
-    /** @param revokedAt when the person or Hephaestus ended the grant; null while it is on */
+    /**
+     * Name the Slack team but omit the Slack user ID. The grant must not bring back an identity the person unlinked.
+     *
+     * @param revokedAt when the person or Hephaestus ended the grant, or null while it is on
+     */
     public record Grant(
             @Nullable String workspace,
             String slackTeamId,

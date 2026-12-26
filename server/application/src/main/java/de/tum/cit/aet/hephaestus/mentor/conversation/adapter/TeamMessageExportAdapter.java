@@ -10,6 +10,10 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/**
+ * Leaving a team does not remove a person's own words from their file. Messages from other members or Hephaestus
+ * and erased messages stay out.
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

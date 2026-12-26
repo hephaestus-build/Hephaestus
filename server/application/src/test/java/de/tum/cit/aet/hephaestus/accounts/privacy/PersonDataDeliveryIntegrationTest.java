@@ -7,6 +7,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController.PersonDataDeliveryDTO;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -521,6 +522,28 @@ class PersonDataDeliveryIntegrationTest extends AbstractWorkspaceIntegrationTest
         downloadStatus(person, request).isNotFound().expectBody(Void.class);
         assertThat(auditDetails("PERSON_DATA_ERASURE_REQUESTED", request))
                 .containsExactly("{\"request\":\"" + request + "\"}");
+    }
+
+    @Test
+    void shouldWithholdAnOpenDeliveryWhenAnIdentityIsRestrictedForErasure() {
+        var user =
+                persistUser("delivery-restricted-" + ThreadLocalRandom.current().nextLong(1_000_000L));
+        long linked = accountId(user);
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id=?", linked);
+        UUID request = preview(linked, List.of());
+        deliver(request).isOk().expectBody(Void.class);
+        var act = PersonActFixture.self(linked);
+        assertThat(delivery.render(request, act)).isPresent();
+
+        assertThat(jdbc.update("""
+                INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
+                SELECT gen_random_uuid(),provider_id,provider_user_key,provider_team_id,'ERASED'
+                  FROM identity WHERE account_id=?
+                """, linked)).isPositive();
+        assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, linked))
+                .isEqualTo("ACTIVE");
+        assertThat(delivery.render(request, act)).isEmpty();
+        assertThat(delivery.deliveries(act)).isEmpty();
     }
 
     @Test

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** Exports the choices only. Unsubscribe tokens must never enter the file. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

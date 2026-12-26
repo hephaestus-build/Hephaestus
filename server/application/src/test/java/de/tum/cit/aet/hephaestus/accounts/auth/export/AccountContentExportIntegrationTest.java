@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackExportAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
@@ -51,6 +55,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
     private FeedbackDecisionRepository decisions;
 
     @Autowired
@@ -76,6 +83,53 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
+    }
+
+    @Test
+    void shouldPutTheGoalGrantAndMilestoneInTheirOwnFields() {
+        var scenario = data.scenario();
+        long account = Objects.requireNonNull(scenario.account().getId());
+        long workspace = scenario.workspace().getId();
+        var slug = scenario.workspace().getWorkspaceSlug();
+        var plan = UUID.randomUUID();
+        var connection = connections.saveAndFlush(
+                new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TGRANT", null, null)));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                INSERT INTO personal_goal(account_id,goal_id,words,revision,workspace_id,workspace_revision)
+                VALUES (?,?,'Write tests first',1,?,1)
+                """, account, UUID.randomUUID(), workspace);
+        owner.update("""
+                INSERT INTO slack_personal_context_grant
+                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
+                VALUES (?,?,?,'TGRANT','UUNLINKED',1,1,now())
+                """, workspace, account, connection.getId());
+        owner.update("""
+                INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
+                VALUES (?,?,'{}',1,'NAMED_PEOPLE',now(),now())
+                """, plan, workspace);
+        owner.update("""
+                INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                VALUES (?,'AUDIENCE',?,?,now())
+                """, plan, account, workspace);
+        owner.update("""
+                INSERT INTO mentoring_plan_person_milestone(account_id,plan_id,milestone,workspace_id,days_later,left_out,done_at)
+                VALUES (?,?,'merged',?,3,false,now())
+                """, account, plan, workspace);
+
+        var file = export(account);
+        assertThat(file.path("personalGoal").asString()).isEqualTo("Write tests first");
+        assertThat(file.path("personalGoalWorkspace").asString()).isEqualTo(slug);
+        assertThat(file.path("slackPersonalContext")).singleElement().satisfies(grant -> {
+            assertThat(grant.path("slackTeamId").asString()).isEqualTo("TGRANT");
+            assertThat(grant.has("revokedAt")).isFalse();
+        });
+        assertThat(file.toString()).doesNotContain("UUNLINKED");
+        assertThat(file.path("mentoringPlanMilestones")).singleElement().satisfies(change -> {
+            assertThat(change.path("planId").asString()).isEqualTo(plan.toString());
+            assertThat(change.path("milestone").asString()).isEqualTo("merged");
+            assertThat(change.path("daysLater").asInt()).isEqualTo(3);
+        });
     }
 
     @Test
@@ -120,6 +174,10 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         response(delivered, workspace, "DISAGREE", "The tests already say it.");
 
         var file = export(account);
+        assertThat(file.has("personalGoal")).isFalse();
+        assertThat(file.has("personalGoalWorkspace")).isFalse();
+        assertThat(file.path("slackPersonalContext")).isEmpty();
+        assertThat(file.path("mentoringPlanMilestones")).isEmpty();
         var bundle = mapper.treeToValue(file, Contents.class);
         assertThat(file.path("conversationMessages").path(0).propertyNames())
                 .containsExactly("workspace", "conversationId", "surface", "author", "text", "writtenAt");
