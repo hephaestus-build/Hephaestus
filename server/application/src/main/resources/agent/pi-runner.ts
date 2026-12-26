@@ -2632,7 +2632,7 @@ async function runReview(): Promise<void> {
 
 	/**
 	 * Keeps the result that a practice's last answer decided, through the path that keeps a submit_result. Null: the
-	 * review's draft holds it. Otherwise the refusal that the practice's one correction answers, which admission's
+	 * review's draft holds it. Otherwise the refusal that the review's one correction answers, which admission's
 	 * correction is too. A check that did not finish ends the review as unavailable. Only the model reads a reason.
 	 */
 	async function submitDerived(

@@ -840,7 +840,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .as("the same candidate keeps its grant")
                 .isTrue();
         assertThat(repeat.refusals()).isEqualTo(first.refusals());
-        assertThat(another.correctable()).as("a practice gets one correction").isFalse();
+        assertThat(another.correctable())
+                .as("a practice of a pull request gets one correction")
+                .isFalse();
         verify(jobs).recordCorrection(eq(job.getId()), eq(1L), eq(0), eq(LEASE), any());
         var granted = Objects.requireNonNull(job.getCapture()).path(ResultCorrections.CORRECTIONS);
         assertThat(granted.size()).isOne();

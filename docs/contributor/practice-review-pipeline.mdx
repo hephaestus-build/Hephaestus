@@ -1296,7 +1296,9 @@ Only a review gets the correction. A conversation answer does not use the check.
 
 In an attempt, the server grants a practice at most one correction for each [pass](#passes-over-a-teams-work) that the runner can make over it.
 So a practice of a team's work gets at most three, and every other practice gets one.
-The runner asks for at most one in each pass. The server counts the grants and does not know the pass.
+In each pass, the runner gives the session at most one. The server counts the grants and does not know the pass.
+If the answer to a check is lost, the runner can check another result in the same pass.
+On a team's work, that check can use another grant, and a later pass can then find none left.
 
 It records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
 A check of a result that has a correction gets the same answer and uses no other one.
@@ -1365,7 +1367,7 @@ On a team's work, the `ctx.review` of a practice's program runs two passes, one 
 On every other kind of work, it runs one review.
 A program that decides without `ctx.review` runs no pass.
 
-A **pass** is one complete review of the practice, with new sessions, its own budget, its own count of refusals and its own correction.
+A **pass** is one complete review of the practice, with new sessions, its own budget, its own count of refusals and at most one correction.
 The runner gives no pass the text or the result of an earlier one.
 
 A later pass has a shell in the same workspace.

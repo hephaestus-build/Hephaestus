@@ -805,7 +805,7 @@ for (const { reviewId, slug } of LIVE_METS) {
 void test("a corrected result is not checked again, so a second refusal is left to staging", () => {
 	const ended = teamOutcome(REFUSED_TWICE);
 
-	assert.equal(ended.checks.length, 1, "a practice has one correction");
+	assert.equal(ended.checks.length, 1, "a pass has one correction");
 	assert.match(
 		ended.said,
 		new RegExp(
@@ -847,7 +847,7 @@ void test("a criteria quote that admission cannot find is corrected once, with t
 
 	assert.match(ended.said, /`duty_quote_unverified`: problems\.1\.basis\.criterionQuote/u);
 	assert.match(ended.said, /exact words of the practice's criteria/u);
-	assert.equal(ended.checks.length, 1, "a practice has one correction");
+	assert.equal(ended.checks.length, 1, "a pass has one correction");
 	assert.deepEqual(ended.corrections, inEachPass(["duty_quote_unverified"]));
 });
 
