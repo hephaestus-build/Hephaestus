@@ -62,7 +62,7 @@ public record PracticeDefinition(
     }
 
     /** The context, evidence, judgement and limits of a review (ADR 0085). Switching the reviewer alone stays reversible. */
-    boolean changesCriteriaOf(PracticeDefinition current) {
+    public boolean changesCriteriaOf(PracticeDefinition current) {
         return !name.equals(current.name)
                 || !Objects.equals(guidance.whyItMatters(), current.guidance.whyItMatters())
                 || !criteria.equals(current.criteria)
