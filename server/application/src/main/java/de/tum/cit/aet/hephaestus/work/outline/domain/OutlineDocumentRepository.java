@@ -24,8 +24,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     /**
      * AI readers exclude the documents that a person with No AI created, edited or worked on. Mirror writes do not. The
      * choice counts at each address of the person's team. Without a team ID, it counts only at the linked address. The
-     * caller asks {@code ActiveConnections.DocumentServers} for the active connection first and passes it as {@code source}. Without one,
-     * nothing may be read.
+     * caller asks {@code ActiveConnections.DocumentServers} for the active connection first and passes it as
+     * {@code source}. Without one, nothing may be read.
      */
     String PERSON_PROJECTION_GUARD = """
             AND d.connection_id=:#{#source.connectionId()}

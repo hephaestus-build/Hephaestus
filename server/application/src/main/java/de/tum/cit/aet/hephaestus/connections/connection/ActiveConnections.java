@@ -54,7 +54,7 @@ public interface ActiveConnections {
      */
     boolean hasToken(long workspaceId, IntegrationKind kind);
 
-    /** Whether Hephaestus stores a webhook of this connection. */
+    /** Whether the connection stores a webhook. A disconnected one keeps its webhooks until they are removed. */
     boolean hasWebhook(long workspaceId, long connectionId);
 
     /** Document sources for local reads, also when the operator has disabled calls to the tool. */
