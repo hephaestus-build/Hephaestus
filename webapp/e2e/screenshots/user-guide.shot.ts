@@ -31,6 +31,7 @@ interface Shot {
 	route: string;
 	role: WorkspaceMembership["role"];
 	instanceAdmin?: boolean;
+	viewport?: typeof VIEWPORT;
 	prepare?: (page: Page) => Promise<void>;
 	ready: (page: Page) => Locator;
 	/** What the image must show when it is below the first screen; the capture scrolls it to the middle of the window. */
@@ -70,6 +71,8 @@ const shots: Shot[] = [
 	{
 		page: "practices",
 		name: "updates",
+		// The comparison table needs room for all three versions and the choice.
+		viewport: { width: 1440, height: 900 },
 		route: `/w/${WORKSPACE}/admin/practices/releases`,
 		role: "ADMIN",
 		ready: (page) => page.getByText("Describe what changed and why", { exact: true }).first(),
@@ -139,7 +142,7 @@ async function open(
 ) {
 	const context = await browser.newContext({
 		baseURL: BASE_URL,
-		viewport: VIEWPORT,
+		viewport: shot.viewport ?? VIEWPORT,
 		colorScheme,
 		reducedMotion: "reduce",
 		locale: "en-US",
@@ -199,7 +202,7 @@ async function captureWebp(page: Page): Promise<Buffer> {
 		format: "webp",
 		quality: 80,
 		// Twice the pixels, so the text stays sharp when the docs column scales the image down.
-		clip: { ...scroll, ...VIEWPORT, scale: 2 },
+		clip: { ...scroll, ...(page.viewportSize() ?? VIEWPORT), scale: 2 },
 	});
 	return Buffer.from(data, "base64");
 }
