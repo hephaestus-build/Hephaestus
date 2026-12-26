@@ -9,25 +9,6 @@ erDiagram
 
     direction LR
 
-    BasisEdge {
-        UUID basis_id PK
-        UUID source_id PK,FK
-        VARCHAR(16) source_kind PK
-        INTEGER source_revision "NOT NULL"
-        BIGINT workspace_id FK "NOT NULL"
-    }
-
-    BasisSourceEdge {
-        UUID basis_id PK
-        VARCHAR(128) file PK
-        BIGINT source_id PK
-        VARCHAR(32) source_kind PK
-        VARCHAR(16) via PK
-        UUID turn_id FK "NOT NULL"
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(64) source_revision
-    }
-
     ComposerTranscriptPart {
         UUID id PK
         BIGINT workspace_id FK "NOT NULL"
@@ -138,16 +119,6 @@ erDiagram
         JSONB composition "NOT NULL"
         TEXT provenance
         BOOLEAN copied_identities_recorded "NOT NULL"
-    }
-
-    FeedbackBasi {
-        UUID id PK,UK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID feedback_id FK,UK "NOT NULL"
-        UUID result_id FK,UK "NOT NULL"
-        UUID problem_id FK,UK
-        BIGINT person_account_id FK "NOT NULL"
-        INTEGER ordinal "NOT NULL"
     }
 
     FeedbackCopiedIdentity {
@@ -728,6 +699,26 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
     }
 
+    TextSource {
+        UUID id PK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID feedback_id FK
+        UUID result_id FK
+        UUID problem_id FK
+        BIGINT person_account_id FK
+        INTEGER ordinal
+        UUID composed_id FK
+        UUID basis_id UK
+        UUID entry_id FK,UK
+        UUID turn_id FK
+        VARCHAR(64) read_id UK
+        VARCHAR(32) source_kind UK "NOT NULL"
+        VARCHAR(64) source_id "NOT NULL"
+        TEXT source_revision
+        VARCHAR(16) via UK
+        VARCHAR(128) file UK
+    }
+
     WorkCopyGeneration {
         BIGINT workspace_id PK,FK
         TEXT copy_lane PK
@@ -779,8 +770,6 @@ erDiagram
     Review ||--|| TeamThread : has
 
     %% One-to-Many relationships
-    ConversationEntry ||--o{ BasisEdge : references
-    ConversationTurn ||--o{ BasisSourceEdge : has
     AgentRun ||--o{ ComposerTranscriptPart : has
     Review ||--o{ CompositionRecord : has
     Account ||--o{ Conversation : has
@@ -862,16 +851,19 @@ erDiagram
     TeamThread ||--o{ TeamMessage : has
     TeamMessage ||--o{ TeamMessageSource : has
     ProjectTeam ||--o{ TeamThread : has
+    Feedback ||--o{ TextSource : references
+    ConversationEntry ||--o{ TextSource : has
+    Feedback ||--o{ TextSource : feedback_id
+    Feedback ||--o{ TextSource : feedback_id
+    Problem ||--o{ TextSource : has
+    Result ||--o{ TextSource : result_id
+    Result ||--o{ TextSource : result_id
+    ConversationTurn ||--o{ TextSource : has
+    Workspace ||--o{ TextSource : has
     ReviewJob ||--o{ WorkPlaceHandoff : has
     Workspace ||--o{ WorkPlaceHandoff : has
 
     %% Many-to-Many relationships
-    Feedback }o--o{ FeedbackBasi : feedback_id
-    Feedback }o--o{ FeedbackBasi : feedback_id
-    Problem }o--o{ FeedbackBasi : has
-    Result }o--o{ FeedbackBasi : result_id
-    Result }o--o{ FeedbackBasi : result_id
-    Workspace }o--o{ FeedbackBasi : has
     ProjectTeam }o--o{ MentorTeamOwner : has
     Workspace }o--o{ MentorTeamOwner : has
     Account }o--o{ WorkCopyGeneration : has
