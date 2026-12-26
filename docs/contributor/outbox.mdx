@@ -68,7 +68,7 @@ Then the action exists exactly when the change commits.
 | `workspaceId` | The workspace of the effect. It is null only for an instance-level kind, such as an email to an account. |
 | `laneKey` | Actions with the same key never run at the same time, and run in id order. Use one key for every write to one target, and enqueue them under the target's lock when their order matters. |
 | `idempotencyKey` | The natural key of the effect. A second enqueue with the same key returns the first action and changes nothing. |
-| `wanted` | What the action wants at the provider: `PRESENT`, its effect is there, or `GONE`, for a removal. The kind gives it. `ActionRequest.removing()` sets `GONE` for a removal of a kind that also posts. |
+| `wanted` | What the action wants at the provider: `PRESENT`, its effect is there, or `GONE`, for a removal. The kind gives it. `ActionRequest.removing()` sets `GONE` for a removal of a kind that also posts. A request never has the third value, `NOT_SENT` ([Withdraw an effect](#withdraw-an-effect)). |
 | `payload` | What the adapter needs, as JSON. Keep it to identifiers where the adapter can read the rest. |
 | `subjectAccountId` | The account that the effect addresses. The erasure of that account deletes the action. A claim of an unclaimed account moves it to the claiming account. |
 | `nativeRecipient` | The verified `PersonIdentity` that the effect addresses. Set it for a provider recipient who can have no Hephaestus account. Erasure matches its exact provider, team and subject, including after the payload is cleared. |
@@ -88,6 +88,33 @@ A live action, or one that ended in another way, stays as it is.
 `guard_agent_action` refuses a new revision of feedback on the work, whose copies have their own records, and of an email whose arrival is unknown.
 Three callers use it: the notice before the first answer in a Slack direct message, a Slack notice whose message was edited, and the removal of the answer to a deleted Slack question.
 
+### Withdraw an effect
+
+If an effect is no longer wanted, call `AgentActions.withdraw` with its lane in the transaction that makes the change.
+If more than one owner uses the lane, call `withdrawWithKeyPrefix`.
+
+| The action | What happens | The answer |
+| --- | --- | --- |
+| waits | It ends `CANCELLED` with `WITHDRAWN`. Its adapter is not told. | `NOT_SENT` |
+| runs, without a write marker | `wanted` changes to `NOT_SENT`. Its attempt starts no write, and no other attempt takes it. It ends `CANCELLED` with `WITHDRAWN`, and its adapter is told. | `WILL_STOP` |
+| has a write marker or an open restore check | It stays as it is. | `MAY_HAVE_BEEN_SENT` |
+
+The answer covers each action of the lane or prefix that the database has, also the ended ones.
+It is also `MAY_HAVE_BEEN_SENT` in these cases:
+
+- An action, or an earlier revision of it, may have written.
+- The restore barrier marked an action. Its check can find a part of the effect, and it does not look for an effect that it repeats.
+
+The answer does not count these sends:
+
+- A send whose action was deleted by retention.
+- A send after the recovery point of a restored backup, if the restore barrier did not mark its action.
+- A send of an earlier revision that only the mark of the restore barrier shows. A new revision does not keep that mark.
+
+If the answer is `MAY_HAVE_BEEN_SENT`, send a removal to take back what may be there.
+
+While a withdrawn action still runs, its key takes no request: `enqueue` throws, and `enqueueAgain` returns empty.
+
 Do not call a provider for an effect yourself.
 `OutboundEgressArchitectureTest` refuses a call to `ActionAdapter.execute` from any class except `ActionExecutor`.
 
@@ -100,10 +127,10 @@ The trigger `guard_agent_action` refuses every transition that `ActionState` doe
 | From | To | When |
 | --- | --- | --- |
 | `ADMITTED` | `EXECUTING` | A claim takes the action. The epoch and the attempt rise by one. |
-| `ADMITTED` | `CANCELLED` | The action expired before it started. |
+| `ADMITTED` | `CANCELLED` | The action expired before it started, or its owner withdrew it. |
 | `EXECUTING` | `EXECUTING` | A claim takes the action again after its lease expired, before the action expires or to read back a write that may have started. The epoch and the attempt rise by one. |
 | `EXECUTING` | `ADMITTED` | The action waits for its next attempt or for its restore check, and no write may have reached the provider. |
-| `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. A restore check that found the effect ends it `DONE` after its lease expired. |
+| `EXECUTING` | `DONE`, `UNCERTAIN`, `FAILED`, `CANCELLED` | The attempt ended the action, or the reaper ended it. An action that expired after it lost its lease, before any write, ends `CANCELLED` with `EXPIRED`. An action that its owner withdrew while it ran ends `CANCELLED` with `WITHDRAWN`. A restore check that found the effect ends it `DONE` after its lease expired. |
 | `ADMITTED` | `DONE` | A restore check found the effect ([The restore barrier](#the-restore-barrier)). The trigger allows it only for a check. |
 | `ADMITTED` | `UNCERTAIN` | The restore barrier suppressed it, or its check was unprovable. Both use `RESTORE_UNPROVEN`. |
 
@@ -220,7 +247,7 @@ The write transaction locks the question and checks that it is still present and
 For a Slack post, the same transaction checks Silent Mode after the source check.
 It checks the remaining lease again before it sets the write marker.
 After that transaction commits, the gateway calls Slack without another settings read.
-If the source check refuses, the executor ends the action as `CANCELLED` with `WITHDRAWN`, whatever the adapter returns.
+If the source check refuses, or the owner withdrew the action, the executor ends the action as `CANCELLED` with `WITHDRAWN`, whatever the adapter returns.
 After a Slack 429 the action waits, and the next attempt checks its source again.
 No provider call runs inside a transaction ([Transactions and side effects](./transactions.mdx)).
 
@@ -286,7 +313,7 @@ Any other failure after the message reached the transport ends `UNCERTAIN`.
 Posts and edits on the same work share a `work-target:<workspace>:<target>` lane.
 A feedback owns the actions whose idempotency keys start with `feedback:<feedback id>:`. Its newest action is its send.
 `FeedbackSendQueue` enqueues the sends in the transaction that changes the feedback, under the feedback's row lock.
-A new send cancels only pending sends of that feedback.
+A new send withdraws only the sends of that feedback.
 A correction waits for proof of its own feedback's uncertain write. It can remove feedback while another write on the same target waits for proof.
 **Check delivery** is available in the feedback drawer when a queued removal or readback still waits for proof of its own write. The check replaces that send and runs ahead of pending posts and edits. After proof, the removal is queued again.
 While a send runs, `queue` refuses a new send with 409. A caller that sees a running send leaves the correction to it.
@@ -379,7 +406,7 @@ While the barrier is up:
 
 - No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).
 - `OutboundEgressGuard` refuses every delivery write. The GitLab token rotation repeats no effect, so it does not ask the guard. It asks `SilentModeQuery`, and it waits while [provider changes are stopped](./provider-resource-cleanup.mdx#stop-provider-changes-at-another-address).
-- The reaper ends nothing, and `cancelPending` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
+- The reaper ends nothing, and `withdraw` leaves a row whose `restore_outcome` is `PENDING`. The lane's owner reads such a row as executing.
 
 Each action kind declares a restore scope rule, and every request carries the scope that rule requires.
 A `SourceTime` requires a check while the barrier is up.
