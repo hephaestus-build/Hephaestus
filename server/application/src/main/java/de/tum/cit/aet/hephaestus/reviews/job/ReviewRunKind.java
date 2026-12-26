@@ -120,9 +120,15 @@ public class ReviewRunKind implements RunOwner {
         compositionUnconfirmed.withTag("cause", "deadline");
     }
 
+    /** A claim that composes nothing calls no model, so no rule about models ends it before it records the cause. */
     @Override
     public Answer mayGo(AgentRunRef run) {
-        return permission.ask(run).answer();
+        var answer = permission.ask(run).answer();
+        if (!(answer instanceof End)) return answer;
+        boolean onlyWithholds = runs.facts(run)
+                .filter(facts -> jobs.claimOnlyWithholds(run.id(), run.workspaceId(), facts.leaseEpoch()))
+                .isPresent();
+        return onlyWithholds ? permission.askToWithhold(run).answer() : answer;
     }
 
     @Override

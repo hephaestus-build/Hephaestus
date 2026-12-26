@@ -216,6 +216,18 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
     record CompositionClaim(UUID id, @Nullable String claim) {}
 
+    /** Whether the claim of the run numbered {@code epoch} composes, and was taken only to withhold what is open. */
+    @NativeQuery("""
+        SELECT EXISTS (
+            SELECT 1 FROM review_job j
+            WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
+              AND j.capture -> 'compositionClaim' ->> 'runId' = CAST(:runId AS text)
+              AND j.capture -> 'compositionClaim' ->> 'epoch' = CAST(:epoch AS text)
+              AND j.capture -> 'compositionClaim' -> 'snapshot' ->> 'withholdOnly' IS NOT NULL)
+        """)
+    boolean claimOnlyWithholds(
+            @Param("runId") UUID runId, @Param("workspaceId") long workspaceId, @Param("epoch") int epoch);
+
     /** A job blocks a purge until it ends and settlement marks it DONE or FAILED. */
     @Query("SELECT CASE WHEN COUNT(j) > 0 THEN true ELSE false END FROM ReviewJob j "
             + "WHERE j.workspaceId = :workspaceId AND ("

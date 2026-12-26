@@ -169,6 +169,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
@@ -294,6 +295,7 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.test.context.BootstrapUtils;
@@ -6892,6 +6894,71 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     })
                     .extracting(Feedback::getDestination)
                     .contains(FeedbackDestination.ON_WORK);
+        }
+    }
+
+    /** What keeps every model from a review, although its results are admitted. */
+    private enum NoModel {
+        /** The person of the review chose No AI. */
+        NO_AI,
+        /** A project team reads the review, and the workspace lets no model read team work. */
+        TEAM_AI_OFF
+    }
+
+    /** Each step of the claim asks the real rule again, which still refuses every model. */
+    @ParameterizedTest
+    @EnumSource(NoModel.class)
+    void shouldRecordTheCauseOfAClaimThatOnlyWithholdsWhileItsRefusalLasts(NoModel why) throws Exception {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            admitStaged(review.identity(), request(review));
+            review.inputs().close();
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            UUID composeRun = composeRun(job);
+            var team = new TeamReviewRows(JdbcClient.create(jdbc));
+            team.teamMentoring(review.workspaceId(), false);
+            switch (why) {
+                case NO_AI ->
+                    jdbc.update(
+                            "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
+                            review.developerId());
+                case TEAM_AI_OFF ->
+                    team.readBy(review.reviewId(), team.team(review.workspaceId(), review.developerId()));
+            }
+
+            String driven;
+            try (var gateway = new ComposeRunGateway(
+                    context,
+                    context.getBean(ReviewMemberAiPolicy.class),
+                    new ReviewAttemptCustody(agentRuns),
+                    request -> {
+                        throw new AssertionError("A claim that only withholds called a model");
+                    })) {
+                driven = gateway.drive(gateway.sandbox(review.workspaceId(), subjectOf(composeRun)));
+            }
+
+            var ended = jobs.findById(job.getId()).orElseThrow();
+            assertThat(ended.getStatus())
+                    .as(
+                            "%s, %s, %s, %s",
+                            driven,
+                            ended.getErrorMessage(),
+                            runState(composeRun),
+                            feedback
+                                    .findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(
+                                            review.workspaceId(), review.reviewId())
+                                    .stream()
+                                    .map(row -> row.getDestination() + "/" + row.getState() + "/" + row.getStopReason())
+                                    .toList())
+                    .isEqualTo(ReviewJobStatus.COMPLETED);
+            assertThat(driven).isEqualTo("{\"ended\":204}");
+            assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(
+                            review.workspaceId(), review.reviewId()))
+                    .isNotEmpty()
+                    .allSatisfy(row -> assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD))
+                    .extracting(Feedback::getDestination, Feedback::getStopReason)
+                    .contains(tuple(
+                            FeedbackDestination.ON_WORK,
+                            why == NoModel.NO_AI ? FeedbackStopReason.NO_AI : FeedbackStopReason.NOT_COMPOSED));
         }
     }
 

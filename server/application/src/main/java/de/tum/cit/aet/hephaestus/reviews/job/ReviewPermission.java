@@ -111,6 +111,14 @@ public class ReviewPermission {
     }
 
     /**
+     * As {@link #ask}, for a step of a claim that only withholds feedback. The claim calls no model, so what keeps the
+     * models from the work does not end it: that is the cause that it records. Every other reason still ends it.
+     */
+    Decision askToWithhold(AgentRunRef run) {
+        return timed("plain", () -> decide(run, new Reads(members::mayServe, policy::isJobHeld, null)));
+    }
+
+    /**
      * As {@link #ask}, for a claim: a team AI rule that could not be read leaves the claim's transaction usable, so that
      * the claim can put its run back.
      */
@@ -146,11 +154,15 @@ public class ReviewPermission {
                         : new Later(WaitReason.BUSY));
     }
 
-    /** The reads that differ between the forms of the question. */
+    /**
+     * The reads that differ between the forms of the question.
+     *
+     * @param teamPermitted null when the run calls no model, so that no rule about models counts
+     */
     private record Reads(
             Function<Members.Work, ServingAnswer> serving,
             Predicate<UUID> jobHeld,
-            BiPredicate<Long, UUID> teamPermitted) {}
+            @Nullable BiPredicate<Long, UUID> teamPermitted) {}
 
     private boolean holds(AgentRunRef run) {
         if (!receipts.tryHoldCopyAdmission()) return false;
@@ -186,7 +198,10 @@ public class ReviewPermission {
         // First, because the held form locks the rows here that the rest of the rule reads.
         var served = served(run.workspaceId(), reviewed, reads.serving());
         if (served instanceof ServingAnswer.Wait(var reason) && reason == WaitReason.BUSY) return new Later(reason);
-        if (!reads.teamPermitted().test(job.workspaceId(), job.reviewId()))
+        var teamPermitted = reads.teamPermitted();
+        if (teamPermitted == null)
+            return withoutModels(served, reviewed.getFirst(), run.workspaceId(), reads.serving());
+        if (!teamPermitted.test(job.workspaceId(), job.reviewId()))
             return new Never(Why.TEAM_AI, EndReason.TEAM_AI_OFF);
         if (!policy.permitsAi(job.workspaceId(), job.reviewId(), assigned)) return new Never(Why.AI_CHOICE, null);
         return switch (served) {
@@ -197,6 +212,12 @@ public class ReviewPermission {
                 yield allowed.isEmpty() ? new Never(Why.AI_CHOICE, null) : new May(Set.copyOf(allowed));
             }
             case ServingAnswer.Wait(var reason) -> new Later(reason);
+            case ServingAnswer.End end -> never(end);
+        };
+    }
+
+    private static Never never(ServingAnswer.End end) {
+        return switch (end) {
             case ServingAnswer.PrivateEnd _ -> new Never(Why.AI_CHOICE, null);
             case ServingAnswer.Ended(var reason) ->
                 new Never(
@@ -206,6 +227,23 @@ public class ReviewPermission {
                             default -> Why.NOT_SERVED;
                         },
                         reason);
+        };
+    }
+
+    /** The answer of {@link Members}, less what it says about models. */
+    private static Decision withoutModels(
+            ServingAnswer served, ReviewedPerson review, long workspaceId, Function<Members.Work, ServingAnswer> ask) {
+        boolean aboutModels = served instanceof ServingAnswer.End end
+                && (never(end).why() == Why.AI_CHOICE || never(end).why() == Why.TEAM_AI);
+        // An end about models stands before a pause or a closing of the workspace, and after every reason of a person.
+        var answer = aboutModels
+                ? ask.apply(new Members.Work(
+                        workspaceId, new Members.Nobody(), ServingUse.STARTED_REVIEW, review.getRequestedAt()))
+                : served;
+        return switch (answer) {
+            case ServingAnswer.Go(var models) -> new May(models);
+            case ServingAnswer.Wait(var reason) -> new Later(reason);
+            case ServingAnswer.End end -> never(end);
         };
     }
 

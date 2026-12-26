@@ -210,6 +210,8 @@ A review with one other person, or with an assignment that names nobody, runs.
 `ReviewPermission` is the one rule that says whether a review may start and go on. The claim, each recheck at a boundary and each model call ask it.
 While the workspace is paused or closing, the claim puts the review back and spends no retry. A review that already runs ends.
 
+A composition that is claimed only to withhold calls no model. An AI choice or the team AI rule does not end its steps, so each open destination gets its recorded reason. Every other refusal ends it.
+
 The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
 The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
 While the provider suspends the tool (`ItemToolPause`), the hold is `SOURCE_PAUSED` instead.

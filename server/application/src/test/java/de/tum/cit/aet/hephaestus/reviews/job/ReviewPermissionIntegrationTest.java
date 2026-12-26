@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.RunOwner;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
@@ -131,6 +132,38 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
         choose(AiChoice.NO_AI);
         assertThat(permission.ask(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
         assertThat(held(run)).isEqualTo(new Never(Why.AI_CHOICE, null));
+    }
+
+    /** Such a claim calls no model, and the choice is the cause that it records. */
+    @Test
+    void shouldLetOnlyTheStepsOfAClaimThatWithholdsPassAChoiceOfNoAi() {
+        var run = run(review(author));
+        var kind = context.getBean(ReviewRunKind.class);
+        int epoch = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT lease_epoch FROM agent_run WHERE id=?", Integer.class, run.id()));
+        choose(AiChoice.NO_AI);
+        assertThat(kind.mayGo(run)).as("no claim of a composition").isInstanceOf(RunOwner.End.class);
+
+        compositionClaim(run, epoch, "\"NO_AI\"");
+        assertThat(kind.mayGo(run)).isInstanceOf(RunOwner.Go.class);
+        RunOwner.Answer held = transactions.execute(status -> kind.mayGoHeld(run));
+        assertThat(held).as("a model call").isInstanceOf(RunOwner.End.class);
+
+        compositionClaim(run, epoch, "null");
+        assertThat(kind.mayGo(run)).as("a claim that composes").isInstanceOf(RunOwner.End.class);
+        compositionClaim(run, epoch - 1, "\"NO_AI\"");
+        assertThat(kind.mayGo(run)).as("an earlier claim").isInstanceOf(RunOwner.End.class);
+    }
+
+    /** What the claim of a composition stores of its decision. */
+    private void compositionClaim(AgentRunRef run, int epoch, String withholdOnly) {
+        jdbc.update(
+                "UPDATE review_job SET capture = jsonb_build_object('compositionClaim', jsonb_build_object("
+                        + "'runId', run_id, 'epoch', ?, 'snapshot', jsonb_build_object('withholdOnly', ?::jsonb)))"
+                        + " WHERE run_id = ?",
+                epoch,
+                withholdOnly,
+                run.id());
     }
 
     @Test
