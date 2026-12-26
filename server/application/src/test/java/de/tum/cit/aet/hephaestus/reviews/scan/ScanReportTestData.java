@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.scan;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -55,6 +53,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workflows.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.workflows.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.time.Instant;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.ConversationSandboxRevocations;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;

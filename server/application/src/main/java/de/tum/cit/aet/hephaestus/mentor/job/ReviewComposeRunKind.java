@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.mentor.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunStopReason;
+import de.tum.cit.aet.hephaestus.workflows.run.WorkspaceRunHandler;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.util.Optional;

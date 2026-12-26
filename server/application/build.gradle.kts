@@ -753,7 +753,7 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
                 }
             filter {
                 includeTestsMatching(
-                    "de.tum.cit.aet.hephaestus.agentruns.practice.live.$criteriaMethod"
+                    "de.tum.cit.aet.hephaestus.workflows.practice.live.$criteriaMethod"
                 )
             }
         }
@@ -887,7 +887,7 @@ tasks.jacocoTestCoverageVerification {
                 listOf(
                     "de.tum.cit.aet.hephaestus.work.outline.webhook",
                     "de.tum.cit.aet.hephaestus.connections.provider.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.agentruns.context",
+                    "de.tum.cit.aet.hephaestus.workflows.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",

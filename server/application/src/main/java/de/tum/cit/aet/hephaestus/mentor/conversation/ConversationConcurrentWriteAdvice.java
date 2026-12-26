@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentConcurrentWriteAdvice;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems;
 import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationRoute;
+import de.tum.cit.aet.hephaestus.workflows.gateway.AgentConcurrentWriteAdvice;
+import de.tum.cit.aet.hephaestus.workflows.gateway.AgentProblems;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.OptimisticLockingFailureException;

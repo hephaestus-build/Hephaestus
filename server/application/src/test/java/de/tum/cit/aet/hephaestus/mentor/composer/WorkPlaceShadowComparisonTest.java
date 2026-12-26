@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackCompositionInputs;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

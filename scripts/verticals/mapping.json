@@ -24,7 +24,7 @@
 			"package": "reviews",
 			"allowed": [
 				"owner:practices",
-				"owner:agentruns",
+				"owner:workflows",
 				"owner:work",
 				"owner:connections",
 				"owner:workspaces",
@@ -36,7 +36,7 @@
 			"allowed": [
 				"owner:reviews",
 				"owner:practices",
-				"owner:agentruns",
+				"owner:workflows",
 				"owner:work",
 				"owner:workspaces",
 				"owner:accounts"
@@ -51,19 +51,15 @@
 			"allowed": [
 				"owner:reviews",
 				"owner:delivery",
-				"owner:agentruns",
+				"owner:workflows",
 				"owner:work",
 				"owner:workspaces",
 				"owner:accounts"
 			]
 		},
-		"owner:agentruns": {
-			"package": "agentruns",
+		"owner:workflows": {
+			"package": "workflows",
 			"allowed": ["owner:work", "owner:workspaces", "owner:accounts"]
-		},
-		"owner:aimodels": {
-			"package": "aimodels",
-			"allowed": ["owner:agentruns", "owner:workspaces", "owner:accounts"]
 		},
 		"owner:operations": {
 			"package": "operations",
@@ -77,8 +73,7 @@
 				"owner:calibration",
 				"owner:delivery",
 				"owner:mentor",
-				"owner:agentruns",
-				"owner:aimodels"
+				"owner:workflows"
 			]
 		}
 	},
@@ -225,7 +220,7 @@
 		},
 		{
 			"path": "java:agent/proxy/drafting",
-			"to": "owner:aimodels"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:notification/reports",
@@ -233,7 +228,7 @@
 		},
 		{
 			"path": "java:agent/productfeedback/drafting",
-			"to": "owner:aimodels"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:*",
@@ -257,23 +252,23 @@
 		},
 		{
 			"path": "java:agent",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/catalog",
-			"to": "owner:aimodels"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/config",
-			"to": "owner:aimodels"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/proxy",
-			"to": "owner:aimodels"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/usage",
-			"to": "owner:aimodels"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/handler",
@@ -293,7 +288,7 @@
 		},
 		{
 			"path": "java:agent/productfeedback",
-			"to": "owner:aimodels"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/job",
@@ -301,7 +296,7 @@
 		},
 		{
 			"path": "java:agent/job/AgentProperties*",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/job/Composition*",
@@ -325,7 +320,7 @@
 		},
 		{
 			"path": "java:agent/context",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/context/AppliesWhenEvaluator*",
@@ -873,7 +868,7 @@
 		},
 		{
 			"path": "java:integration/core/spi/UsagePricingState*",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:integration/submission",
@@ -1289,7 +1284,7 @@
 		},
 		{
 			"path": "java:practices/spi/HistoryCustody*",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:practices/spi/TeamFeedbackPort*",
@@ -1457,31 +1452,31 @@
 		},
 		{
 			"path": "java:agent/catalog/ReasoningEffort.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/usage/UsageFundingSource.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/conversation/turn/ConversationTurnAdmission.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/usage/LlmBudgetBlockReason.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/catalog/LlmModelUnavailableException.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/config/ModelAssignmentLimits.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/usage/ModelCallFailure.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/usage/LlmBudgetExhaustedException.java",
@@ -1493,7 +1488,7 @@
 		},
 		{
 			"path": "java:agent/proxy/ProxyAttempt*",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:agent/proxy/dto/AdmissionRequestDTO*",
@@ -2025,15 +2020,15 @@
 		},
 		{
 			"path": "java:agent/catalog/LlmApiProtocol.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:practices/spi/ModelKind.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "test:agent/catalog/LlmApiProtocolTest.java",
-			"to": "owner:agentruns"
+			"to": "owner:workflows"
 		},
 		{
 			"path": "java:practices/feedback/dto/ReviewFeedbackCountsDTO.java",

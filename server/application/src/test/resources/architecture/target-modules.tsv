@@ -5,7 +5,7 @@ Accounts	open
 Workspaces	open
 Connections	open
 Delivery	open
-AI	open
+Workflows	open
 Work	tables-closed
 Practices	closed
 Reviews	open
@@ -19,8 +19,6 @@ accounts.identity.spi.CapabilityImplementation	Workspaces
 accounts.identity.spi.IntegrationFamily	Workspaces
 accounts.identity.spi.IntegrationKind	Workspaces
 accounts.privacy.spi.RestoredPersonalContextGrants	Mentor
-agentruns	AI
-aimodels	AI
 calibration	Reviews
 connections	Connections
 delivery	Delivery
@@ -107,6 +105,7 @@ reviews.spi.SealedReviewHandoff	Mentor
 reviews.spi.SealedTeamReviewHandoff	Mentor
 reviews.spi.TeamFeedbackPort	Mentor
 work	Work
+workflows	Workflows
 workspaces	Workspaces
 workspaces.ProviderSync	Workspaces
 workspaces.ProviderSyncLocks	Workspaces

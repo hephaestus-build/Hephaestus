@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -37,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workflows.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

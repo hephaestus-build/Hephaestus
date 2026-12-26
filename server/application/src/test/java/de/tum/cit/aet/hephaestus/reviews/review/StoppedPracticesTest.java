@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workflows.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;

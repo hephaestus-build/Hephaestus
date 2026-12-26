@@ -2,35 +2,27 @@
 # Classes that name a meter of another module since the ten-owner move (ADR 0188).
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
-# Agent Runs still holds these meter names in agentruns.metrics.AgentMetrics. Move each name to the module that records it.
-de.tum.cit.aet.hephaestus.aimodels.catalog.ReviewModelToolChoiceGauge -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.config.PersonalModelAdmissionAdapter -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolMeters -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallLedger -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnQueueSampler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.context.EvidenceReconciler -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.handler.ReviewProducerSignals -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.PracticeScriptRunRecorder -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptResults -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.ReviewJobTelemetry -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
-de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser -> de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics
+# Workflows still holds these meter names in workflows.metrics.AgentMetrics. Move each name to the module that records it.
+de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnQueueSampler -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunKind -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.context.EvidenceReconciler -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.handler.ReviewProducerSignals -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.PracticeScriptRunRecorder -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptOutputs -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptResults -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobTelemetry -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewPoolAdmission -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
+de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser -> de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics
 
 # de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics still holds these meter names in platform.metrics.CoreMetrics. Move each name to the module that records it.
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics

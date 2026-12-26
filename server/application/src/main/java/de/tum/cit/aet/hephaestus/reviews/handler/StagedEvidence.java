@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore.StagedPractice;
@@ -10,6 +8,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCapture;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.workflows.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;

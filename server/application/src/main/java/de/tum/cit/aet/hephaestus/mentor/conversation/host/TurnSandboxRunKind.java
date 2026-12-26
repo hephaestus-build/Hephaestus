@@ -1,15 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
@@ -17,6 +7,16 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.workflows.proxy.ProxyAttempt;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunLease;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxes;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;

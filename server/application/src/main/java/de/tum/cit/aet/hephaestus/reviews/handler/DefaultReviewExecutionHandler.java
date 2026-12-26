@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -42,6 +39,9 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.workflows.context.CapturedSourceFingerprints;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.workflows.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Clock;
 import java.time.Instant;

@@ -7,8 +7,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -16,6 +14,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelAdmission;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;

@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.workflows.proxy.LlmModelProbeGateway;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelCalls;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.Instruction;

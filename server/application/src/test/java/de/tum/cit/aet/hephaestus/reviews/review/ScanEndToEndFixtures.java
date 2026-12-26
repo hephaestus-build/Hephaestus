@@ -7,8 +7,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -54,6 +52,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxDispatcher;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxGatewayProperties;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;

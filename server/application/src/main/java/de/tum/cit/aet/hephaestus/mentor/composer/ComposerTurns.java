@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;

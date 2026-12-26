@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ProviderOutage;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workflows.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ProviderOutage;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelUsage;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;

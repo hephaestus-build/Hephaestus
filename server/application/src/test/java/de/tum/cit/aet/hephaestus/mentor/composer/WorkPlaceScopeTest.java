@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.workflows.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;

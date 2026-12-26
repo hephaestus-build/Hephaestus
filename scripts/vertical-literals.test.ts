@@ -105,7 +105,7 @@ void test("only the class consumers in tests follow the exact type and retain an
 		for (const [from, to] of changes) {
 			result = result.replaceAll(from, to);
 		}
-		assert.equal(result, body.replace(old, `${root}.aimodels.proxy.LlmProxySecurityConfig`));
+		assert.equal(result, body.replace(old, `${root}.workflows.proxy.LlmProxySecurityConfig`));
 		files.set(file, `${body}\nstore("${old}");`);
 		assert.ok(check(files).blocked.length, path);
 	}
@@ -120,7 +120,7 @@ void test("JUnit's source constant follows the declaring class only", () => {
 	assert.deepEqual(blocked, []);
 	assert.equal(
 		move.names.edits.get(file)?.get(selector),
-		selector.replace(".agent.", ".agentruns."),
+		selector.replace(".agent.", ".workflows."),
 	);
 	files.set(file, body.replace("SOURCE", "JOB"));
 	assert.ok(check(files).blocked.length);

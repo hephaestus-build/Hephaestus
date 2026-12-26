@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.workflows.spi.ReviewJobSettlement;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

@@ -10,8 +10,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -35,6 +33,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.workflows.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.workflows.spi.HistoryCustodyQuery;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;

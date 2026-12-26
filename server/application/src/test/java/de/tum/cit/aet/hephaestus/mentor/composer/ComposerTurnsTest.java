@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;

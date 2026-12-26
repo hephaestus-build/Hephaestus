@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunState;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;

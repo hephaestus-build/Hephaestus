@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.workflows.spi.HistoryCustody;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

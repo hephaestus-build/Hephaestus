@@ -4,10 +4,10 @@ import static de.tum.cit.aet.hephaestus.mentor.composer.CompositionEvalCases.JSO
 import static de.tum.cit.aet.hephaestus.mentor.composer.CompositionEvalCases.MAPPER;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmCredentials;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmTest;
+import de.tum.cit.aet.hephaestus.workflows.catalog.ReasoningEffort;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -14,8 +14,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
@@ -23,6 +21,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunAuthority;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletResponseWrapper;

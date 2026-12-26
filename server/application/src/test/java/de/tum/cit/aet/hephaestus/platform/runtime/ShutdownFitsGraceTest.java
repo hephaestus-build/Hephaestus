@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentShutdownConfiguration;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workflows.gateway.AgentShutdownConfiguration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

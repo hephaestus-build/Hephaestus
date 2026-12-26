@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis;
@@ -11,6 +7,10 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewProducerPin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.workflows.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

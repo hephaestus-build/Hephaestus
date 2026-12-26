@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
-import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
-import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.workflows.catalog.DataHandlingFacts;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmDataOperator;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.workflows.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.workflows.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.workflows.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.workflows.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.Locale;

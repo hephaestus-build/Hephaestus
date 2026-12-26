@@ -1,10 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
 import de.tum.cit.aet.hephaestus.accounts.people.People;
-import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.FeedbackWritingGuide;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -24,6 +20,10 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.workflows.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.workflows.runtime.FeedbackWritingGuide;
+import de.tum.cit.aet.hephaestus.workflows.runtime.PiRuntimeFactory;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.ZoneId;

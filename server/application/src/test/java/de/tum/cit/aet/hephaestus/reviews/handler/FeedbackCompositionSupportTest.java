@@ -14,8 +14,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
-import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
@@ -57,6 +55,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.workflows.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.workflows.context.HistoryCopy;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

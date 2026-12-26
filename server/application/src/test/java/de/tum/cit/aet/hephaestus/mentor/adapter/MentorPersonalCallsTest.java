@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
-import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelCalls;
+import de.tum.cit.aet.hephaestus.workflows.run.personal.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.workflows.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.time.Instant;
 import java.util.List;

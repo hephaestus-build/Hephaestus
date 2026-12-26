@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunStopReason;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.run.StaleRunException;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;

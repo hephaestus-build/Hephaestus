@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

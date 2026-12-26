@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.CopyAssignment;
 import de.tum.cit.aet.hephaestus.reviews.review.CopyAssignments;
+import de.tum.cit.aet.hephaestus.workflows.spi.HistoryCustodyQuery;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

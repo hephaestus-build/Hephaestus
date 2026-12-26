@@ -37,7 +37,7 @@ class WorkspaceScopedControllerComplianceTest {
     private static final Set<String> WORKSPACE_INDEPENDENT_ANSWERS = Set.of(
             // The instance-wide "may a workspace connect its own AI provider" switch. There is no per-workspace
             // form of it to consult: WorkspaceLlmConnectionService gates on the instance value alone.
-            "de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmSettingsController#get");
+            "de.tum.cit.aet.hephaestus.workflows.catalog.WorkspaceLlmSettingsController#get");
 
     @Test
     void workspaceScopedHandlersDeclareWorkspaceContextParameter() {

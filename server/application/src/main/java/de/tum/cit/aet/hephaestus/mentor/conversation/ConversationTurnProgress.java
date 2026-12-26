@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
+import de.tum.cit.aet.hephaestus.workflows.gateway.GatewayLimits;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.util.ArrayList;

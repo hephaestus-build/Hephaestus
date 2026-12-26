@@ -18,12 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -58,6 +52,12 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryItemLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
+import de.tum.cit.aet.hephaestus.workflows.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.workflows.attempt.AttemptTokenVerifier;
+import de.tum.cit.aet.hephaestus.workflows.gateway.GatewayLimits;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxDispatcher;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -248,8 +248,8 @@ class RuntimeRoleContextIntegrationTest {
     private static final List<String> LISTENERS = List.of(
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
             "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolNotifications",
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
+            "de.tum.cit.aet.hephaestus.workflows.proxy.LlmPoolNotifications",
+            "de.tum.cit.aet.hephaestus.workflows.run.AgentRunNotifications",
             "de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService");
 
     /**

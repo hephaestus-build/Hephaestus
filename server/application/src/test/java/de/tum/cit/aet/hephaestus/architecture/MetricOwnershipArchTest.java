@@ -53,7 +53,7 @@ class MetricOwnershipArchTest {
 
     private static final Path PRODUCTION_SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
     private static final Set<String> FIXTURE_CATALOGS =
-            Set.of("de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics");
+            Set.of("de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics");
 
     @Test
     void shouldNameOnlyExistingClassesInFixtureCatalogs() {
@@ -207,7 +207,7 @@ class MetricOwnershipArchTest {
                 "import de.tum.cit.aet.hephaestus.platform.metrics.*;",
                 "class Fixture { String name = " + catalog + ".COUNT; }")) {
             assertThat(ownershipViolations(
-                            parse("package de.tum.cit.aet.hephaestus.agentruns; " + reference), Set.of(catalog)))
+                            parse("package de.tum.cit.aet.hephaestus.workflows; " + reference), Set.of(catalog)))
                     .hasSize(1);
             assertThat(ownershipViolations(
                             parse("package de.tum.cit.aet.hephaestus.platform.web; " + reference), Set.of(catalog)))

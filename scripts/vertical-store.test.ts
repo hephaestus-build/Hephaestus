@@ -232,17 +232,17 @@ const nativeFiles = new Map([
 
 void test("native ownership follows the module descriptor even without a baseline", () => {
 	const planned = plan(nativeFiles);
-	const projected = nativeSource.replace(nativeOwner, '"workspace_agent_binding", "agentruns"');
+	const projected = nativeSource.replace(nativeOwner, '"workspace_agent_binding", "workflows"');
 	assert.deepEqual(planned.names.blocked, []);
 	assert.ok(planned.names.edits.has(tableOwners));
 	assert.match(
 		[...(planned.names.edits.get(tableOwners)?.values() ?? [])].join("\n"),
-		/workspace_agent_binding.*agentruns/u,
+		/workspace_agent_binding.*workflows/u,
 	);
 	const result = new Map([
 		[
-			`${main}agentruns/package-info.java`,
-			(nativeFiles.get(agentDescriptor) ?? "").replace(".agent;", ".agentruns;"),
+			`${main}workflows/package-info.java`,
+			(nativeFiles.get(agentDescriptor) ?? "").replace(".agent;", ".workflows;"),
 		],
 		[tableOwners, projected],
 	]);
@@ -251,9 +251,9 @@ void test("native ownership follows the module descriptor even without a baselin
 	assert.deepEqual(plan(result).names.edits, new Map());
 	for (const mutant of [
 		nativeSource,
-		projected.replace("agentruns", "mentor"),
-		projected.replace('"other", "core"', '"other", "core", "extra", "agentruns"'),
-		projected.replace('unrelated = "agent"', 'unrelated = "agentruns"'),
+		projected.replace("workflows", "mentor"),
+		projected.replace('"other", "core"', '"other", "core", "extra", "workflows"'),
+		projected.replace('unrelated = "agent"', 'unrelated = "workflows"'),
 	]) {
 		planned.names.edits.set(tableOwners, new Map([[nativeSource, mutant]]));
 		assert.equal(prove(nativeFiles, new Map(result).set(tableOwners, mutant), planned).ok, false);
@@ -262,7 +262,7 @@ void test("native ownership follows the module descriptor even without a baselin
 
 void test("a native table needs a declared module and one literal owner", () => {
 	assert.throws(
-		() => projectStores(nativeFiles, plan(nativeFiles).paths, () => `package ${root}.agentruns;`),
+		() => projectStores(nativeFiles, plan(nativeFiles).paths, () => `package ${root}.workflows;`),
 		/Unresolved native table owner/u,
 	);
 	for (const mutant of [
@@ -310,6 +310,6 @@ void test("each native table follows the descriptor of its own module", () => {
 		plan(files).names.edits.get(tableOwners)?.get(source),
 		source
 			.replace('"other", "account"', '"other", "accounts"')
-			.replace(nativeOwner, '"workspace_agent_binding", "agentruns"'),
+			.replace(nativeOwner, '"workspace_agent_binding", "workflows"'),
 	);
 });

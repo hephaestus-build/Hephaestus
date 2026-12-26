@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProblemIdentityQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
+import de.tum.cit.aet.hephaestus.workflows.spi.HistoryCustody;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

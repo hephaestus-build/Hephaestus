@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;

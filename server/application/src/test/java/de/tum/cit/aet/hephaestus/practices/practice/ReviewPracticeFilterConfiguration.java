@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewDigests;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;

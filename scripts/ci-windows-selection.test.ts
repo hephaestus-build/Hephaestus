@@ -379,16 +379,16 @@ void test("a file that decides the isolation of a sandbox runs the lowest minor 
 		"deploy/platform/k3s-agent-sandbox.yaml",
 		"docker/agents/pi/Dockerfile",
 		"docker/postgres/Dockerfile",
-		`${java}/agentruns/gateway/SandboxGatewayConnector.java`,
-		`${java}/agentruns/gateway/SandboxGatewayPeerValve.java`,
-		`${java}/agentruns/gateway/SandboxGatewayProperties.java`,
-		`${java}/agentruns/sandbox/SandboxProperties.java`,
+		`${java}/workflows/gateway/SandboxGatewayConnector.java`,
+		`${java}/workflows/gateway/SandboxGatewayPeerValve.java`,
+		`${java}/workflows/gateway/SandboxGatewayProperties.java`,
+		`${java}/workflows/sandbox/SandboxProperties.java`,
 		`${java}/mentor/gateway/CompositionController.java`,
 		"server/application/src/main/resources/application.yml",
 		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
 		`${java}/accounts/auth/AuthProperties.java`,
-		`${java}/agentruns/AgentCapacityProperties.java`,
-		`${java}/agentruns/job/AgentProperties.java`,
+		`${java}/workflows/AgentCapacityProperties.java`,
+		`${java}/workflows/job/AgentProperties.java`,
 		`${java}/operations/release/ReleaseProperties.java`,
 		`${java}/platform/backup/BackupScheduleProperties.java`,
 		`${java}/platform/persistence/DatabaseVolumeProperties.java`,
@@ -453,7 +453,7 @@ void test("a file that decides the isolation of a sandbox runs the lowest minor 
 
 	// Only the latest k3s runs what these two packages do: the turn drills call the model through the
 	// proxy, and the release history drill reads the revisions of the rollouts.
-	for (const name of ["aimodels/proxy", "operations/release/kubernetes"]) {
+	for (const name of ["workflows/proxy", "operations/release/kubernetes"]) {
 		const members = files.filter((file) => file.startsWith(`${java}/${name}/`));
 		assert.ok(members.length > 0, name);
 		for (const file of members) {

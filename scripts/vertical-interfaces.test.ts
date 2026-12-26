@@ -41,8 +41,8 @@ package ${root}.agent;
 `,
 	],
 	[
-		`${main}agent/config/Consumer.java`,
-		`package ${root}.agent.config;
+		`${main}agent/handler/Consumer.java`,
+		`package ${root}.agent.handler;
 import ${root}.core.authority.spi.AccountGenerations;
 class Consumer { AccountGenerations directory; }
 `,
@@ -61,14 +61,14 @@ class Consumer { AccountGenerations directory; }
 	),
 ]);
 
-const agentruns = `${main}agentruns/package-info.java`;
+const workflows = `${main}workflows/package-info.java`;
 
 void test("a grant of a split interface leaves with its last consumer", () => {
 	const after = project(auth);
-	assert.ok(after.has(`${main}aimodels/config/Consumer.java`));
+	assert.ok(after.has(`${main}reviews/handler/Consumer.java`));
 	assert.equal(
-		after.get(agentruns),
-		`@ApplicationModule(allowedDependencies = {\n})\npackage ${root}.agentruns;\n`,
+		after.get(workflows),
+		`@ApplicationModule(allowedDependencies = {\n})\npackage ${root}.workflows;\n`,
 	);
 	assert.deepEqual(project(after), after);
 });
@@ -87,7 +87,7 @@ void test("type-level grants follow the last consumer of a split interface", () 
 		);
 	}
 	const after = project(before);
-	assert.doesNotMatch(after.get(agentruns) ?? "", /authority-spi/u);
+	assert.doesNotMatch(after.get(workflows) ?? "", /authority-spi/u);
 	assert.deepEqual(project(after), after);
 });
 
@@ -105,8 +105,8 @@ class Audit { AuthorityGenerations replay; }
 		]),
 	);
 	assert.equal(
-		after.get(agentruns),
-		`@ApplicationModule(allowedDependencies = {\n    "workspaces::authority-spi",\n})\npackage ${root}.agentruns;\n`,
+		after.get(workflows),
+		`@ApplicationModule(allowedDependencies = {\n    "workspaces::authority-spi",\n})\npackage ${root}.workflows;\n`,
 	);
 	assert.deepEqual(project(after), after);
 });
@@ -116,8 +116,8 @@ void test("a half without a consumer stays private", () => {
 		new Map([
 			...auth,
 			[
-				`${main}agent/config/Consumer.java`,
-				`package ${root}.agent.config;
+				`${main}agent/handler/Consumer.java`,
+				`package ${root}.agent.handler;
 import ${root}.core.authority.spi.AuthorityGenerations;
 class Consumer { AuthorityGenerations audit; }
 `,
@@ -132,7 +132,7 @@ class Consumer { AuthorityGenerations audit; }
 		after.get(`${main}workspaces/authority/spi/package-info.java`) ?? "",
 		/NamedInterface\("authority-spi"\)/u,
 	);
-	assert.doesNotMatch(after.get(agentruns) ?? "", /authority-spi/u);
+	assert.doesNotMatch(after.get(workflows) ?? "", /authority-spi/u);
 });
 
 const consumer = `${main}integration/core/package-info.java`;

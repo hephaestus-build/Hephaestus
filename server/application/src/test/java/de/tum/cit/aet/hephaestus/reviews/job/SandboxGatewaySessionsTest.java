@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager.InputArchive;
+import de.tum.cit.aet.hephaestus.workflows.gateway.WorkspaceBudgetExceededException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

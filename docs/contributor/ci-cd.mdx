@@ -1199,10 +1199,10 @@ Database tests, drills and browser suites have their own path conditions.
 Kubernetes qualification stays on same-repository pull requests, because it boots this run's own images. A draft does not select it.
 
 The `kubernetes` path filter selects the cluster legs for chart, platform, sandbox, gateway and agent-image changes.
-It also selects them for the model proxy (`aimodels/proxy`), because each turn of the drills calls the model through it.
+It also selects them for the model proxy (`workflows/proxy`), because each turn of the drills calls the model through it.
 It selects them for `operations/release/kubernetes` too, because the release history drill proves the revisions that this package reads.
 The filter also names the code that stops and erases a running conversation, because the removal drill proves that erasure.
-That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run in `agentruns/run` and the agent's `turn.ts`.
+That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run in `workflows/run` and the agent's `turn.ts`.
 
 The filter leaves out the content of the dashboards and the alert rules, because no cluster installs them. The tooling tests render the chart with both.
 

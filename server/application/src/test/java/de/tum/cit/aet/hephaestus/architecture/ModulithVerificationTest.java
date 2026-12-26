@@ -187,7 +187,7 @@ class ModulithVerificationTest {
     void shouldRefuseADependencyOfPracticesOnMentoring() {
         assertThat(layerViolations(Map.of("practices", List.of("platform", "mentor::spi"))))
                 .containsExactly("practices -> mentor::spi");
-        assertThat(layerViolations(Map.of("mentor", List.of("agentruns::spi", "reviews::spi"))))
+        assertThat(layerViolations(Map.of("mentor", List.of("workflows::spi", "reviews::spi"))))
                 .isEmpty();
     }
 
@@ -196,8 +196,8 @@ class ModulithVerificationTest {
         assertThat(layerViolations(
                         Map.of("mentor", List.of("platform", "operations::spi"), "operations", List.of("mentor::spi"))))
                 .containsExactly("operations -> mentor::spi");
-        assertThat(layerViolations(Map.of("mentor", List.of("aimodels::spi"), "aimodels", List.of("mentor::spi"))))
-                .containsExactly("aimodels -> mentor::spi");
+        assertThat(layerViolations(Map.of("mentor", List.of("workflows::spi"), "workflows", List.of("mentor::spi"))))
+                .containsExactly("workflows -> mentor::spi");
     }
 
     static ApplicationModules applicationModules() {

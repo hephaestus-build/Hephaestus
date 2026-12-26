@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;

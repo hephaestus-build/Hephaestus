@@ -6,10 +6,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
@@ -20,6 +16,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmModelCapabilitiesDTO;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmModelCapabilityProbe;
+import de.tum.cit.aet.hephaestus.workflows.catalog.ToolChoiceTestError;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

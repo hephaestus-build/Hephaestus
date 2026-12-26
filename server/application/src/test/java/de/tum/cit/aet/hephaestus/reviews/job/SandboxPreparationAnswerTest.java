@@ -11,18 +11,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationAdvices;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workflows.gateway.AgentRunController;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.SourceCarrierSandboxes;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;

@@ -10,7 +10,7 @@ Main has the module `mentor`, with the packages `feedback`, `conversation`, `pla
 
 - The Mentor owns every text that Hephaestus says to a person about their work. This is feedback after a review, or an answer to a question.
 - It knows on what each text rests, who may read it now, and when it must go.
-- Reviews decides if work follows a practice. Delivery decides how a text reaches GitHub or Slack. AI decides which model writes it.
+- Reviews decides if work follows a practice. Delivery decides how a text reaches GitHub or Slack. Workflows decides which model writes it.
 
 ## The five parts
 
@@ -29,7 +29,7 @@ The interfaces of Basis are at the right border. All other interfaces are at the
 | Event Handling | Conversation | Connections |
 | Data Erasure | Conversation, Basis | Connections |
 | Active Connections | Connections | Conversation |
-| Runs | AI | Feedback, Conversation |
+| Runs | Workflows | Feedback, Conversation |
 | Messages | Delivery | Feedback, Conversation |
 | Review Ended | Feedback | Reviews |
 | Results Changed | Basis | Reviews |
@@ -77,7 +77,7 @@ Two modules would need this rule twice.
 | Review Ended | A review ends, and Feedback decides what to say. | **Yes.** A request that started no review: **not built yet** ([#7531](https://github.com/hephaestus-build/Hephaestus/issues/7531)) |
 | Results Changed | An admin marks a result as wrong. Basis takes down each text that rests on it. | **Changes** ([#7540](https://github.com/hephaestus-build/Hephaestus/issues/7540), [#7541](https://github.com/hephaestus-build/Hephaestus/issues/7541)) |
 | Active Connections | Somebody allows Hephaestus to use their own work in Slack. This counts only for the Slack that is connected now. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
-| Runs | A question is stored and its answer is written. Before each paid call, AI asks if it may go on. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
+| Runs | A question is stored and its answer is written. Before each paid call, Workflows asks if it may go on. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
 | Messages | An answer goes to Slack. Just before it is written, Delivery asks if it may still go. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
 | Results | Somebody asks: "What were my last results?" Reviews holds these results until the answer is stored. | **Changes** ([#7534](https://github.com/hephaestus-build/Hephaestus/issues/7534), [#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |
 | Standings | Somebody asks: "How am I doing with tests?" Conversation gets a standing for each practice, never a score. | **Changes** ([#7562](https://github.com/hephaestus-build/Hephaestus/issues/7562)) |

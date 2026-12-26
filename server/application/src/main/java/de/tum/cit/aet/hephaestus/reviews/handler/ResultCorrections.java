@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
+import de.tum.cit.aet.hephaestus.workflows.runtime.ProvenanceDigest;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;

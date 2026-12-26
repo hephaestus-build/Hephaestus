@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.FeedbackWritingGuide;
+import de.tum.cit.aet.hephaestus.workflows.runtime.FeedbackWritingGuide;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 

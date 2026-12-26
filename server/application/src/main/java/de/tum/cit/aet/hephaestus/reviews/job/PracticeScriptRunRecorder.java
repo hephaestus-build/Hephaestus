@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
 
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
@@ -12,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptStopReason;
+import de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;

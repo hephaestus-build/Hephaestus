@@ -159,7 +159,7 @@ umlDiagram(showComponentKeyword = false) {
         width = 190
         height = 60
     }
-    b4 = component("AI") styles {
+    b4 = component("Workflows") styles {
         class += "b4Box"
     } layout {
         pos = apos(530, 480)

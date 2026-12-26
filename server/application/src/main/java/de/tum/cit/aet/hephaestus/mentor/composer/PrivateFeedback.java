@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.mentor.composer.Js.isRecord;
 import static de.tum.cit.aet.hephaestus.mentor.composer.Js.listOf;
 import static de.tum.cit.aet.hephaestus.mentor.composer.Js.string;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;

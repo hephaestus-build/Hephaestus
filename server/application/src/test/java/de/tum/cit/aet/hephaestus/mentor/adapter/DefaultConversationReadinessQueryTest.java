@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.workflows.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;

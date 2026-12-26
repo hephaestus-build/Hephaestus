@@ -1,12 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.proxy;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
-import de.tum.cit.aet.hephaestus.agentruns.proxy.GatewayCaller;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
-import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
@@ -25,6 +18,13 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
+import de.tum.cit.aet.hephaestus.workflows.context.AttemptFolderBusyException;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.workflows.proxy.GatewayCaller;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.ReadsContext;
+import de.tum.cit.aet.hephaestus.workflows.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import io.swagger.v3.oas.annotations.media.Content;

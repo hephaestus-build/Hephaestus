@@ -9,33 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentConcurrentWriteAdvice;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentGatewayErrorFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayTestConfiguration;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
-import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
-import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
@@ -59,6 +32,33 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workflows.attempt.AttemptKeyFixtures;
+import de.tum.cit.aet.hephaestus.workflows.attempt.AttemptSigningKey;
+import de.tum.cit.aet.hephaestus.workflows.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.workflows.attempt.AttemptTokenVerifier;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.workflows.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.workflows.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.workflows.gateway.AgentConcurrentWriteAdvice;
+import de.tum.cit.aet.hephaestus.workflows.gateway.AgentGatewayErrorFixtures;
+import de.tum.cit.aet.hephaestus.workflows.gateway.AgentRunController;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxGatewayConnector;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxGatewayTestConfiguration;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRunArgumentResolver;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.workflows.proxy.ProxyAccounting;
+import de.tum.cit.aet.hephaestus.workflows.proxy.SandboxModelProxy;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunLease;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelAdmission;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -398,7 +398,7 @@ class ReviewCompositionGatewayReplicasIntegrationTest extends BaseIntegrationTes
             throws Exception {
         var application = new SpringApplication(
                 GatewayApplication.class,
-                Class.forName("de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxySecurityConfig"));
+                Class.forName("de.tum.cit.aet.hephaestus.workflows.proxy.LlmProxySecurityConfig"));
         application.addInitializers(context -> {
             var factory = context.getBeanFactory();
             factory.registerSingleton(

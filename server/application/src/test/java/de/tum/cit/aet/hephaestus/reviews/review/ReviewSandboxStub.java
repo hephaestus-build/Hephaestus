@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.SandboxClaims;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

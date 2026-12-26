@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerStreamAnswer;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmCredentials;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.workflows.proxy.ComposerStreamAnswer;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;

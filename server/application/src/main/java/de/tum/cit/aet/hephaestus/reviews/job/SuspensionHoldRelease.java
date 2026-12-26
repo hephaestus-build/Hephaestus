@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;

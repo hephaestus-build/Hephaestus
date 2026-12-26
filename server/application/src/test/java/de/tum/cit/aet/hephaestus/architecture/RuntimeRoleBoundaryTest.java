@@ -49,20 +49,20 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // not load accounts.auth, so an admin controller mapped there is a route with no authentication layer under
             // it.
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionAdminController",
+                    "de.tum.cit.aet.hephaestus.workflows.catalog.LlmConnectionAdminController",
                     RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.workflows.catalog.LlmConnectionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelService", RuntimeRole.SERVER_PROPERTY),
+                    "de.tum.cit.aet.hephaestus.workflows.catalog.LlmModelAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.workflows.catalog.LlmModelService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsController",
+                    "de.tum.cit.aet.hephaestus.workflows.catalog.InstanceLlmSettingsController",
                     RuntimeRole.SERVER_PROPERTY),
             // NOT listed: InstanceLlmSettingsService. It is deliberately ungated — the workspace-scoped
             // read of the instance policy goes through it too, and the gate belongs on the admin surface.
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.workflows.usage.LlmUsageAdminController", RuntimeRole.SERVER_PROPERTY),
             // This fetcher is the only egress the display-currency feature has.
-            Map.entry("de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.workflows.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,
             // the redelivery sweep and the admin verification surface all boot with it.
             Map.entry(
@@ -121,7 +121,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             // ServerSchedulingConfig silences the @Scheduled tick off-server, but an ungated BEAN still
             // registers its gauges — permanent zeros in agent.run.* / conversation.in_flight.* from pods that
             // never sample. Gate the bean, not just the tick.
-            Map.entry("de.tum.cit.aet.hephaestus.agentruns.run.AgentRunSampler", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.workflows.run.AgentRunSampler", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
@@ -244,19 +244,19 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * only on a server with agent jobs on.
      */
     private static final List<String> EXPECTED_AGENT_RUNTIME = List.of(
-            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatchConfiguration",
-            "de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxConfiguration",
-            "de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxRuntimeConfiguration",
+            "de.tum.cit.aet.hephaestus.workflows.gateway.SandboxDispatchConfiguration",
+            "de.tum.cit.aet.hephaestus.workflows.sandbox.kubernetes.KubernetesSandboxConfiguration",
+            "de.tum.cit.aet.hephaestus.workflows.sandbox.SandboxRuntimeConfiguration",
             "de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnConfiguration",
             "de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnSandboxRunKind",
             "de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController",
             "de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController",
             "de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContexts",
-            "de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenConfiguration",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxySecurityConfig",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting",
-            "de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallLedger");
+            "de.tum.cit.aet.hephaestus.workflows.attempt.AttemptTokenConfiguration",
+            "de.tum.cit.aet.hephaestus.workflows.proxy.LlmProxyController",
+            "de.tum.cit.aet.hephaestus.workflows.proxy.LlmProxySecurityConfig",
+            "de.tum.cit.aet.hephaestus.workflows.proxy.ProxyAccounting",
+            "de.tum.cit.aet.hephaestus.workflows.proxy.ProxyCallLedger");
 
     @Test
     void expectedAgentRuntimeGatesArePresent() {

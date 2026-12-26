@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.EndedRunInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.workflows.spi.EndedRunInputs;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

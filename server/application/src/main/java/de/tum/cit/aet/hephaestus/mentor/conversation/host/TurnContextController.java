@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRoute;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.workflows.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;

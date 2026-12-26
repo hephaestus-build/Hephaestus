@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
-import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
+import de.tum.cit.aet.hephaestus.workflows.run.personal.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.workflows.run.personal.PersonalModelAdmission;
 import java.time.Instant;
 
 /**

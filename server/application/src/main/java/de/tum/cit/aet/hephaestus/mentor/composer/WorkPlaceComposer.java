@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

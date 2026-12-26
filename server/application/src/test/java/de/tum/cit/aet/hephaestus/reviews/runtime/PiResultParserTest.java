@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workflows.runtime.AgentResult;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.spi.SandboxResult;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;

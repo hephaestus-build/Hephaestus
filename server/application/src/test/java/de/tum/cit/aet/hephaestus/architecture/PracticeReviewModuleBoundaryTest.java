@@ -12,9 +12,9 @@ import static de.tum.cit.aet.hephaestus.architecture.HephaestusArchitectureTest.
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
-import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptCredential;
-import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalRoute;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.workflows.run.personal.PersonalAttemptCredential;
+import de.tum.cit.aet.hephaestus.workflows.run.personal.PersonalRoute;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -24,7 +24,7 @@ class PracticeReviewModuleBoundaryTest {
     private static final DescribedPredicate<JavaClass> AGENT_INTERNALS = resideInAnyPackage(AGENT_CODE)
             .or(resideInAnyPackage(BASE_PACKAGE + ".reviews.[composer|context|handler|job|practice|proxy|runtime].."))
             .and(not(resideInAnyPackage(
-                    BASE_PACKAGE + ".agentruns.spi..", BASE_PACKAGE + ".mentor.conversation.spi..")));
+                    BASE_PACKAGE + ".workflows.spi..", BASE_PACKAGE + ".mentor.conversation.spi..")));
 
     @Test
     void shouldKeepDomainAndProviderTypesOutOfCoreProducts() {
@@ -44,7 +44,7 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepSharedReviewPortsFreeOfPersistenceAndOrchestration() {
         noClasses()
                 .that()
-                .resideInAPackage(BASE_PACKAGE + ".[agentruns|delivery|mentor|practices|reviews|workspaces].spi..")
+                .resideInAPackage(BASE_PACKAGE + ".[workflows|delivery|mentor|practices|reviews|workspaces].spi..")
                 .and()
                 .haveSimpleNameNotEndingWith("package-info")
                 .and()

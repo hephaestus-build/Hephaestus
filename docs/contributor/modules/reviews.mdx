@@ -10,7 +10,7 @@ Main has the module `reviews`. Its packages `review` and `result` have the names
 
 - Reviews finds out what the work of a team shows about its practices, with evidence.
 - It decides when a review starts, which answer of the model is accepted, and if a result is still true.
-- The Mentor decides what a person hears about it. Work keeps what the work said at that moment. AI decides how a model is called.
+- The Mentor decides what a person hears about it. Work keeps what the work said at that moment. Workflows decides how a model is called.
 
 ## The four parts
 
@@ -35,7 +35,7 @@ The two border interfaces of Check are at the right: this is what a check needs 
 | Results Changed | Mentor | Result |
 | Feedback Of Results | Mentor | Review, Result |
 | Evidence | Work | Result, Check |
-| Runs | AI | Check |
+| Runs | Workflows | Check |
 | Checks | Check | Review |
 | Result Store | Result | Review |
 | Successors | Review | Result |
@@ -70,7 +70,7 @@ The two border interfaces of Check are at the right: this is what a check needs 
 | Results Changed | An admin marks a result as wrong. The Mentor hears it in the same transaction. | **Changes** ([#7541](https://github.com/hephaestus-build/Hephaestus/issues/7541)) |
 | Feedback Of Results | The page of a review shows its results with the texts about them. | **Yes** |
 | Evidence | Check reads the pull request as it was at one commit. Two weeks later Result still shows line 12 of it. | **Changes** ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)) |
-| Runs | Check starts a run. AI asks before each paid call if it may go on. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
+| Runs | Check starts a run. Workflows asks before each paid call if it may go on. | **Changes** ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558), [#7559](https://github.com/hephaestus-build/Hephaestus/issues/7559)) |
 | Checks | Review hands over eight questions and one version. It gets eight answers back, each accepted or refused with a reason. | **Changes** ([#7530](https://github.com/hephaestus-build/Hephaestus/issues/7530)) |
 | Result Store | A new review ends, and its results replace the old ones in one transaction. | **Yes** |
 | Successors | A practice got a new question while its text waited. Review plans one new check, once. | **Not built yet** ([#7535](https://github.com/hephaestus-build/Hephaestus/issues/7535)) |
@@ -102,7 +102,7 @@ A trial goes the same way as a review up to the accepted answer. It stores no re
 ## What still changes
 
 - Trials are in the module `calibration`. They go to Review ([#7532](https://github.com/hephaestus-build/Hephaestus/issues/7532)).
-- Reviews keeps the version of the work and the state of each run. The first goes to Work ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)), the second to AI ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558)).
+- Reviews keeps the version of the work and the state of each run. The first goes to Work ([#7561](https://github.com/hephaestus-build/Hephaestus/issues/7561)), the second to Workflows ([#7558](https://github.com/hephaestus-build/Hephaestus/issues/7558)).
 - Reviews has classes about feedback. They go to the Mentor ([#4939](https://github.com/hephaestus-build/Hephaestus/issues/4939)).
 
 ## Next steps

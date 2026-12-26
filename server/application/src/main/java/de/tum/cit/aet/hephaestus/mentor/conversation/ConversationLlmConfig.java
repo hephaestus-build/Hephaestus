@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.workflows.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.workflows.config.ModelAssignmentLimits;
+import de.tum.cit.aet.hephaestus.workflows.run.model.AdmittedRunModel;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.workflows.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.workflows.usage.UsageFundingSource;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 

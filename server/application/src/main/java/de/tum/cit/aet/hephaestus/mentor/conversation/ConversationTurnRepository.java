@@ -32,7 +32,7 @@ public interface ConversationTurnRepository extends JpaRepository<ConversationTu
      */
     String HELD_RUN = """
             (EXISTS (SELECT 1 FROM AgentRun held WHERE held.id = t.runId
-                       AND held.state = de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState.LEASED))
+                       AND held.state = de.tum.cit.aet.hephaestus.workflows.run.AgentRunState.LEASED))
             """;
 
     interface TurnStatus {

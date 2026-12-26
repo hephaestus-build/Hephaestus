@@ -62,7 +62,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
                     .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agentruns.sandbox.kubernetes..")
+                    .resideInAPackage("..workflows.sandbox.kubernetes..")
                     .because("Handlers prepare context but never interact with Kubernetes directly")
                     .check(classes);
         }
@@ -74,7 +74,7 @@ class HandlerArchitectureTest extends HephaestusArchitectureTest {
                     .resideInAnyPackage("..reviews.handler..", "..mentor.handler..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agentruns.practice..")
+                    .resideInAPackage("..workflows.practice..")
                     .because("Handlers and the practice agent are independent modules — the executor bridges them")
                     .check(classes);
         }

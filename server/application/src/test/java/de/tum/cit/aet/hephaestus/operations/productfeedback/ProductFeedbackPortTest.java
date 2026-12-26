@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackNotificationQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workflows.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.workflows.proxy.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.workflows.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

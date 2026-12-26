@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
-import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContexts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
+import de.tum.cit.aet.hephaestus.workflows.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.workflows.usage.LlmPriceJson;
+import de.tum.cit.aet.hephaestus.workflows.usage.LlmPriceSnapshot;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -22,7 +22,7 @@ class RunPriceOpacityArchTest extends HephaestusArchitectureTest {
     void shouldKeepTheFrozenPriceOpaqueToRunsAndTurns() {
         noClasses()
                 .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.agentruns.run.model..")
+                .resideInAPackage("de.tum.cit.aet.hephaestus.workflows.run.model..")
                 .or()
                 .belongToAnyOf(
                         ConversationAdmission.class,

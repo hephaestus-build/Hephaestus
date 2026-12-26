@@ -48,7 +48,7 @@ class WorkPlaceDecisionArchitectureTest extends HephaestusArchitectureTest {
     /** The seal, result admission and the review job's lifecycle. */
     private static final DescribedPredicate<JavaClass> SEAL_OR_ADMISSION = resideInAnyPackage(
             BASE_PACKAGE + ".[mentor|reviews].handler..",
-            BASE_PACKAGE + ".[agentruns|mentor|reviews].job..",
+            BASE_PACKAGE + ".[workflows|mentor|reviews].job..",
             BASE_PACKAGE + ".reviews.review.admission..");
 
     @Test

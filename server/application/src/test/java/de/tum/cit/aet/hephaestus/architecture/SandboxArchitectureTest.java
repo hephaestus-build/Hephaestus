@@ -29,7 +29,7 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
         void spiShouldNotDependOnSpring() {
             noClasses()
                     .that()
-                    .resideInAPackage("..agentruns.sandbox.spi..")
+                    .resideInAPackage("..workflows.sandbox.spi..")
                     .should()
                     // The package declaration names the module interface that the types belong to.
                     .dependOnClassesThat(
@@ -47,7 +47,7 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
             noClasses()
                     .that()
                     .resideOutsideOfPackages(
-                            "..agentruns.sandbox.kubernetes..",
+                            "..workflows.sandbox.kubernetes..",
                             "..platform.backup.kubernetes..",
                             "..operations.release.kubernetes..")
                     .should()
@@ -74,10 +74,10 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
         void kubernetesImplNotImportedOutside() {
             noClasses()
                     .that()
-                    .resideOutsideOfPackage("..agentruns.sandbox..")
+                    .resideOutsideOfPackage("..workflows.sandbox..")
                     .should()
                     .dependOnClassesThat()
-                    .resideInAPackage("..agentruns.sandbox.kubernetes..")
+                    .resideInAPackage("..workflows.sandbox.kubernetes..")
                     .because("Only the SPI should be used outside the sandbox package")
                     .check(classes);
         }

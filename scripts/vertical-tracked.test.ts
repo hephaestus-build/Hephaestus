@@ -125,7 +125,7 @@ void test("coverage floors follow every production package, fail on empty covera
 	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
 	const edits = [...(move.names.edits.get(gradle)?.values() ?? [])].join("\n");
-	assert.match(edits, /agentruns\.context/u);
+	assert.match(edits, /workflows\.context/u);
 	assert.match(edits, /reviews\.context\.providers/u);
 	const build = files.get(gradle) ?? "";
 	for (const floor of ['"agent.context" to 0.7', '"agent.*" to "0.7"', 'CONTEXT to "0.7"']) {
@@ -187,7 +187,7 @@ void test("Windows source paths use the same keys as the Git snapshot", () => {
 	const move = plan(new Map([[file, ""]]));
 	assert.equal(
 		move.paths.get(`${main}agent/gateway/AgentGatewayErrors.java`),
-		`${main}agentruns/gateway/AgentGatewayErrors.java`,
+		`${main}workflows/gateway/AgentGatewayErrors.java`,
 	);
 });
 
@@ -195,7 +195,7 @@ void test("both CI filters still qualify every sandbox and gateway source after 
 	const workflow = ".github/workflows/cicd.yml";
 	let body = readFileSync(workflow, "utf8");
 	const files = new Map([[workflow, body]]);
-	const sources = globSync(`${main}{agent,agentruns}/{sandbox,gateway}/**/*.java`).map(
+	const sources = globSync(`${main}{agent,workflows}/{sandbox,gateway}/**/*.java`).map(
 		repositoryPath,
 	);
 	for (const file of sources) {
@@ -276,9 +276,9 @@ void test("relative globs in unknown files or with incoming matches stop the mov
 		files.set(workflow, `  - "${glob}"`);
 		assert.equal(
 			plan(files).names.edits.get(workflow)?.get(glob),
-			glob.replace("agent/", "agentruns/"),
+			glob.replace("agent/", "workflows/"),
 		);
-		files.set(`${main}agentruns/sandbox/Other.java`, "");
+		files.set(`${main}workflows/sandbox/Other.java`, "");
 		assert.match(plan(files).names.blocked.join("\n"), /unresolved source path/u);
 	}
 });
@@ -295,7 +295,7 @@ void test("a scoped relative glob excludes test-only branches and refuses ambigu
 	]);
 	const move = plan(files);
 	assert.deepEqual(move.names.blocked, []);
-	assert.equal(move.names.edits.get(workflow)?.get(glob), `${scope}agentruns/job/**`);
+	assert.equal(move.names.edits.get(workflow)?.get(glob), `${scope}workflows/job/**`);
 	files.set(workflow, `  - '${scope}{agent,other}/job/**'`);
 	assert.match(plan(files).names.blocked.join("\n"), /unresolved source path/u);
 });
@@ -322,7 +322,7 @@ void test("CI workflow filters, the criteria selector and relative JaCoCo floors
 	);
 	assert.equal(
 		move.names.edits.get(gradle)?.get(criteria),
-		criteria.replace(".agent.", ".agentruns."),
+		criteria.replace(".agent.", ".workflows."),
 	);
 	assert.equal(
 		move.names.edits.get(gradle)?.get('"agent.handler" to "0.73"'),
@@ -334,7 +334,7 @@ void test("a relative filter without a literal moved root cannot gain or lose so
 	const workflow = ".github/workflows/qualify.yml";
 	const files = new Map([
 		[`${main}agent/sandbox/Example.java`, ""],
-		[`${main}agentruns/sandbox/Other.java`, ""],
+		[`${main}workflows/sandbox/Other.java`, ""],
 		[`${main}productfeedback/Feedback.java`, ""],
 	]);
 	for (const suffix of [
@@ -342,7 +342,7 @@ void test("a relative filter without a literal moved root cannot gain or lose so
 		["agen?", "sandbox", "Example.java"].join("/"),
 		["age*t", "sandbox", "**"].join("/"),
 		["agen[t]", "sandbox", "**"].join("/"),
-		["agentruns", "**"].join("/"),
+		["workflows", "**"].join("/"),
 		["operations", "**"].join("/"),
 	]) {
 		for (const prefix of ["", "**/", "src/main/java/**/", "server/**/", "src/**/java/**/"]) {
@@ -357,7 +357,7 @@ void test("a relative filter without a literal moved root cannot gain or lose so
 	}
 	files.set("scripts/sql.test.ts", String.raw`/* nested */\n*/`);
 	files.set(`${main}notification/Notice.java`, "");
-	files.set(workflow, `  - '${["**", "agen*", "sandbox", "**"].join("/")}'`);
+	files.set(workflow, `  - '${["**", "*", "sandbox", "**"].join("/")}'`);
 	assert.deepEqual(plan(files).names.blocked, []);
 });
 

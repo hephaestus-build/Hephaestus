@@ -12,11 +12,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.PreparedJobInputsFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
@@ -38,6 +33,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.workflows.context.PreparedJobInputsFixtures;
+import de.tum.cit.aet.hephaestus.workflows.gateway.WorkspaceBudgetExceededException;
+import de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.workflows.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.ByteArrayOutputStream;

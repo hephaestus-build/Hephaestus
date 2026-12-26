@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.mentor.composer.CompositionEvalCases.JSO
 import static de.tum.cit.aet.hephaestus.mentor.composer.CompositionEvalCases.MAPPER;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -2,18 +2,18 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.run.StaleRunException;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxes;
 import java.io.Serial;
 import java.time.Instant;
 import java.util.Locale;
@@ -121,7 +121,7 @@ public class ConversationTurns {
 
     /**
      * Reads for the run's attempt without holding the sandbox, turn or run row while the read runs, as {@code GET
-     * …/context} requires ({@link de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind#context}). A context build can
+     * …/context} requires ({@link de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRunKind#context}). A context build can
      * take longer than the run's lease, and the renewal and the reaper lock the run's row. The fences and the lease are
      * checked in a short transaction before the read and again after it. The read runs outside any transaction, so each
      * part opens its own and holds its locks only as long as that part reads. An erasure of what the workspace's turns

@@ -115,7 +115,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     private static final DescribedPredicate<JavaClass> PRIVATE_OR_WRITING = resideInAnyPackage(
                     BASE_PACKAGE + ".mentor.conversation..",
-                    BASE_PACKAGE + ".agentruns.conversation..",
+                    BASE_PACKAGE + ".workflows.conversation..",
                     BASE_PACKAGE + ".accounts",
                     BASE_PACKAGE + ".delivery.notification..",
                     BASE_PACKAGE + ".mentor.memory..",
@@ -123,7 +123,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".reviews.profile..",
                     BASE_PACKAGE + ".reviews.review.admission..",
                     BASE_PACKAGE + ".mentor.weeklydigest..",
-                    BASE_PACKAGE + ".[agentruns|mentor|reviews].job..",
+                    BASE_PACKAGE + ".[workflows|mentor|reviews].job..",
                     BASE_PACKAGE + ".delivery.action..")
             .or(resideInAnyPackage(INTEGRATION_CODE))
             .or(resideInAnyPackage(BASE_PACKAGE + ".mentor.feedback..")

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadStopReason;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptStopReason;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunStopReason;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;

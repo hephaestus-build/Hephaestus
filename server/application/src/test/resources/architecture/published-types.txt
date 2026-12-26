@@ -130,7 +130,7 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a p
 
 # The stored form of a JSON column. A caller that uses it fixes the format of the rows. Publish a record with the answer.
 de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp is a stored JSON type
-de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure is a stored JSON type
+de.tum.cit.aet.hephaestus.workflows.usage.ModelCallFailure is a stored JSON type
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks is a stored JSON type
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput is a stored JSON type
 de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod is a stored JSON type
@@ -138,9 +138,9 @@ de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns is a stored 
 
 # An HTTP endpoint that no other module calls. Move it to a subpackage without @NamedInterface.
 de.tum.cit.aet.hephaestus.accounts.AccountController is a controller
-de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController is a controller
-de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController is a controller
-de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController is a controller
+de.tum.cit.aet.hephaestus.workflows.gateway.AgentNextController is a controller
+de.tum.cit.aet.hephaestus.workflows.gateway.AgentRunController is a controller
+de.tum.cit.aet.hephaestus.workflows.proxy.LlmProxyController is a controller
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamDiscussionController is a controller
 de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController is a controller
 de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController is a controller
@@ -175,20 +175,20 @@ de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope is a Spring bean
-de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties is a Spring bean
-de.tum.cit.aet.hephaestus.agentruns.LlmProperties is a Spring bean
-de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies is a Spring bean
-de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority is a Spring bean
-de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns is a Spring bean
-de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory is a Spring bean
-de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations is a Spring bean
-de.tum.cit.aet.hephaestus.aimodels.proxy.ConversationCallProperties is a Spring bean
-de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits is a Spring bean
-de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools is a Spring bean
-de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway is a Spring bean
-de.tum.cit.aet.hephaestus.aimodels.proxy.ModelEgressConfig is a Spring bean
-de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting is a Spring bean
-de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.AgentCapacityProperties is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.LlmProperties is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.context.HistoryCopies is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.run.AgentRunAuthority is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.run.AgentRuns is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.runtime.PiRuntimeFactory is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.sandbox.claim.ConversationSandboxRevocations is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.proxy.ConversationCallProperties is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.proxy.LlmCallPermits is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.proxy.LlmCallPools is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.proxy.LlmModelProbeGateway is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.proxy.ModelEgressConfig is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.proxy.ProxyAccounting is a Spring bean
+de.tum.cit.aet.hephaestus.workflows.proxy.ProxyCallsInFlight is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.AgentActions is a Spring bean
@@ -342,32 +342,32 @@ de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore is a class
 de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore is a class
 de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct is a class
 de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore is a class
-de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer is a class
-de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier is a class
-de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits is a class
-de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints is a class
-de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems is a class
-de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector is a class
-de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver is a class
-de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry is a class
-de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry$Running is a class
-de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile is a class
-de.tum.cit.aet.hephaestus.agentruns.proxy.GatewayCaller is a class
-de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript$Replay is a class
-de.tum.cit.aet.hephaestus.agentruns.runtime.FeedbackWritingGuide is a class
-de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest is a class
-de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout is a class
-de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive is a class
-de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxEnvBlocklist is a class
-de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxGitHardening is a class
-de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes is a class
-de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber is a class
-de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerStreamAnswer is a class
-de.tum.cit.aet.hephaestus.aimodels.proxy.JobTokenAuthenticationFilter is a class
-de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits$Permit is a class
-de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils is a class
-de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxGatewayRateLimitFilter is a class
-de.tum.cit.aet.hephaestus.aimodels.proxy.UpstreamHeaders is a class
+de.tum.cit.aet.hephaestus.workflows.attempt.AttemptTokenIssuer is a class
+de.tum.cit.aet.hephaestus.workflows.attempt.AttemptTokenVerifier is a class
+de.tum.cit.aet.hephaestus.workflows.config.ModelAssignmentLimits is a class
+de.tum.cit.aet.hephaestus.workflows.context.CapturedSourceFingerprints is a class
+de.tum.cit.aet.hephaestus.workflows.gateway.AgentProblems is a class
+de.tum.cit.aet.hephaestus.workflows.gateway.SandboxGatewayConnector is a class
+de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRunArgumentResolver is a class
+de.tum.cit.aet.hephaestus.workflows.metrics.ReviewStageTelemetry is a class
+de.tum.cit.aet.hephaestus.workflows.metrics.ReviewStageTelemetry$Running is a class
+de.tum.cit.aet.hephaestus.workflows.practice.PracticeRunnerProfile is a class
+de.tum.cit.aet.hephaestus.workflows.proxy.GatewayCaller is a class
+de.tum.cit.aet.hephaestus.workflows.run.call.CallTranscript$Replay is a class
+de.tum.cit.aet.hephaestus.workflows.runtime.FeedbackWritingGuide is a class
+de.tum.cit.aet.hephaestus.workflows.runtime.ProvenanceDigest is a class
+de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout is a class
+de.tum.cit.aet.hephaestus.workflows.runtime.SandboxOutputArchive is a class
+de.tum.cit.aet.hephaestus.workflows.sandbox.SandboxEnvBlocklist is a class
+de.tum.cit.aet.hephaestus.workflows.sandbox.SandboxGitHardening is a class
+de.tum.cit.aet.hephaestus.workflows.sandbox.claim.AgentSandboxes is a class
+de.tum.cit.aet.hephaestus.workflows.spi.ReviewAttemptNumber is a class
+de.tum.cit.aet.hephaestus.workflows.proxy.ComposerStreamAnswer is a class
+de.tum.cit.aet.hephaestus.workflows.proxy.JobTokenAuthenticationFilter is a class
+de.tum.cit.aet.hephaestus.workflows.proxy.LlmCallPermits$Permit is a class
+de.tum.cit.aet.hephaestus.workflows.proxy.ProxyStreamingUtils is a class
+de.tum.cit.aet.hephaestus.workflows.proxy.SandboxGatewayRateLimitFilter is a class
+de.tum.cit.aet.hephaestus.workflows.proxy.UpstreamHeaders is a class
 de.tum.cit.aet.hephaestus.delivery.action.ActionVariants is a class
 de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys is a class
 de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline is a class

@@ -5,11 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRunnerProfile;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmProbeTarget;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceConnectionTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
@@ -18,6 +13,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmProbeTarget;
+import de.tum.cit.aet.hephaestus.workflows.practice.PracticeRunnerProfile;
+import de.tum.cit.aet.hephaestus.workflows.runtime.PiRunnerProfile;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.spi.ResourceLimits;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import java.lang.reflect.RecordComponent;
 import java.net.URI;

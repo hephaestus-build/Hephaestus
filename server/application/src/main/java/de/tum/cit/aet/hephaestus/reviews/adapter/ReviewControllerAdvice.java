@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
+import de.tum.cit.aet.hephaestus.workflows.gateway.AgentProblems;
+import de.tum.cit.aet.hephaestus.workflows.gateway.SandboxRoute;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ProblemDetail;

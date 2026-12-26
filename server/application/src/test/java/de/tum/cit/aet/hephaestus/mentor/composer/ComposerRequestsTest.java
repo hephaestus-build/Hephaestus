@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.ComposerStreamAnswer;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.workflows.proxy.ComposerStreamAnswer;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import org.junit.jupiter.api.Tag;

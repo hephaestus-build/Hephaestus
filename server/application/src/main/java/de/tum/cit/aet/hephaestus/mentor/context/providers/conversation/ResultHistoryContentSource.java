@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
-import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
@@ -10,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.workflows.context.HistoryCopies;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;

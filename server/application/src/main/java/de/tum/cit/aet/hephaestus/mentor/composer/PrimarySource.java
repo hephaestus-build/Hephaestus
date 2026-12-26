@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.composer.Js.isRecord;
 import static de.tum.cit.aet.hephaestus.mentor.composer.Js.listOf;
 import static de.tum.cit.aet.hephaestus.mentor.composer.Js.string;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.workflows.runtime.ProvenanceDigest;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;

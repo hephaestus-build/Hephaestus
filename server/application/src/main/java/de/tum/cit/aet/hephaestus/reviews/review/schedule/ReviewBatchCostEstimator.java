@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCosts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ReviewCosts;
 import java.math.BigDecimal;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;

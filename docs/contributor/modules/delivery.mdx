@@ -24,7 +24,7 @@ The two border interfaces of the Tool Writer are at the right, where a message l
 | Provider Write Guard | Sending Guard | Connections |
 | Messages | Outbox | Mentor, Work, Instance, Notices |
 | Active Connections | Connections | Outbox |
-| Notices | Notices | AI, Work, Instance |
+| Notices | Notices | Workflows, Work, Instance |
 | Connection Events | Connections | Notices |
 | Account Events | Accounts | Notices |
 | Workspace Events | Workspaces | Notices |
@@ -57,7 +57,7 @@ The Tool Writer is the other half of the Tool Reader in [Work](./work.mdx): Work
 | Provider Write Guard | A copy of production starts from a backup. Connections asks before each write leaves. | **Yes** |
 | Messages | The Mentor wants one comment under a pull request. Just before the text is written, the Outbox asks the Mentor if it may still go. | **Changes** ([#7504](https://github.com/hephaestus-build/Hephaestus/issues/7504), [#7557](https://github.com/hephaestus-build/Hephaestus/issues/7557)) |
 | Active Connections | GitHub refuses our credential. The comment waits and does not fail. | **Changes** ([#7499](https://github.com/hephaestus-build/Hephaestus/issues/7499)) |
-| Notices | The budget for AI is used up. AI opens one notice for the admins, and closes it when there is a new budget. | **Not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)). Emails for single cases exist |
+| Notices | The budget for AI is used up. Workflows opens one notice for the admins, and closes it when there is a new budget. | **Not built yet** ([#7505](https://github.com/hephaestus-build/Hephaestus/issues/7505)). Emails for single cases exist |
 | Connection Events | GitHub refuses our credential, and the admins hear it once. | **Yes** |
 | Account Events | Somebody adds a new sign-in method to an account. Its owner gets an email that no setting can turn off. | **Yes** |
 | Workspace Events | Ada becomes an admin of a workspace and gets an email about it. | **Yes**, as an event of Accounts |

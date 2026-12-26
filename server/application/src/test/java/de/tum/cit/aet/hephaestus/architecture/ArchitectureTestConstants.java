@@ -73,7 +73,7 @@ public final class ArchitectureTestConstants {
     /** The ports that a provider adapter implements or calls. Each owner publishes its own. */
     static final String[] PROVIDER_PORTS = {
         BASE_PACKAGE + ".accounts.identity.spi..",
-        BASE_PACKAGE + ".agentruns.spi..",
+        BASE_PACKAGE + ".workflows.spi..",
         BASE_PACKAGE + ".connections.connection",
         BASE_PACKAGE + ".connections.inbox",
         BASE_PACKAGE + ".connections.provider",
@@ -96,8 +96,7 @@ public final class ArchitectureTestConstants {
      * compose and handle for it. Reviews keeps this code beside its other folders.
      */
     static final String[] AGENT_CODE = {
-        BASE_PACKAGE + ".agentruns..",
-        BASE_PACKAGE + ".aimodels..",
+        BASE_PACKAGE + ".workflows..",
         BASE_PACKAGE + ".mentor.adapter..",
         BASE_PACKAGE + ".mentor.composer..",
         BASE_PACKAGE + ".mentor.context..",
@@ -112,7 +111,7 @@ public final class ArchitectureTestConstants {
 
     /** Activity can read workspace membership and repository scope, but never a workspace's practice settings. */
     static final DescribedPredicate<JavaClass> PRACTICE_CODE = resideInAnyPackage(
-                    BASE_PACKAGE + ".agentruns.spi..",
+                    BASE_PACKAGE + ".workflows.spi..",
                     BASE_PACKAGE + ".calibration..",
                     BASE_PACKAGE + ".delivery.review..",
                     BASE_PACKAGE + ".delivery.spi..",

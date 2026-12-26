@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Named;
 import de.tum.cit.aet.hephaestus.architecture.TableUses.Schema;
+import de.tum.cit.aet.hephaestus.workflows.adapter.AgentPersonDataCatalog;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;

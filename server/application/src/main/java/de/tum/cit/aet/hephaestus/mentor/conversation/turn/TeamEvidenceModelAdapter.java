@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamEvidenceModel;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelUse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.sandbox;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.workflows.runtime.PiRuntimeFactory;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;

@@ -1,5 +1,4 @@
 # debt: shrink-only
-AI agent_run database-writes x1
 Instance ResearchDatasetSource x1
 Instance ResearchRows x1
 Instance ResearchWindow x1
@@ -24,3 +23,4 @@ Work slack_thread reads x2
 Work slack_thread writes x2
 Work team_item database-reads x4
 Work team_item_version database-reads x4
+Workflows agent_run database-writes x1

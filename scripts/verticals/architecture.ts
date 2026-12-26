@@ -276,9 +276,9 @@ function projectedReference(
 			before.endsWith("parse(") &&
 			text === `"package ${pkg}; "` &&
 			short === "agent" &&
-			move.modules.get(short) === "agentruns"
+			move.modules.get(short) === "workflows"
 		) {
-			return { from: text, to: text.replace(pkg, `${move.root}.agentruns`) };
+			return { from: text, to: text.replace(pkg, `${move.root}.workflows`) };
 		}
 		if (
 			file.endsWith("/ExternalVendorImportAllowlistTest.java") &&

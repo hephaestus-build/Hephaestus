@@ -617,9 +617,9 @@ jobs:
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'
               # ci-windows-selection.test.ts names files of these packages, so a move of one runs that test.
-              - 'server/application/src/main/java/**/agentruns/{sandbox,gateway}/**'
+              - 'server/application/src/main/java/**/workflows/{sandbox,gateway}/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
-              - 'server/application/src/main/java/**/aimodels/proxy/**'
+              - 'server/application/src/main/java/**/workflows/proxy/**'
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release,Slack}Properties.java'
               # ci-server-image.test.ts checks that each path of `server-image-platform` names a file.
@@ -1075,18 +1075,18 @@ jobs:
               - 'server/application/build.gradle.kts'
               - 'scripts/resolve-release-images.ts'
               - 'scripts/lib/built-images.ts'
-              - 'server/application/src/main/java/**/agentruns/sandbox/**'
-              - 'server/application/src/main/java/**/agentruns/gateway/**'
+              - 'server/application/src/main/java/**/workflows/sandbox/**'
+              - 'server/application/src/main/java/**/workflows/gateway/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
               # Each turn of the drills calls the model from its sandbox through this proxy.
-              - 'server/application/src/main/java/**/aimodels/proxy/**'
+              - 'server/application/src/main/java/**/workflows/proxy/**'
               # The release history drill proves which revision each restart and rollback records.
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
               # and that no later model request holds the removed text.
               - 'server/application/src/main/java/**/mentor/conversation/**'
               - 'server/application/src/main/java/**/mentor/runtime/**'
-              - 'server/application/src/main/java/**/agentruns/run/{AgentRuns,AgentRunRepository}.java'
+              - 'server/application/src/main/java/**/workflows/run/{AgentRuns,AgentRunRepository}.java'
               - 'server/application/src/main/resources/agent/turn.ts'
               - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/application*.yml'
@@ -1116,8 +1116,8 @@ jobs:
               - 'scripts/lib/ci-tool-{catalog,resolver}.ts'
               - 'scripts/prepare-kubernetes-runner.ts'
               - 'scripts/lib/runner-disk.ts'
-              - 'server/application/src/main/java/**/agentruns/sandbox/**'
-              - 'server/application/src/main/java/**/agentruns/gateway/**'
+              - 'server/application/src/main/java/**/workflows/sandbox/**'
+              - 'server/application/src/main/java/**/workflows/gateway/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
               - 'server/application/src/main/resources/application*.yml'
               # The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
@@ -1160,8 +1160,8 @@ jobs:
             sandbox-qualification:
               - 'server/application/src/main/resources/agent/**'
               - 'docker/agents/**'
-              - 'server/application/src/main/java/**/agentruns/sandbox/**'
-              - 'server/application/src/main/java/**/agentruns/gateway/**'
+              - 'server/application/src/main/java/**/workflows/sandbox/**'
+              - 'server/application/src/main/java/**/workflows/gateway/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
               - 'scripts/sandbox-security*.ts'
               - 'server/application/src/test/resources/agent/sandbox-security-runner.ts'

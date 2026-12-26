@@ -70,7 +70,7 @@ function destination(owner: string, path: string) {
 	if (
 		(owner === "accounts" && prefix === "account") ||
 		(owner === "workspaces" && prefix === "workspace") ||
-		(owner === "agentruns" && prefix === "agent")
+		(owner === "workflows" && prefix === "agent")
 	) {
 		return `${owner}${path.slice(prefix.length)}`;
 	}

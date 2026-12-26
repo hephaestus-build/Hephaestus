@@ -17,7 +17,7 @@ function names(moves: Record<string, string>, ...kept: string[]): Names {
 		unchanged: new Set(kept.map((name) => `${root}.${name}`)),
 		paths: new Map(),
 		modules: new Map([
-			["agent", "agentruns"],
+			["agent", "workflows"],
 			["workspace", "workspaces"],
 		]),
 	};
@@ -61,12 +61,12 @@ function workPattern(moves: Record<string, string>) {
 
 void test("a pattern stays as it is when its classes only change folders below it", () => {
 	assert.equal(workPattern({ "work.framework.Registry": "work.registry.Registry" }), '".work.."');
-	assert.equal(workPattern({ "work.job.Run": "agentruns.Run" }), '".[agentruns..|work..]"');
+	assert.equal(workPattern({ "work.job.Run": "workflows.Run" }), '".[work..|workflows..]"');
 });
 
 void test("a module rename and a split preserve agent and job package membership", () => {
 	const move = names({
-		"agent.job.Settings": "agentruns.job.Settings",
+		"agent.job.Settings": "workflows.job.Settings",
 		"agent.job.Run": "reviews.agent.job.Run",
 	});
 	const pattern = '".agent.job.."';
@@ -80,14 +80,14 @@ void test("a module rename and a split preserve agent and job package membership
 			`${root}.agent.job`,
 			move,
 		);
-	assert.equal(project()?.to, '".[agentruns.job|reviews.agent.job].."');
+	assert.equal(project()?.to, '".[reviews.agent.job|workflows.job].."');
 	assert.equal(
 		architectureReference("Guard.java", '"..agent.."', '"..agent.."', 0, `${root}.agent`, move)?.to,
-		`"[..agent..|${root}.agentruns..]"`,
+		`"[..agent..|${root}.workflows..]"`,
 	);
 	const overlap = names(
-		{ "agent.job.Settings": "agentruns.job.Settings", "agent.job.Run": "reviews.agent.job.Run" },
-		"agentruns.job.Foreign",
+		{ "agent.job.Settings": "workflows.job.Settings", "agent.job.Run": "reviews.agent.job.Run" },
+		"workflows.job.Foreign",
 	);
 	assert.equal(
 		architectureReference(
@@ -124,27 +124,27 @@ const projectAgent = (text: string, move: Names, before = "") =>
 
 void test("a renamed package keeps its own classes when others arrive and some leave for another owner", () => {
 	const moves = {
-		"agent.Job": "agentruns.Job",
-		"agent.sandbox.Pod": "agentruns.sandbox.Pod",
+		"agent.Job": "workflows.Job",
+		"agent.sandbox.Pod": "workflows.sandbox.Pod",
 		"agent.handler.Seal": "reviews.agent.handler.Seal",
-		"practices.spi.Custody": "agentruns.practices.spi.Custody",
+		"practices.spi.Custody": "workflows.practices.spi.Custody",
 		"practices.spi.Result": "reviews.practices.spi.Result",
 	};
 	const move = names(moves);
 	assert.equal(
 		projectAgent('".agent.."', move, "BASE_PACKAGE + ")?.to,
-		'".[agentruns|agentruns.sandbox..|reviews.agent..]"',
+		'".[reviews.agent..|workflows|workflows.sandbox..]"',
 	);
 	assert.equal(
 		projectAgent(`"${root}.agent.."`, move)?.to,
-		`"${root}.[agentruns|agentruns.sandbox..|reviews.agent..]"`,
+		`"${root}.[reviews.agent..|workflows|workflows.sandbox..]"`,
 	);
 	assert.equal(
 		projectAgent('"..agent.."', move)?.to,
-		`"[..agent..|${root}.agentruns|${root}.agentruns.sandbox..]"`,
+		`"[..agent..|${root}.workflows|${root}.workflows.sandbox..]"`,
 	);
 	// No pattern can separate two classes of one package.
-	const mixed = names({ ...moves, "practices.spi.Run": "agentruns.sandbox.Run" });
+	const mixed = names({ ...moves, "practices.spi.Run": "workflows.sandbox.Run" });
 	for (const text of ['"..agent.."', `"${root}.agent.."`]) {
 		assert.equal(projectAgent(text, mixed), undefined, text);
 	}
@@ -175,13 +175,13 @@ void test("the composer constant follows its package only while no departing cla
 
 void test("the plan projects the alternatives of the first move and keeps operations in scope", () => {
 	const move = names(
-		{ "agent.Job": "agentruns.Job", "agent.other.Job": "reviews.agent.other.Job" },
+		{ "agent.Job": "workflows.Job", "agent.other.Job": "reviews.agent.other.Job" },
 		"operations.agent.Reader",
 	);
 	const text = '".[agent|operations.agent].."';
 	assert.equal(
 		literal("PracticeReviewModuleBoundaryTest", `BASE_PACKAGE + ${text}`, text, move).result,
-		'BASE_PACKAGE + ".[agentruns|operations.agent|reviews.agent].."',
+		'BASE_PACKAGE + ".[operations.agent|reviews.agent|workflows].."',
 	);
 });
 

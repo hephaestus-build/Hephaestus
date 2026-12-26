@@ -1,12 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.call;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallLimits;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.CallAttempt;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
@@ -15,6 +8,13 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.workflows.gateway.GatewayLimits;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.run.call.AttemptCallLimits;
+import de.tum.cit.aet.hephaestus.workflows.run.call.CallAttempt;
+import de.tum.cit.aet.hephaestus.workflows.run.call.CallSource;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelUsage;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;

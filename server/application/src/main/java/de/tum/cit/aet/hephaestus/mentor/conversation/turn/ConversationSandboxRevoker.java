@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
-import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationSandboxAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
+import de.tum.cit.aet.hephaestus.workflows.spi.ConversationSandboxAccess;
 import java.util.List;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;

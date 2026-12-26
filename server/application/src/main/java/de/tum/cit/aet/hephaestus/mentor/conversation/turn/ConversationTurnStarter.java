@@ -1,11 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
-import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLeaseLostException;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
@@ -16,6 +11,11 @@ import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmUnpricedUsageBlockedException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.workflows.config.ModelAssignmentLimits;
+import de.tum.cit.aet.hephaestus.workflows.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelStarts;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;

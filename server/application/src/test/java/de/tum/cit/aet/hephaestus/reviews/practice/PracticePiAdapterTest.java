@@ -2,14 +2,14 @@ package de.tum.cit.aet.hephaestus.reviews.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workflows.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.workflows.practice.PracticeAgentRequest;
+import de.tum.cit.aet.hephaestus.workflows.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.ReviewSandboxDefaults;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import org.jspecify.annotations.Nullable;

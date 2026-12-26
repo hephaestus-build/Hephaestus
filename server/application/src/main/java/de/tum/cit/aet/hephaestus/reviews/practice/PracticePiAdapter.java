@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.reviews.practice;
 
-import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeAgentRequest;
-import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeRunnerProfile;
-import de.tum.cit.aet.hephaestus.agentruns.practice.PracticeSandboxSpec;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.AgentResult;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiPlanSpec;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.runtime.PiResultParser;
+import de.tum.cit.aet.hephaestus.workflows.practice.PracticeAgentRequest;
+import de.tum.cit.aet.hephaestus.workflows.practice.PracticeRunnerProfile;
+import de.tum.cit.aet.hephaestus.workflows.practice.PracticeSandboxSpec;
+import de.tum.cit.aet.hephaestus.workflows.runtime.AgentResult;
+import de.tum.cit.aet.hephaestus.workflows.runtime.PiPlanSpec;
+import de.tum.cit.aet.hephaestus.workflows.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.ReviewSandboxDefaults;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.spi.SandboxResult;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;

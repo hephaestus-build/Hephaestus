@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.handler;
 
-import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.mentor.composer.WorkPlaceScope;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackCompositionInputs;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSealed;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.workflows.metrics.AgentMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;

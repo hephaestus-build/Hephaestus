@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.usage;
 
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.workflows.usage.UsageFundingSource;
 import java.io.Serial;
 
 /**

@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.sandbox;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxException;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.sandbox.spi.SandboxException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import java.io.IOException;
 import java.io.OutputStream;

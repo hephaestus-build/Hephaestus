@@ -7,7 +7,7 @@ page_type: reference
 An agent run (`agent_run`) is the lease of one piece of agent work on one subject.
 A subject is the review, conversation or action that the work belongs to, such as `review:<id>`.
 Each kind's domain row points to its run and keeps its own lifecycle.
-Review jobs and conversation turns are on runs. Every transition that a caller makes on a run goes through `AgentRuns` in `agentruns.run`.
+Review jobs and conversation turns are on runs. Every transition that a caller makes on a run goes through `AgentRuns` in `workflows.run`.
 `AgentRunReaper` is the only other writer: it takes back expired leases and ends overdue runs.
 
 ## Retired digests
@@ -900,7 +900,7 @@ a queued turn needs a queued run. A running turn needs a leased run. A stopped t
 ## Sandboxes
 
 A subject's sandbox is one agent-sandbox `Sandbox`, and its row in `agent_sandbox` is the single owner of its `SandboxClaim` (ADR 0079 § Subject and sandbox).
-`AgentSandboxes` in `agentruns.sandbox.claim` writes the rows, and `KubernetesSandboxClaims` writes the claims. The claim is the only agent-sandbox object that the server writes. The controller owns the `Sandbox` and its Pod.
+`AgentSandboxes` in `workflows.sandbox.claim` writes the rows, and `KubernetesSandboxClaims` writes the claims. The claim is the only agent-sandbox object that the server writes. The controller owns the `Sandbox` and its Pod.
 
 | State | Meaning | Next states |
 | --- | --- | --- |
@@ -929,7 +929,7 @@ A sandbox token expires at the sandbox's shutdown time, which is at most the lif
 `POST /internal/agent/next` leases the subject's next run to the sandbox with `AgentRuns.claimSubject`: the same rule and order as a claim, within one subject. It holds the sandbox's row in the same transaction, so the reaper cannot take the sandbox back between the check and the lease.
 It offers only the run kinds that the sandbox's kind drives.
 
-Each run kind that a sandbox drives has one `SandboxRunKind` bean from `agentruns.gateway`:
+Each run kind that a sandbox drives has one `SandboxRunKind` bean from `workflows.gateway`:
 
 - `sandbox()` names the sandbox kind that drives it. The pull of a sandbox of that kind offers its runs, and no other pull does.
 - `claimed(run)` runs in the transaction of the lease. The kind moves its domain row with the run, so the two always agree. The kind can instead end or requeue the run, for example after erasure. That pull gives the sandbox no run.

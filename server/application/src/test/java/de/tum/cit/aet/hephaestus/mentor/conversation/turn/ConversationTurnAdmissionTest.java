@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workflows.catalog.ReasoningEffort;
+import de.tum.cit.aet.hephaestus.workflows.conversation.turn.ConversationTurnAdmission;
+import de.tum.cit.aet.hephaestus.workflows.usage.UsageFundingSource;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;

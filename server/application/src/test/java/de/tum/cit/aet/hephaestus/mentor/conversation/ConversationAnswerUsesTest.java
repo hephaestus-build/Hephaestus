@@ -2,13 +2,13 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRunnerProfile;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnswerUses.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnswerUses.ToolUse;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationUsedSourceDTO.ContextDocument;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationUsedSourceDTO.Kind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.AnswerSources.Source;
+import de.tum.cit.aet.hephaestus.workflows.runtime.PiRunnerProfile;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager.InputArchive;
+import de.tum.cit.aet.hephaestus.workflows.gateway.WorkspaceBudgetExceededException;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxOutputArchive;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;

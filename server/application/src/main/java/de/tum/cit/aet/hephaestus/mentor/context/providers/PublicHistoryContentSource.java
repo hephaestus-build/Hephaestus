@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
-import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.mentor.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
@@ -11,6 +9,8 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.workflows.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.workflows.context.HistoryCopy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

@@ -1,16 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerRequests.Answers;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerRequests.Reply;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerRequests.User;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscriptPart.Kind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.workflows.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.workflows.run.call.CallTranscript;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -199,7 +199,7 @@ public class ComposerTranscript implements CallTranscript {
      * itself, before the answer leaves, so that the conversation sent again gets it. An answer that is not JSON records
      * nothing.
      *
-     * @throws de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException when the claim no longer holds the run, so that no
+     * @throws de.tum.cit.aet.hephaestus.workflows.run.StaleRunException when the claim no longer holds the run, so that no
      *     answer is kept after the run's trigger cleared the claim's answers
      */
     @Override

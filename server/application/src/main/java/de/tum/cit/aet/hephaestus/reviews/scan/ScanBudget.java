@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewSpend;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
+import de.tum.cit.aet.hephaestus.workflows.catalog.LlmModelUnavailableException;
+import de.tum.cit.aet.hephaestus.workflows.gateway.GatewayLimits;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ReviewSpend;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelStarts;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.workflows.usage.LlmBudgetBlockReason;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;

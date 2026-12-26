@@ -275,8 +275,8 @@ void test("Work describes item capabilities and Workspaces keeps the repository 
 });
 
 void test("Delivery purges the outbox and Agent Runs purges the runs", () => {
-	assert.equal(home("agentruns/run/ActionPurgeContributor"), "delivery/adapter");
-	assert.equal(home("agentruns/run/AgentRunPurgeContributor"), "agentruns/run");
+	assert.equal(home("workflows/run/ActionPurgeContributor"), "delivery/adapter");
+	assert.equal(home("workflows/run/AgentRunPurgeContributor"), "workflows/run");
 });
 
 void test("the most specific home places a class, with test overrides and no descent from a type", () => {
@@ -473,11 +473,11 @@ void test("a class imports each sibling that leaves its package, and no class th
 	);
 	assert.equal(
 		after.get(`${java}reviews/job/Job.java`),
-		`package ${root}.reviews.job;\n\nimport ${root}.agentruns.job.AgentProperties;\nimport java.util.Set;\n\n/** Unlike Relay, a Job is checked. */\nclass Job { AgentProperties props; Set<String> scopes; Step step; }\n`,
+		`package ${root}.reviews.job;\n\nimport ${root}.workflows.job.AgentProperties;\nimport java.util.Set;\n\n/** Unlike Relay, a Job is checked. */\nclass Job { AgentProperties props; Set<String> scopes; Step step; }\n`,
 	);
 	assert.equal(
-		after.get(`${java}agentruns/job/AgentProperties.java`),
-		`package ${root}.agentruns.job;\n\nimport ${root}.reviews.job.Job;\n\n/** {@link Job} */\npublic class AgentProperties { String name = "Step"; }\n`,
+		after.get(`${java}workflows/job/AgentProperties.java`),
+		`package ${root}.workflows.job;\n\nimport ${root}.reviews.job.Job;\n\n/** {@link Job} */\npublic class AgentProperties { String name = "Step"; }\n`,
 	);
 });
 
@@ -755,7 +755,7 @@ void test("the move updates external files and rejects names with no single safe
 		assert.match(after.get(file) ?? "", /hephaestus[./](?:accounts|operations)\b/u, file);
 	}
 	const job = after.get(`${java}reviews/job/Job.java`) ?? "";
-	assert.match(job, /import .*agentruns\.job\.AgentProperties;/u);
+	assert.match(job, /import .*workflows\.job\.AgentProperties;/u);
 	for (const body of [
 		'@EntityScan("de.tum.cit.aet.hephaestus.core.authority.spi")',
 		"registry.counter(Person.class.getName())",
@@ -779,12 +779,12 @@ void test("ports of the former core and of product feedback have one owner each"
 	for (const [pkg, target] of [
 		["core/instance", "workspaces/instance"],
 		["core/image", "platform/image"],
-		["agentruns/image", "platform/image"],
+		["workflows/image", "platform/image"],
 		["core/egress", "connections/egress"],
-		["agent/proxy/drafting", "aimodels/proxy/drafting"],
+		["agent/proxy/drafting", "workflows/proxy/drafting"],
 		["notification/reports", "delivery/notification/reports"],
-		["agent/productfeedback", "aimodels/productfeedback"],
-		["agent/productfeedback/drafting", "aimodels/productfeedback/drafting"],
+		["agent/productfeedback", "workflows/productfeedback"],
+		["agent/productfeedback/drafting", "workflows/productfeedback/drafting"],
 		["productfeedback", "operations/productfeedback"],
 	] as const) {
 		assert.equal(home(`${pkg}/Port`), target);

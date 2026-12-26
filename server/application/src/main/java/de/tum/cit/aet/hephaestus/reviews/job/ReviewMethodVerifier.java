@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ModelPin;
+import de.tum.cit.aet.hephaestus.workflows.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.workflows.run.model.RunModelAdmission;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;

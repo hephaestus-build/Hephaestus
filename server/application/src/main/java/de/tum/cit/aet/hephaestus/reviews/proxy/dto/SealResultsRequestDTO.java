@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.proxy.dto;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.workflows.runtime.SandboxLayout;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Objects;
 import java.util.UUID;

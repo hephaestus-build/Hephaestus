@@ -254,7 +254,7 @@ void test("a branch answers for its own entries, not for the ones that main remo
 });
 
 const job = (type: string) => `${root}.reviews.job.${type}`;
-const runs = (type: string) => `${root}.agentruns.job.${type}`;
+const runs = (type: string) => `${root}.workflows.job.${type}`;
 const oldJob = (name: string, body: string, imports = "") =>
 	[
 		`${main}agent/job/${name}.java`,

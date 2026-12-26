@@ -2876,8 +2876,8 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	for (const name of [
 		"mentor/conversation/ConversationDeletions.java",
 		"mentor/runtime/MentorEffectErasure.java",
-		"agentruns/run/AgentRuns.java",
-		"agentruns/run/AgentRunRepository.java",
+		"workflows/run/AgentRuns.java",
+		"workflows/run/AgentRunRepository.java",
 		"resources/agent/turn.ts",
 	]) {
 		const source = sources.find((file) => file.endsWith(`/${name}`));

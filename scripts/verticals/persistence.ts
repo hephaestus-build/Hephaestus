@@ -156,7 +156,7 @@ export function inventory(files: Sources, move: Move) {
 			);
 		}
 		if (
-			!livesAt(file, "aimodels/proxy/ModelEgressConfig.java") ||
+			!livesAt(file, "workflows/proxy/ModelEgressConfig.java") ||
 			!before.endsWith("static final String PROXY_CALL = ") ||
 			!after.startsWith('ModelEgressConfig.class.getName() + ".proxyCall";') ||
 			!after.includes("request.attribute(PROXY_CALL).orElse(null) == PROXY_MARK")
@@ -167,7 +167,7 @@ export function inventory(files: Sources, move: Move) {
 	}
 	function proxyAttributes(file: string) {
 		const writer = [...files.keys()].find((path) =>
-			livesAt(path, "aimodels/proxy/LlmProxyService.java"),
+			livesAt(path, "workflows/proxy/LlmProxyService.java"),
 		);
 		if (
 			writer === undefined ||
