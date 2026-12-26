@@ -8,8 +8,8 @@ ALTER TABLE public.agent_action ADD COLUMN slack_retry_block varchar(16),
  ADD CONSTRAINT ck_agent_action_slack_retry CHECK (slack_retry_block IS NULL OR
    (kind = 'SLACK_POST' AND slack_retry_block IN ('REPEATED','REMOVED','INELIGIBLE')));
 ALTER TABLE public.agent_action DROP CONSTRAINT ck_agent_action_wanted,
- ADD CONSTRAINT ck_agent_action_wanted CHECK (wanted_revision >= 1 AND (wanted IN ('PRESENT','GONE')
-  OR (wanted = 'NOT_SENT' AND write_started_at IS NULL AND (state IN ('EXECUTING','CANCELLED')
+ ADD CONSTRAINT ck_agent_action_wanted CHECK (wanted_revision >= 1 AND wanted IN ('PRESENT','GONE','NOT_SENT')
+  AND (wanted <> 'NOT_SENT' OR (write_started_at IS NULL AND (state IN ('EXECUTING','CANCELLED')
    OR (state = 'UNCERTAIN' AND slack_retry_block IS NOT DISTINCT FROM 'REPEATED'
        AND stop_reason IS NOT DISTINCT FROM 'WRITE_UNCONFIRMED')))));
 -- An earlier version cleared the mark after an empty read, even when the first post could still arrive.
