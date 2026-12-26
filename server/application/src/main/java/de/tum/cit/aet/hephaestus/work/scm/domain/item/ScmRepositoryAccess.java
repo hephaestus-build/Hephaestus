@@ -120,7 +120,11 @@ public class ScmRepositoryAccess {
         } catch (RepositoryFetchException e) {
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "The SCM gave no access token now", e);
         }
-        git.ensureRepository(key, remote.cloneUrl(), credential);
+        try {
+            git.ensureRepository(key, remote.cloneUrl(), credential);
+        } catch (RepositoryFetchException e) {
+            throw e.toCaptureFailure(connections.providerSuspended(key.workspaceId()));
+        }
         return key;
     }
 

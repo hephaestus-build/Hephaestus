@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -10,14 +12,23 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
+import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.util.List;
 import java.util.Optional;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ScmRepositoryAccessTest extends BaseUnitTest {
     @Test
@@ -41,5 +52,37 @@ class ScmRepositoryAccessTest extends BaseUnitTest {
                 connections, mock(ScmItemAccess.class), repositories, new GitCredentials(List.of()), git, providers);
 
         assertThat(access.remote(1L, repository).cloneUrl()).isEqualTo("https://gitlab.example.com/group/project.git");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCallTheSourceNotReadyOnlyDuringASuspensionWhenTheFetchFails(boolean suspended) {
+        var connections = mock(ActiveConnections.class);
+        when(connections.providerSuspended(1L)).thenReturn(suspended);
+        var remote = new ScmRepositoryAccess.Remote(
+                new RepositoryKey(1L, 3L), "https://github.com/owner/repo.git", IntegrationKind.GITHUB);
+        var credentials = mock(GitCredentials.class);
+        when(credentials.find(1L, remote.kind(), remote.cloneUrl()))
+                .thenReturn(Optional.of(GitCredentialFixtures.NOTHING));
+        var git = mock(GitRepositoryManager.class);
+        var refused = GitFetchFailures.refused(GitRefusal.Reason.UNKNOWN);
+        doThrow(refused).when(git).ensureRepository(remote.key(), remote.cloneUrl(), GitCredentialFixtures.NOTHING);
+        var access = new ScmRepositoryAccess(
+                connections,
+                mock(ScmItemAccess.class),
+                mock(RepositoryRepository.class),
+                credentials,
+                git,
+                mock(IdentityProviderLookup.class));
+
+        var failure = catchThrowable(() -> access.sync(remote));
+
+        if (suspended)
+            assertThat(failure)
+                    .hasCause(refused)
+                    .asInstanceOf(InstanceOfAssertFactories.type(ItemCaptureException.class))
+                    .extracting(ItemCaptureException::code)
+                    .isEqualTo(ItemCaptureCode.SOURCE_NOT_READY);
+        else assertThat(failure).isSameAs(refused);
     }
 }

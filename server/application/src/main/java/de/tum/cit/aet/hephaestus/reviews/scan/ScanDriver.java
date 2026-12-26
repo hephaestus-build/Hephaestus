@@ -342,8 +342,8 @@ public class ScanDriver {
 
     /**
      * Never fails the tick: the scans of other workspaces wait behind this one. A later tick tries again.
-     * While the provider pauses the tool, a scan stays open and waits for the end of the pause if its files are not
-     * listed, whatever the failure, or if its work could not be read.
+     * A scan whose work could not be read because the provider paused the tool stays open and waits for the end of the
+     * pause.
      *
      * @return false when the scan had the one listing of the tick and could not close. Another scan then takes the
      *     listing, or this one would take it on every tick and no other scan would ever be listed.
@@ -351,9 +351,9 @@ public class ScanDriver {
     private boolean closeAfterFailure(
             ScanExecutionSnapshot candidate, RuntimeException cause, ReviewStopReason reason) {
         try {
-            boolean paused = toolPaused(candidate);
-            boolean unread =
-                    cause instanceof ItemCaptureException capture && capture.code() == ItemCaptureCode.SOURCE_NOT_READY;
+            boolean paused = cause instanceof ItemCaptureException unread
+                    && unread.code() == ItemCaptureCode.SOURCE_NOT_READY
+                    && toolPaused(candidate);
             transactions.executeWithoutResult(status -> {
                 var state = scans.lock(
                         candidate.review().workspaceId(), candidate.review().id());
@@ -363,7 +363,7 @@ public class ScanDriver {
                     advance(state);
                     return;
                 }
-                if (paused && (unread || !state.inventoryRecorded())) {
+                if (paused) {
                     starts.requeue(state.review().workspaceId(), state.review().id());
                     return;
                 }

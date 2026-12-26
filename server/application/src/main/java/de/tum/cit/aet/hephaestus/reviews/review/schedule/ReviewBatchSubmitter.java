@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.math.BigDecimal;
 import java.util.List;
@@ -82,11 +84,11 @@ public class ReviewBatchSubmitter {
                 case MEMBER_AI_DECLINED, REQUESTER_QUOTA_EXHAUSTED ->
                     throw new IllegalStateException("A batch review has no requester", refusal);
             };
-        } catch (RuntimeException failure) {
-            // The pause can start after the check above. The read then fails in more than one way: without a token, or
-            // with a cached one that the tool refuses.
-            if (items.toolPaused(item)) return new SubmissionOutcome.Deferred();
-            throw failure;
+        } catch (ItemCaptureException unread) {
+            // The pause started after the check above.
+            if (unread.code() == ItemCaptureCode.SOURCE_NOT_READY && items.toolPaused(item))
+                return new SubmissionOutcome.Deferred();
+            throw unread;
         }
         return new SubmissionOutcome.Submitted();
     }

@@ -769,13 +769,17 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
-    @Test
-    void shouldHoldAnAttemptThatCouldNotReadItsSourceBecauseTheProviderPausedTheTool() {
+    /** The evidence folder and the capture of the work each have their own answer for a source that is not ready. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldHoldAnAttemptThatCouldNotReadItsSourceBecauseTheProviderPausedTheTool(boolean captures) {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var fence = claimLeased(job).orElseThrow().fence();
         var paused = mock(ReviewRunKind.class, delegatesTo(reviewRuns));
         doReturn(true).when(paused).toolPaused(any());
-        var failure = new ReviewSourceNotReadyException("the repository could not be read");
+        var failure = captures
+                ? new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "the repository could not be read")
+                : new ReviewSourceNotReadyException("the repository could not be read");
 
         results(new SimpleMeterRegistry(), null, mock(ResultAdmissionService.class), paused)
                 .unprepared(

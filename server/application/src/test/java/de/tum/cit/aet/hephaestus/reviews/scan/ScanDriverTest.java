@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -55,7 +54,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
-import org.eclipse.jgit.api.errors.TransportException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -705,22 +703,6 @@ class ScanDriverTest extends BaseUnitTest {
 
         assertThat(statuses).containsExactly(Map.entry(review.id(), ReviewStatus.RUNNING));
         assertThat(listed).containsExactly(Map.entry(review.id(), prepared));
-    }
-
-    /** Another server can hold a cached token when the suspension begins, and GitHub then refuses the fetch. */
-    @ParameterizedTest
-    @CsvSource({"true, QUEUED", "false, FAILED"})
-    void shouldKeepAScanOpenOnlyDuringAPauseWhenTheFetchForItsFilesFails(boolean paused, ReviewStatus expected) {
-        givenActive(scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false));
-        when(starts.sourceWait(1, review.item().itemId()))
-                .thenReturn(null, paused ? ReviewStart.SourceWait.PAUSED : null);
-        var statuses = statuses();
-        when(inventory.prepare(review))
-                .thenThrow(new RepositoryFetchException(new TransportException("not authorized"), true));
-
-        running().tick();
-
-        assertThat(statuses).containsExactly(Map.entry(review.id(), expected));
     }
 
     /** The files that the driver records from now on, by the scan. */

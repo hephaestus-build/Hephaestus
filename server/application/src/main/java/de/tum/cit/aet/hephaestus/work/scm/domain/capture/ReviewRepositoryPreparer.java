@@ -158,11 +158,15 @@ public class ReviewRepositoryPreparer {
         } catch (RepositoryFetchException e) {
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "The SCM gave no access token now", e);
         }
-        git.ensureRepository(key, remote.cloneUrl(), credential);
-        if (!git.commitExists(key, range.head()))
-            credentials
-                    .reviewHead(remote.kind(), remote.work().number())
-                    .ifPresent(ref -> git.fetchRemoteCommit(key, remote.cloneUrl(), ref, range.head(), credential));
+        try {
+            git.ensureRepository(key, remote.cloneUrl(), credential);
+            if (!git.commitExists(key, range.head()))
+                credentials
+                        .reviewHead(remote.kind(), remote.work().number())
+                        .ifPresent(ref -> git.fetchRemoteCommit(key, remote.cloneUrl(), ref, range.head(), credential));
+        } catch (RepositoryFetchException e) {
+            throw e.toCaptureFailure(connections.providerSuspended(key.workspaceId()));
+        }
     }
 
     /**

@@ -866,6 +866,7 @@ For GitHub and GitLab reviews, a Git transport failure records `UNAVAILABLE` wit
 A fetch whose provider sends nothing for 60 seconds is such a failure.
 So is a capture that waits 5 minutes for another fetch of the same mirror.
 Either way the fetch releases the mirror, and the next capture of the repository fetches again.
+If the provider suspends the access when the fetch fails, the capture stops with `SOURCE_NOT_READY` instead, and the review waits.
 An unreadable pinned base or head records `REVIEW_VERSION_UNAVAILABLE`.
 
 The pinned diff, file citations and commit records currently require the same Git objects.
