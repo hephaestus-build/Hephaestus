@@ -13,6 +13,25 @@
 
 **Amended by:** [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) (proposed) adds a `TEAM` producer for team items and guidance for the `TEAM` audience. [ADR 0167](0167-a-project-has-one-reviews-workflow.md) decides that the seal chooses the producer by audience.
 
+## Amendment of 2026-12-26: a team and a person get feedback from different writers
+
+This amendment replaces the earlier decisions about the producer of feedback.
+The review writes the feedback about a person's work through `REVIEW_COMPOSE`.
+It can prepare a comment on the work, feedback on the practice page and a note for a conversation.
+The two settings that selected a different writer for some workspaces are removed.
+The separate sessions for a comment and a practice page never became the default.
+They had their own checks, retries and deadlines. They duplicated the decisions of the review.
+
+For a team review, the mentor takes the team's event and makes one short call for the team discussion.
+A question from a team member has priority over the review in the team's slot.
+Private questions keep their own route and require the person's AI choice.
+
+Earlier reviews keep their producer and their feedback.
+The upgrade waits for unfinished work of `MENTOR` and `WORK_PLACE`.
+It removes the input copies in `work_place_handoff`.
+Delivery can still send a stored comment or check what the provider received.
+See [Upgrade to 1.0](../admin/upgrade-to-1-0.mdx).
+
 ## Context
 
 ADR 0086 ends every practice review with a compose stage.

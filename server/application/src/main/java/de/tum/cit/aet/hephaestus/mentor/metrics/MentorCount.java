@@ -67,14 +67,7 @@ public enum MentorCount {
     REVIEW_CALL_REFUSED_LIMITS_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "limits_changed"),
     REVIEW_CALL_REFUSED_STALE_ATTEMPT(Meter.REVIEW_CALL_REFUSED, "refusal", "stale_attempt"),
     REVIEW_CALL_REFUSED_PROVIDER_REFUSED(Meter.REVIEW_CALL_REFUSED, "refusal", "provider_refused"),
-    REVIEW_CALL_REFUSED_PAGE_LIMIT_REACHED(Meter.REVIEW_CALL_REFUSED, "refusal", "page_limit_reached"),
-    REVIEW_CALL_REFUSED_PAGE_TIMED_OUT(Meter.REVIEW_CALL_REFUSED, "refusal", "page_timed_out"),
-    REVIEW_CALL_REFUSED_PAGE_TOO_LONG(Meter.REVIEW_CALL_REFUSED, "refusal", "page_too_long"),
-    REVIEW_CALL_REFUSED_PAGE_ANSWER_INVALID(Meter.REVIEW_CALL_REFUSED, "refusal", "page_answer_invalid"),
-    REVIEW_CALL_REFUSED_PAGE_PROVIDER_REFUSED(Meter.REVIEW_CALL_REFUSED, "refusal", "page_provider_refused"),
     // A model call that failed because the AI provider was unavailable, by whose mentor made it.
-    PROVIDER_UNAVAILABLE_PERSON(Meter.PROVIDER_UNAVAILABLE, "owner", "person"),
-    PROVIDER_UNAVAILABLE_WORK_PLACE(Meter.PROVIDER_UNAVAILABLE, "owner", "work_place"),
     PROVIDER_UNAVAILABLE_TEAM(Meter.PROVIDER_UNAVAILABLE, "owner", "team");
 
     /** The meters that the constants count on. {@link MentorCounts} maps each to its catalog name. */

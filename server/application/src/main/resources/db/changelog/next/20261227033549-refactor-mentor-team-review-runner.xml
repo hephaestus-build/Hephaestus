@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798251989001-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="review" columnName="feedback_producer"/>
+            <columnExists tableName="review" columnName="status"/>
+            <columnExists tableName="review_job" columnName="feedback_producer"/>
+            <columnExists tableName="review_job" columnName="status"/>
+            <columnExists tableName="review_job" columnName="processing_status"/>
+            <columnExists tableName="mentor_event" columnName="kind"/>
+            <columnExists tableName="mentor_event" columnName="owner_kind"/>
+            <columnExists tableName="mentor_event" columnName="disposition"/>
+            <columnExists tableName="mentor_request" columnName="kind"/>
+            <columnExists tableName="mentor_request" columnName="owner_kind"/>
+            <columnExists tableName="mentor_request" columnName="state"/>
+            <columnExists tableName="mentor_attempt" columnName="request_id"/>
+            <columnExists tableName="mentor_attempt" columnName="state"/>
+            <columnExists tableName="review_feedback" columnName="review_id"/>
+            <columnExists tableName="review_feedback" columnName="workspace_id"/>
+            <columnExists tableName="review_feedback" columnName="state"/>
+            <columnExists tableName="review_feedback" columnName="audience"/>
+            <columnExists tableName="person_data_request" columnName="state"/>
+            <columnExists tableName="person_data_request" columnName="selections_json"/>
+            <columnExists tableName="person_data_request" columnName="counts_json"/>
+            <columnExists tableName="person_data_request" columnName="completed_json"/>
+            <tableExists tableName="work_place_handoff"/>
+        </preConditions>
+        <comment>Stop every role before this upgrade. Earlier reviews can still need their writer. Refuse the upgrade until that work ends. Keep the results and the feedback that Delivery can send. Remove the unused copies and the store key from unfinished person-data requests. A completed request keeps the receipt of what it erased.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+-- A producer is fixed at the first seal. Changing the setting cannot redirect unfinished work.
+DO $$
+DECLARE
+    reviews bigint;
+    jobs bigint;
+    events bigint;
+    requests bigint;
+    attempts bigint;
+    records bigint;
+BEGIN
+    SELECT count(*) INTO reviews FROM public.review
+        WHERE feedback_producer IN ('MENTOR', 'WORK_PLACE') AND status IN ('QUEUED', 'RUNNING')
+            -- A review without a job has no writer left.
+            AND EXISTS (SELECT 1 FROM public.review_job j
+                WHERE j.workspace_id = review.workspace_id AND j.review_id = review.id);
+    SELECT count(*) INTO jobs FROM public.review_job
+        WHERE feedback_producer IN ('MENTOR', 'WORK_PLACE')
+            AND (status IN ('QUEUED', 'RUNNING') OR processing_status IN ('NONE', 'PENDING'));
+    SELECT count(*) INTO events FROM public.mentor_event
+        WHERE kind = 'REVIEW_SEALED' AND owner_kind <> 'TEAM' AND disposition = 'PENDING';
+    SELECT count(*) INTO requests FROM public.mentor_request
+        WHERE kind = 'REVIEW' AND owner_kind <> 'TEAM' AND state IN ('OPEN', 'RUNNING');
+    SELECT count(*) INTO attempts FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+        WHERE r.kind = 'REVIEW' AND r.owner_kind <> 'TEAM' AND a.state IN ('QUEUED', 'LEASED');
+    SELECT count(*) INTO records FROM public.review_feedback f
+        JOIN public.review r ON r.workspace_id = f.workspace_id AND r.id = f.review_id
+        WHERE r.feedback_producer IN ('MENTOR', 'WORK_PLACE') AND f.state = 'OPEN'
+            AND f.audience IN ('WORK', 'PERSON');
+    IF reviews + jobs + events + requests + attempts + records > 0 THEN
+        RAISE EXCEPTION 'Unfinished feedback: % reviews, % jobs, % events, % requests, % attempts, % open records. Keep the previous version. Restore the default feedback producer, keep hephaestus.mentor.review.enabled=true and let this work finish. If a suspended workspace has unfinished work, ask its admin to resume it. Then upgrade again.',
+            reviews, jobs, events, requests, attempts, records;
+    END IF;
+END $$;
+
+-- Only unfinished requests compare their selections with the current stores. Keep completed receipts.
+ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
+UPDATE public.person_data_request
+SET selections_json = (selections_json::jsonb - 'work_place_handoff')::text
+WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists(selections_json::jsonb, 'work_place_handoff');
+ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
+UPDATE public.person_data_request
+SET counts_json = (counts_json::jsonb - 'work_place_handoff')::text
+WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists(counts_json::jsonb, 'work_place_handoff');
+UPDATE public.person_data_request
+SET completed_json = (completed_json::jsonb - 'work_place_handoff')::text
+WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND jsonb_exists(completed_json::jsonb, 'work_place_handoff');
+
+-- LEGACY handoffs are unused copies. No unfinished review still needs a COMPOSER copy.
+DROP TABLE IF EXISTS public.work_place_handoff;
+
+DROP FUNCTION IF EXISTS public.erase_person_review_feedback(varchar);
+CREATE OR REPLACE FUNCTION public.erase_person_review_feedback() RETURNS bigint
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH erased AS (
+        DELETE FROM public.review_feedback WHERE account_id = public.current_owner_account() RETURNING 1
+    ) SELECT count(*) FROM erased
+$$;
+REVOKE ALL ON FUNCTION public.erase_person_review_feedback() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_person_review_feedback() TO hephaestus_app;
+
+DROP FUNCTION public.mentor_review_owners(bigint, integer);
+DROP FUNCTION public.mentor_review_due(integer, integer);
+DROP FUNCTION public.mentor_review_work_places(bigint, bigint, integer);
+DROP FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz);
+DROP FUNCTION public.mentor_review_oldest_waiting();
+DROP FUNCTION IF EXISTS public.mentor_call_source(uuid, bigint, timestamptz);
+        ]]></sql>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

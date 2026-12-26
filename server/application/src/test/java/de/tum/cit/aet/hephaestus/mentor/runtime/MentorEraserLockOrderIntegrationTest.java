@@ -17,8 +17,7 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
-import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
-import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -47,7 +46,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -306,14 +304,24 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldLeaveASealedReviewToALaterPassWhileAPurgeHoldsTheWorkspace() {
-        UUID event = reviewEvent(UUID.randomUUID(), fixture.sealed("MENTOR").review());
+        UUID team = UUID.randomUUID();
+        owner.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Team', now())",
+                team,
+                workspace);
+        UUID event = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_event(id, team_id, owner_kind, kind, disposition, workspace_id, review_id, job_id,
+                    admission_digest, occurred_at, received_at)
+                VALUES (?, ?, 'TEAM', 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now())
+                """, event, team, workspace, fixture.sealed("LEGACY").review(), UUID.randomUUID(), DIGEST);
 
         int taken = Objects.requireNonNull(owner.execute((ConnectionCallback<Integer>) connection -> {
             connection.setAutoCommit(false);
             try (var hold = connection.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE")) {
                 hold.setLong(1, workspace);
                 hold.executeQuery().close();
-                return intake.admit(person, 10);
+                return intake.admit(new ReviewScope.Team(workspace, team), 10);
             } finally {
                 connection.rollback();
                 connection.setAutoCommit(true);
@@ -325,21 +333,6 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("PENDING");
         assertThat(owner.queryForObject("SELECT count(*) FROM mentor_request WHERE event_id = ?", Integer.class, event))
                 .isZero();
-    }
-
-    /**
-     * Case 9: intake skips only a workspace that another transaction holds. An event of a suspended workspace is taken
-     * as before, so such events never fill the pass's batch and hold back the account's other events.
-     */
-    @Test
-    void shouldTakeTheEventOfASuspendedWorkspaceThatNoPurgeHolds() {
-        UUID event = reviewEvent(UUID.randomUUID(), fixture.sealed("MENTOR").review());
-        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
-
-        assertThat(intake.admit(person, 10)).isOne();
-
-        assertThat(owner.queryForObject("SELECT disposition FROM mentor_event WHERE id = ?", String.class, event))
-                .isNotEqualTo("PENDING");
     }
 
     /**
@@ -394,80 +387,30 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
      * attempt shared the account and waited for the purge's request or review. Releasing the membership let its
      * deletion wait for the account in turn (40P01). Now the purge finishes and the attempt loses its lease.
      */
-    @ParameterizedTest
-    @EnumSource(
-            value = WorkClass.class,
-            names = {"INTERACTIVE", "BACKGROUND"})
-    void shouldLoseTheCommitWhenAPurgeHoldsItsRequest(WorkClass workClass) {
-        var lease = claim(workClass);
-        Outcome outcome = workClass == WorkClass.INTERACTIVE
-                ? new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Use a guard clause.")
-                : new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
+    @Test
+    void shouldLoseTheCommitWhenAPurgeHoldsItsRequest() {
+        var lease = claim();
+        Outcome outcome = new Outcome.Answered(new BasisRef(UUID.randomUUID()), "Use a guard clause.");
         assertThat(duringPurge(lease, () -> attempts.commit(lease, outcome))).isEqualTo(new CommitResult.Lost());
     }
 
     @Test
-    void shouldLosePrepareWhenAPurgeHoldsTheReviewRequest() {
-        var lease = claim(WorkClass.BACKGROUND);
-        assertThat(duringPurge(lease, () -> attempts.prepare(lease))).isEqualTo(new PrepareResult.Lost());
-    }
-
-    @Test
     void shouldRefuseRenewalWhenAPurgeHoldsTheQuestion() {
-        var lease = claim(WorkClass.INTERACTIVE);
+        var lease = claim();
         assertThat(duringPurge(lease, () -> attempts.renew(lease, Duration.ofMinutes(2))))
                 .isFalse();
     }
 
-    @Test
-    void shouldRefuseDispatchWhenAPurgeHoldsTheReviewRequest() {
-        var lease = claim(WorkClass.BACKGROUND);
-        var route = FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L);
-        boolean current = duringPurge(
-                lease,
-                () -> Objects.requireNonNull(transactions.execute(
-                        status -> attempts.currentReview(person, lease.attemptId(), lease.leaseEpoch(), route))));
-        assertThat(current).isFalse();
-    }
-
-    /** Case 12: a routine writer delays the result. A suspension stops it. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldSaveTheReviewAfterAWorkspaceWriteUnlessItSuspendsTheWorkspace(boolean suspend) {
-        var lease = claim(WorkClass.BACKGROUND);
-        var outcome = new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
-        var met = meetings.meet(
-                Tx.stopping(
-                        () -> Objects.requireNonNull(transactions.execute(status -> jdbc.update(
-                                "UPDATE workspace SET status = ? WHERE id = ?",
-                                suspend ? "SUSPENDED" : "ACTIVE",
-                                workspace))),
-                        "UPDATE workspace"),
-                Tx.running(() -> attempts.commit(lease, outcome)));
-
-        assertThat(met.secondWaited()).isTrue();
-        assertThat(met.second())
-                .isEqualTo(
-                        suspend
-                                ? new CommitResult.Lost()
-                                : new CommitResult.Settled(
-                                        MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-    }
-
-    private AttemptLease claim(WorkClass workClass) {
-        if (workClass == WorkClass.INTERACTIVE) {
-            UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
-            transactions.executeWithoutResult(status -> {
-                owners.ofJob(person);
-                assertThat(sources.insertOwner(person)).isOne();
-                assertThat(sources.queueAttempt(UUID.randomUUID(), person, request, 600))
-                        .isOne();
-            });
-        } else {
-            fixture.event(fixture.sealed("MENTOR"), "now()");
-            assertThat(intake.admit(person, 1)).isOne();
-        }
-        return attempts.claim(person, workClass, 1, Duration.ofMinutes(2)).getFirst();
+    private AttemptLease claim() {
+        UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
+        transactions.executeWithoutResult(status -> {
+            owners.ofJob(person);
+            assertThat(sources.insertOwner(person)).isOne();
+            assertThat(sources.queueAttempt(UUID.randomUUID(), person, request, 600))
+                    .isOne();
+        });
+        return attempts.claim(person, WorkClass.INTERACTIVE, 1, Duration.ofMinutes(2))
+                .getFirst();
     }
 
     /** The purge has erased the request, and not yet the memberships. Their deletion updates the account. */

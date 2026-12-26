@@ -729,20 +729,6 @@ erDiagram
         INTEGER last_generation "NOT NULL"
     }
 
-    WorkPlaceHandoff {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID review_id UK "NOT NULL"
-        UUID job_id FK "NOT NULL"
-        BIGINT item_id "NOT NULL"
-        VARCHAR(1024) item_version
-        VARCHAR(16) producer "NOT NULL"
-        JSONB payload "NOT NULL"
-        VARCHAR(64) payload_digest "NOT NULL"
-        TIMESTAMPTZ expires_at "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
     Account["Account · Accounts"]
     AgentRun["AgentRun · Agent Runs"]
     Connection["Connection · Connections"]
@@ -864,8 +850,6 @@ erDiagram
     Result ||--o{ TextSource : result_id
     ConversationTurn ||--o{ TextSource : has
     Workspace ||--o{ TextSource : has
-    ReviewJob ||--o{ WorkPlaceHandoff : has
-    Workspace ||--o{ WorkPlaceHandoff : has
 
     %% Many-to-Many relationships
     ProjectTeam }o--o{ MentorTeamOwner : has

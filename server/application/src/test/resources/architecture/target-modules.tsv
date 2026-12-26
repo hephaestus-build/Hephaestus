@@ -69,11 +69,9 @@ reviews.adapter.ConversationFeedbackErasureAdapter	Mentor
 reviews.composer	Mentor
 reviews.events	Mentor
 reviews.feedback	Mentor
-reviews.handler.FeedbackProducerProperties	Mentor
 reviews.handler.FeedbackProducerSelection	Mentor
 reviews.job.CompositionAttemptEnded	Mentor
 reviews.job.FeedbackProducerReason	Mentor
-reviews.job.HandoffExpiry	Mentor
 reviews.job.KeptCompositionInputs	Mentor
 reviews.job.ReviewCompositionBasis	Mentor
 reviews.job.ReviewCompositionBasisRepository	Mentor
@@ -103,7 +101,6 @@ reviews.spi.FeedbackState	Mentor
 reviews.spi.FeedbackUsefulness	Mentor
 reviews.spi.ReviewFeedbackRepairs	Mentor
 reviews.spi.ReviewFeedbackSort	Mentor
-reviews.spi.SealedReviewHandoff	Mentor
 reviews.spi.SealedTeamReviewHandoff	Mentor
 reviews.spi.TeamFeedbackPort	Mentor
 work	Work
