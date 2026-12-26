@@ -1233,9 +1233,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private void withheldAfterMerge(Result result, Instant createdAt) {
-        jdbc.sql("INSERT INTO"
-                        + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,created_at)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")
+        jdbc.sql(
+                        "INSERT INTO"
+                                + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,created_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")
                 .param("id", UUID.randomUUID())
                 .param("ws", ws)
                 .param("review", result.getReviewId())

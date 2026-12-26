@@ -191,8 +191,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         jdbc.sql(
                         "INSERT INTO"
-                                + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,checks,created_at,delivered_at)"
-                                + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED',CAST(:checks AS jsonb),:at,:at)")
+                                + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,checks,created_at,delivered_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED',CAST(:checks AS jsonb),:at,:at)")
                 .param("id", id)
                 .param("ws", scenario.workspace().getId())
                 .param("review", reviewId)
@@ -213,9 +213,10 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     }
 
     private void withheld(UUID reviewId, Instant at) {
-        jdbc.sql("INSERT INTO"
-                        + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,created_at)"
-                        + " VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")
+        jdbc.sql(
+                        "INSERT INTO"
+                                + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,created_at)"
+                                + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','WITHHELD','ITEM_MERGED',:at)")
                 .param("id", UUID.randomUUID())
                 .param("ws", scenario.workspace().getId())
                 .param("review", reviewId)
