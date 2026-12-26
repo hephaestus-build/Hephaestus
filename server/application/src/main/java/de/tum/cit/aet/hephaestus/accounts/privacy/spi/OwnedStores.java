@@ -9,7 +9,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-/** The local stores of one owner. Only their names and projected values leave the module. */
+/**
+ * Each owner keeps this value private. DataOwnerArchitectureTest limits direct calls to a store's export to this
+ * record and the restricted identity sweep in Work.
+ */
 public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
     public OwnedStores {
         stores = Map.copyOf(stores);
