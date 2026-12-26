@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -402,12 +403,13 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldOpenOnlyTheReviewRequestedAfterTheAuthorRejoined() {
-        Sealed before = seeds.sealed("MENTOR");
+        var requested = owner.queryForObject("SELECT clock_timestamp()", Timestamp.class);
         rejoin();
-        owner.update("UPDATE review SET sealed_at = clock_timestamp() WHERE id = ?", before.review());
+        // Both reviews sealed after the return. Only the first request predates it.
+        Sealed before = seeds.sealed("MENTOR");
+        owner.update("UPDATE review SET created_at = ? WHERE id = ?", requested, before.review());
         UUID earlier = seeds.event(before, "now()");
         Sealed after = seeds.sealed("MENTOR");
-        owner.update("UPDATE review SET ordered_at = now() - interval '1 hour' WHERE id = ?", after.review());
         seeds.event(after, "now()");
 
         assertThat(intake.admit(account, LIMIT)).isEqualTo(2);

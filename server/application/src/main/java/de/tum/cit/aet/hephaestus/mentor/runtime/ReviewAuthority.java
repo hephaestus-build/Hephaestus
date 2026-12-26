@@ -10,16 +10,15 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSeals;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -50,7 +49,7 @@ class ReviewAuthority {
     private final CommittedConsentQuery consents;
     private final AccountMembershipQuery memberships;
     private final Members members;
-    private final FeedbackReviews reviews;
+    private final ReviewSnapshotQuery reviews;
     private final ReviewSeals seals;
     private final ProjectTeams teams;
     private final WorkspaceQueries workspaces;
@@ -155,12 +154,9 @@ class ReviewAuthority {
     }
 
     private Optional<Reason> membershipRefusal(long workspace, long account, UUID review) {
-        var facts = reviews.sendFacts(workspace, List.of(review)).stream()
-                .findFirst()
-                .orElse(null);
-        if (facts == null) return Optional.of(Reason.AUTHOR_NOT_MEMBER);
-        var work = new Members.Work(
-                workspace, new Members.People(Set.of(account)), ServingUse.REVIEW, facts.requestedAt());
+        var requestedAt = reviews.requestedAt(workspace, review).orElse(null);
+        if (requestedAt == null) return Optional.of(Reason.AUTHOR_NOT_MEMBER);
+        var work = new Members.Work(workspace, new Members.People(Set.of(account)), ServingUse.REVIEW, requestedAt);
         return switch (members.mayServe(work)) {
             case ServingAnswer.Go _ -> Optional.empty();
             case ServingAnswer.PrivateEnd _ -> Optional.of(Reason.AUTHOR_NOT_CONSENTING);

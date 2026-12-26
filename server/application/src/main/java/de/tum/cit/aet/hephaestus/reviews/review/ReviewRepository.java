@@ -69,6 +69,9 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Optional<String> findFeedbackProducer(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    @Query("SELECT r.createdAt FROM Review r WHERE r.workspaceId = :workspaceId AND r.id = :reviewId")
+    Optional<Instant> findRequestedAt(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /** The review's status, without loading the review. */
     @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
     Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
