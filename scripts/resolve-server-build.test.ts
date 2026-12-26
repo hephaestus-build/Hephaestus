@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { isMap, isSeq, parseDocument } from "yaml";
 
-import { jobRuns } from "./ci-contract-support.ts";
+import { jobRuns, numberedIntegrationJobs } from "./ci-contract-support.ts";
 import {
 	imageAttestations,
 	imageManifestJob,
@@ -26,9 +26,7 @@ const requiredJobs = [
 	"Server tests / Unit",
 	"Server tests / Architecture",
 	"Server tests / Integration (review)",
-	...["1", "2", "3", "4", "5", "6", "7", "8"].map(
-		(shard) => `Server tests / Integration (${shard} of 8)`,
-	),
+	...numberedIntegrationJobs,
 	"Security / Dependencies, secrets and policy",
 	"CI Status Gate",
 ];
@@ -155,9 +153,13 @@ await test("every required artifact, test, security and final verdict must succe
 });
 
 await test("a run with another integration shard layout cannot approve reuse", async () => {
+	const otherCount = numberedIntegrationJobs.length + 1;
 	for (const shards of [
 		["review"],
-		["review", ...["1", "2", "3", "4", "5", "6", "7"].map((shard) => `${shard} of 7`)],
+		[
+			"review",
+			...Array.from({ length: otherCount }, (_, index) => `${index + 1} of ${otherCount}`),
+		],
 	]) {
 		const data = fixture();
 		data.jobs = [
