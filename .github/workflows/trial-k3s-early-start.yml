@@ -1,0 +1,260 @@
+name: Trial / Early start of the k3s drills
+
+# A measurement on its own branch, not a gate. Jobs A run the steps of `k3d-drills` in ci-kubernetes.yml in
+# their order. Jobs B prepare the cluster first, then wait for the digest of the server image.
+
+on:
+  push:
+    branches: [trial/k3s-early-start]
+
+permissions: {}
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  # The published commit of main whose images both kinds of job install.
+  COMMIT: 4fa939616230438196598520399efbfd218b1c5e
+  # The commit before it. A merge group builds the agent and PostgreSQL again, so a job that starts early
+  # there knows only the images of the commit before.
+  EARLIER_COMMIT: c16b75e8a061744eb4012e51b7df8925dd6577f7
+  NODE_IMAGE: docker.io/rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
+  PROFILES: --profile dev
+
+jobs:
+  hand-over:
+    name: Hand over the server digest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Stands for the image build. Jobs B must be ready and waiting when it ends.
+      - name: Wait as long as an image build
+        run: sleep 420
+      - name: Write the digest
+        run: |
+          set -euo pipefail
+          jq -n --arg ready "$(date -u +%s.%N)" \
+            '{ready: $ready, images: {server: "sha256:96b44e256dccdbfc59a37a5240394d8e7711e11bcca5d54333df38be9b2343ea"}}' \
+            | tee built-images.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built-images-${{ github.run_attempt }}
+          path: built-images.json
+          if-no-files-found: error
+          retention-days: 7
+
+  today:
+    name: A today ${{ matrix.copy }}
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3]
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &toolchain
+        uses: ./.github/actions/setup-toolchain
+        with:
+          install: "none"
+      - &helm
+        uses: ./.github/actions/setup-helm
+      - &tools
+        uses: ./.github/actions/setup-kubernetes-tools
+      - name: Resolve this run's images
+        env:
+          BUILT_IMAGES: '{"server":"sha256:96b44e256dccdbfc59a37a5240394d8e7711e11bcca5d54333df38be9b2343ea"}'
+        run: node scripts/resolve-release-images.ts "$COMMIT" release-images.tsv
+      - &disk
+        name: Free disk space for the cluster
+        run: node scripts/prepare-kubernetes-runner.ts
+      - &node-image
+        uses: ./.github/actions/pinned-images
+        with:
+          images: ${{ env.NODE_IMAGE }}
+      - &cluster
+        name: Create a server and an agent node
+        run: |
+          set -euo pipefail
+          runtime=()
+          gvisor="$RUNNER_TEMP/gvisor"
+          node scripts/kubernetes-cluster.ts gvisor --work "$gvisor"
+          for file in runsc containerd-shim-runsc-v1 gvisor-bin; do
+            runtime+=(--volume "$gvisor/$file:/usr/local/bin/$file@all")
+          done
+          runtime+=(--volume "$PWD/deploy/platform/k3s-containerd.toml.tmpl:/var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl@all")
+          k3d_version="$(k3d version | sed -n 's/^k3d version v//p')"
+          : "${k3d_version:?k3d did not report its version}"
+          node scripts/pull-images.ts "ghcr.io/k3d-io/k3d-tools:$k3d_version" "ghcr.io/k3d-io/k3d-proxy:$k3d_version"
+          k3d cluster create hephaestus --agents 1 --image "$NODE_IMAGE" --wait \
+            --registry-config .github/actions/docker-hub-mirror/k3s-registries.yaml \
+            --k3s-arg "--kubelet-arg=pod-max-pids=4096@all" --port "127.0.0.1:443:443@loadbalancer" "${runtime[@]}"
+          node scripts/kubernetes-cluster.ts sandbox-icmp
+          # The trial's own record of image pulls and Pod starts, read after the drills.
+          nohup kubectl get events -A --watch -o json > "$RUNNER_TEMP/events.json" 2> /dev/null < /dev/null &
+      - name: Prepare the release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/kubernetes-cluster"
+          node scripts/kubernetes-cluster.ts prepare --work "$work" --images release-images.tsv --commit "$COMMIT" --gateway
+          node scripts/kubernetes-cluster.ts gateway --work "$work"
+      - &drills
+        name: Keep a TURN run in its sandbox through a server roll
+        background: true
+        run: |
+          set -euo pipefail
+          PROFILES="$PROFILES --set sandbox.templates.runtimeClassName=gvisor --set sandbox.templates.podOverhead.memoryMi=48 --set sandbox.templates.podOverhead.cpuMillis=10"
+          # shellcheck disable=SC2086 # PROFILES is a list of flags.
+          node scripts/kubernetes-cluster.ts turn-roll turn-removal --work "$RUNNER_TEMP/kubernetes-cluster" $PROFILES \
+            --set "release.version=v0.0.1-cluster" --pod-cidr 10.42.0.0/16
+      - wait-all: true
+      - &record
+        name: Record the processor, the images and the pulls
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          echo "PROCESSOR $(lscpu | sed -n 's/^Model name: *//p') x$(nproc)"
+          for node in k3d-hephaestus-server-0 k3d-hephaestus-agent-0; do
+            echo "IMAGES $node"
+            docker exec "$node" crictl images --digests || true
+          done
+          kubectl -n hephaestus get pods -o 'jsonpath={range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[*].imageID}{"\n"}{end}' || true
+          echo "EVENTS"
+          jq -r 'select(.reason | IN("Scheduled", "Pulling", "Pulled", "Started", "Completed", "Failed", "BackOff"))
+            | [(.eventTime // .lastTimestamp // .metadata.creationTimestamp), .metadata.namespace, .involvedObject.name, .source.host // "", .reason, .message]
+            | @tsv' "$RUNNER_TEMP/events.json" || true
+      - &failure
+        name: Record the cluster state
+        if: ${{ failure() }}
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n hephaestus describe pods || true
+          kubectl -n hephaestus logs -l app.kubernetes.io/component=migration --all-containers --tail=400 --prefix || true
+          kubectl -n hephaestus logs -l app.kubernetes.io/component=server --tail=300 --prefix || true
+          kubectl -n hephaestus-sandboxes get pods,jobs -o wide || true
+
+  early:
+    name: B early start ${{ matrix.copy }}
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3]
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *toolchain
+      - *helm
+      - *tools
+      - *disk
+      - *node-image
+      - *cluster
+      # The server digest is unknown here, so an all-zero one holds its place: no install reads these values
+      # before the hand-over replaces it.
+      - name: Prepare the release without the server image
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/kubernetes-cluster"
+          node scripts/resolve-release-images.ts --subject agent --subject postgres "$COMMIT" unchanged-images.tsv
+          { cat unchanged-images.tsv; printf 'server\tghcr.io/hephaestus-build/server\tsha256:%064d\n' 0; } > early-images.tsv
+          node scripts/kubernetes-cluster.ts prepare --work "$work" --images early-images.tsv --commit "$COMMIT" --gateway
+          node scripts/kubernetes-cluster.ts gateway --work "$work"
+      - name: Pull the unchanged images onto both nodes
+        run: |
+          set -euo pipefail
+          # What the chart starts with these values, less the server, and the image of the drill's fakes.
+          helm template heph deploy/chart/hephaestus --namespace hephaestus \
+            --values deploy/chart/hephaestus/profiles/dev.yaml --values "$RUNNER_TEMP/kubernetes-cluster/values.yaml" > rendered.yaml
+          sed -nE 's/^[ -]*image: "?([^"]+)"?$/\1/p' rendered.yaml | grep -v '/server@' | sort -u > pull.txt
+          sed -nE 's/^[[:space:]]*"(node:[^"]+@sha256:[0-9a-f]{64})";$/docker.io\/library\/\1/p' scripts/capacity-fixture.ts >> pull.txt
+          cat pull.txt
+          [ "$(wc -l < pull.txt)" -eq 3 ]
+          pull() {
+            local from=$SECONDS
+            docker exec "$1" crictl pull "$2" > /dev/null
+            echo "PRELOADED $1 $2 in $((SECONDS - from)) s"
+          }
+          pull_all() {
+            local from=$SECONDS pulls=() node image pid
+            for node in k3d-hephaestus-server-0 k3d-hephaestus-agent-0; do
+              while read -r image; do
+                pull "$node" "$image" &
+                pulls+=("$!")
+              done < "$1"
+            done
+            for pid in "${pulls[@]}"; do wait "$pid"; done
+            echo "STAGE $1 in $((SECONDS - from)) s"
+          }
+          # First the images of the commit before, then those of the commit: the second stage is what a merge
+          # group would still have to pull after the hand-over.
+          node scripts/resolve-release-images.ts --subject agent --subject postgres "$EARLIER_COMMIT" earlier-images.tsv
+          { awk -F '\t' '{ print $2 "@" $3 }' earlier-images.tsv; grep -F /library/node: pull.txt; } > pull-earlier.txt
+          pull_all pull-earlier.txt
+          pull_all pull.txt
+      - name: Show that no node has the server image
+        run: |
+          set -euo pipefail
+          for node in k3d-hephaestus-server-0 k3d-hephaestus-agent-0; do
+            docker exec "$node" crictl images --digests | tee images.txt
+            if grep -F hephaestus-build/server images.txt; then
+              echo "::error::$node has the server image before the hand-over"
+              exit 1
+            fi
+          done
+          echo "READY $(date -u +%s.%N)"
+      - name: Wait for the server digest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions"
+          get() { curl --fail --silent --show-error --location --max-time 20 --dump-header headers.txt --header "Authorization: Bearer $GITHUB_TOKEN" "$@"; }
+          # The attempt in the name keeps an earlier attempt's image out of this one.
+          name="built-images-$GITHUB_RUN_ATTEMPT"
+          polls=0
+          until polls=$((polls + 1)) && get --output list.json "$api/runs/$GITHUB_RUN_ID/artifacts?name=$name" &&
+            jq -e '.artifacts[0]' list.json > artifact.json; do
+            if [ "$SECONDS" -gt 900 ]; then echo "::error::No server digest in 15 minutes"; exit 1; fi
+            sleep 5
+          done
+          grep -i '^x-ratelimit-\(limit\|used\)' headers.txt || true
+          get --output artifact.zip "$api/artifacts/$(jq -r .id artifact.json)/zip"
+          echo "$(jq -er '.digest | ltrimstr("sha256:")' artifact.json)  artifact.zip" | sha256sum --check --quiet
+          unzip -q -o artifact.zip built-images.json
+          echo "HANDOVER $(jq -r .ready built-images.json) uploaded $(jq -r .created_at artifact.json) received $(date -u +%s.%N) polls $polls"
+      - name: Write the values and compare the digests
+        run: |
+          set -euo pipefail
+          values="$RUNNER_TEMP/kubernetes-cluster/values.yaml"
+          BUILT_IMAGES="$(jq -ce .images built-images.json)"
+          export BUILT_IMAGES
+          node scripts/resolve-release-images.ts "$COMMIT" release-images.tsv
+          server="$(awk -F '\t' '$1 == "server" { print $2 "@" $3 }' release-images.tsv)"
+          jq --arg server "$server" '.images.server = $server' "$values" > values.json
+          cat values.json > "$values"
+          # Every image that the install reads is the one received, or the one resolved and preloaded.
+          [ "$(jq -r '.images.server | split("@")[1]' "$values")" = "$(jq -r .images.server built-images.json)" ]
+          while IFS=$'\t' read -r image repository digest; do
+            [ "$(jq -r --arg image "$image" '.images[$image]' "$values")" = "$repository@$digest" ] ||
+              { echo "::error::The values name another $image than $digest"; exit 1; }
+            [ "$image" = server ] || grep -qxF "$repository@$digest" pull.txt ||
+              { echo "::error::The nodes hold another $image than $digest"; exit 1; }
+          done < release-images.tsv
+          jq .images "$values"
+      - *drills
+      - wait-all: true
+      - *record
+      - *failure
