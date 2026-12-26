@@ -45,18 +45,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * A person who disconnected Slack can still withdraw the use of their channel messages on the settings page, which
  * erases what the App Home opt-out erases. Allowing them again needs Slack connected again.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
     private static final String CHANNEL = "CPREFS";
