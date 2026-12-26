@@ -33,6 +33,7 @@ class PracticeGroupServiceTest extends BaseUnitTest {
         when(workspaces.findByIdForUpdate(10L)).thenReturn(Optional.of(workspace));
         when(repository.findByWorkspaceIdAndSlug(10L, "reviews")).thenReturn(Optional.of(group));
         var service = new PracticeGroupService(
+                mock(PracticeDeletionTags.class),
                 repository,
                 mock(PracticeRepository.class),
                 WorkspacePortFixtures.queries(workspaces),
@@ -60,6 +61,7 @@ class PracticeGroupServiceTest extends BaseUnitTest {
         when(workspaces.findByIdForUpdate(10L)).thenReturn(Optional.of(workspace));
         when(repository.findByWorkspaceIdAndSlug(10L, "reviews")).thenReturn(Optional.of(group));
         var service = new PracticeGroupService(
+                mock(PracticeDeletionTags.class),
                 repository,
                 mock(PracticeRepository.class),
                 WorkspacePortFixtures.queries(workspaces),
@@ -106,6 +108,7 @@ class PracticeGroupServiceTest extends BaseUnitTest {
         when(repository.findByWorkspaceIdAndSlug(10L, "destination")).thenReturn(Optional.of(destination));
         when(practices.findMaxPosition(10L, 20L)).thenReturn(3);
         var service = new PracticeGroupService(
+                mock(PracticeDeletionTags.class),
                 repository,
                 practices,
                 WorkspacePortFixtures.queries(workspaces),

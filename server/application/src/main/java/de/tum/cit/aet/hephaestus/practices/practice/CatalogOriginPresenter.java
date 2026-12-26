@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryState;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.catalog.EffectiveCatalog;
@@ -40,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 @ConditionalOnServerRole
 public class CatalogOriginPresenter {
+    private final PracticeDeletionTags tags;
     private final CatalogService catalog;
     private final PracticeReviewDigest digest;
     private final PracticeVersionService versions;
@@ -117,10 +119,12 @@ public class CatalogOriginPresenter {
             @Nullable EffectiveCatalog effectiveCatalog,
             @Nullable FeedbackMode mode,
             boolean workspaceWorkCopy,
-            PracticeVersionDTO current) {
+            PracticeVersionDTO current,
+            String etag) {
         var effective = FeedbackModeResolver.resolvePractice(practice, mode);
         var identity = identity(practice.getCurrentVersion());
         return new PracticeDTO(
+                EntityTagPrecondition.format(etag),
                 practice.getId().toString(),
                 practice.getSlug(),
                 practice.getKind().value(),
@@ -148,18 +152,15 @@ public class CatalogOriginPresenter {
     }
 
     public PracticeGroupDTO present(Long workspaceId, PracticeGroup group) {
-        return present(
-                group,
-                group.getCatalogSlug() == null ? null : catalog.effectiveCatalog(),
-                defaults.rawDefaultFeedbackMode(workspaceId),
-                defaults.forWorkspace(workspaceId).workCopyEnabled());
+        return presentGroups(workspaceId, List.of(group)).getFirst();
     }
 
     private PracticeGroupDTO present(
             PracticeGroup group,
             @Nullable EffectiveCatalog effectiveCatalog,
             @Nullable FeedbackMode mode,
-            boolean workspaceWorkCopy) {
+            boolean workspaceWorkCopy,
+            String etag) {
         var effective = FeedbackModeResolver.resolveGroup(group, mode);
         String source = group.getCatalogSlug();
         var offer = source == null
@@ -176,6 +177,7 @@ public class CatalogOriginPresenter {
                                         ? CatalogEntryState.EDITED_HERE
                                         : CatalogEntryState.UPDATE_WAITING;
         return new PracticeGroupDTO(
+                EntityTagPrecondition.format(etag),
                 group.getId().toString(),
                 group.getSlug(),
                 group.getName(),
@@ -202,13 +204,16 @@ public class CatalogOriginPresenter {
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
         boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
         var current = currentViews(workspaceId, practices);
+        var histories = tags.histories(
+                workspaceId, practices.stream().map(Practice::getId).toList());
         return practices.stream()
                 .map(practice -> present(
                         practice,
                         effectiveCatalog,
                         mode,
                         workspaceWorkCopy,
-                        Objects.requireNonNull(current.get(practice.getId()))))
+                        Objects.requireNonNull(current.get(practice.getId())),
+                        tags.practice(practice, histories)))
                 .toList();
     }
 
@@ -217,8 +222,15 @@ public class CatalogOriginPresenter {
                 groups.stream().anyMatch(group -> group.getCatalogSlug() != null) ? catalog.effectiveCatalog() : null;
         var mode = defaults.rawDefaultFeedbackMode(workspaceId);
         boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();
+        var members = tags.members(
+                workspaceId, groups.stream().map(PracticeGroup::getId).toList());
         return groups.stream()
-                .map(group -> present(group, effectiveCatalog, mode, workspaceWorkCopy))
+                .map(group -> present(
+                        group,
+                        effectiveCatalog,
+                        mode,
+                        workspaceWorkCopy,
+                        tags.group(group, mode, workspaceWorkCopy, members)))
                 .toList();
     }
 

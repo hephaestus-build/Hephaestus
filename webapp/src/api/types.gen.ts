@@ -6176,6 +6176,10 @@ export type Practice = {
 	catalogOrigin: CatalogOrigin;
 	createdAt: Date;
 	currentVersion: PracticeVersion;
+	/**
+	 * Strong entity tag to send in If-Match for deletion
+	 */
+	etag: string;
 	feedbackMode: FeedbackModeAssignment;
 	groupSlug: string | null;
 	id: string;
@@ -6257,6 +6261,10 @@ export type PracticeDraft = {
 	 * whether the version is the practice's current one. A version proposed for a practice in use is not
 	 */
 	current: boolean;
+	/**
+	 * Strong entity tag to send in If-Match for deletion
+	 */
+	etag: string;
 	groupSlug?: string;
 	kind: string;
 	name: string;
@@ -6339,6 +6347,10 @@ export type PracticeGroup = {
 	color: string | null;
 	createdAt: Date;
 	description: string | null;
+	/**
+	 * Strong entity tag to send in If-Match for deletion
+	 */
+	etag: string;
 	feedbackMode: FeedbackModeAssignment;
 	icon: string | null;
 	id: string;
@@ -6531,6 +6543,10 @@ export type PracticeProfileOverview = {
  */
 export type PracticeProposal = {
 	definition: PracticeDefinition;
+	/**
+	 * Strong entity tag to send in If-Match for deletion
+	 */
+	etag: string;
 	expectedVersionId: string;
 	groupSlug?: string;
 	kind: string;
@@ -26368,6 +26384,9 @@ export type DismissPracticeProposalResponse =
 
 export type DeletePracticeDraftData = {
 	body?: never;
+	headers?: {
+		"If-Match"?: string;
+	};
 	path: {
 		/**
 		 * Workspace slug
@@ -26621,6 +26640,9 @@ export type GetOwnGroupStandingsResponse =
 
 export type DeletePracticeGroupData = {
 	body?: never;
+	headers?: {
+		"If-Match"?: string;
+	};
 	path: {
 		/**
 		 * Workspace slug
@@ -29923,6 +29945,9 @@ export type GetPracticeWorkspaceOverviewResponse =
 
 export type DeletePracticeData = {
 	body?: never;
+	headers?: {
+		"If-Match"?: string;
+	};
 	path: {
 		/**
 		 * Workspace slug

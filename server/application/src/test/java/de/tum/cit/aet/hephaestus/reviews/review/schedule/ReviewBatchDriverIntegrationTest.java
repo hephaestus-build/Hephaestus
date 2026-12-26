@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -50,6 +52,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private CatalogOriginPresenter presenter;
+
     @Autowired
     ReviewIntegrationData data;
 
@@ -158,9 +163,10 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
         var work = monitoredWork.of(scenario);
         long itemId = work.item().getId();
         var batch = running(ReviewBatchOrigin.BACKFILL, List.of(itemId));
-        practices.deletePractice(
-                WorkspaceContext.fromWorkspace(scenario.workspace(), null, null),
-                scenario.practice().getSlug());
+        var ctx = WorkspaceContext.fromWorkspace(scenario.workspace(), null, null);
+        var read = presenter.present(
+                ctx.id(), practices.getPractice(ctx, scenario.practice().getSlug()));
+        practices.deletePractice(ctx, scenario.practice().getSlug(), EntityTagPrecondition.parse(read.etag()));
 
         driver(reviewSubmitter, properties).advance(batch);
 

@@ -45,6 +45,9 @@ Reviews still run it, and each run uses your AI budget.
 To stop it, use `set_practice_state` with `STOPPED`. The practice keeps its version, results, feedback mode and group.
 The same tool with `ACTIVE` resumes it. A review that was queued before the stop leaves the practice out, and feedback that waited stays unsent.
 A practice in use cannot become a draft again.
+To delete a practice, pass its `slug` and the `etag` from `get_practice` to `remove_practice`.
+For a draft, pass its `slug` and the `etag` from `list_practice_proposals` to `remove_practice_draft`.
+If the practice changed, read it again and confirm that you still want to delete it.
 A finished trial counts as review history, so `remove_practice` refuses a practice that you tried: stop it instead.
 The client never reads observations, feedback, conversations or secrets.
 A practice export can include the practice's own script file.

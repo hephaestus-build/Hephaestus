@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.Install
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -30,6 +32,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private CatalogOriginPresenter presenter;
+
     @Autowired
     private PlatformTransactionManager transactionManager;
 
@@ -253,7 +258,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // An admin removes a practice of the catalog. A later event of the installation does not bring it back.
         List<String> before = practices(created);
-        practiceService.deletePractice(WorkspaceContext.fromWorkspace(created, null, null), before.getFirst());
+        var ctx = WorkspaceContext.fromWorkspace(created, null, null);
+        var read = presenter.present(ctx.id(), practiceService.getPractice(ctx, before.getFirst()));
+        practiceService.deletePractice(ctx, before.getFirst(), EntityTagPrecondition.parse(read.etag()));
         assertThat(event.get().getId()).isEqualTo(created.getId());
         assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
         assertThat(PracticeSettingsFixtures.catalogInstallations(created.getId()))

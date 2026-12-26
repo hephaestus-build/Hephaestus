@@ -78,7 +78,7 @@ function kindOf(tool: Operation, input: Input): string | undefined {
 	return nothing.has(known) ? undefined : NAMES[known];
 }
 
-/** The tool that gives the `etag` which a tool compares. Every other such tool compares the one of the review settings. */
+/** The read that supplies each settings tag. */
 const READ_OF_ETAG: Readonly<Record<string, string>> = {
 	set_default_feedback_mode: "get_practice_settings",
 	set_feedback_delivery: "get_feedback_settings",
@@ -101,10 +101,23 @@ async function prepared(
 	resetEtag: unknown,
 ): Promise<Caller> {
 	const { values } = place;
-	const { definition } = await client.read("get_practice", { slug: values.practice });
+	const { definition, etag: practiceTag } = await client.read("get_practice", {
+		slug: values.practice,
+	});
+	const { proposals } = await client.read("list_practice_proposals");
+	const draft = asArray(proposals, "proposals")
+		.map((row) => asRecord(row, "proposal"))
+		.find((row) => row.slug === values.draft);
+	assert.ok(draft);
 	const { teams } = await client.read("list_team_projects");
 	const [board] = asArray(asRecord(asArray(teams, "teams")[0], "team").items, "items");
 	const more = async (name: string, given: Readonly<Record<string, unknown>>) => {
+		if (name === "remove_practice") {
+			return { etag: practiceTag };
+		}
+		if (name === "remove_practice_draft") {
+			return { etag: draft.etag };
+		}
 		if ("etag" in given) {
 			const { etag } = await client.read(READ_OF_ETAG[name] ?? "get_review_settings");
 			return { etag };

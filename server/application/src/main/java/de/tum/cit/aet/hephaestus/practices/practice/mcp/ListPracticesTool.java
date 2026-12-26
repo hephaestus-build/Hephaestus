@@ -93,7 +93,7 @@ public class ListPracticesTool implements McpTool {
                 .title("List workspace practices")
                 .description(
                         "Lists the practices of this workspace with whether each is stopped, its version, group, reviewer and feedback mode,"
-                                + " 40 to a page.")
+                                + " 40 to a page. Read get_practice for the etag to pass to remove_practice.")
                 .outputSchema(mapper, OUTPUT_SCHEMA)
                 .annotations(new McpSchema.ToolAnnotations("List workspace practices", true, false, true, false, null))
                 .build();

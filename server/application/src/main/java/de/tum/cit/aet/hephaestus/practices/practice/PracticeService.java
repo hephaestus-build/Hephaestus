@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.contract.DraftErasure;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeDeletion;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
@@ -44,15 +46,15 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PracticeService {
+    private final PracticeDeletionTags tags;
     private final PracticeRepository practices;
-    private final PracticeGroupRepository groups;
+    private final ObjectProvider<DraftErasure> erasure;
     private final PracticeGroupService placement;
     private final WorkspaceQueries workspaces;
     private final PracticeVersionService versions;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final ConfigAuditPort audit;
     private final JsonMapper mapper;
-    private final PracticeDrafts drafts;
     private final TeamRedactionLock redaction;
     private final ObjectProvider<PracticeDeletion> deletion;
     private final Clock clock;
@@ -282,7 +284,8 @@ public class PracticeService {
     @Transactional
     public Practice activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
         lock(ctx);
-        Practice practice = draft(ctx, slug);
+        Practice practice = getWithDrafts(ctx, slug);
+        requireDraft(practice);
         long versionId = Objects.requireNonNull(practice.getCurrentVersion().getId());
         if (expectedVersionId != null && !expectedVersionId.equals(Long.toString(versionId)))
             throw new StalePracticeVersionException(Long.toString(versionId));
@@ -317,14 +320,13 @@ public class PracticeService {
         return practice;
     }
 
-    /**
-     * Deletes a draft practice whose trials the caller has deleted ({@link PracticeDraftService#delete}). A draft has
-     * no observation, so nothing else refers to it, and deleting it can never lose history.
-     */
     @Transactional
-    public void deleteDraft(WorkspaceContext ctx, String slug) {
+    public void deleteDraft(WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition expected) {
         lock(ctx);
-        Practice practice = draft(ctx, slug);
+        var practice = getWithDrafts(ctx, slug);
+        tags.checkPractice(ctx.id(), practice, expected);
+        requireDraft(practice);
+        erasure.getObject().deleteAll(ctx.id(), practice.getId());
         audit.record(ConfigAuditEntry.deleted(
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),
@@ -335,18 +337,22 @@ public class PracticeService {
         practices.flush();
     }
 
-    private Practice draft(WorkspaceContext ctx, String slug) {
-        Practice practice =
-                drafts.find(ctx.id(), slug).orElseThrow(() -> new EntityNotFoundException("Practice", slug));
+    private Practice getWithDrafts(WorkspaceContext ctx, String slug) {
+        return practices
+                .findWithDraftsByWorkspaceIdAndSlug(ctx.id(), slug)
+                .orElseThrow(() -> new EntityNotFoundException("Practice", slug));
+    }
+
+    private static void requireDraft(Practice practice) {
         if (practice.getState() != PracticeState.DRAFT)
             throw ProblemType.PRACTICE_NOT_A_DRAFT.conflict("This practice is in use, not a draft.", null);
-        return practice;
     }
 
     @Transactional
-    public void deletePractice(WorkspaceContext ctx, String slug) {
+    public void deletePractice(WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition expected) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
+        tags.checkPractice(ctx.id(), practice, expected);
         deletion.getObject().beforePracticeDeletion(ctx.id(), practice.getId());
         audit.record(ConfigAuditEntry.deleted(
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
@@ -366,10 +372,7 @@ public class PracticeService {
     }
 
     private @Nullable PracticeGroup group(WorkspaceContext ctx, @Nullable String slug) {
-        return slug == null
-                ? null
-                : groups.findByWorkspaceIdAndSlug(ctx.id(), slug)
-                        .orElseThrow(() -> new EntityNotFoundException("Practice group", slug));
+        return slug == null ? null : placement.getGroup(ctx, slug);
     }
 
     private void lock(WorkspaceContext ctx) {

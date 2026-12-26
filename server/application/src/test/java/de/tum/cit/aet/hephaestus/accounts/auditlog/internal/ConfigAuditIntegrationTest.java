@@ -197,7 +197,7 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getResponseBody();
         assertThat(practice).isNotNull();
 
-        webTestClient
+        var updated = Objects.requireNonNull(webTestClient
                 .patch()
                 .uri("/workspaces/{slug}/practices/{practiceSlug}", workspace.getWorkspaceSlug(), practice.slug())
                 .headers(TestAuthUtils.withCurrentUser())
@@ -211,11 +211,14 @@ class ConfigAuditIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(Void.class);
+                .expectBody(PracticeDTO.class)
+                .returnResult()
+                .getResponseBody());
 
         webTestClient
                 .delete()
                 .uri("/workspaces/{slug}/practices/{practiceSlug}", workspace.getWorkspaceSlug(), practice.slug())
+                .header("If-Match", updated.etag())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()

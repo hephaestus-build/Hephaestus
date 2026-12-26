@@ -51,6 +51,7 @@ import {
 	PRACTICE_SETUP_LEVEL_LABELS,
 	practiceSetupSearchSchema,
 } from "@/areas/practices/admin/practices/practice-search";
+import { PracticeDeletionChangedDialog } from "@/areas/practices/admin/practices/PracticeDeletionChangedDialog";
 import {
 	PracticeDefinitionSkeleton,
 	PracticeTreeSkeleton,
@@ -871,6 +872,9 @@ function PracticeCatalogRoute() {
 				)}
 			</DetailDrawerStack>
 
+			{problemStatusOf(catalog.deleteGroup.error) === 412 && (
+				<PracticeDeletionChangedDialog subject="group" onClose={catalog.deleteGroup.reset} />
+			)}
 			<WorkspaceDeletePracticeGroupDialog
 				group={deletingGroup}
 				finalFocus={() => (groupDeleted.current ? headingInView() : null)}
@@ -882,8 +886,13 @@ function PracticeCatalogRoute() {
 				}}
 				onConfirm={(group) => {
 					catalog.deleteGroup.mutate(
-						{ path: { workspaceSlug, groupSlug: group.slug } },
+						{ path: { workspaceSlug, groupSlug: group.slug }, headers: { "If-Match": group.etag } },
 						{
+							onError: (error) => {
+								if (problemStatusOf(error) === 412) {
+									setDeletingGroup(null);
+								}
+							},
 							onSuccess: () => {
 								groupDeleted.current = true;
 								setDeletingGroup(null);
@@ -893,6 +902,9 @@ function PracticeCatalogRoute() {
 				}}
 			/>
 
+			{problemStatusOf(catalog.deletePractice.error) === 412 && (
+				<PracticeDeletionChangedDialog subject="practice" onClose={catalog.deletePractice.reset} />
+			)}
 			<WorkspaceDeletePracticeDialog
 				practice={deletingPractice}
 				pending={catalog.deletePractice.isPending}
@@ -903,8 +915,18 @@ function PracticeCatalogRoute() {
 				}}
 				onConfirm={(practice) => {
 					catalog.deletePractice.mutate(
-						{ path: { workspaceSlug, practiceSlug: practice.slug } },
-						{ onSuccess: () => setDeletingPractice(null) },
+						{
+							path: { workspaceSlug, practiceSlug: practice.slug },
+							headers: { "If-Match": practice.etag },
+						},
+						{
+							onError: (error) => {
+								if (problemStatusOf(error) === 412) {
+									setDeletingPractice(null);
+								}
+							},
+							onSuccess: () => setDeletingPractice(null),
+						},
 					);
 				}}
 			/>

@@ -109,8 +109,11 @@ public class PracticeCatalogController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     @Operation(operationId = "deletePractice")
     @ApiResponse(responseCode = "204", description = "Practice deleted")
-    public ResponseEntity<Void> delete(WorkspaceContext ctx, @PathVariable String practiceSlug) {
-        practices.deletePractice(ctx, practiceSlug);
+    public ResponseEntity<Void> delete(
+            WorkspaceContext ctx,
+            @PathVariable String practiceSlug,
+            @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
+        practices.deletePractice(ctx, practiceSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
         return ResponseEntity.noContent().build();
     }
 

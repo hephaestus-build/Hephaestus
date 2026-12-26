@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -25,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PracticeGroupService {
+    private final PracticeDeletionTags tags;
     private final PracticeGroupRepository groups;
     private final PracticeRepository practices;
     private final WorkspaceQueries workspaces;
@@ -183,9 +185,10 @@ public class PracticeGroupService {
     }
 
     @Transactional
-    public void deleteGroup(WorkspaceContext ctx, String slug) {
+    public void deleteGroup(WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition expected) {
         lock(ctx);
         PracticeGroup group = getGroup(ctx, slug);
+        tags.checkGroup(ctx.id(), group, expected);
         var members = practices.findByWorkspaceIdAndGroupIdOrderByPositionAsc(ctx.id(), group.getId());
         int position = practices.findMaxPosition(ctx.id(), null) + 1;
         for (Practice practice : members) {
