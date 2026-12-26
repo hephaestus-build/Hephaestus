@@ -276,7 +276,6 @@ ProductFeedbackDestinationsDTO.draftsToday
 ProductFeedbackDestinationsDTO.llmModelId  # identifier
 ProductFeedbackDestinationsDTO.needsAction
 ProductFeedbackDestinationsDTO.noticeVersion
-ProductFeedbackDestinationsDTO.reportsToMove
 ProductFeedbackMoveDTO.moved
 ProfileChangeDTO.cleanNeeded
 ProfileReviewDTO.positionOnWork

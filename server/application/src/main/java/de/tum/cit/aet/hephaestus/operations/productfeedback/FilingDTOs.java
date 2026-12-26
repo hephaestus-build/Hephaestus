@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -143,7 +144,6 @@ final class FilingDTOs {
      *
      * @param llmModelId the instance model that drafts issues, or null for none (reports then go private undrafted)
      * @param draftsToday drafts made since midnight UTC, against {@code dailyDraftLimit}
-     * @param reportsToMove saved reports that the private repository can take now; 0 without one or while paused
      * @param oldestWaitingSince the oldest report not yet on GitHub or saved for the admins
      */
     record ProductFeedbackDestinationsDTO(
@@ -156,7 +156,6 @@ final class FilingDTOs {
             @NonNull RepositoryCheck publicCheck,
             @NonNull RepositoryCheck privateCheck,
             @Schema(requiredMode = RequiredMode.REQUIRED) long draftsToday,
-            @Schema(requiredMode = RequiredMode.REQUIRED) long reportsToMove,
             @Schema(requiredMode = RequiredMode.REQUIRED) long needsAction,
             @Nullable Instant lastFiledAt,
             @Nullable Instant oldestWaitingSince,
@@ -223,4 +222,9 @@ final class FilingDTOs {
     record ProductFeedbackNeedsActionListDTO(
             @NonNull List<ProductFeedbackNeedsActionDTO> items,
             @NonNull List<ProductFeedbackCleanupActionDTO> cleanups) {}
+
+    /** @param reportIds saved reports that the admin selected for filing */
+    record FileSavedProductFeedbackDTO(
+            @NotNull @Size(min = 1, max = FilingService.MOVE_BATCH) @NonNull
+            List<@NotNull UUID> reportIds) {}
 }

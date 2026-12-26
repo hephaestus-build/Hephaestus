@@ -695,10 +695,8 @@ de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackDestinationR
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.countDraftedByAccountSince(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.countPublicFiledByAccountSince(long, java.time.Instant)
-de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.countSavedForAdmins()
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.findAllByAccount(long)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.lockAllByAccount(long)
-de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackFilingRepository.savedForAdmins(int)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackNotificationQueryService
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.countByAccountIdAndCreatedAtGreaterThanEqual(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackRepository.findForAdmin(java.lang.String, org.springframework.data.domain.Pageable)

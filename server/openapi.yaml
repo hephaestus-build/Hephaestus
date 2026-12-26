@@ -3182,6 +3182,12 @@ paths:
   /admin/product-feedback/file-saved:
     post:
       operationId: fileAllSavedProductFeedback
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileSavedProductFeedback"
+        required: true
       responses:
         "200":
           content:
@@ -3201,7 +3207,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Send every report that is saved for admins to GitHub as private issues
+      summary: Send the listed saved reports to GitHub as private issues
       tags:
       - product-feedback-destinations
   /admin/product-feedback/needs-action:
@@ -29678,6 +29684,19 @@ components:
       - body
       - kind
       - path
+    FileSavedProductFeedback:
+      type: object
+      properties:
+        reportIds:
+          type: array
+          description: saved reports that the admin selected for filing
+          items:
+            type: string
+            format: uuid
+          maxItems: 500
+          minItems: 1
+      required:
+      - reportIds
     FilingReportRoute:
       type: string
       enum:
@@ -36315,11 +36334,6 @@ components:
           $ref: "#/components/schemas/FilingRepositoryCheck"
         publicRepository:
           type: string
-        reportsToMove:
-          type: integer
-          format: int64
-          description: saved reports that the private repository can take now; 0 without
-            one or while paused
         snapshotAt:
           type: string
           format: date-time
@@ -36331,7 +36345,6 @@ components:
       - paused
       - privateCheck
       - publicCheck
-      - reportsToMove
     ProductFeedbackKind:
       type: string
       enum:

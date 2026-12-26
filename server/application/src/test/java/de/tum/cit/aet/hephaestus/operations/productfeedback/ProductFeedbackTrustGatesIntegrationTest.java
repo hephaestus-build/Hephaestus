@@ -46,6 +46,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +73,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -97,6 +99,9 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @Autowired
     private RoutingService routing;
+
+    @Autowired
+    private WebTestClient webTestClient;
 
     @Autowired
     private FilingService filing;
@@ -1896,13 +1901,36 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
+    void shouldMoveTheListedReports() {
+        UUID listed = savedReport(false);
+        UUID other = savedReport(false);
+
+        webTestClient
+                .post()
+                .uri("/admin/product-feedback/file-saved")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin.getId()))
+                .bodyValue(Map.of("reportIds", Collections.nCopies(500, listed)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.moved")
+                .isEqualTo(1);
+
+        assertThat(filings.findById(listed).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
+        assertThat(filings.findById(other).orElseThrow().getState()).isEqualTo(FilingState.SAVED);
+        assertThat(filedAudits(listed)).isEqualTo(1);
+    }
+
+    @Test
     void shouldMoveEverythingOnceWhenAMoveRunsTwice() {
         UUID first = olderReport();
         UUID second = savedReport(false);
         long admin = Objects.requireNonNull(this.admin.getId());
 
-        assertThat(filing.fileAllSaved(admin)).isGreaterThanOrEqualTo(2);
-        assertThat(filing.fileAllSaved(admin)).isZero();
+        List<UUID> ids = List.of(first, second, first, UUID.randomUUID());
+        assertThat(filing.fileAllSaved(ids, admin)).isEqualTo(2);
+        assertThat(filing.fileAllSaved(ids, admin)).isZero();
 
         assertThat(filings.findById(first).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
         assertThat(filings.findById(second).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
@@ -1916,7 +1944,7 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
         long admin = Objects.requireNonNull(this.admin.getId());
         filing.fileSaved(done, admin);
 
-        filing.fileAllSaved(admin);
+        assertThat(filing.fileAllSaved(List.of(done, left), admin)).isOne();
 
         assertThat(filings.findById(left).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
         assertThat(filedAudits(done)).isEqualTo(1);
@@ -1924,12 +1952,13 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
 
     @Test
     void shouldMoveNothingWhilePaused() {
-        savedReport(false);
+        UUID id = savedReport(false);
         ProductFeedbackDestination destination = destination();
         destination.setPaused(true);
         destinationRows.save(destination);
 
-        assertThat(filing.fileAllSaved(Objects.requireNonNull(admin.getId()))).isZero();
+        assertThat(filing.fileAllSaved(List.of(id), Objects.requireNonNull(admin.getId())))
+                .isZero();
     }
 
     @Test

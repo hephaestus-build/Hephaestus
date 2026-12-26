@@ -5,7 +5,7 @@ import { AdminProductFeedbackMoveReports } from "./AdminProductFeedbackMoveRepor
 
 const meta = preview.meta({
 	component: AdminProductFeedbackMoveReports,
-	args: { count: 3, moving: false, onMove: fn() },
+	args: { reportIds: ["a", "b", "c"], moving: false, onMove: fn() },
 	tags: ["autodocs"],
 });
 
@@ -16,10 +16,11 @@ export const Waiting = meta.story({
 		const confirm = within(await screen.findByRole("alertdialog"));
 		await userEvent.click(confirm.getByRole("button", { name: "Move to GitHub" }));
 		await expect(args.onMove).toHaveBeenCalledOnce();
+		await expect(args.onMove).toHaveBeenCalledWith(args.reportIds);
 	},
 });
 
-export const OneReport = meta.story({ args: { count: 1 } });
+export const OneReport = meta.story({ args: { reportIds: ["a"] } });
 
 export const Moving = meta.story({
 	args: { moving: true },
@@ -32,7 +33,7 @@ export const Moving = meta.story({
 });
 
 export const NothingToMove = meta.story({
-	args: { count: 0 },
+	args: { reportIds: [] },
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement).toHaveTextContent("");
 	},

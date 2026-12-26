@@ -3137,6 +3137,13 @@ export type FileNote = {
 	path: string;
 };
 
+export type FileSavedProductFeedback = {
+	/**
+	 * saved reports that the admin selected for filing
+	 */
+	reportIds: Array<string>;
+};
+
 export type FilingReportRoute = "PUBLIC" | "PRIVATE" | "ADMINS";
 
 export type FilingReportState =
@@ -7023,10 +7030,6 @@ export type ProductFeedbackDestinations = {
 	privateRepository?: string;
 	publicCheck: FilingRepositoryCheck;
 	publicRepository?: string;
-	/**
-	 * saved reports that the private repository can take now; 0 without one or while paused
-	 */
-	reportsToMove: number;
 	snapshotAt?: string;
 };
 
@@ -15218,7 +15221,7 @@ export type UpdateProductFeedbackDestinationsResponse =
 	UpdateProductFeedbackDestinationsResponses[keyof UpdateProductFeedbackDestinationsResponses];
 
 export type FileAllSavedProductFeedbackData = {
-	body?: never;
+	body: FileSavedProductFeedback;
 	path?: never;
 	query?: never;
 	url: "/admin/product-feedback/file-saved";

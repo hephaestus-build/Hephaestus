@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -13,9 +14,9 @@ import { Button } from "@/components/ui/button";
 
 export interface AdminProductFeedbackMoveReportsProps {
 	/** Saved reports that the private repository can take now. */
-	count: number;
+	reportIds: string[];
 	moving: boolean;
-	onMove: () => void;
+	onMove: (reportIds: string[]) => void;
 }
 
 function reports(count: number): string {
@@ -24,17 +25,20 @@ function reports(count: number): string {
 
 /** Offers what waits for the admins to the repository that can now take it. Renders nothing otherwise. */
 export function AdminProductFeedbackMoveReports({
-	count,
+	reportIds,
 	moving,
 	onMove,
 }: AdminProductFeedbackMoveReportsProps) {
+	const [selection, setSelection] = useState<string[]>();
+	const ids = selection ?? reportIds;
+	const count = ids.length;
 	if (count === 0) {
 		return null;
 	}
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
-			<p className="text-sm">{reports(count)} can move to the private repository.</p>
-			<AlertDialog>
+			<p className="text-sm">{reports(count)} on this page can move to the private repository.</p>
+			<AlertDialog onOpenChange={(open) => setSelection(open ? reportIds : undefined)}>
 				<AlertDialogTrigger
 					render={
 						<Button pending={moving} type="button" size="sm">
@@ -53,7 +57,7 @@ export function AdminProductFeedbackMoveReports({
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction onClick={onMove}>Move to GitHub</AlertDialogAction>
+						<AlertDialogAction onClick={() => onMove(ids)}>Move to GitHub</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
