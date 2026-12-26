@@ -4006,7 +4006,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The instance settings changed after the policy was loaded
+          description: The policy changed after it was loaded
         "428":
           content:
             application/problem+json:

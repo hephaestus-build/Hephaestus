@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.workspaces.instance;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
@@ -63,7 +63,7 @@ public class PublicActivitySettingsController {
             content = @Content(schema = @Schema(implementation = PublicActivityPolicyDTO.class)))
     @ApiResponse(
             responseCode = "412",
-            description = "The instance settings changed after the policy was loaded",
+            description = "The policy changed after it was loaded",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

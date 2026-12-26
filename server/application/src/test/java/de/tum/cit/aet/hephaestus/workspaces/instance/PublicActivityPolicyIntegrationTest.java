@@ -1,13 +1,17 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.workspaces.instance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.operations.settings.PublicActivitySettingsController.PublicActivityPolicyDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivitySettingsController.PublicActivityPolicyDTO;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +20,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The switch of the public activity pages: the revision of a change, and its audit event. */
 class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -28,6 +33,9 @@ class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private TransactionTemplate transactions;
+
     private long adminId;
 
     @BeforeEach
@@ -37,7 +45,10 @@ class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldRequireTheCurrentRevision() {
+    void shouldRequireTheCurrentRevisionFromTheFirstSaveOn() {
+        assertThat(jdbc.queryForList("SELECT version FROM public_activity_policy WHERE id = 1", Long.class))
+                .as("nobody has chosen yet")
+                .isEmpty();
         PublicActivityPolicyDTO initial = get();
         PublicActivityPolicyDTO saved = save(initial.etag(), "{\"allowed\":true}");
 
@@ -47,6 +58,59 @@ class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(saved.allowed()).isTrue();
         assertThat(get()).isEqualTo(saved);
         assertThat(events()).containsExactly("{\"allowed\":true}");
+    }
+
+    @Test
+    void shouldSaveOneOfTwoFirstChoicesThatArriveTogether() throws Exception {
+        long otherAdminId = Objects.requireNonNull(
+                persistInstanceAdmin("Second public activity admin").getId());
+        String etag = get().etag();
+
+        List<Future<Integer>> saves;
+        try (var requests = Executors.newVirtualThreadPerTaskExecutor()) {
+            // Both requests reach the table before either can write to it.
+            saves = Objects.requireNonNull(transactions.execute(_ -> {
+                jdbc.execute("LOCK TABLE public_activity_policy IN EXCLUSIVE MODE");
+                var started = List.of(
+                        requests.submit(() -> status(put(adminId, etag, "{\"allowed\":true}"))),
+                        requests.submit(() -> status(put(otherAdminId, etag, "{\"allowed\":false}"))));
+                await().atMost(Duration.ofSeconds(4))
+                        .until(() -> Objects.equals(
+                                jdbc.queryForObject(
+                                        "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                                                + " AND datname = current_database()"
+                                                + " AND query LIKE '%INTO public_activity_policy%'",
+                                        Long.class),
+                                2L));
+                return started;
+            }));
+        }
+
+        assertThat(List.of(saves.get(0).get(), saves.get(1).get())).containsExactlyInAnyOrder(200, 412);
+        assertThat(get().allowed()).isEqualTo(saves.get(0).get() == 200);
+    }
+
+    @Test
+    void shouldKeepTheRevisionWhenAnotherSettingChanges() {
+        String etag = save(get().etag(), "{\"allowed\":true}").etag();
+
+        webTestClient
+                .put()
+                .uri("/admin/settings/operator")
+                .headers(headers -> {
+                    headers.setBearerAuth("mock-jwt-admin-" + adminId);
+                    headers.set(HttpHeaders.IF_MATCH, "\"0\"");
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"name": "Example University", "statementUrl": null, "notEmployer": false, "supportResources": null}
+                        """)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+
+        assertThat(save(etag, "{\"allowed\":false}").allowed()).isFalse();
     }
 
     @Test
@@ -113,12 +177,20 @@ class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .getResponseBody());
     }
 
+    private static int status(WebTestClient.ResponseSpec response) {
+        return response.expectBody(Void.class).returnResult().getStatus().value();
+    }
+
     private WebTestClient.ResponseSpec put(@Nullable String etag, String body) {
+        return put(adminId, etag, body);
+    }
+
+    private WebTestClient.ResponseSpec put(long accountId, @Nullable String etag, String body) {
         return webTestClient
                 .put()
                 .uri(URI)
                 .headers(headers -> {
-                    headers.setBearerAuth("mock-jwt-admin-" + adminId);
+                    headers.setBearerAuth("mock-jwt-admin-" + accountId);
                     if (etag != null) {
                         headers.set(HttpHeaders.IF_MATCH, etag);
                     }
