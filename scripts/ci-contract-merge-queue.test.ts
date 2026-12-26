@@ -735,6 +735,20 @@ void describe("ci-contract: merge-queue", () => {
 		// A broken hand-off would rebuild the Dockerfile in every shard and still pass.
 		const property = "hephaestus.test.postgres-image";
 		const gradle = await readFile("server/application/build.gradle.kts", "utf8");
+		// At startup, each server deletes attempt folders that its database does not know.
+		const profile = parseDocument(
+			await readFile("server/application/src/test/resources/application-test.yml", "utf8"),
+		);
+		assert.equal(
+			profile.getIn(["hephaestus", "fabric", "root"]),
+			`\${java.io.tmpdir}/hephaestus-test-git-repos`,
+			"Attempt folders must stay in the test JVM's temporary directory",
+		);
+		assert.match(
+			gradle,
+			/val scratch = temporaryDir\s+systemProperty\("java\.io\.tmpdir", scratch\.absolutePath\)/u,
+			"Each integration part must use its Gradle task's temporary directory",
+		);
 		assert.match(gradle, /providers\.environmentVariable\("HEPHAESTUS_TEST_POSTGRES_IMAGE"\)/u);
 		assert.ok(gradle.includes(`systemProperty("${property}", testPostgresImage.get())`));
 		const container = await readFile(
