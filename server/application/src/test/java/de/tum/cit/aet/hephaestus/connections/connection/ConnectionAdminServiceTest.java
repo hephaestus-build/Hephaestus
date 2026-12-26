@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;

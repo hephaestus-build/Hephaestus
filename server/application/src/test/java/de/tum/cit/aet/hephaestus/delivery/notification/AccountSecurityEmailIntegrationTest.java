@@ -9,10 +9,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.InternetAddress;
@@ -45,9 +44,6 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     private CapturingJavaMailSender sender;
 
     @Autowired
-    private InstanceSettingsService settings;
-
-    @Autowired
     private PlatformTransactionManager transactions;
 
     @Autowired
@@ -58,11 +54,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void releaseSilentMode() {
-        var current = settings.get();
-        if (current.isSilentModeEngaged()) {
-            settings.updateSilentMode(
-                    false, null, null, EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
+        SilentModeRows.turnOff(jdbc);
     }
 
     @Test

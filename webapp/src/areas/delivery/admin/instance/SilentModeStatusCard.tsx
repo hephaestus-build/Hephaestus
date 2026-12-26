@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Volume2, VolumeX } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { InstanceSettings } from "@/api/types.gen";
+import type { SilentMode } from "@/api/types.gen";
 import { RelativeTime } from "@/components/common/RelativeTime";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -17,17 +17,17 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 
 export interface SilentModeStatusCardProps {
-	settings?: InstanceSettings;
+	silentMode?: SilentMode;
 	loading?: boolean;
 	isError?: boolean;
 }
 
 export function SilentModeStatusCard({
-	settings,
+	silentMode,
 	loading = false,
 	isError = false,
 }: SilentModeStatusCardProps) {
-	const engaged = settings?.silentModeEngaged === true;
+	const engaged = silentMode?.engaged === true;
 	let body: ReactNode;
 	if (loading) {
 		body = <Skeleton className="h-6 w-40" />;
@@ -46,13 +46,13 @@ export function SilentModeStatusCard({
 				<Badge variant="destructive">Silent mode is on</Badge>
 				<p className="text-sm text-muted-foreground">
 					Workspace delivery is blocked
-					{settings.silentModeChangedByAccountId == null
+					{silentMode.changedByAccountId == null
 						? ""
-						: `, turned on by account #${settings.silentModeChangedByAccountId}`}
-					{settings.silentModeChangedAt ? (
+						: `, turned on by account #${silentMode.changedByAccountId}`}
+					{silentMode.changedAt ? (
 						<>
 							{" "}
-							<RelativeTime value={settings.silentModeChangedAt} tooltip={false} />
+							<RelativeTime value={silentMode.changedAt} tooltip={false} />
 						</>
 					) : null}
 					.

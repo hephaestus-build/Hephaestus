@@ -255,7 +255,9 @@ const installation = {
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
-	http.get("*/admin/settings", () => HttpResponse.json({ silentModeEngaged: false, etag: '"1"' })),
+	http.get("*/admin/settings/silent-mode", () =>
+		HttpResponse.json({ engaged: false, etag: '"1"' }),
+	),
 	http.get("*/admin/settings/public-activity", () =>
 		HttpResponse.json({ allowed: true, etag: '"1"' }),
 	),

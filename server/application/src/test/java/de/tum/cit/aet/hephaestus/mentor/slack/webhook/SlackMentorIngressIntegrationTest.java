@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
@@ -148,9 +147,6 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
-
-    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -254,7 +250,6 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         return new SlackMentorHandoff(
                 context.getBean(SlackAnswerDeletions.class),
                 slack,
-                connectionQueries,
                 identityResolver,
                 mentor,
                 channels,

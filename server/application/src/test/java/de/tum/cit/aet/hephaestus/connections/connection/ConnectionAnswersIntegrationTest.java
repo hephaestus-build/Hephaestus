@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -31,7 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
-class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
+class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConnectionRepository connections;
 
@@ -45,7 +46,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
     private MessageHistory history;
 
     @Autowired
-    private ConnectionQueries queries;
+    private ActiveConnections activeConnections;
 
     @Autowired
     private StoredConnectionQuery stored;
@@ -104,50 +105,37 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new WorkspaceConnectionRef(
                         IntegrationKind.OUTLINE, mine.getId(), former.getProviderAccountId(), former.getId()));
         assertThat(syncConnections.holdForSync(mine.getId(), former.getId())).contains(source);
-        assertThat(queries.findByWorkspaceId(mine.getId()))
+        assertThat(connections.findViewsByWorkspaceId(mine.getId()))
                 .contains(
-                        new ConnectionQueries.ConnectionView(
+                        new ConnectionView(
                                 active.getId(),
                                 active.getKind(),
                                 active.getState(),
                                 active.getProviderAccountId(),
                                 active.getDisplayName()),
-                        new ConnectionQueries.ConnectionView(
+                        new ConnectionView(
                                 former.getId(),
                                 former.getKind(),
                                 former.getState(),
                                 former.getProviderAccountId(),
                                 former.getDisplayName()))
                 .noneMatch(row -> row.id() == foreignId);
-        assertThat(queries.findActiveRefs(mine.getId(), IntegrationKind.SLACK))
-                .containsExactly(
+        assertThat(teams.findUse(mine.getId()).allowed().map(MessageTeam::ref))
+                .contains(
                         new WorkspaceConnectionRef(IntegrationKind.SLACK, mine.getId(), "T-" + suffix, active.getId()));
-        assertThat(queries.findActiveRefs(other.getId(), IntegrationKind.SLACK))
-                .containsExactly(new WorkspaceConnectionRef(
+        assertThat(teams.findUse(other.getId()).allowed().map(MessageTeam::ref))
+                .contains(new WorkspaceConnectionRef(
                         IntegrationKind.SLACK, other.getId(), "foreign-" + suffix, foreignId));
-        assertThat(queries.findActive(mine.getId(), IntegrationKind.SLACK))
-                .contains(new ConnectionQueries.ConnectionView(
-                        active.getId(),
-                        active.getKind(),
-                        active.getState(),
-                        active.getProviderAccountId(),
-                        active.getDisplayName()));
-        assertThat(queries.findActive(mine.getId(), IntegrationKind.OUTLINE)).isEmpty();
-        assertThat(queries.findReferenced(
-                        new WorkspaceConnectionRef(IntegrationKind.SLACK, mine.getId(), null, foreignId)))
+        assertThat(activeConnections.findActiveId(mine.getId(), IntegrationKind.SLACK))
+                .contains(active.getId());
+        assertThat(activeConnections.findActiveId(mine.getId(), IntegrationKind.OUTLINE))
                 .isEmpty();
-        assertThat(queries.findReferenced(
-                        new WorkspaceConnectionRef(IntegrationKind.OUTLINE, mine.getId(), null, active.getId())))
-                .isEmpty();
-        assertThat(queries.findReferenced(new WorkspaceConnectionRef(
-                                IntegrationKind.OUTLINE, mine.getId(), "wrong-key", former.getId()))
-                        .map(ConnectionQueries.ConnectionView::id))
-                .contains(former.getId());
         assertThat(session.getStatistics().getEntityCount()).isZero();
 
         mine.suspend();
         workspaces.saveAndFlush(mine);
-        assertThat(queries.findActiveRefs(mine.getId(), IntegrationKind.SLACK)).isEmpty();
+        assertThat(teams.findUse(mine.getId())).isEqualTo(ConnectionFixtures.NO_MESSAGE_USE);
+        assertThat(teams.findActive(mine.getId())).map(MessageTeam::teamId).contains("T-" + suffix);
     }
 
     /** A step can hold its reference while the workspace disconnects the tool and connects another account. */
@@ -164,17 +152,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         Connection replacement = slackConnection(workspaceId, "T-NEW-" + suffix);
         Objects.requireNonNull(entityManager).clear();
 
-        assertThat(queries.findReferenced(held)).hasValueSatisfying(found -> {
-            assertThat(found.id()).isEqualTo(old.getId()).isNotEqualTo(replacement.getId());
-            assertThat(found.state()).isEqualTo(ConnectionState.DISCONNECTED);
-        });
-        assertThat(queries.findActive(workspaceId, IntegrationKind.SLACK).map(ConnectionQueries.ConnectionView::id))
+        assertThat(stored.findActive(held)).isEmpty();
+        assertThat(activeConnections.findActiveId(workspaceId, IntegrationKind.SLACK))
                 .contains(replacement.getId());
-
-        // Once the old row is gone, the reference finds nothing.
-        connections.deleteById(old.getId());
-        connections.flush();
-        assertThat(queries.findReferenced(held)).isEmpty();
     }
 
     /** An ended connection stays as history, so an older version can have written its settings. */

@@ -151,11 +151,8 @@ final class PersonErasureAllStoresFixture {
                 CANARY,
                 "new_value",
                 CANARY);
-        singletonAttribution("instance_settings", "silent_mode_changed_by_account_id", account);
-        jdbc.update(
-                "UPDATE instance_settings SET silent_mode_changed_by_account_id=?,silent_mode_reason=? WHERE id=1",
-                account,
-                CANARY);
+        singletonAttribution("silent_mode", "changed_by_account_id", account);
+        jdbc.update("UPDATE silent_mode SET reason=? WHERE id=1", CANARY);
         row(
                 "event_publication",
                 "event_type",

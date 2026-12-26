@@ -122,7 +122,36 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         assertThat(mine.getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(locks.hold(workspaceId, mine.fencingToken())).isEmpty();
         assertThat(locks.share(workspaceId, mine.fencingToken())).isFalse();
+        assertThat(locks.shareActive(workspaceId, mine.getId())).isFalse();
         assertThat(locks.holdActive(workspaceId, IntegrationKind.SLACK)).isEmpty();
+    }
+
+    /** The writer knows only the number. An end of the connection waits for it, and other work of the workspace does not. */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldMakeTheEndOfAConnectionWaitForAWriterThatSharesItByNumber() throws Exception {
+        var mine = activeConnection();
+        long workspaceId = mine.getWorkspaceId();
+        var template = new TransactionTemplate(transactions);
+        assertThat(template.<Boolean>execute(
+                        status -> locks.shareActive(activeConnection().getWorkspaceId(), mine.getId())))
+                .as("the connection of another workspace")
+                .isFalse();
+
+        var writer = HeldTransaction.holdIn(
+                template,
+                jdbc,
+                () -> assertThat(locks.shareActive(workspaceId, mine.getId())).isTrue());
+        var ending = CompletableFuture.runAsync(() -> template.executeWithoutResult(
+                status -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId())));
+
+        writer.commitAfter(ending, () -> {
+            assertThat(ending).isNotDone();
+            assertThat(lockable(template, "workspace", workspaceId, "FOR UPDATE"))
+                    .isTrue();
+        });
+
+        ending.get(20, TimeUnit.SECONDS);
     }
 
     @Test

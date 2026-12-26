@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +13,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
+import de.tum.cit.aet.hephaestus.delivery.silentmode.SilentModeService;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierEngagement;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoredProviderChanges;
@@ -18,6 +21,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
@@ -57,6 +61,9 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
     private InstanceSettingsService settings;
 
     @Autowired
+    private SilentModeService silentMode;
+
+    @Autowired
     private RestoreBarrier barrier;
 
     @Autowired
@@ -75,7 +82,8 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
 
     private void restoreOriginalBackup() {
         databaseTestUtils.cleanDatabase();
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, false)");
+        jdbc.update("INSERT INTO instance_settings (id) VALUES (1)");
+        SilentModeRows.turnOff(jdbc);
         admit(first);
     }
 
@@ -83,10 +91,8 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
     void clearRestore() {
         jdbc.update("DELETE FROM agent_action WHERE id IN (?, ?)", first, second);
         jdbc.update("DELETE FROM restore_barrier");
-        jdbc.update("""
-                UPDATE instance_settings SET restored_at = NULL, restore_point = NULL,
-                    silent_mode_engaged = true, silent_mode_reason = NULL WHERE id = 1
-                """);
+        jdbc.update("UPDATE instance_settings SET restored_at = NULL, restore_point = NULL WHERE id = 1");
+        SilentModeRows.turnOn(jdbc);
     }
 
     @Test
@@ -97,10 +103,14 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         var instance = settings.get();
         assertThat(instance.getRestorePoint()).isEqualTo(RESTORE_POINT);
         assertThat(raisedForRestorePoint()).isEqualTo(RESTORE_POINT);
-        assertThat(instance.isSilentModeEngaged()).isTrue();
-        assertThat(instance.getSilentModeReason()).isEqualTo("Database restore");
+        var silent = silentMode.current();
+        assertThat(silent.engaged()).isTrue();
+        assertThat(silent.reason()).isEqualTo("Database restore");
+        assertThat(silent.changedByAccountId()).isNull();
+        assertThat(silentModeEvents()).isEqualTo(1);
 
         assertRestartPreservesProgress(held);
+        assertThat(silentMode.current()).isEqualTo(silent);
         assertThat(settings.get().getVersion()).isEqualTo(instance.getVersion());
     }
 
@@ -145,7 +155,7 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(context::refresh).hasRootCauseMessage("Address decision failed");
         }
 
-        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(silentMode.isSilentModeEngaged()).isFalse();
         assertThat(barrier.isUp()).isFalse();
         assertThat(jdbc.queryForList("SELECT id FROM connection_public_address WHERE id = 1", Long.class))
                 .isEmpty();
@@ -167,12 +177,12 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         var held = heldSince();
         var restoredAt = settings.get().getRestoredAt();
         liftAfterAbsentCheck();
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = false WHERE id = 1");
+        SilentModeRows.turnOff(jdbc);
 
         recover();
 
         assertThat(settings.get().getRestoredAt()).isEqualTo(restoredAt);
-        assertThat(settings.isSilentModeEngaged()).isTrue();
+        assertThat(silentMode.isSilentModeEngaged()).isTrue();
         assertThat(barrier.isUp()).isTrue();
         assertThat(heldSince()).isAfter(held);
         assertPending(first, heldSince());
@@ -299,7 +309,10 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
                 UPDATE agent_action SET restore_barrier_at = (SELECT held_since FROM restore_barrier WHERE id = 1),
                     restore_outcome = 'ABSENT', checks = 1 WHERE id IN (?, ?)
                 """, first, second);
-        settings.updateSilentMode(true, "Maintenance", null, null);
+        jdbc.update("""
+                UPDATE silent_mode SET engaged = TRUE, reason = 'Maintenance', changed_at = now() - interval '1 day'
+                """);
+        var inBackup = silentMode.current();
         var older = heldSince();
 
         recover();
@@ -307,35 +320,42 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         var held = heldSince();
         assertThat(held).isNotEqualTo(older);
         assertThat(raisedForRestorePoint()).isEqualTo(RESTORE_POINT);
-        assertThat(settings.get().getSilentModeReason()).isEqualTo("Maintenance");
+        // A page from before the restore names the revision of the backup, or a later one that the restore undid.
+        assertThat(silentMode.current().revision()).isNotEqualTo(inBackup.revision());
+        assertThat(silentMode.current())
+                .usingRecursiveComparison()
+                .ignoringFields("revision")
+                .isEqualTo(inBackup);
+        assertThat(silentModeEvents()).isZero();
         assertPending(first, held);
         assertPending(second, held);
     }
 
     @Test
-    void shouldRollBackAllMarksAndRetryTheCommittedReplayWhenSilentModeFails() throws IOException {
+    void shouldRollBackAllMarksAndSilentModeAndRetryTheCommittedReplayWhenTheHoldFails() throws IOException {
         jdbc.update("INSERT INTO restore_barrier (id, held_since) VALUES (1, now() - interval '1 day')");
         admit(second);
         var original = heldSince();
         var firstBefore = action(first);
         var secondBefore = action(second);
-        InstanceSettingsService failing = mock();
-        when(failing.get()).thenAnswer(invocation -> settings.get());
-        when(failing.updateSilentMode(true, "Database restore", null, null)).thenAnswer(invocation -> {
+        RestoreBarrier failing = mock();
+        when(failing.raiseForRestore(eq(RESTORE_POINT), anyList())).thenAnswer(invocation -> {
+            assertThat(barrier.raiseForRestore(RESTORE_POINT, invocation.getArgument(1)))
+                    .isPresent();
             var held = heldSince();
             assertThat(held).isAfter(original);
             assertPending(first, held);
             assertPending(second, held);
-            throw new IllegalStateException("Silent mode update failed");
+            assertThat(silentMode.isSilentModeEngaged()).isTrue();
+            throw new IllegalStateException("Hold failed");
         });
         try (var context = recovery(true)) {
-            context.registerBean(
-                    InstanceSettingsService.class, () -> failing, definition -> definition.setPrimary(true));
-            assertThatThrownBy(context::refresh).hasRootCauseMessage("Silent mode update failed");
+            context.registerBean(RestoreBarrier.class, () -> failing, definition -> definition.setPrimary(true));
+            assertThatThrownBy(context::refresh).hasRootCauseMessage("Hold failed");
         }
 
         var replay = Objects.requireNonNull(settings.get().getRestoredAt());
-        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(silentMode.isSilentModeEngaged()).isFalse();
         assertThat(heldSince()).isEqualTo(original);
         assertThat(raisedForRestorePoint()).isNull();
         assertThat(action(first)).isEqualTo(firstBefore);
@@ -345,11 +365,36 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
 
         assertThat(settings.get().getRestoredAt()).isEqualTo(replay);
         assertThat(raisedForRestorePoint()).isEqualTo(RESTORE_POINT);
-        assertThat(settings.isSilentModeEngaged()).isTrue();
+        assertThat(silentMode.isSilentModeEngaged()).isTrue();
         var held = heldSince();
         assertThat(held).isAfter(original);
         assertPending(first, held);
         assertPending(second, held);
+    }
+
+    @Test
+    void shouldStoreSilentModeOnWhenTheBackupHasNoRow() throws IOException {
+        SilentModeRows.remove(jdbc);
+
+        recover();
+
+        assertThat(silentMode.current().engaged()).isTrue();
+        assertThat(silentMode.current().revision()).isNotNull();
+        assertThat(silentModeEvents()).isZero();
+    }
+
+    /** An admin turned silent mode off while the hold of this recovery stays. */
+    @Test
+    void shouldTurnSilentModeOnAgainWhenTheHoldStays() throws IOException {
+        recover();
+        var held = heldSince();
+        SilentModeRows.turnOff(jdbc);
+
+        recover();
+
+        assertThat(heldSince()).isEqualTo(held);
+        assertThat(silentMode.current().engaged()).isTrue();
+        assertThat(silentMode.current().reason()).isEqualTo("Database restore");
     }
 
     @Test
@@ -364,7 +409,7 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(settings.get().getRestorePoint()).isEqualTo(RESTORE_POINT);
-        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(silentMode.isSilentModeEngaged()).isFalse();
         assertThat(barrier.isUp()).isFalse();
         assertThat(action(first)).containsEntry("restore_barrier_at", null);
     }
@@ -382,7 +427,7 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
             assertThat(failure).hasStackTraceContaining("Erasure recovery is incomplete (ERASURE_INCOMPLETE)");
         }
         assertThat(settings.get().getRestoredAt()).isNull();
-        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(silentMode.isSilentModeEngaged()).isFalse();
         assertThat(barrier.isUp()).isFalse();
         assertThat(action(first)).containsEntry("restore_barrier_at", null);
     }
@@ -396,7 +441,7 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList("SELECT held_since FROM restore_barrier WHERE id = 1", Timestamp.class))
                 .isEmpty();
         assertThat(settings.get().getRestoredAt()).isNull();
-        assertThat(settings.isSilentModeEngaged()).isFalse();
+        assertThat(silentMode.isSilentModeEngaged()).isFalse();
         assertThat(barrier.isUp()).isFalse();
         assertThat(action(first)).containsEntry("restore_barrier_at", null).containsEntry("restore_outcome", null);
     }
@@ -450,6 +495,11 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
 
         assertThat(executor.runNow(second)).isPresent();
         assertThat(action(second)).containsEntry("attempts", 1);
+    }
+
+    private long silentModeEvents() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM auth_event WHERE event_type = 'SILENT_MODE_CHANGED'", Long.class));
     }
 
     private void liftAfterAbsentCheck() {

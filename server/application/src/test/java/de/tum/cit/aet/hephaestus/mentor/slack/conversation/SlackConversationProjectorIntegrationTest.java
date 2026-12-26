@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
@@ -277,7 +276,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         new StaticListableBeanFactory(Map.of("deletion", deletion))
                                 .getBeanProvider(SlackReplyDeletion.class),
                         beans.getBeanProvider(SlackMessageService.class),
-                        context.getBean(ConnectionQueries.class),
+                        context.getBean(MessageTeams.class),
                         context.getBean(ErasureReplyRecord.class),
                         new SimpleMeterRegistry()),
                 beans.getBeanProvider(SlackOnboardingService.class),

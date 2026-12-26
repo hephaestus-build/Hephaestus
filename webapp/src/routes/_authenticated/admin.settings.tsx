@@ -7,13 +7,12 @@ import { toast } from "@/lib/toast";
 
 import {
 	adminConfirmPublicAddressMutation,
-	adminGetInstanceSettingsOptions,
-	adminGetInstanceSettingsQueryKey,
 	adminGetOperatorStatementOptions,
 	adminGetOperatorStatementQueryKey,
 	adminGetPublicAddressOptions,
 	adminGetPublicAddressQueryKey,
 	adminGetRestoreBarrierInfiniteOptions,
+	adminGetSilentModeOptions,
 	adminHoldProviderChangesMutation,
 	adminHoldRestoreSendsMutation,
 	adminUpdateOperatorStatementMutation,
@@ -31,7 +30,7 @@ import {
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { InstanceSettings, PublicAddress, RestoreBarrier } from "@/api/types.gen";
+import type { PublicAddress, RestoreBarrier, SilentMode } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
 import {
@@ -40,6 +39,7 @@ import {
 	type PublicAddressChange,
 	type PublicAddressChangeOutcome,
 } from "@/areas/connections/admin/instance/PublicAddressCard";
+import { SilentModeCard } from "@/areas/delivery/admin/instance/SilentModeCard";
 import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
 import {
 	InstanceOperatorStatementCard,
@@ -55,7 +55,6 @@ import {
 	type RestoreChange,
 	type RestoreChangeOutcome,
 } from "@/areas/operations/admin/instance/RestoreBarrierCard";
-import { SilentModeCard } from "@/areas/operations/admin/instance/SilentModeCard";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import {
 	InstancePublicActivityCard,
@@ -66,6 +65,7 @@ import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/Quer
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { asDate } from "@/lib/dates";
 import { instanceAdminHead } from "@/lib/page-title";
 import {
 	problemDetailOf,
@@ -79,9 +79,11 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 const RESTORE_SENDS_PAGE = 50;
 
-/** The entity tag of the settings row is its version, which grows with each change. */
-function settingsRevision({ etag }: InstanceSettings) {
-	return Number(etag.replaceAll('"', ""));
+/** The entity tag of silent mode has no order, so the time of the change tells which state is newer. */
+function changedLater(read: SilentMode | undefined, saved: SilentMode) {
+	const readAt = asDate(read?.changedAt);
+	const savedAt = asDate(saved.changedAt);
+	return readAt !== undefined && savedAt !== undefined && readAt > savedAt;
 }
 
 /** The barrier of the first page, with the sends of every loaded page. */
@@ -108,18 +110,11 @@ export const Route = createFileRoute("/_authenticated/admin/settings")({
 function WorkspaceSettingsPage() {
 	const passkeys = usePasskeySettings();
 	const queryClient = useQueryClient();
-	const settingsOptions = adminGetInstanceSettingsOptions();
-	const settingsQuery = useQuery(settingsOptions);
-	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
-
-	// The statement, silent mode, and the public usage switch are one settings row. Its version is the
-	// revision of each write except public usage. A change to one makes the revision that the others hold stale.
-	const refreshRevisions = async () => {
-		await Promise.all([
-			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
-		]);
-	};
+	const silentModeOptions = adminGetSilentModeOptions();
+	const silentModeQuery = useQuery(silentModeOptions);
+	useQueryReadRefusal(silentModeOptions.queryKey, silentModeQuery.isError, silentModeQuery.error);
+	const refreshSilentMode = async () =>
+		queryClient.invalidateQueries({ queryKey: silentModeOptions.queryKey });
 
 	// Some changes ask for a recent sign-in; the refusal opens that ask instead of a toast.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
@@ -127,25 +122,24 @@ function WorkspaceSettingsPage() {
 	const silentModeMutation = useMutation({
 		...adminUpdateSilentModeMutation(),
 		onSuccess: (data) => {
-			// The answer of the write is the confirmed setting, also when the reads after it fail or hang. A read that is
+			// The answer of the write is the confirmed state, also when the read after it fails or hangs. A read that is
 			// refused by the time the change returns stays refused, and a read of a later change stays.
-			const readError = queryClient.getQueryState(settingsOptions.queryKey)?.error;
-			const read = queryClient.getQueryData(settingsOptions.queryKey);
-			const later =
-				read !== undefined && settingsRevision(read) > settingsRevision(data) ? read : undefined;
-			if (later === undefined && (readError == null || queryErrorIsRetryable(readError))) {
-				queryClient.setQueryData(settingsOptions.queryKey, data);
+			const readError = queryClient.getQueryState(silentModeOptions.queryKey)?.error;
+			const read = queryClient.getQueryData(silentModeOptions.queryKey);
+			const later = changedLater(read, data);
+			if (!later && (readError == null || queryErrorIsRetryable(readError))) {
+				queryClient.setQueryData(silentModeOptions.queryKey, data);
 			}
-			if (later !== undefined && later.silentModeEngaged !== data.silentModeEngaged) {
+			if (later && read?.engaged !== data.engaged) {
 				toast.info("Silent mode changed again after you saved it. Check the current state.");
 			} else {
 				toast.success(
-					data.silentModeEngaged
+					data.engaged
 						? "Silent mode is on. Workspace feedback and messages are withheld."
 						: "Silent mode is off. Workspace feedback and messages can go out again.",
 				);
 			}
-			void refreshRevisions();
+			void refreshSilentMode();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -153,13 +147,12 @@ function WorkspaceSettingsPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			if (problemStatusOf(error) === 412) {
-				void refreshRevisions();
-				toast.error("The instance settings changed. Check the current state, then try again.");
-				return;
-			}
-			void refreshRevisions();
-			toast.error(problemDetailOf(error, "We could not update silent mode. Try again."));
+			void refreshSilentMode();
+			toast.error(
+				problemStatusOf(error) === 412
+					? "Silent mode changed. Check the current state, then try again."
+					: problemDetailOf(error, "We could not update silent mode. Try again."),
+			);
 		},
 	});
 
@@ -243,13 +236,14 @@ function WorkspaceSettingsPage() {
 	const statementOptions = adminGetOperatorStatementOptions();
 	const statementQuery = useQuery(statementOptions);
 	useQueryReadRefusal(statementOptions.queryKey, statementQuery.isError, statementQuery.error);
+	const refreshStatement = async () =>
+		queryClient.invalidateQueries({ queryKey: statementOptions.queryKey });
 	const statementMutation = useMutation({
 		...adminUpdateOperatorStatementMutation(),
 		onSuccess: (data) => {
 			// The answer of the write is the saved statement with its new revision.
 			queryClient.setQueryData(adminGetOperatorStatementQueryKey(), data);
 			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
-			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
 			toast.success("Statement saved. People read it in their settings.");
 		},
 		onError: async (error) => {
@@ -260,7 +254,7 @@ function WorkspaceSettingsPage() {
 			}
 			if (problemStatusOf(error) === 412) {
 				// The settings row changed after the form loaded: it starts again from what is saved now.
-				await refreshRevisions();
+				await refreshStatement();
 				toast.error(
 					"Someone changed the instance settings after you loaded this page. Check the statement, then save again.",
 				);
@@ -433,7 +427,8 @@ function WorkspaceSettingsPage() {
 			});
 			void queryClient.invalidateQueries({ queryKey: getPublicUsageQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
-			void refreshRevisions();
+			// The switch and the statement are one settings row, whose version is the revision of the statement.
+			void refreshStatement();
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -476,40 +471,40 @@ function WorkspaceSettingsPage() {
 		publicUsage = { status: "error", error: usagePolicyQuery.error, ...retryUsagePolicy };
 	}
 
-	const settings =
-		settingsQuery.isError && !queryErrorIsRetryable(settingsQuery.error)
+	const silentMode =
+		silentModeQuery.isError && !queryErrorIsRetryable(silentModeQuery.error)
 			? undefined
-			: settingsQuery.data;
+			: silentModeQuery.data;
 	// The brake does not wait for the first read, because a read that hangs never fails.
 	const body = (
 		<div className="space-y-4">
-			{settingsQuery.isError ? (
+			{silentModeQuery.isError ? (
 				<QueryErrorAlert
-					error={settingsQuery.error}
+					error={silentModeQuery.error}
 					title={
-						settings === undefined
+						silentMode === undefined
 							? "We could not load instance settings"
 							: "We could not verify the current instance settings"
 					}
 					retrySubject="instance settings"
-					{...readRetry(settingsQuery)}
+					{...readRetry(silentModeQuery)}
 				/>
 			) : null}
-			{settings !== undefined ||
-			!settingsQuery.isError ||
-			queryErrorIsRetryable(settingsQuery.error) ? (
+			{silentMode !== undefined ||
+			!silentModeQuery.isError ||
+			queryErrorIsRetryable(silentModeQuery.error) ? (
 				<SilentModeCard
-					settings={settings}
-					reading={settingsQuery.isPending}
+					silentMode={silentMode}
+					reading={silentModeQuery.isPending}
 					pending={silentModeMutation.isPending}
-					releaseDisabled={settings === undefined || settingsQuery.isError}
+					releaseDisabled={silentMode === undefined || silentModeQuery.isError}
 					onEngage={(reason, onSaved) =>
 						silentModeMutation.mutate({ body: { engaged: true, reason } }, { onSuccess: onSaved })
 					}
 					onRelease={(close) => {
-						if (settings !== undefined) {
+						if (silentMode !== undefined) {
 							silentModeMutation.mutate(
-								{ headers: { "If-Match": settings.etag }, body: { engaged: false } },
+								{ headers: { "If-Match": silentMode.etag }, body: { engaged: false } },
 								{
 									onSuccess: close,
 									onError: (error) => {

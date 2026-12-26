@@ -75,6 +75,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -222,7 +223,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     /** A sender whose target resolver does not find the work any more. */
     protected Sender newSenderWithoutTarget() {
         var targets = new FeedbackTargetResolver(
-                mock(FeedbackBasisRepository.class),
+                mock(WorkItems.class),
                 mock(FeedbackReviews.class),
                 new ItemSourceRegistry(List.of()),
                 mock(Evidence.class));

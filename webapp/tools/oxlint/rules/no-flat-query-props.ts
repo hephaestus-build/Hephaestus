@@ -9,7 +9,7 @@ const existing = new Map<string, readonly string[]>([
 	["areas/practices/admin/catalog/CatalogPracticeForm.tsx", ["isResetPending", "isKeepPending"]],
 	["areas/practices/admin/catalog/HephaestusVersionPanel.tsx", ["isResetPending", "isKeepPending"]],
 	["areas/operations/admin/instance/OverviewStatCard.tsx", ["isError"]],
-	["areas/operations/admin/instance/SilentModeStatusCard.tsx", ["isError"]],
+	["areas/delivery/admin/instance/SilentModeStatusCard.tsx", ["isError"]],
 	["areas/ai-models/admin/instance-llm/AdminLlmConnectionFormDialog.tsx", ["isProbing"]],
 	["areas/ai-models/admin/instance-llm/AdminLlmConnectionsTable.tsx", ["isError"]],
 	["areas/connections/admin/integrations/ProviderResourceCleanups.tsx", ["isReleasing"]],

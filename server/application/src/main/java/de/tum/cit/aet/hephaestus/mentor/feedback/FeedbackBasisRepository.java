@@ -130,31 +130,6 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
 
     List<TextSource> findByWorkspaceIdAndFeedbackIdInOrderByOrdinalAsc(long workspaceId, Collection<UUID> feedbackIds);
 
-    @Query(value = """
-        SELECT i.id AS id, i.kind AS kind, i.source_id AS sourceId, i.parent_id AS parentId,
-            i.path AS path, i.removed_at AS removedAt
-        FROM item i WHERE i.workspace_id = :workspaceId AND i.id IN (:itemIds)
-        """, nativeQuery = true)
-    List<ItemRow> findItems(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
-
-    interface ItemRow {
-        long getId();
-
-        String getKind();
-
-        @Nullable
-        Long getSourceId();
-
-        @Nullable
-        Long getParentId();
-
-        @Nullable
-        String getPath();
-
-        @Nullable
-        Instant getRemovedAt();
-    }
-
     @WorkspaceAgnostic("Verified account absorption moves the same person across all workspaces")
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(

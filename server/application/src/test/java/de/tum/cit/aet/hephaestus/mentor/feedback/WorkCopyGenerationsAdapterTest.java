@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -304,7 +305,10 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         when(source.pin(any(), isNull()))
                 .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unavailable"));
         var targets = new FeedbackTargetResolver(
-                basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)), workEvidence);
+                context.getBean(WorkItems.class),
+                context.getBean(FeedbackReviews.class),
+                new ItemSourceRegistry(List.of(source)),
+                workEvidence);
         newSender(provider, mock(SilentModeQuery.class), markerEditor(), targets)
                 .send(workspace.getId(), feedbackId);
         verify(source).pin(any(), isNull());

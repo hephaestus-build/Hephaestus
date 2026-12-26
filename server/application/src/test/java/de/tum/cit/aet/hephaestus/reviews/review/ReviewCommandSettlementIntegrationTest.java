@@ -64,6 +64,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -157,15 +158,12 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @BeforeEach
     void allowReplies() {
-        jdbc.update("""
-            INSERT INTO instance_settings(id,silent_mode_engaged,version) VALUES(1,false,0)
-            ON CONFLICT(id) DO UPDATE SET silent_mode_engaged=false
-            """);
+        SilentModeRows.turnOff(jdbc);
     }
 
     @AfterEach
     void restoreSilentMode() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
+        SilentModeRows.turnOn(jdbc);
     }
 
     @ParameterizedTest

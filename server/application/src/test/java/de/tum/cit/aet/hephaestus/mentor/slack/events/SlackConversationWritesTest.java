@@ -28,7 +28,7 @@ class SlackConversationWritesTest extends BaseUnitTest {
     @Test
     void shouldNameTheConnectionOfTheTeamThatSentTheMessage() {
         when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(teams.findActive(7L)).thenReturn(Optional.of(new MessageTeam("T1", null, CONNECTION)));
+        when(teams.findActive(7L)).thenReturn(Optional.of(new MessageTeam(7L, "T1", null, CONNECTION, null)));
 
         assertThat(writes.source("T1")).contains(new Source(7L, CONNECTION));
     }
@@ -36,7 +36,7 @@ class SlackConversationWritesTest extends BaseUnitTest {
     @Test
     void shouldNameNoConnectionWhenAnotherTeamWasConnectedBetweenTheTwoReads() {
         when(teams.findWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(teams.findActive(7L)).thenReturn(Optional.of(new MessageTeam("T2", null, CONNECTION)));
+        when(teams.findActive(7L)).thenReturn(Optional.of(new MessageTeam(7L, "T2", null, CONNECTION, null)));
 
         assertThat(writes.source("T1")).isEmpty();
     }

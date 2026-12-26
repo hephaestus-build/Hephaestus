@@ -13,10 +13,9 @@ import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepared;
-import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
-import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -99,16 +98,9 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private CapturingJavaMailSender mailSender;
 
-    @Autowired
-    private InstanceSettingsService settings;
-
     @BeforeEach
     void releaseSilentMode() {
-        var current = settings.get();
-        if (current.isSilentModeEngaged()) {
-            settings.updateSilentMode(
-                    false, null, null, EntityTagPrecondition.parse("\"" + current.getVersion() + "\""));
-        }
+        SilentModeRows.turnOff(jdbc);
     }
 
     @Test

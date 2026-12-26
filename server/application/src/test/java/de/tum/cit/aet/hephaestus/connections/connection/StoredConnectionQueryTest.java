@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.DataHolder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
@@ -15,15 +16,18 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
-/** Which connection a delivery belongs to, by the webhook that it names and the route that received it. */
+/** Which connection a delivery or stored data belongs to. */
 class StoredConnectionQueryTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 71L;
@@ -122,6 +126,30 @@ class StoredConnectionQueryTest extends BaseUnitTest {
         holds(ConnectionWebhookFixtures.subscription("sub-2", ROUTE));
 
         assertThat(find(ROUTE)).isEmpty();
+    }
+
+    /** The database refuses two active connections of one account, and a workspace must not be guessed if it does not. */
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "none",
+            value = {
+                "ACTIVE, none, 1",
+                "DISCONNECTED, none, 1",
+                "DISCONNECTED, ACTIVE, 2",
+                "ACTIVE, DISCONNECTED, 1",
+                "ACTIVE, ACTIVE, none",
+                "DISCONNECTED, DISCONNECTED, none",
+                "none, none, none"
+            })
+    void shouldNameTheWorkspaceThatStoresTheDataOfAnAccountOnlyWhenItIsCertain(
+            @Nullable ConnectionState first, @Nullable ConnectionState second, @Nullable Long workspaceId) {
+        var holders = new ArrayList<DataHolder>();
+        if (first != null) holders.add(new DataHolder(1L, first));
+        if (second != null) holders.add(new DataHolder(2L, second));
+        when(connections.findDataHolders(IntegrationKind.SLACK, "T1")).thenReturn(holders);
+
+        assertThat(query.findWorkspaceIdWithData(IntegrationKind.SLACK, "T1"))
+                .isEqualTo(Optional.ofNullable(workspaceId));
     }
 
     private Optional<StoredConnection> find(String route) {

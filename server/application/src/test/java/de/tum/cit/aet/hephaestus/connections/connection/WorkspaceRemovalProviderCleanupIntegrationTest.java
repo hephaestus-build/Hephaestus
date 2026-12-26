@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -145,8 +146,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     @Test
     void shouldRevokeAGroupAccessTokenBeforeTheOwnersRemovalErasesIt() {
         // Silent mode would hold the revocation.
-        jdbc.update(
-                "INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, FALSE) ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE");
+        SilentModeRows.turnOff(jdbc);
         Workspace workspace = workspace();
         long project = projectId();
         // Its own server: a token of another test that nobody can read would count as a second holder.

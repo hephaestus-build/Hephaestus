@@ -5,10 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
@@ -43,14 +41,6 @@ public class SlackUserPreferencesService {
 
     static final String SLACK_SERVER_URL = "https://slack.com";
 
-    /** A workspace's Slack connection as the preferences read it. */
-    private record SlackBinding(
-            long workspaceId,
-            long connectionId,
-            String teamId,
-            @Nullable String displayName,
-            boolean removed) {}
-
     /**
      * The Slack links that an account holds for one team.
      *
@@ -79,8 +69,7 @@ public class SlackUserPreferencesService {
     private final SlackParticipantConsentService participantConsentService;
     private final WorkspaceSummaryQuery workspaceSummaryQuery;
     private final SlackPersonalContextGrantRepository grants;
-    private final ConnectionQueries connectionQueries;
-    private final ConnectionQueries.Removed removedConnections;
+    private final MessageHistory history;
     private final BindingGenerations bindings;
     private final AccountGenerations accounts;
 
@@ -93,8 +82,7 @@ public class SlackUserPreferencesService {
             SlackParticipantConsentService participantConsentService,
             WorkspaceSummaryQuery workspaceSummaryQuery,
             SlackPersonalContextGrantRepository grants,
-            ConnectionQueries connectionQueries,
-            ConnectionQueries.Removed removedConnections,
+            MessageHistory history,
             BindingGenerations bindings,
             AccountGenerations accounts) {
         this.accountIdentityQuery = accountIdentityQuery;
@@ -105,8 +93,7 @@ public class SlackUserPreferencesService {
         this.participantConsentService = participantConsentService;
         this.workspaceSummaryQuery = workspaceSummaryQuery;
         this.grants = grants;
-        this.connectionQueries = connectionQueries;
-        this.removedConnections = removedConnections;
+        this.history = history;
         this.bindings = bindings;
         this.accounts = accounts;
     }
@@ -128,18 +115,12 @@ public class SlackUserPreferencesService {
             return new SlackUserPreferencesDTO(List.of());
         }
 
-        List<SlackBinding> active = workspaceIds.stream()
-                .flatMap(workspaceId -> activeBinding(workspaceId).stream())
-                .filter(binding -> slackLinksByTeam.containsKey(binding.teamId()))
-                .toList();
-        Set<Long> listed = active.stream().map(SlackBinding::workspaceId).collect(Collectors.toSet());
-        List<SlackBinding> removed = workspaceIds.stream()
-                .filter(workspaceId -> !listed.contains(workspaceId))
-                .flatMap(workspaceId -> removedBindings(workspaceId)
+        // The data of a removed connection is stored until its erasure date, and a person can still withdraw from its
+        // use.
+        List<WorkspaceSlackPreferencesDTO> workspaces = workspaceIds.stream()
+                .flatMap(workspaceId -> history.findStored(workspaceId).stream()
                         .filter(binding -> slackLinksByTeam.containsKey(binding.teamId()))
                         .limit(1))
-                .toList();
-        List<WorkspaceSlackPreferencesDTO> workspaces = Stream.concat(active.stream(), removed.stream())
                 .flatMap(binding -> {
                     var link = Objects.requireNonNull(slackLinksByTeam.get(binding.teamId()));
                     return toDto(accountId, binding, link, null, readRevision(accountId, account, binding, link))
@@ -154,13 +135,12 @@ public class SlackUserPreferencesService {
     public WorkspaceSlackPreferencesDTO updateChannelMessagesAllowed(
             long workspaceId, long accountId, boolean channelMessagesAllowed, @Nullable String bindingRevision) {
         // The data of a removed connection is stored until its erasure date, and an opt-out does not wait for it.
-        List<SlackBinding> stored = Stream.concat(
-                        activeBinding(workspaceId).stream(),
-                        channelMessagesAllowed ? Stream.empty() : removedBindings(workspaceId))
+        List<StoredTeam> stored = history.findStored(workspaceId).stream()
+                .filter(team -> !channelMessagesAllowed || !team.removed())
                 .toList();
         if (stored.isEmpty()) throw notFound("Slack is not connected for this workspace.");
         Map<String, SlackLink> slackLinksByTeam = slackLinksByTeam(accountId, slackProviderId());
-        SlackBinding binding = stored.stream()
+        StoredTeam binding = stored.stream()
                 .filter(candidate -> slackLinksByTeam.containsKey(candidate.teamId()))
                 .findFirst()
                 .orElseThrow(() -> notFound("Slack account is not linked for this workspace."));
@@ -223,7 +203,7 @@ public class SlackUserPreferencesService {
     }
 
     /** Holds the connection until the choice commits, so a disconnect or another team cannot take the choice over. */
-    private BindingGenerations.ActiveBinding holdBinding(SlackBinding binding) {
+    private BindingGenerations.ActiveBinding holdBinding(StoredTeam binding) {
         var held = bindings.holdActive(binding.workspaceId(), binding.connectionId());
         if (held instanceof Hold.Busy<?>) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The Slack connection is changing. Try again.");
@@ -290,32 +270,6 @@ public class SlackUserPreferencesService {
                 && hasText(link.providerUserKey());
     }
 
-    private Optional<SlackBinding> activeBinding(long workspaceId) {
-        return connectionQueries
-                .findActive(workspaceId, IntegrationKind.SLACK)
-                .flatMap(active -> connectionQueries.findReferenced(
-                        new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, null, active.id())))
-                .filter(view -> view.state() == ConnectionState.ACTIVE && hasText(view.providerAccountId()))
-                .map(view -> new SlackBinding(
-                        workspaceId,
-                        view.id(),
-                        Objects.requireNonNull(view.providerAccountId()),
-                        view.displayName(),
-                        false));
-    }
-
-    /** The connection that Slack removed and whose data is still stored: a person can still withdraw from its use. */
-    private Stream<SlackBinding> removedBindings(long workspaceId) {
-        return removedConnections.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
-                .filter(view -> hasText(view.providerAccountId()))
-                .map(view -> new SlackBinding(
-                        workspaceId,
-                        view.id(),
-                        Objects.requireNonNull(view.providerAccountId()),
-                        view.displayName(),
-                        true));
-    }
-
     private Set<Long> accessibleWorkspaceIds(long accountId) {
         return membershipQuery.membershipsForAccount(accountId).stream()
                 .map(AccountMembershipQuery.MembershipView::workspaceId)
@@ -325,7 +279,7 @@ public class SlackUserPreferencesService {
 
     private Optional<WorkspaceSlackPreferencesDTO> toDto(
             long accountId,
-            SlackBinding binding,
+            StoredTeam binding,
             SlackLink slackLink,
             @Nullable Boolean channelMessagesAllowed,
             @Nullable String revision) {
@@ -336,7 +290,7 @@ public class SlackUserPreferencesService {
 
     private WorkspaceSlackPreferencesDTO toDto(
             long accountId,
-            SlackBinding binding,
+            StoredTeam binding,
             SlackLink slackLink,
             @Nullable Boolean channelMessagesAllowed,
             @Nullable String revision,
@@ -366,7 +320,7 @@ public class SlackUserPreferencesService {
                 revision);
     }
 
-    private @Nullable String readRevision(long accountId, Hold<Long> account, SlackBinding binding, SlackLink link) {
+    private @Nullable String readRevision(long accountId, Hold<Long> account, StoredTeam binding, SlackLink link) {
         if (binding.removed() || !link.connected() || !(account instanceof Hold.Held<Long>(var generation)))
             return null;
         // The first projection only selected a guard. Confirm the whole displayed binding under that guard
@@ -374,7 +328,7 @@ public class SlackUserPreferencesService {
         if (!(bindings.holdActive(binding.workspaceId(), binding.connectionId())
                         instanceof Hold.Held<BindingGenerations.ActiveBinding>(var current))
                 || !current.teamId().equals(binding.teamId())
-                || activeBinding(binding.workspaceId()).filter(binding::equals).isEmpty()) return null;
+                || !history.findStored(binding.workspaceId()).contains(binding)) return null;
         return SlackBindingRevision.of(
                 binding.workspaceId(),
                 binding.connectionId(),
@@ -385,7 +339,7 @@ public class SlackUserPreferencesService {
                 link.connectedSlackUserIds());
     }
 
-    private SlackPersonalContextDTO personalContext(SlackBinding binding, long accountId, String slackUserId) {
+    private SlackPersonalContextDTO personalContext(StoredTeam binding, long accountId, String slackUserId) {
         int terms = SlackPersonalContextGrant.TERMS_VERSION;
         var active = grants.findByWorkspaceIdAndAccountId(binding.workspaceId(), accountId).stream()
                 .filter(grant -> grant.getRevokedAt() == null

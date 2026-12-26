@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -112,7 +113,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         admin = "mock-jwt-admin-"
                 + persistInstanceAdmin("Address admin " + UUID.randomUUID()).getId();
         // Silent mode is off, so nothing but the address stops these changes.
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, FALSE, 0)");
+        SilentModeRows.turnOff(jdbc);
         PublicAddressRows.store(jdbc, "https://old.example.org");
     }
 

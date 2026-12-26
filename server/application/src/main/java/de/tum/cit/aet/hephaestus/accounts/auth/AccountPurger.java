@@ -57,6 +57,12 @@ public class AccountPurger {
         purgeRows(accountId);
     }
 
+    /** Clears the audit rows that a request stored about an account after its erasure. */
+    @Transactional
+    public void anonymizeLateAuditRows() {
+        erasureRepository.findErasedAccountsInAuditRows().forEach(this::anonymizeAuditRows);
+    }
+
     private void purgeRows(Long accountId) {
         // Lock the account before its child rows, in the same order as token issuance and export generation.
         accountRepository.lockStatusForUpdate(accountId);

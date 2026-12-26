@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
@@ -157,9 +156,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private MeetingTransactions meetings;
 
     @Autowired
-    private ConnectionLocks connectionLocks;
-
-    @Autowired
     private ActiveConnections sourceConnections;
 
     @Autowired
@@ -226,7 +222,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionActivityRepository connectionActivity;
 
     @Autowired
-    private ConnectionQueries.Activity activityConnections;
+    private ConnectionLocks connectionLocks;
 
     @Autowired
     private McpClientGrantRepository grants;
@@ -434,7 +430,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(instanceAction);
         // A webhook already in flight can still have this connection in its cache.
         Boolean writable = new TransactionTemplate(transactionManager)
-                .execute(status -> activityConnections.holdForActivity(ws, connectionId));
+                .execute(status -> connectionLocks.shareActive(ws, connectionId));
         assertThat(writable).isFalse();
         assertThat(connectionActivity.existsById(connectionId)).isFalse();
     }

@@ -59,10 +59,7 @@ class SupportResourcesWriteIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldLetTheInstanceTextApplyAgainAfterABlankSave() {
-        jdbc.update(
-                "INSERT INTO instance_settings (id, silent_mode_engaged, version, support_resources)"
-                        + " VALUES (1, TRUE, 0, ?)",
-                INSTANCE_TEXT);
+        jdbc.update("INSERT INTO instance_settings (id, support_resources)" + " VALUES (1, ?)", INSTANCE_TEXT);
         save(own, token(adminId), TEXT);
 
         assertThat(save(own, token(adminId), " \n "))
