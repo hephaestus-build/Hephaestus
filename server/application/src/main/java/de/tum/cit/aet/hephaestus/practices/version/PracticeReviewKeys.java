@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Which versions of some practices ask for the same review. Two versions have the same key when they belong to one
@@ -12,6 +13,7 @@ import java.util.Set;
  *
  * @param keyOfVersion the key of each version of the practices that were asked for
  */
+@NamedInterface(name = "version", propagate = false)
 public record PracticeReviewKeys(Map<Long, Long> keyOfVersion) {
     public PracticeReviewKeys {
         keyOfVersion = Map.copyOf(keyOfVersion);

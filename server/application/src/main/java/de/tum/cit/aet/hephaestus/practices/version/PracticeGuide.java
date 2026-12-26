@@ -7,7 +7,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import org.jspecify.annotations.NonNull;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "version", propagate = false)
 @Schema(
         additionalProperties = Schema.AdditionalPropertiesValue.FALSE,
         description = "Developer guidance: the text of a practice's Guide tab and the SVG figures it"

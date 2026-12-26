@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.practices.version;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.util.Objects;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "version", propagate = false)
 public record ReviewLimit(
         @JsonProperty(required = true) String code,
         @JsonProperty(required = true) String description) implements ClosedPracticeInput {

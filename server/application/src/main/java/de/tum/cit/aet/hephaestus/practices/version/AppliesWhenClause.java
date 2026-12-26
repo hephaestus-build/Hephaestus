@@ -5,7 +5,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "version", propagate = false)
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record AppliesWhenClause(
         @Nullable List<String> changedPath,

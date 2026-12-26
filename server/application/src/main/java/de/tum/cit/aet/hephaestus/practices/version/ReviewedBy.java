@@ -9,7 +9,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "version", propagate = false)
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewedBy(
         @JsonProperty(required = true) ReviewedByKind by,

@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "version", propagate = false)
 public record ScanDefinition(
         @JsonProperty(required = true) ItemKind itemKind,
         @JsonProperty(required = true) List<String> include,

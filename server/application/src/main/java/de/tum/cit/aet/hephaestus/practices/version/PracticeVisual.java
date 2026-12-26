@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Objects;
 import org.jspecify.annotations.NonNull;
+import org.springframework.modulith.NamedInterface;
 
+@NamedInterface(name = "version", propagate = false)
 @Schema(
         additionalProperties = Schema.AdditionalPropertiesValue.FALSE,
         description = "Developer guidance: one picture of the practice and what it shows. Never changes"
