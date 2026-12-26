@@ -2465,7 +2465,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var recorder = new ExactPersonDataCopyRecorder();
         var evidenceLayout = new FabricLayout(evidenceRoot.toString());
         var workerReceipts = new EvidenceReceipts(evidenceLayout, jdbc, mapper, copyFence);
-        var workerCaptures = new EvidenceCaptures(evidenceLayout, jdbc, mapper, recorder, copyFence, workerReceipts);
+        var workerCaptures = new EvidenceCaptures(
+                evidenceLayout,
+                jdbc,
+                mapper,
+                recorder,
+                copyFence,
+                workerReceipts,
+                new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class));
         var worker = new EvidenceFolderPersonDataCatalog(
                 evidenceLayout,
                 jdbc,
@@ -2805,11 +2812,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .extracting(row -> row.path("id").asString())
                 .containsExactlyInAnyOrderElementsOf(targetDerived.stream()
                         .flatMap(derived -> practiceResultRepository.findAllById(derived.practiceResultIds()).stream())
-                        .flatMap(result -> agentJobRepository
-                                .findByReviewIdAndWorkspaceIdOrderByAvailableAtAsc(
-                                        result.getReviewId(), result.getWorkspaceId())
-                                .stream())
-                        .map(job -> job.getId().toString())
+                        .flatMap(result ->
+                                RuntimeJobTestData.jobsOf(jdbc, result.getWorkspaceId(), result.getReviewId()).stream())
+                        .map(UUID::toString)
                         .toList());
         for (var row : export.path("stores").path("review_job")) {
             assertThat(row.has("capture")).isFalse();

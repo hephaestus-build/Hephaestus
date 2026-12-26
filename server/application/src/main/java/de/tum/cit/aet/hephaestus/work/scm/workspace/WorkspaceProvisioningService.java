@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -57,7 +57,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final WorkspaceMemberships memberships;
     private final MembershipService workspaceMembershipService;
     private final FirstSource firstSource;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final TransactionTemplate writes;
     private final List<WorkspaceRepositoryExclusion> exclusions;
 
@@ -76,7 +76,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             WorkspaceMemberships memberships,
             MembershipService workspaceMembershipService,
             FirstSource firstSource,
-            SourceConnections sources,
+            ActiveConnections sources,
             PlatformTransactionManager transactions,
             List<WorkspaceRepositoryExclusion> exclusions) {
         this.writes = new TransactionTemplate(transactions);

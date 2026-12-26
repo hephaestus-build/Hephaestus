@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import jakarta.persistence.LockModeType;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -267,24 +266,17 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     void deleteTrialsOf(long workspaceId, long practiceId);
 
-    // A call counts its measured cost, or its upper bound while it has no price (agentruns.usage
-    // LlmUsageEventRepository.SPEND); a review with a call of neither has no known cost.
-    // A trial runs one practice, so its cost would pull the mean of a complete review down.
+    /**
+     * The reviews of this kind of item that completed since {@code since} and whose cost shows what a review costs. A
+     * trial runs one practice, so its cost would pull the mean of a complete review down.
+     */
     @Query(value = """
-        WITH costs AS (SELECT q.id,
-            sum(CASE WHEN u.cost_bound_usd IS NOT NULL AND (u.call_state='OPEN' OR u.pricing_state='UNPRICED')
-              THEN u.cost_bound_usd WHEN u.pricing_state<>'UNPRICED' THEN u.cost_usd END) AS cost,
-            bool_or(u.pricing_state='UNPRICED' AND u.cost_bound_usd IS NULL) AS unpriced
-          FROM review q JOIN item i ON i.id=q.item_id AND i.workspace_id=q.workspace_id
-          JOIN llm_usage_event u ON u.review_id=q.id AND u.workspace_id=q.workspace_id
-          WHERE q.workspace_id=:workspaceId AND i.kind=:itemKind AND q.""" + REVIEWED_WORK + """
+        SELECT r.id FROM review r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
+        WHERE r.workspace_id = :workspaceId AND i.kind = :itemKind AND r.""" + REVIEWED_WORK + """
 
-            AND q.status IN ('COMPLETE','PARTIAL')
-            AND q.completed_at>=:since GROUP BY q.id)
-        SELECT CASE WHEN bool_or(unpriced) THEN NULL ELSE avg(cost) END FROM costs
+          AND r.status IN ('COMPLETE', 'PARTIAL') AND r.completed_at >= :since
         """, nativeQuery = true)
-    @Nullable
-    BigDecimal meanCostPerReviewUsd(long workspaceId, String itemKind, Instant since);
+    List<UUID> findCompletedSince(long workspaceId, String itemKind, Instant since);
 
     long countByWorkspaceIdAndKindNotAndCreatedAtGreaterThanEqual(long workspaceId, ReviewKind kind, Instant since);
 

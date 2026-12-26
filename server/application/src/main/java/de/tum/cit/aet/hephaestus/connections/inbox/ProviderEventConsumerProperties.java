@@ -46,7 +46,8 @@ public record ProviderEventConsumerProperties(
      * @param baseDelay First wait after a failed attempt; it doubles with each attempt.
      * @param maxDelay Longest wait between two attempts.
      * @param transientWindow Time from the first transient failure until the next such failure ends the event as a failed event.
-     *     An event that is handled later than this after it arrived starts no review and no answer.
+     *     An event that is handled later than this after it arrived starts no review and no answer. Work that a sync finds,
+     *     and that the provider dates longer ago than this, starts no review.
      */
     public record Retry(
             @DefaultValue("10") @Positive int maxAttempts,

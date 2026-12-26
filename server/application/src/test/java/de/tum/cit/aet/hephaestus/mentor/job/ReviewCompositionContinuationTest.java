@@ -63,6 +63,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
+                mock(AgentRuns.class),
                 mock(ReviewCompositionResume.class));
         assertThatThrownBy(() -> continuation.restore(job))
                 .isInstanceOfSatisfying(
@@ -103,6 +104,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
+                mock(AgentRuns.class),
                 mock(ReviewCompositionResume.class));
         assertThatThrownBy(() -> continuation.restore(job))
                 .isInstanceOfSatisfying(
@@ -143,6 +145,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
+                mock(AgentRuns.class),
                 mock(ReviewCompositionResume.class));
 
         assertThatThrownBy(() -> continuation.requireRetained(job))
@@ -184,6 +187,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
+                mock(AgentRuns.class),
                 mock(ReviewCompositionResume.class));
 
         assertThat(continuation.requireRetained(job)).isEqualTo("b".repeat(64));
@@ -222,6 +226,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
+                mock(AgentRuns.class),
                 mock(ReviewCompositionResume.class));
 
         assertThatThrownBy(() -> continuation.requireRetained(job))
@@ -276,6 +281,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
                 mock(ReviewAssignmentStore.class),
                 mock(FeedbackRepair.class),
                 mock(AgentCapacityProperties.class),
+                mock(AgentRuns.class),
                 mock(ReviewCompositionResume.class));
         var noHold = new ReviewAttemptCustody(mock(AgentRuns.class));
         var attempt = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, UUID.randomUUID());

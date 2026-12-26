@@ -73,9 +73,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * (DELIVERY-KEY-INTERFACE § I-1), derived from the question's source key and never from a request id, so a question
  * that a recovery scan ingests again repeats no effect. An answer covers its source in the same transaction
  * ({@link ReplyCoverage}): a source that another post answers gets no second answer. It runs in its caller's transaction, after the caller's
- * owner and request locks. It locks no live outbox action, because the wire proof takes the action first: only
- * {@link #holdNotice} locks the ended action of a notice that is gone or ended, before intake captures authority. The
- * notice's next intent then starts a new revision of that action.
+ * owner and request locks and after the authority guard, because the outbox locks last. The next intent of a notice that
+ * is gone or ended starts a new revision of its ended action.
  */
 @Component
 @ConditionalOnServerRole
@@ -134,10 +133,9 @@ class MentorEffects {
 
     /**
      * Locks the person's notice on the binding before intake captures authority, as the wire proof takes the notice
-     * before the authority guard. After the capture, intake takes no other lock on the outbox. Every answer on the
-     * binding waits for a delivered notice, so a notice that failed, expired or stayed unconfirmed would hold them back
-     * for good: it is deleted here, and the question writes a new one. The new notice takes the same key, so its ended
-     * action is locked here too, also one whose notice an erasure deleted.
+     * before the authority guard. Every answer on the binding waits for a delivered notice, so a notice that failed,
+     * expired or stayed unconfirmed would hold them back for good: it is deleted here, and the question writes a new one
+     * under the same key.
      *
      * @return whether the person has a notice on the binding that is delivered or still due
      */
@@ -147,9 +145,7 @@ class MentorEffects {
         Optional<String> state = effects.lockNotice(account, key);
         if (state.isPresent() && !ENDED.equals(state.get())) return true;
         // A notice that an erasure's retract still names stays until the erasure deletes both.
-        if (state.isPresent() && effects.deleteEndedNotice(account, key) == 0) return true;
-        revisions.lockByKeys(binding.workspaceId(), List.of(key));
-        return false;
+        return state.isPresent() && effects.deleteEndedNotice(account, key) == 0;
     }
 
     /** Whether a refusal says that passing transport errors used up the action's retries, which trying again can pass. */

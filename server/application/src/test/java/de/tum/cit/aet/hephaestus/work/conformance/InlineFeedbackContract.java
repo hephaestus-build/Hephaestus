@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.token;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.withProviderAccountId;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.token;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withProviderAccountId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
@@ -90,7 +90,7 @@ public interface InlineFeedbackContract {
     @Test
     default void shouldConfirmTheLineNoteAndRefuseTheSameTargetAfterReinstallation() {
         var connections = mock(
-                SourceConnections.class,
+                ActiveConnections.class,
                 withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
         var scenario = inlineScenario(new ScmFeedbackTargetResolver(connections));
         assertThat(scenario.writer().kind()).isEqualTo(kind());

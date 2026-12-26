@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
@@ -94,7 +94,7 @@ public class GitLabClient implements GitLabCalls {
     }
 
     @Override
-    public Access afterRestore(long workspaceId, SourceConnection connection) {
+    public Access afterRestore(long workspaceId, ActiveConnection connection) {
         return follow(
                 workspaceId,
                 connection.fencingToken(),

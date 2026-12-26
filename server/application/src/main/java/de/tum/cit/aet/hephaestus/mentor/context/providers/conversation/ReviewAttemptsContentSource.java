@@ -28,7 +28,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -150,7 +149,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
                 .put("scope", "RETAINED_REVIEW_JOBS_ABOUT_DEVELOPER")
                 .put("lookbackDays", LOOKBACK_DAYS)
                 .put("maxEntries", MAX_ATTEMPTS);
-        var candidates = jobs.recent(workspaceId, now.minus(LOOKBACK_DAYS, ChronoUnit.DAYS), PageRequest.of(0, 201));
+        var candidates = jobs.recent(workspaceId, now.minus(LOOKBACK_DAYS, ChronoUnit.DAYS), 201);
         var read = candidates.stream().limit(200).toList();
         // Every run's assignments in one read; each work item's conversation permission once, however many runs it had.
         var runs = assignments.retained(

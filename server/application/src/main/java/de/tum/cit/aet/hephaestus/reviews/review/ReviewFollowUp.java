@@ -68,6 +68,7 @@ class ReviewFollowUp {
                 null,
                 null,
                 null,
-                ItemEventService.carriedFrom(occasion)));
+                ItemEventService.carriedFrom(occasion),
+                null));
     }
 }
