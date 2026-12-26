@@ -4,7 +4,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** What the provider reports about the workspace's members, keyed by mirror user id. */
+/**
+ * What the provider reports about the workspace's members, keyed by mirror user id.
+ * An owner stays an owner, whatever the provider reports.
+ */
 public interface ProviderMembers {
     enum Role {
         ADMIN,
@@ -18,7 +21,8 @@ public interface ProviderMembers {
 
     /**
      * The stored roster and teams name these people, of whom the provider listed some in this pass.
-     * An omission ends no membership, but a person who can no longer take an account can lose a stored grant on erasure.
+     * An omission ends no membership. This list can end only the membership of a named person who can no
+     * longer have an account, such as an erased person.
      */
     record Incomplete(Set<Long> named, Set<Long> listed) implements Update {}
 
