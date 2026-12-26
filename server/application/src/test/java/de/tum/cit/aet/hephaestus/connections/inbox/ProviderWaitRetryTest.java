@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
@@ -162,8 +161,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
         when(settings.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
         var beans = new StaticListableBeanFactory();
         beans.addBean("clients", clients);
-        beans.addBean(
-                "handler", new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(new SimpleMeterRegistry())));
+        beans.addBean("handler", new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()));
         var users = new GitLabUserService(
                 mock(),
                 mock(),
