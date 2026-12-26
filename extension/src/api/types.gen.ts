@@ -9660,9 +9660,9 @@ export type SetReviewScheduleEnabledRequest = {
 
 export type SetTeamProjectWorkEndRequest = {
 	/**
-	 * Set to true to apply a change that ends the project's submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.
+	 * Confirms a change that ends the project's submitted work earlier than planned, which cannot be undone. Send the three values from the 409 retention-shortens answer. If they differ from the current values, the request answers 409 again with the current ones. Not needed when no work ends earlier.
 	 */
-	confirm?: boolean;
+	confirm?: TeamWorkShortening;
 	/**
 	 * The day the team project's work ends.
 	 */
@@ -9671,9 +9671,9 @@ export type SetTeamProjectWorkEndRequest = {
 
 export type SetTeamWorkRetentionRequest = {
 	/**
-	 * Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.
+	 * Confirms a change that ends submitted work earlier than planned, which cannot be undone. Send the three values from the 409 retention-shortens answer. If they differ from the current values, the request answers 409 again with the current ones. Not needed when no work ends earlier.
 	 */
-	confirm?: boolean;
+	confirm?: TeamWorkShortening;
 	/**
 	 * The default project end: the last day of the workspace's project work.
 	 */
@@ -10698,6 +10698,24 @@ export type TeamWorkRetention = {
 	 * When the work ends: the start of the day after the default project end plus the keep period, in UTC. Absent while no default project end is set. A version never ends later than 365 days after it was submitted.
 	 */
 	keepUntil?: string;
+};
+
+/**
+ * The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.
+ */
+export type TeamWorkShortening = {
+	/**
+	 * The new end of these versions.
+	 */
+	keepUntil: string;
+	/**
+	 * How many of them end at once.
+	 */
+	versionsEndedNow: number;
+	/**
+	 * How many submitted versions end earlier than planned.
+	 */
+	versionsShortened: number;
 };
 
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
@@ -22041,7 +22059,7 @@ export type SetTeamProjectWorkEndErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The change would end submitted work earlier than planned and was sent without confirm (problem type retention-shortens), or another change got in the way (concurrent-modification)
+	 * The change would end submitted work earlier than planned, and confirm is absent or differs from the current values, which the answer carries (problem type retention-shortens), or another change got in the way (concurrent-modification)
 	 */
 	409: ProblemDetail;
 	/**
@@ -22177,7 +22195,7 @@ export type SetTeamWorkRetentionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The change would end submitted work earlier than planned and was sent without confirm (problem type retention-shortens), or another change got in the way (concurrent-modification)
+	 * The change would end submitted work earlier than planned, and confirm is absent or differs from the current values, which the answer carries (problem type retention-shortens), or another change got in the way (concurrent-modification)
 	 */
 	409: ProblemDetail;
 	/**

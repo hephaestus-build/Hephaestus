@@ -158,13 +158,10 @@ class TeamWorkRetentionJournalIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void put(LocalDate defaultProjectEndsOn) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("defaultProjectEndsOn", defaultProjectEndsOn.toString());
-        body.put("confirm", true);
         client.put()
                 .uri(ROUTE, course.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
-                .bodyValue(body)
+                .bodyValue(Map.of("defaultProjectEndsOn", defaultProjectEndsOn.toString()))
                 .exchange()
                 .expectStatus()
                 .isOk()

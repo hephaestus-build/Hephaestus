@@ -6619,16 +6619,6 @@ export const zSetReviewScheduleEnabledRequest = z.object({
 	enabled: z.boolean().optional(),
 });
 
-export const zSetTeamProjectWorkEndRequest = z.object({
-	confirm: z.boolean().optional(),
-	endsOn: z.iso.date().pipe(z.coerce.date()),
-});
-
-export const zSetTeamWorkRetentionRequest = z.object({
-	confirm: z.boolean().optional(),
-	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
-});
-
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);
 
 export const zJudgedScanReportItem = z.object({
@@ -7536,6 +7526,25 @@ export const zTeamWorkRetention = z.object({
 	earliestStoredEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	keepAfterProjectEnd: z.string(),
 	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.
+ */
+export const zTeamWorkShortening = z.object({
+	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	versionsEndedNow: z.int(),
+	versionsShortened: z.int(),
+});
+
+export const zSetTeamProjectWorkEndRequest = z.object({
+	confirm: zTeamWorkShortening.optional(),
+	endsOn: z.iso.date().pipe(z.coerce.date()),
+});
+
+export const zSetTeamWorkRetentionRequest = z.object({
+	confirm: zTeamWorkShortening.optional(),
+	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
 });
 
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);

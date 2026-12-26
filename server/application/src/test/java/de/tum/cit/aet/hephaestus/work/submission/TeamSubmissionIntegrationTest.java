@@ -1035,13 +1035,13 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEndANewVersionAtTheKeepUntilOfTheDefaultProjectEndOrAfter365DaysIfEarlier() {
         LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(10);
-        retention.set(id(course), soon, true);
+        retention.set(id(course), soon, null);
 
         var bounded = submit(student, null, "figma-v1.json");
 
         assertThat(bounded.expiresAt()).isEqualTo(TeamWorkRetentionService.keepUntil(soon, Period.ofMonths(6)));
         LocalDate late = LocalDate.now(ZoneOffset.UTC).plusYears(2);
-        retention.set(id(course), late, true);
+        retention.set(id(course), late, null);
         var ceiling = submit(student, null, "figma-v2.json");
         assertThat(Duration.between(ceiling.submittedAt(), ceiling.expiresAt())).isEqualTo(Duration.ofDays(365));
     }
@@ -1049,7 +1049,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     /** R8: once the keep-until has passed, the workspace keeps no new work and nothing is stored. */
     @Test
     void shouldRefuseASubmissionAndStoreNothingWhenTheKeepUntilHasPassed() {
-        retention.set(id(course), LocalDate.now(ZoneOffset.UTC).minusYears(2), true);
+        retention.set(id(course), LocalDate.now(ZoneOffset.UTC).minusYears(2), null);
 
         assertRefused(() -> submit(student, null, "figma-v1.json"), Reason.RETENTION_ENDED);
 
@@ -1063,7 +1063,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWaitForAChangeOfTheDefaultProjectEndAndThenEndTheVersionAtItsKeepUntil() throws Exception {
         LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(3);
-        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> retention.set(id(course), soon, true));
+        var holding = HeldTransaction.holdIn(transactions, jdbc, () -> retention.set(id(course), soon, null));
 
         var submitting = CompletableFuture.supplyAsync(() -> submit(student, null, "figma-v1.json"));
         holding.commitAfter(submitting);
