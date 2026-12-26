@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -34,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
@@ -78,6 +81,9 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     private ActionExecutor executor() {
         return new ActionExecutor(
@@ -1133,6 +1139,189 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
+    /** Only the first answer says that nothing reached the provider. */
+    @Test
+    void shouldSayWhatAWithdrawalFound() {
+        String lane = "withdraw:" + UUID.randomUUID();
+        assertThat(withdraw(lane)).as("an empty lane").isEqualTo(Withdrawal.NOT_SENT);
+
+        UUID waiting = actions.enqueue(notice(lane + ":waiting", lane, "first"));
+        assertThat(withdraw(lane)).as("one that waits").isEqualTo(Withdrawal.NOT_SENT);
+        assertThat(row(waiting))
+                .containsEntry("state", "CANCELLED")
+                .containsEntry("stop_reason", "WITHDRAWN")
+                .containsEntry("payload", null);
+        assertThat(wanted(waiting)).isEqualTo("PRESENT");
+        assertThat(withdraw(lane)).as("one that ended unsent").isEqualTo(Withdrawal.NOT_SENT);
+
+        UUID running = actions.enqueue(notice(lane + ":running", lane, "second"));
+        var claim = claimOwn(List.of(running)).getFirst();
+        assertThat(withdraw(lane)).as("one that runs without a mark").isEqualTo(Withdrawal.WILL_STOP);
+        assertThat(withdraw(lane)).as("the same again").isEqualTo(Withdrawal.WILL_STOP);
+        assertThat(row(running)).containsEntry("state", "EXECUTING");
+        assertThat(wanted(running)).isEqualTo("NOT_SENT");
+        store.settle(claim, new ActionResult.Defer(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+
+        UUID written = actions.enqueue(notice(lane + ":written", lane, "third"));
+        var sending = claimOwn(List.of(written)).getFirst();
+        assertThat(store.beginWrite(sending, MARGIN, () -> true, () -> true)).isTrue();
+        assertThat(withdraw(lane)).as("one with a mark").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        assertThat(wanted(written)).as("it goes on").isEqualTo("PRESENT");
+        store.settle(sending, new ActionResult.Done("ref"), ActionStoreIntegrationTest::ignore);
+        assertThat(withdraw(lane)).as("one that was sent").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+
+        assertThat(revisions.enqueueAgain(
+                        notice(lane + ":written", lane, "fourth"), Duration.ZERO, Set.of(ActionState.DONE)))
+                .contains(written);
+        assertThat(withdraw(lane)).as("a waiting repeat of one that was sent").isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        assertThat(row(written)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "WITHDRAWN");
+    }
+
+    @Test
+    void shouldWithdrawOnlyTheActionsOfThePrefixWhenOwnersShareALane() {
+        String lane = "shared:" + UUID.randomUUID();
+        UUID own = actions.enqueue(notice(lane + ":own:1", lane, "own"));
+        UUID other = actions.enqueue(notice(lane + ":other:1", lane, "other"));
+
+        assertThat(transaction()
+                        .<Withdrawal>execute(status -> actions.withdrawWithKeyPrefix(workspace(), lane + ":own:")))
+                .isEqualTo(Withdrawal.NOT_SENT);
+
+        assertThat(row(own)).containsEntry("state", "CANCELLED");
+        assertThat(row(other)).containsEntry("state", "ADMITTED");
+    }
+
+    /** The attempt stops at its mark. If it reports something else first, that ends the action too. */
+    @Test
+    void shouldStartNoWriteOfAWithdrawnActionAndTellItsAdapterOfTheEnd() {
+        String key = "withdraw:" + UUID.randomUUID();
+        UUID id = actions.enqueue(notice(key, key, "first"));
+        var claim = claimOwn(List.of(id)).getFirst();
+        assertThat(withdraw(key)).isEqualTo(Withdrawal.WILL_STOP);
+
+        assertThatThrownBy(() -> store.beginWrite(claim, MARGIN, () -> true, () -> true))
+                .isInstanceOf(ActionStore.SourceWithdrawn.class);
+        assertThat(row(id)).containsEntry("write_started_at", null);
+        var ended = new ArrayList<ActionEnded>();
+        store.settle(claim, new ActionResult.Retry(Duration.ZERO), ended::add);
+
+        assertThat(ended).singleElement().satisfies(end -> {
+            assertThat(end.id()).isEqualTo(id);
+            assertThat(end.state()).isEqualTo(ActionState.CANCELLED);
+            assertThat(end.reason()).isEqualTo(ActionStopReason.WITHDRAWN);
+        });
+        assertThat(row(id)).containsEntry("state", "CANCELLED").containsEntry("payload", null);
+    }
+
+    @Test
+    void shouldEndAWithdrawnActionWhoseProcessStoppedAndNeverTakeItAgain() {
+        String key = "withdraw:" + UUID.randomUUID();
+        UUID id = actions.enqueue(notice(key, key, "first"));
+        claimOwn(List.of(id));
+        withdraw(key);
+        expireLease(id);
+
+        assertThat(claimOwn(List.of(id))).isEmpty();
+        assertThat(endStale(ActionStoreIntegrationTest::ignore))
+                .filteredOn(settled -> settled.id().equals(id))
+                .extracting(ActionStore.Settled::reason)
+                .containsExactly(ActionStopReason.WITHDRAWN);
+    }
+
+    /** Its attempt will not send, so a caller that took the running action for its own request would lose it. */
+    @Test
+    void shouldSayThatNothingWasTakenWhileAWithdrawnActionStillRuns() {
+        String key = "withdraw:" + UUID.randomUUID();
+        var ends = Set.of(ActionState.CANCELLED);
+        UUID id = actions.enqueue(notice(key, key, "first"));
+        var claim = claimOwn(List.of(id)).getFirst();
+        withdraw(key);
+
+        assertThatThrownBy(() -> actions.enqueue(notice(key, key, "second")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageStartingWith("Nothing was enqueued");
+        assertThat(revisions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
+                .isEmpty();
+        store.settle(claim, new ActionResult.NotWritten(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+
+        assertThat(revisions.enqueueAgain(notice(key, key, "second"), Duration.ZERO, ends))
+                .contains(id);
+        assertThat(wanted(id)).isEqualTo("PRESENT");
+        assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("payload", "{\"n\": \"second\"}");
+    }
+
+    @Test
+    void shouldRefuseInDatabaseToStartOrRestoreAWithdrawnAction() {
+        String key = "withdraw:" + UUID.randomUUID();
+        UUID id = actions.enqueue(notice(key, key, "first"));
+        assertRefused("23514", "UPDATE agent_action SET wanted = 'NOT_SENT' WHERE id = ?", id);
+        claimOwn(List.of(id));
+        withdraw(key);
+
+        assertRefused("55000", "UPDATE agent_action SET wanted = 'PRESENT' WHERE id = ?", id);
+        assertRefused("23514", "UPDATE agent_action SET write_started_at = now() WHERE id = ?", id);
+        expireLease(id);
+        assertRefused(
+                "55000",
+                "UPDATE agent_action SET lease_epoch = lease_epoch + 1, attempts = attempts + 1,"
+                        + " leased_until = now() + interval '1 minute' WHERE id = ?",
+                id);
+    }
+
+    private void assertRefused(String state, String sql, UUID id) {
+        assertThatThrownBy(() -> jdbc.update(sql, id))
+                .as(sql)
+                .isInstanceOfSatisfying(
+                        DataAccessException.class,
+                        refused -> assertThat(sqlState(refused)).isEqualTo(state));
+    }
+
+    /** Whoever has the action first decides: the write does not start, or the withdrawal says that it may have. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNeverSayNotSentWhenAWithdrawalMeetsTheStartOfTheWrite(boolean withdrawalFirst) {
+        String key = "withdraw:" + UUID.randomUUID();
+        UUID id = actions.enqueue(notice(key, key, "first"));
+        var claim = claimOwn(List.of(id)).getFirst();
+        Tx<Withdrawal> withdrawal = Tx.stopping(() -> withdraw(key), "AS \"mayHaveWritten\"");
+        Tx<Boolean> start = Tx.stopping(
+                () -> {
+                    try {
+                        return store.beginWrite(claim, MARGIN, () -> true, () -> true);
+                    } catch (ActionStore.SourceWithdrawn stopped) {
+                        return false;
+                    }
+                },
+                "SELECT wanted FROM agent_action");
+
+        if (withdrawalFirst) {
+            var met = meetings.meet(withdrawal, start);
+            assertThat(met.secondWaited()).isTrue();
+            assertThat(met.first()).isEqualTo(Withdrawal.WILL_STOP);
+            assertThat(met.second()).as("the write started").isFalse();
+            assertThat(row(id)).containsEntry("write_started_at", null);
+        } else {
+            var met = meetings.meet(start, withdrawal);
+            assertThat(met.secondWaited()).isTrue();
+            assertThat(met.first()).as("the write started").isTrue();
+            assertThat(met.second()).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+            assertThat(wanted(id)).isEqualTo("PRESENT");
+        }
+        store.settle(claim, new ActionResult.Done(null), ActionStoreIntegrationTest::ignore);
+    }
+
+    private Withdrawal withdraw(String lane) {
+        return Objects.requireNonNull(transaction().<Withdrawal>execute(status -> actions.withdraw(workspace(), lane)));
+    }
+
+    private TransactionTemplate transaction() {
+        return new TransactionTemplate(transactionManager);
+    }
+
+    private @Nullable String wanted(UUID id) {
+        return jdbc.queryForObject("SELECT wanted FROM agent_action WHERE id = ?", String.class, id);
+    }
+
     /** The lane goes by id, and a repeated message keeps its id. */
     @Test
     void shouldRunARepeatedActionBeforeTheOnesThatWaitInItsLane() {
@@ -1295,7 +1484,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private void join(long claimed, long unclaimed) {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        transaction().executeWithoutResult(status -> {
             actions.absorbAccount(claimed, unclaimed);
             jdbc.update("DELETE FROM account WHERE id = ?", unclaimed);
         });

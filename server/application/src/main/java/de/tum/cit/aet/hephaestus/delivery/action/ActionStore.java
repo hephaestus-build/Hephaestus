@@ -127,12 +127,19 @@ class ActionStore {
         return actions.eraseWorkspace(workspaceId);
     }
 
-    /** Adds the action in the caller's transaction, or returns the one already enqueued under its key. */
+    /**
+     * Adds the action in the caller's transaction, or returns the one already enqueued under its key.
+     *
+     * @throws IllegalStateException when the action under the key was withdrawn and its attempt has not ended: it will
+     *     not send, so the caller must not take it for this request
+     */
     @Transactional
     public UUID enqueue(ActionRequest request) {
         return add(request, Duration.ZERO)
-                .or(() -> actions.findIdByIdempotencyKey(request.idempotencyKey()))
-                .orElseThrow(() -> new IllegalStateException("An action under this key is being enqueued"));
+                .or(() -> actions.findKeptByIdempotencyKey(request.idempotencyKey()))
+                .orElseThrow(
+                        () -> new IllegalStateException(
+                                "Nothing was enqueued: an action under this key is being enqueued, or was withdrawn and still runs"));
     }
 
     /** Adds the action, due after {@code delay}; empty when its key was already enqueued. */
@@ -280,9 +287,9 @@ class ActionStore {
             Claim claim, Duration margin, BooleanSupplier sourceIsCurrent, BooleanSupplier additionalProof) {
         boolean current = sourceIsCurrent.getAsBoolean();
         boolean admitted = current && additionalProof.getAsBoolean();
-        boolean held = actions.lockForWrite(claim.id(), claim.workspaceId(), claim.epoch(), margin.toSeconds())
-                .isPresent();
-        if (held && !current) throw new SourceWithdrawn();
+        var wanted = actions.lockForWrite(claim.id(), claim.workspaceId(), claim.epoch(), margin.toSeconds());
+        boolean held = wanted.isPresent();
+        if (held && (!current || Wanted.valueOf(wanted.get()) == Wanted.NOT_SENT)) throw new SourceWithdrawn();
         if (held && !admitted) return false;
         if (held && actions.beginWrite(claim.id(), claim.epoch(), margin.toSeconds()) == 1) return true;
         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -433,13 +440,25 @@ class ActionStore {
                 row.getReceipt());
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int cancelPending(long workspaceId, String laneKey) {
-        return actions.cancelPending(workspaceId, laneKey);
+    Withdrawal withdraw(long workspaceId, String laneKey) {
+        return withdraw(workspaceId, actions.lockLaneToWithdraw(workspaceId, laneKey));
     }
 
-    int cancelPendingWithKeyPrefix(long workspaceId, String prefix) {
-        return actions.cancelPendingWithKeyPrefix(workspaceId, prefix);
+    Withdrawal withdrawWithKeyPrefix(long workspaceId, String prefix) {
+        return withdraw(workspaceId, actions.lockKeyPrefixToWithdraw(workspaceId, prefix));
+    }
+
+    private Withdrawal withdraw(long workspaceId, List<AgentActionRepository.WithdrawnRow> found) {
+        var live = found.stream().filter(row -> !row.getEnded()).toList();
+        if (!live.isEmpty())
+            actions.withdraw(
+                    workspaceId,
+                    live.stream().map(AgentActionRepository.WithdrawnRow::getId).toList());
+        if ((live.isEmpty() ? found : live).stream().anyMatch(AgentActionRepository.WithdrawnRow::getMayHaveWritten))
+            return Withdrawal.MAY_HAVE_BEEN_SENT;
+        return live.stream().anyMatch(AgentActionRepository.WithdrawnRow::getExecuting)
+                ? Withdrawal.WILL_STOP
+                : Withdrawal.NOT_SENT;
     }
 
     @Transactional(readOnly = true)

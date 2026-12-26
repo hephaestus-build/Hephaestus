@@ -275,8 +275,11 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     boolean maintenanceBarrierLifted();
 
     @WorkspaceAgnostic("The idempotency key is unique across the instance and names one action")
-    @Query(value = "SELECT id FROM agent_action WHERE idempotency_key = :key", nativeQuery = true)
-    Optional<UUID> findIdByIdempotencyKey(@Param("key") String idempotencyKey);
+    @Query(
+            value = "SELECT id FROM agent_action WHERE idempotency_key = :key"
+                    + " AND NOT (wanted = 'NOT_SENT' AND ended_at IS NULL)",
+            nativeQuery = true)
+    Optional<UUID> findKeptByIdempotencyKey(@Param("key") String idempotencyKey);
 
     /** Whether this attempt still holds its action: the epoch is current and the lease runs. */
     @WorkspaceAgnostic("Checks one claimed action by its id and epoch")
@@ -458,24 +461,61 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     List<LaneRow> findByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
-    /** Cancels the lane's actions that have not started; their owner withdrew them. */
+    /** An action that its owner withdraws, before the withdrawal. */
+    interface WithdrawnRow {
+        UUID getId();
+
+        boolean getEnded();
+
+        boolean getExecuting();
+
+        boolean getMayHaveWritten();
+    }
+
+    /** A mark, an earlier revision that may have written, and an open restore check each say that something may be there. */
+    String WITHDRAWN = """
+            SELECT id AS "id", ended_at IS NOT NULL AS "ended", state = 'EXECUTING' AS "executing",
+                   write_started_at IS NOT NULL OR seen <> 'NOTHING' OR COALESCE(restore_outcome = 'PENDING', false)
+                     AS "mayHaveWritten"
+              FROM agent_action WHERE workspace_id = :workspaceId AND
+            """;
+
+    /** Locks the live actions of the lane and its newest action. */
+    @Query(value = WITHDRAWN + """
+             lane_key = :lane AND (ended_at IS NULL OR id = (
+               SELECT newest.id FROM agent_action newest
+                WHERE newest.workspace_id = :workspaceId AND newest.lane_key = :lane ORDER BY newest.id DESC LIMIT 1))
+             ORDER BY id FOR UPDATE
+            """, nativeQuery = true)
+    List<WithdrawnRow> lockLaneToWithdraw(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
+
+    /** {@link #lockLaneToWithdraw} for the actions of one owner, when multiple owners share a lane. */
+    @Query(value = WITHDRAWN + """
+             starts_with(idempotency_key, :prefix) AND (ended_at IS NULL OR id = (
+               SELECT newest.id FROM agent_action newest
+                WHERE newest.workspace_id = :workspaceId AND starts_with(newest.idempotency_key, :prefix)
+                ORDER BY newest.id DESC LIMIT 1))
+             ORDER BY id FOR UPDATE
+            """, nativeQuery = true)
+    List<WithdrawnRow> lockKeyPrefixToWithdraw(@Param("workspaceId") long workspaceId, @Param("prefix") String prefix);
+
+    /**
+     * Ends the actions that wait. One that runs without a mark is told not to start its write. One with a mark, or with
+     * an open restore check, stays as it is.
+     */
     @Modifying
     @Query(value = """
-            UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
-                   ended_at = clock_timestamp(), updated_at = clock_timestamp()
-             WHERE workspace_id = :workspaceId AND lane_key = :lane AND state = 'ADMITTED'
+            UPDATE agent_action
+               SET wanted = CASE WHEN state = 'EXECUTING' THEN 'NOT_SENT' ELSE wanted END,
+                   state = CASE WHEN state = 'EXECUTING' THEN state ELSE 'CANCELLED' END,
+                   stop_reason = CASE WHEN state = 'EXECUTING' THEN stop_reason ELSE 'WITHDRAWN' END,
+                   payload = CASE WHEN state = 'EXECUTING' THEN payload END,
+                   ended_at = CASE WHEN state = 'EXECUTING' THEN ended_at ELSE clock_timestamp() END,
+                   updated_at = clock_timestamp()
+             WHERE workspace_id = :workspaceId AND id IN (:ids) AND ended_at IS NULL AND write_started_at IS NULL
                AND restore_outcome IS DISTINCT FROM 'PENDING'
             """, nativeQuery = true)
-    int cancelPending(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
-
-    @Modifying
-    @Query(value = """
-            UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
-                   ended_at = clock_timestamp(), updated_at = clock_timestamp()
-             WHERE workspace_id = :workspaceId AND starts_with(idempotency_key, :prefix)
-               AND state = 'ADMITTED' AND restore_outcome IS DISTINCT FROM 'PENDING'
-            """, nativeQuery = true)
-    int cancelPendingWithKeyPrefix(long workspaceId, String prefix);
+    int withdraw(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** The most attempts of a live action of these kinds; 0 when none is live. */
     @WorkspaceAgnostic("One instance-wide maximum; it reads no content or identifiers")
@@ -613,9 +653,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * waits for an earlier one that has not started. A reclaim never waits, or a lane whose holder crashed would stall.
      * The unique index {@code ux_agent_action_lane_executing} refuses a second claim that another replica made at
      * the same moment. An at-most-once kind whose write may have started is never taken again. An expired action is not
-     * taken, nor an expired one that lost its lease before any write. {@link ActionStore#endStale} ends them. A lost
-     * lease whose write may have started is taken again to read back, expired or not. A removal is not: it would delete
-     * after its last time.
+     * taken, nor an expired one that lost its lease before any write, nor one that its owner withdrew.
+     * {@link ActionStore#endStale} ends them. A lost lease whose write may have started is taken again to read back,
+     * expired or not. A removal is not: it would delete after its last time.
      */
     @WorkspaceAgnostic("One executor claims the due lane heads of every workspace and of the instance")
     @Query(
@@ -629,7 +669,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                  AND ((candidate.state = 'ADMITTED' AND candidate.next_attempt_at <= clock_timestamp()
                        AND (candidate.expires_at IS NULL OR candidate.expires_at > clock_timestamp()))
                    OR (candidate.state = 'EXECUTING' AND candidate.leased_until <= clock_timestamp()
-                       AND candidate.attempts < candidate.max_attempts
+                       AND candidate.attempts < candidate.max_attempts AND candidate.wanted <> 'NOT_SENT'
                        AND (candidate.write_started_at IS NULL OR candidate.kind NOT IN (:atMostOnce))
                        AND ((candidate.write_started_at IS NOT NULL AND candidate.wanted = 'PRESENT')
                          OR candidate.expires_at IS NULL OR candidate.expires_at > clock_timestamp())))
@@ -657,16 +697,18 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
      * Locks the claim in its workspace after its source answered. Instance actions have a null workspace. An action
      * past its expiry that has not started is refused: its first write starts before {@code expires_at} or never. A
      * removal is refused past its expiry in every case.
+     *
+     * @return what the action wants, because its owner can have withdrawn it
      */
     @Query(value = """
-            SELECT id FROM agent_action
+            SELECT wanted FROM agent_action
              WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
                AND workspace_id IS NOT DISTINCT FROM CAST(:workspaceId AS bigint)
                AND leased_until > clock_timestamp() + make_interval(secs => :margin)
                AND ((write_started_at IS NOT NULL AND wanted = 'PRESENT') OR expires_at IS NULL OR expires_at > clock_timestamp())
              FOR UPDATE
             """, nativeQuery = true)
-    Optional<UUID> lockForWrite(
+    Optional<String> lockForWrite(
             @Param("id") UUID id,
             @Param("workspaceId") @Nullable Long workspaceId,
             @Param("epoch") long epoch,
@@ -837,7 +879,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                AND restore_outcome IS DISTINCT FROM 'PENDING'
                AND ((state = 'ADMITTED' AND expires_at <= clock_timestamp())
                  OR (state = 'EXECUTING' AND leased_until <= clock_timestamp()
-                     AND (attempts >= max_attempts OR (write_started_at IS NOT NULL AND kind IN (:atMostOnce))
+                     AND (attempts >= max_attempts OR wanted = 'NOT_SENT' OR (write_started_at IS NOT NULL AND kind IN (:atMostOnce))
                        OR ((write_started_at IS NULL OR wanted = 'GONE') AND expires_at <= clock_timestamp()))))
              ORDER BY id LIMIT :limit
             """, nativeQuery = true)
@@ -858,7 +900,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     @Query(value = """
             DELETE FROM agent_action
              WHERE workspace_id = :workspaceId AND idempotency_key IN (:keys) AND ended_at IS NOT NULL
-               AND wanted = 'PRESENT'
+               AND wanted <> 'GONE'
             """, nativeQuery = true)
     void deleteEndedByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
