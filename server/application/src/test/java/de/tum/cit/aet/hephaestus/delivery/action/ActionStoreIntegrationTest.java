@@ -8,6 +8,7 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
@@ -839,7 +840,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var scope = new PersonScope(actor, List.of(), List.of());
         var contributor = erasure.contributors().getFirst();
 
-        var exported = contributor.export(contributor.select(scope), scope);
+        var exported = PersonDataBundles.records(contributor, contributor.select(scope), scope);
 
         assertThat(exported)
                 .filteredOn(row -> row.path("id").asString().equals(other.toString()))

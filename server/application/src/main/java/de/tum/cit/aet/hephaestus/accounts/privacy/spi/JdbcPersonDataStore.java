@@ -10,7 +10,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Shared key-only mechanics; modules own explicit predicates, export allowlists and erasure policy. */
-public class JdbcPersonDataStore implements PersonDataContributor {
+public class JdbcPersonDataStore implements PersonDataCatalog.Store {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final String store;

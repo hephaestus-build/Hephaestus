@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -305,7 +306,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 .as("the comment is on a colleague's work, so the export only names it")
                 .singleElement()
                 .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
-        assertThat(asPerson(quoted(STRANGER), () -> store().export(selected, quoted(STRANGER))))
+        assertThat(asPerson(quoted(STRANGER), () -> PersonDataBundles.records(store(), selected, quoted(STRANGER))))
                 .as("a frozen key gives no access")
                 .isEmpty();
     }
@@ -431,7 +432,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<JsonNode> exported(PersonScope person) {
-        return asPerson(person, () -> store().export(store().select(person), person));
+        return asPerson(person, () -> PersonDataBundles.records(store(), store().select(person), person));
     }
 
     /** From here the feedback is for a member whom only a sync knows. */

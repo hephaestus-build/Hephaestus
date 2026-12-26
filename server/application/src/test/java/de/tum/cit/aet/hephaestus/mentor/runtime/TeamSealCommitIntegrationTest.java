@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedTeamReviewHandoff;
@@ -165,6 +166,9 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient web;
+
+    @Autowired
+    private Results holds;
 
     @Autowired
     private TeamGuidanceWrites guidanceWrites;
@@ -443,6 +447,22 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(messages()).containsExactly("REVIEW_FEEDBACK:COMPOSED");
     }
 
+    @Test
+    void shouldRefuseGuidanceWhenItsResultWasMarkedAfterTheRead() {
+        prepared();
+        var plain = sealPost();
+        var change = new TeamGuidanceChange.Revise(practice(), null, "Plan a fallback for each route.", sources());
+        var reviewed = new Outcome.TeamReviewed(plain.decision(), plain.post(), List.of(change));
+        owner.update(
+                "INSERT INTO result_mark(id,workspace_id,result_id,reason) VALUES(gen_random_uuid(),?,?,'Wrong route')",
+                workspace,
+                result);
+
+        var outcome = new TransactionTemplate(transactions).execute(status -> sealCommit.writeGuidance(reviewed));
+        assertThat(outcome).isEqualTo(ReviewOutcome.GATE_REFUSED);
+        assertThat(revisions()).isEmpty();
+    }
+
     /**
      * The team's guidance came from an earlier seal, this call read it, and its reply revises it. The commit writes the
      * next revision before the post, and the post still rests on the revision that the call read: a replaced revision
@@ -573,9 +593,21 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     private UUID guidanceOfAnEarlierSeal() {
         long practice = practice();
         var sources = sources();
-        var receipt = new TransactionTemplate(transactions)
-                .execute(status ->
-                        guidanceWrites.revise(workspace, team.teamId(), practice, EARLIER_GUIDANCE, 0, sources));
+        var receipt = new TransactionTemplate(transactions).execute(status -> {
+            var held = holds.holdForTeam(
+                    workspace,
+                    team.teamId(),
+                    List.of(sources.results().getFirst().versionId()),
+                    List.of(result),
+                    List.of());
+            return guidanceWrites.revise(
+                    workspace,
+                    team.teamId(),
+                    practice,
+                    EARLIER_GUIDANCE,
+                    0,
+                    new TeamGuidanceWrites.HeldSources(sources, held));
+        });
         assertThat(receipt).isInstanceOf(TeamGuidanceWrites.Receipt.Written.class);
         return ((TeamGuidanceWrites.Receipt.Written) Objects.requireNonNull(receipt)).latestRevisionId();
     }

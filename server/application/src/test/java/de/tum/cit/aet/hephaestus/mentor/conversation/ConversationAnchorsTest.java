@@ -10,8 +10,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamEvidenceModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
@@ -71,7 +71,7 @@ class ConversationAnchorsTest extends BaseUnitTest {
     ConversationTurnRepository turns;
 
     @Mock
-    ResultHolds results;
+    Results results;
 
     /**
      * The team AI rule (ADR 0165) stops team evidence before any of it is read, as the model proxy refuses team work

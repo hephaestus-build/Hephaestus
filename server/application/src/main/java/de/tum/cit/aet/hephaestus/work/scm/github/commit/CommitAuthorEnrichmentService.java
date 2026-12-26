@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -621,7 +621,7 @@ public class CommitAuthorEnrichmentService {
                 stop = CommitIdentityStop.after(reply, credential);
             } catch (RuntimeException failure) {
                 reply = new ProviderReply.Failed(failure.getClass().getSimpleName());
-                stop = ProviderReply.causeOf(failure, InstallationSuspendedException.class) != null
+                stop = ProviderReply.causeOf(failure, InstallationRefusedException.class) != null
                                 || ProviderReply.causeOf(failure, InstallationNotFoundException.class) != null
                         ? CommitIdentityStop.credentialLost()
                         : CommitIdentityStop.after(failure, credential);

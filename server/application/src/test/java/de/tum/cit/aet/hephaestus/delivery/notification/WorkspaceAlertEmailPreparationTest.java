@@ -30,6 +30,7 @@ class WorkspaceAlertEmailPreparationTest extends BaseUnitTest {
         "CREDENTIAL_SHARED,1",
         "CREDENTIAL_EXPIRING,1",
         "PROVIDER_SUSPENDED,1",
+        "PROVIDER_REFUSED,1",
         "WEBHOOK_UNAVAILABLE,1",
         "CREDENTIAL_UNREADABLE,0",
         "WEBHOOK_AT_OTHER_ADDRESS,0",

@@ -94,9 +94,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // One ordered refusal chain: the first refusal wins. The chain needs about 17 separate facts.
                     // Grouping the approval and currentness reads into beans of their own would still leave it over.
                     "FeedbackGate",
-                    // One operation: it reads each allowlisted section of the export bundle from that section's own
-                    // source.
-                    "ExportBundleAssembler",
                     // The GitLab twin of GitHubDataSyncService: each repository sync step needs its own service.
                     "GitLabRepositorySync");
 
@@ -544,9 +541,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PersonalCallChecks", // The same server-only lease port; an absent port sends no personal call
                     "PersonalModelAdmissionAdapter", // RunModelCalls is agent-runtime only; without it no personal
                     // model is set up, so readiness and the call agree
-                    "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
-                    // service is also consumed by the ungated Workspace{Llm}Service pair
-                    // (BYO gate check) which load on every runtime role
                     "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
                     // runtime reports the queue stall without its dispatch hold counts
                     );

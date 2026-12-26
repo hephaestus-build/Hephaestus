@@ -157,6 +157,31 @@ tests:
         alertname: HephaestusConnectionCredentialShared
         exp_alerts: []
 
+  - name: a provider that refuses the app warns after an hour and clears with the next token
+    interval: 1m
+    input_series:
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="github",problem="provider_refused",instance="server-a:9090"}'
+        values: "0x4 1x70 0x20"
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="github",problem="provider_suspended",instance="server-a:9090"}'
+        values: "1x95"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HephaestusConnectionProviderRefused
+        exp_alerts: []
+      - eval_time: 70m
+        alertname: HephaestusConnectionProviderRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: hephaestus
+              kind: github
+            exp_annotations:
+              summary: The Hephaestus app of at least one workspace gets no token from github
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 90m
+        alertname: HephaestusConnectionProviderRefused
+        exp_alerts: []
+
   - name: unresolved removal stays overdue through a retry and clears after resolution
     interval: 1m
     input_series:
@@ -1884,6 +1909,29 @@ tests:
     alert_rule_test:
       - eval_time: 25m
         alertname: HephaestusAgentRunReaperFailing
+        exp_alerts: []
+
+  - name: the oldest open run fires after an hour across replicas and clears on recovery
+    interval: 1m
+    input_series:
+      - series: 'agent_run_reaper_first_failure_timestamp_seconds{job="hephaestus",instance="server:9090"}'
+        values: "0 60x60 0x5"
+      - series: 'agent_run_reaper_first_failure_timestamp_seconds{job="hephaestus",instance="server-b:9090"}'
+        values: "0x65"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HephaestusAgentRunEndDelayed
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: HephaestusAgentRunEndDelayed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A run still waits after an hour. Find agent.run.reaper.failed for Unix time 60
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 62m
+        alertname: HephaestusAgentRunEndDelayed
         exp_alerts: []
 
   - name: a sandbox reaper that keeps failing fires, a short failure does not

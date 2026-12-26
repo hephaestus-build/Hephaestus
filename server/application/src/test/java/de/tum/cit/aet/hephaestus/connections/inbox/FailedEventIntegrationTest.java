@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -258,10 +259,12 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var replays = store("provider_event_replay");
 
         var selected = replays.select(scope);
-        assertThat(replays.export(selected, scope)).singleElement().satisfies(row -> {
-            assertThat(row.path("id").asLong()).isEqualTo(id);
-            assertThat(row.has("payload")).isFalse();
-        });
+        assertThat(PersonDataBundles.records(replays, selected, scope))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("id").asLong()).isEqualTo(id);
+                    assertThat(row.has("payload")).isFalse();
+                });
         // The actor's replay names no one in its payload, so the content store selects nothing.
         assertThat(store("provider_event").select(scope).rows()).isEmpty();
         transactions.executeWithoutResult(

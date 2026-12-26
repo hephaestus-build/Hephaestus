@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"sync_job"})
-public class SyncJobPersonDataCatalog implements PersonDataCatalog {
+public class SyncJobPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

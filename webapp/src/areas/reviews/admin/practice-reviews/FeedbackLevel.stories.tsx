@@ -307,28 +307,73 @@ export const DeliveryFailed = meta.story({
 	},
 });
 
+function withheldAfterChange(
+	reason:
+		| "REVIEWED_VERSION_CHANGED"
+		| "PRACTICE_CHANGED"
+		| "WORK_CHANGED"
+		| "WORK_AND_PRACTICE_CHANGED",
+) {
+	return ready({
+		...deliveredFeedbackDetail,
+		state: "WITHHELD",
+		stopReason: reason,
+		deliveredAt: null,
+		copies: deliveredFeedbackDetail.copies.map((copy) => ({
+			...copy,
+			state: "WITHHELD" as const,
+			stopReason: reason,
+			postedAt: null,
+			externalRef: null,
+			externalUrl: null,
+		})),
+		sends: [],
+	});
+}
+
 export const WithheldAfterTheWorkChanged = meta.story({
-	args: {
-		feedback: ready({
-			...deliveredFeedbackDetail,
-			state: "WITHHELD",
-			stopReason: "REVIEWED_VERSION_CHANGED",
-			deliveredAt: null,
-			copies: deliveredFeedbackDetail.copies.map((copy) => ({
-				...copy,
-				state: "WITHHELD" as const,
-				stopReason: "REVIEWED_VERSION_CHANGED" as const,
-				postedAt: null,
-				externalRef: null,
-				externalUrl: null,
-			})),
-			sends: [],
-		}),
-	},
+	args: { feedback: withheldAfterChange("WORK_CHANGED") },
 	play: async () => {
 		const events = history(await settledDrawerPanel());
 		await expect(
-			events.getAllByText("The work or the practice changed before this feedback could be posted."),
+			events.getAllByText("The work changed before Hephaestus could send this feedback."),
+		).toHaveLength(1);
+		events.getByText("Summary withheld");
+	},
+});
+
+export const WithheldAfterThePracticeChanged = meta.story({
+	args: { feedback: withheldAfterChange("PRACTICE_CHANGED") },
+	play: async () => {
+		const events = history(await settledDrawerPanel());
+		await expect(
+			events.getAllByText("The practice changed before Hephaestus could send this feedback."),
+		).toHaveLength(1);
+		events.getByText("Summary withheld");
+	},
+});
+
+export const WithheldAfterBothChanged = meta.story({
+	args: { feedback: withheldAfterChange("WORK_AND_PRACTICE_CHANGED") },
+	play: async () => {
+		const events = history(await settledDrawerPanel());
+		await expect(
+			events.getAllByText(
+				"Both the work and the practice changed before Hephaestus could send this feedback.",
+			),
+		).toHaveLength(1);
+		events.getByText("Summary withheld");
+	},
+});
+
+export const WithheldWithoutASpecificChange = meta.story({
+	args: { feedback: withheldAfterChange("REVIEWED_VERSION_CHANGED") },
+	play: async () => {
+		const events = history(await settledDrawerPanel());
+		await expect(
+			events.getAllByText(
+				"Hephaestus could not confirm that the result still applied, so it did not send this feedback.",
+			),
 		).toHaveLength(1);
 		events.getByText("Summary withheld");
 	},

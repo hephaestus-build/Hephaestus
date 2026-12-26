@@ -1,17 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundleAssembler;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportWriter;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -37,6 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -60,14 +62,14 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private AccountExportRepository exports;
 
+    @MockitoSpyBean
+    private AccountExportWriter writer;
+
     @Autowired
     private ExportGenerationWorker exporter;
 
     @MockitoSpyBean
-    private ExportBundleAssembler assembler;
-
-    @MockitoSpyBean
-    private AccountPersonalGoalExport goalExport;
+    private PersonalGoalExportAdapter goalExport;
 
     @Autowired
     private PersonalGoalRepository goals;
@@ -412,25 +414,24 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldReadTheGoalAgainBeforeAnInFlightExportPublishes() throws Exception {
+    void shouldExcludeAGoalForgottenBeforeTheExportTakesTheSourceFence() throws Exception {
         long owner = signup();
         String token = token(owner);
         save(token, 0, WORDS).expectStatus().isOk().expectBody(Void.class);
         long export = seedExport(owner);
-        var assembled = new CountDownLatch(1);
+        var beforeFence = new CountDownLatch(1);
         var resume = new CountDownLatch(1);
         doAnswer(call -> {
-                    var bundle = call.callRealMethod();
-                    assembled.countDown();
+                    beforeFence.countDown();
                     assertThat(resume.await(30, TimeUnit.SECONDS)).isTrue();
-                    return bundle;
+                    return call.callRealMethod();
                 })
-                .when(assembler)
-                .assemble(owner);
+                .when(AopTestUtils.<AccountExportWriter>getUltimateTargetObject(writer))
+                .finish(eq(export), eq(owner), any(), any());
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var generating = executor.submit(() -> exporter.generate(export, owner));
             try {
-                assertThat(assembled.await(30, TimeUnit.SECONDS)).isTrue();
+                assertThat(beforeFence.await(30, TimeUnit.SECONDS)).isTrue();
                 client.delete()
                         .uri(GOAL + "?revision=1")
                         .headers(headers -> headers.setBearerAuth(token))
