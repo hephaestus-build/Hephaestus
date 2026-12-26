@@ -388,17 +388,28 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(requests(review)).isEmpty();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"practices_enabled = false", "status = 'SUSPENDED'"})
-    void shouldRecordTheEventWithoutARequestWhenTheWorkspaceStopsReviews(String change) {
+    @Test
+    void shouldRecordTheEventWithoutARequestWhenPracticesAreOff() {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now()");
-        owner.update("UPDATE workspace SET " + change + " WHERE id = ?", workspace);
+        owner.update("UPDATE workspace SET practices_enabled = false WHERE id = ?", workspace);
 
         assertThat(intake.admit(account, LIMIT)).isOne();
 
-        assertThat(row("mentor_event", event)).containsEntry("reason", "AUTHOR_NOT_MEMBER");
+        assertThat(row("mentor_event", event)).containsEntry("reason", "FEATURE_OFF");
         assertThat(requests(review)).isEmpty();
+        assertThat(records(review)).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+    }
+
+    @Test
+    void shouldKeepTheAuthorEligibleWhenTheRequestExpiresDuringAPause() {
+        UUID request = opened();
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        overdue(request);
+
+        assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+
+        assertThat(recordsOf(request)).contains("PERSON SILENT NOT_WRITTEN");
     }
 
     @Test
