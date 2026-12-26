@@ -38,6 +38,16 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
 
     boolean existsByShaAndRepositoryId(String sha, Long repositoryId);
 
+    /** Whether any workspace already recorded this commit as created. */
+    @WorkspaceAgnostic(
+            "Commit capture and the merge commit of a pull request ask whether any workspace already recorded a shared commit as created")
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM activity_event e
+            WHERE e.repository_id = :repositoryId AND e.target_type = 'commit' AND e.target_id = :commitId
+              AND e.event_type = 'COMMIT_CREATED')
+        """, nativeQuery = true)
+    boolean hasActivity(@Param("repositoryId") long repositoryId, @Param("commitId") long commitId);
+
     @WorkspaceAgnostic(
             "Commit detail sync replaces the file changes of one shared commit of a repository taken from the sync")
     @Modifying
@@ -387,9 +397,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /**
      * Link a merge request by its native ID to commits by SHA within the same repository.
      * <p>
-     * Used by the GitLab commit↔MR linker, which gets data MR-first from
-     * GraphQL ({@code Project.mergeRequests { commitsWithoutMergeCommits { sha } }})
-     * — the inverse of the commit-first GitHub path.
+     * Used where the provider lists the commits of a merge request: the GitLab commit↔MR linker
+     * ({@code Project.mergeRequests { commitsWithoutMergeCommits { sha } }}) and GitHub's commit list of a pull
+     * request — the inverse of {@link #linkCommitToPullRequests}.
      * <p>
      * Idempotent: {@code ON CONFLICT DO NOTHING} skips pairs that are already
      * linked. Returns the number of rows inserted.

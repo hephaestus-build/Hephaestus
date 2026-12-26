@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncSe
 import de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestCommitSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.RepositoryIdentityMismatchException;
@@ -121,6 +122,7 @@ public class GitHubDataSyncService {
     private final GitHubIssueTypeSyncService issueTypeSyncService;
     private final GitHubSubIssueSyncService subIssueSyncService;
     private final GitHubPullRequestSyncService pullRequestSyncService;
+    private final GitHubPullRequestCommitSyncService pullRequestCommitSyncService;
     private final GitHubTeamSyncService teamSyncService;
     private final GitHubOrganizationSyncService organizationSyncService;
     private final GitHubRepositorySyncService repositorySyncService;
@@ -146,6 +148,7 @@ public class GitHubDataSyncService {
             GitHubIssueTypeSyncService issueTypeSyncService,
             GitHubSubIssueSyncService subIssueSyncService,
             GitHubPullRequestSyncService pullRequestSyncService,
+            GitHubPullRequestCommitSyncService pullRequestCommitSyncService,
             GitHubTeamSyncService teamSyncService,
             GitHubOrganizationSyncService organizationSyncService,
             GitHubRepositorySyncService repositorySyncService,
@@ -171,6 +174,7 @@ public class GitHubDataSyncService {
         this.issueTypeSyncService = issueTypeSyncService;
         this.subIssueSyncService = subIssueSyncService;
         this.pullRequestSyncService = pullRequestSyncService;
+        this.pullRequestCommitSyncService = pullRequestCommitSyncService;
         this.teamSyncService = teamSyncService;
         this.organizationSyncService = organizationSyncService;
         this.repositorySyncService = repositorySyncService;
@@ -387,7 +391,11 @@ public class GitHubDataSyncService {
                     prPass);
             SyncResult issueResult = issuePass.result();
             SyncResult prResult = prPass.result();
-            if (prResult.isCompleted()) pullRequestSyncService.readUnknownCounts(scopeId, repository);
+            if (prResult.isCompleted()) {
+                pullRequestSyncService.readUnknownCounts(scopeId, repository);
+                // Before the two enrichments below, which bring the people and the text of each new commit.
+                readPullRequestCommits(syncTarget, repository);
+            }
             if (!issueResult.isCompleted() || !prResult.isCompleted()) {
                 log.info(
                         "Kept a watermark of an incomplete sync: scopeId={}, repoId={}, issueStatus={}, prStatus={}",
@@ -1090,6 +1098,21 @@ public class GitHubDataSyncService {
                     repository.getId(),
                     e.getClass().getSimpleName());
             return -1;
+        }
+    }
+
+    /** A failure leaves the commits of some pull requests for a later sync, so it is no failure of this one. */
+    private void readPullRequestCommits(SyncTarget syncTarget, Repository repository) {
+        try {
+            pullRequestCommitSyncService.readCommits(
+                    syncTarget.scopeId(), repository, syncTarget.lastPullRequestsSyncedAt());
+        } catch (ConnectionEndedException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Failed to read the commits of pull requests: repoId={}, error={}",
+                    repository.getId(),
+                    e.getClass().getSimpleName());
         }
     }
 

@@ -10,7 +10,6 @@ import static de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles.TRACE_R
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -94,7 +93,7 @@ final class AttemptTranscripts {
      */
     Consumer<Map<String, byte[]>> bind(UUID jobId, int attempt, String image) {
         var launched = jobs.findById(jobId)
-                .filter(job -> job.getStatus() == ReviewJobStatus.RUNNING && job.getAttempt() == attempt)
+                .filter(job -> job.isHeldBy(attempt))
                 .map(job -> new LaunchedAttempt(
                         job.getWorkspaceId(),
                         jobId,
@@ -131,9 +130,9 @@ final class AttemptTranscripts {
 
     /**
      * Keeps the native session transcripts of an admitted upload beside the attempt folder for a day. Only while the
-     * job is still owned as the attempt that was launched, only while copy admission and the local folder lease protect
-     * its READY receipt in this store. A receipt that cannot index every copied dependency keeps a summary the
-     * server rebuilds itself, marked METADATA_ONLY. Never throws into the upload, and never changes the job's status.
+     * launched attempt holds the job, or once the job ended under it, and only while copy admission and the local folder
+     * lease protect its READY receipt in this store. A receipt that cannot index every copied dependency keeps a summary
+     * the server rebuilds itself, marked METADATA_ONLY. Never throws into the upload, and never changes the job's status.
      */
     private void keepTranscript(LaunchedAttempt launched, Map<String, byte[]> files) {
         var traces = new TreeMap<String, byte[]>();
@@ -143,10 +142,10 @@ final class AttemptTranscripts {
         });
         if (traces.isEmpty()) return;
         try {
-            // A delayed upload of an earlier attempt finds the job requeued under another attempt or owner.
+            // A job that ended while its upload arrived keeps the copy; one that waits or was claimed again does not.
             var owned = jobs.findByIdAndWorkspaceId(launched.jobId(), launched.workspaceId())
-                    .filter(job -> job.getAttempt() == launched.attempt()
-                            && launched.runId().equals(job.getRunId()));
+                    .filter(job -> job.isHeldBy(launched.runId(), launched.attempt())
+                            || job.endedUnder(launched.runId(), launched.attempt()));
             if (owned.isEmpty()) return;
             Path root = directory(
                     layout.jobsRoot(), launched.workspaceId(), launched.jobId(), launched.attempt(), launched.runId());

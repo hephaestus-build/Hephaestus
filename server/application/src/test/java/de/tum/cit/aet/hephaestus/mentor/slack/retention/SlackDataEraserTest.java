@@ -110,29 +110,30 @@ class SlackDataEraserTest extends BaseUnitTest {
     /**
      * A channel erasure locks its channel row and then the context fence. The workspace erasure locks all channel rows
      * before the fence too, and the fence before the inbox events and the first conversation row, so the two take these
-     * locks in one order.
+     * locks in one order. The actions come last, because an attempt holds the row that it serves and then waits for its
+     * action.
      */
     @Test
-    void eraseWorkspace_locksTheChannelsBeforeTheContextFenceAndTheFenceBeforeTheConversations() {
+    void eraseWorkspace_locksTheChannelsThenTheContextFenceThenTheConversationsAndTheActionsLast() {
         eraser.eraseWorkspace(42L);
 
-        var order = inOrder(actions, slackMonitoredChannelRepository, contextFence, events, conversationEntries);
-        order.verify(actions).eraseKinds(eq(42L), anyList());
+        var order = inOrder(slackMonitoredChannelRepository, contextFence, events, conversationEntries, actions);
         order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
         order.verify(contextFence).exclude(List.of(42L));
         order.verify(events)
                 .deleteQueuedAndHandledByHeader(42L, IntegrationKind.SLACK, ProviderEvent.PRODUCER, "MENTOR");
         order.verify(conversationEntries).redactSlackEntries(42L);
+        order.verify(actions).eraseKinds(eq(42L), anyList());
     }
 
     /** At the end of a connection the results go between the two steps, so the first takes only what comes before them. */
     @Test
-    void shouldTakeOnlyTheActionsAndTheChannelsBeforeTheContextFence() {
+    void shouldTakeOnlyTheChannelsBeforeTheContextFence() {
         eraser.hold(REF);
 
-        verify(actions).eraseKinds(eq(42L), anyList());
         verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
-        verifyNoInteractions(contextFence, events, conversationEntries, slackMessageRepository, slackThreadRepository);
+        verifyNoInteractions(
+                actions, contextFence, events, conversationEntries, slackMessageRepository, slackThreadRepository);
     }
 
     @Test
@@ -145,13 +146,13 @@ class SlackDataEraserTest extends BaseUnitTest {
         verify(slackThreadRepository).deleteByWorkspaceId(42L);
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
         verify(contextFence, never()).exclude(any());
-        verifyNoInteractions(actions);
+        verify(actions).eraseKinds(eq(42L), anyList());
     }
 
     @Test
     void shouldEraseNothingWithoutTheContextFence() {
         assertThatThrownBy(() -> eraser.erase(REF)).isInstanceOf(IllegalStateException.class);
 
-        verifyNoInteractions(events, conversationEntries, slackMessageRepository, slackThreadRepository);
+        verifyNoInteractions(actions, events, conversationEntries, slackMessageRepository, slackThreadRepository);
     }
 }

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEvent;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import java.io.IOException;
@@ -99,8 +99,7 @@ public class AuditedRequestCheck {
         return result;
     }
 
-    @AfterReturning(
-            "execution(void de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort.record(..)) && args(entry)")
+    @AfterReturning("execution(void de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog.record(..)) && args(entry)")
     public void countConfigRecord(ConfigAuditEntry entry) {
         @Nullable Window window = WINDOW.get();
         if (window != null && entry.action() == ConfigAuditAction.UPDATED) {

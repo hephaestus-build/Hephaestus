@@ -374,7 +374,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(request(lease)).containsEntry("state", "EXPIRED").containsEntry("work_outcome", "NOT_RUN");
         assertThat(attempt(lease)).containsEntry("end_reason", "REQUEST_EXPIRED");
         assertThat(records((UUID) Objects.requireNonNull(request(lease).get("review_id"))))
-                .containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN");
+                .containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK");
     }
 
     /**
@@ -1566,8 +1566,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForObject(
                         "SELECT reason FROM mentor_event WHERE review_id = ?", String.class, sealed.review()))
                 .isEqualTo("EXPIRED");
-        assertThat(records(sealed.review())).containsExactly("WORK SILENT NOT_WRITTEN");
-        assertThat(notWritten("on_work")).isEqualTo(before + 1);
+        assertThat(records(sealed.review())).containsExactly("WORK SILENT NO_FEEDBACK");
+        assertThat(notWritten("on_work")).isEqualTo(before);
     }
 
     /** The control pass ends a work place's request that nobody answered in time, and the record of the work with it. */
@@ -1586,8 +1586,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(inTransaction(() -> places.control(place, 20))).isOne();
 
-        assertThat(records(sealed.review())).containsExactly("WORK SILENT NOT_WRITTEN");
-        assertThat(notWritten("on_work")).isEqualTo(before + 1);
+        assertThat(records(sealed.review())).containsExactly("WORK SILENT NO_FEEDBACK");
+        assertThat(notWritten("on_work")).isEqualTo(before);
     }
 
     /**
@@ -1739,6 +1739,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("work_outcome", "CHECK_REFUSED")
                 .containsEntry("work_refusal", "DRAFT_INVALID")
                 .containsEntry("contact_outcome", null);
+        assertThat(records(sealed.review())).containsExactly("WORK SILENT NOT_WRITTEN");
         assertThat(notWritten("on_work")).isEqualTo(before + 1);
     }
 

@@ -909,8 +909,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                         eventCtx.withSourceKey(ScmEventIdentity.push(
                                 pr.getId(), previousHead, Objects.requireNonNull(pr.getHeadRefOid())))));
             }
-            // A merge the webhook missed is recorded as the sync found it, so a later delivery of
-            // it can still claim it; a sync records it without starting a review.
+            // A merge the webhook missed is recorded as the sync found it, and a later delivery of it records nothing
+            // new.
             if (isMerged && previousState != Issue.State.MERGED) {
                 if (previousState != Issue.State.CLOSED) {
                     eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(prData, true, eventCtx));

@@ -19,8 +19,8 @@ Reviews WorkspaceReviewScope x1
 Work IntegrationDispatchScope x1
 Work ProviderSync x1
 Work RepositorySelection x8
-Work RepositoryToMonitor x13
-Work RepositoryToMonitorRepository x8
+Work RepositoryToMonitor x12
+Work RepositoryToMonitorRepository x7
 Work ResourceReaderRepository x1
 Work SyncSchedulerProperties x2
 Work WorkspaceStoppedRepositories x1

@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport;
@@ -23,8 +23,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -37,7 +35,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.ObjectMapper;
 
 /** Instance admins can read the restore barrier, stop its checks and hold sends again. */
 @RestController
@@ -49,8 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 public class RestoreBarrierAdminController {
     private final RestoreBarrierReport report;
     private final RestoreChecks checks;
-    private final AuthEventLogger audit;
-    private final ObjectMapper mapper;
+    private final AuditLog audit;
 
     public record RestoreChecksStoppedDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
@@ -113,11 +109,12 @@ public class RestoreBarrierAdminController {
     }
 
     private void auditHold(HoldRestoreSendsRequestDTO previous, RestoreBarrier.Raised raised) {
-        if (!audit.event(AuthEvent.EventType.RESTORE_HOLD_RAISED, AuthEvent.Result.SUCCESS)
-                .actingAccount(CurrentAccount.requireId())
-                .details(mapper.writeValueAsString(Map.of(
-                        "heldSince", raised.heldSince().toString(), "marked", raised.marked(), "previous", previous)))
-                .recordNowInCurrentTransaction())
+        if (!audit.adminAction(new AdminAction.RestoreHoldRaised(
+                CurrentAccount.requireId(),
+                raised.heldSince(),
+                raised.marked(),
+                previous.heldSince(),
+                previous.liftedAt())))
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
     }
@@ -162,20 +159,13 @@ public class RestoreBarrierAdminController {
         // The audit event comes first: the stop takes one transaction per check, so the event cannot share one with
         // them, and a stop that the audit trail cannot record ends nothing. A stop with nothing to end changes nothing.
         if (!plan.checks().isEmpty()
-                && !audit.event(AuthEvent.EventType.RESTORE_CHECKS_STOPPED, AuthEvent.Result.SUCCESS)
-                        .actingAccount(CurrentAccount.requireId())
-                        .details(mapper.writeValueAsString(details(plan)))
-                        .record())
+                && !audit.adminAction(new AdminAction.RestoreChecksStopped(
+                        CurrentAccount.requireId(),
+                        plan.heldSince(),
+                        plan.checks().size())))
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
         var result = checks.stop(plan);
         return new RestoreChecksStoppedDTO(result.stopped(), result.stillPending());
-    }
-
-    private static Map<String, Object> details(RestoreChecks.StopPlan plan) {
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("heldSince", plan.heldSince().toString());
-        details.put("checks", plan.checks().size());
-        return details;
     }
 }

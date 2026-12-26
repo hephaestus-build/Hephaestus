@@ -12,7 +12,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 public final class ReviewJobFixtures {
     private ReviewJobFixtures() {}
 
+    /** A job that no longer waits for its first claim had one: its attempt is 0 unless the test sets another. */
     public static void withStatus(ReviewJob job, ReviewJobStatus status) {
         ReflectionTestUtils.setField(job, "status", status);
+        if (status != ReviewJobStatus.QUEUED && job.getAttempt() < 0) ReflectionTestUtils.setField(job, "attempt", 0);
     }
 }

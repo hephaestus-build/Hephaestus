@@ -150,6 +150,17 @@ Slack has no such purpose, so a started Slack post or notice of a suspended work
 An erasure or a purge that stops for such a write queues the readback itself, one time (`UnresolvedCopyChecks`).
 A purge refuses such a write before it ends a connection (`UnresolvedCopyPurgeGuard`), because the readback needs it.
 
+A purge deletes the actions after the rows that they serve.
+Until then, this stops an attempt that would start a write:
+
+| Actions | What stops the write |
+| --- | --- |
+| Feedback on the work, a thread, a channel, an effect of a conversation, a reply to a question | The row that the action serves is gone, or the purge holds it and the attempt waits |
+| A Slack notice, the reply to a review command | The workspace is closed before its purge starts (`WITHHELD`) |
+| An email | Nothing. It names its own recipients, and an email that was sent a moment earlier is the same |
+| The deletion of a reply in Slack | Nothing. It only takes back what Hephaestus posted |
+| A private report | It belongs to the instance and not to a workspace |
+
 ## The lease and the fence
 
 The executor claims due lane heads with `FOR UPDATE SKIP LOCKED`.
@@ -177,7 +188,9 @@ A write that names an older epoch changes nothing.
 
 Just before the provider call, the adapter calls `ActionAttempt.fence().beginWrite()`.
 It sets `write_started_at` in its own short transaction.
+It locks the action last, after the checks below.
 It refuses when another claim took the action, when an erasure deleted it, or when less than 60 seconds of the lease are left.
+Then the transaction rolls back, so an attempt that lost its action stores nothing in the domain either.
 The provider call must end within those 60 seconds.
 If the lease check refuses, the adapter must not call the provider and returns `Abandoned`.
 
@@ -186,6 +199,8 @@ There is no default answer, so an adapter without a decision does not compile.
 An adapter that needs no check returns true and gives the reason in its comment.
 The attempt reads the provider before this point, so a check at its start does not replace this one.
 The check locks the row that can withdraw the write, where the table names one, until the start commits.
+The end of an action does the same: `ActionAdapter.holdOwner` locks the row that the action serves, then the outbox locks the action, then `ended` changes the row.
+So a change of the domain that holds its row can cancel, repeat or delete an action, and no attempt waits for that row while it holds the action ([Lock in one order](./transactions.mdx#lock-in-one-order)).
 
 | Kind | The write starts only while |
 |---|---|
@@ -339,7 +354,7 @@ A write that already passed its fence still reaches the provider, as it would ha
 
 When a person claims an unclaimed account, `ActionAccountAbsorptionContributor` moves its actions in the transaction of the claim.
 It locks them in id order first, as the restore barrier does, so those two never wait for each other in a cycle.
-A send that ends or settles locks its action and then its owner, and the claim locks the owner first, so the database can end a rare cycle on one owner. It aborts one transaction, the send or the claim, and nothing is half moved. If the claim aborts, that sign-in fails and the claim runs again at the next sign-in.
+It locks their owners before them, as the start and the end of a write do.
 A pending action still runs, and a started write keeps the proof that it may have reached the provider.
 The database refuses any other change of `subjectAccountId`.
 The keys and the lane of a moved action still name the unclaimed account, because the markers at the provider carry them.
@@ -386,7 +401,7 @@ A check holds a 10-minute check lease (`check_token`, `check_leased_until`).
 It ignores lanes, spends no attempt and holds no write fence.
 A check only reads.
 An adapter can return data for its `RestoreFollowUp` to apply in the settle transaction.
-The settle applies that data after it matches the check token and locks the action, before the end hook.
+The settle holds the owner's row, matches the check token and locks the action. It then applies that data, before the end hook.
 An incomplete check cannot return follow-up data.
 Only a complete read may return `Absent`.
 Any exception counts as `Unknown`: the check runs again after 1 minute, doubling to 15 minutes.
@@ -509,10 +524,13 @@ Each record names the public destination that is set when the record is kept.
 If the destination changed after the backup, a publication in the earlier destination is not covered: the record reads only the current one.
 A filing also keeps only one predecessor, and each publication replaces it.
 So after publish, make private, allow public and publish again, the filing no longer names the original private issue.
-Erasure keeps no record for that issue, nor for an earlier issue that the report passed through.
+The scrub of the predecessor finds that issue by the markers in the issue bodies, before its first write ([Product feedback](./product-feedback.mdx)).
+It reads only the repository of the predecessor.
+So if the private repository changed between two publications, an issue in the earlier one is not covered: the maintainer step names the newer one.
+
 Erasure keeps records only for a filing that started.
 So if a report still waited to be filed at the backup, an issue filed or published in the lost interval is not covered.
-Issue #7114 tracks these limits.
+Issue #7114 tracks these limits: a changed public destination, a changed private repository, and a filing that had not started.
 
 The repair of the publication itself needs the filing, the `/publish` comment, and a reachable public destination. These cases are not repaired:
 
@@ -543,7 +561,8 @@ A readback never takes the closed private issue or the moved copy of an earlier 
 
 An issue that `/publish` created before this release carries the earlier promotion marker, derived only from the report's id (`IssueRenderer.earlierPromotionMarker`).
 Every publication of a report shared it, and a move to private keeps it.
-So only a public repository is read for it:
+The search for the earlier private issues of an erased report reads it in their private repository.
+These reads use it in a public repository:
 
 - A `/publish` attempt reads it in the frozen recipient, else in the public destination.
   A command that waited at the upgrade finds the issue that it created and creates no second one.
@@ -558,7 +577,7 @@ That issue has its own cleanup record, so a scrub never takes an issue that anot
 This holds only while that record exists.
 If it ends before a retry of the earlier record, the retry can take the closed private issue.
 The public issue then gets no maintainer step.
-Issue #7114 tracks the cover of every issue of a report.
+Issue #7114 tracks this limit.
 
 A restore check of a record kept before this release does not read the private destination for the earlier marker.
 So if a scrub moved such an issue to the private destination, a restore check finds it nowhere.

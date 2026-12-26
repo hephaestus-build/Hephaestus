@@ -112,8 +112,10 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
         var job = jobRepository.findById(id).orElseThrow();
         var other = workspaceRepository.save(TestEntities.activeWorkspace("other-runtime-ws"));
         var now = Instant.now();
-        assertThat(runtime.queueCounts(workspace.getId(), now).running()).isEqualTo(1);
-        assertThat(runtime.queueCounts(other.getId(), now).running()).isZero();
+        assertThat(runtime.queueCounts(workspace.getId(), now, new UUID[0]).running())
+                .isEqualTo(1);
+        assertThat(runtime.queueCounts(other.getId(), now, new UUID[0]).running())
+                .isZero();
         assertThat(runtime.timingJobs(workspace.getId(), List.of(job.getReviewId())))
                 .singleElement()
                 .satisfies(row -> {
@@ -216,7 +218,7 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob reaped = jobRepository.findById(jobId).orElseThrow();
         assertThat(reaped.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(reaped.spentAttempts()).isEqualTo(1);
+        assertThat(RuntimeJobTestData.spent(jdbc, reaped)).isEqualTo(1);
         assertThat(callState(lost)).isEqualTo("SETTLED:UNVERIFIABLE:UNPRICED");
         assertThat(callState(other)).isEqualTo("OPEN:UNKNOWN:NO_CHARGE");
     }
@@ -237,7 +239,8 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
         // difference between "recovered" and "wedged in a retry loop forever".
         reaper.reap();
         assertThat(jobRepository.findById(jobId).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(jobRepository.findById(jobId).orElseThrow().spentAttempts()).isEqualTo(1);
+        assertThat(RuntimeJobTestData.spent(jdbc, jobRepository.findById(jobId).orElseThrow()))
+                .isEqualTo(1);
     }
 
     @Test
@@ -444,7 +447,7 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
     private UUID staleRunningJob(JsonNode configSnapshot, int spent) {
         ReviewJob job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
-        RuntimeJobTestData.spent(RuntimeJobTestData.attempt(job, spent), spent);
+        RuntimeJobTestData.attempt(job, spent);
 
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setConfigSnapshot(configSnapshot);
@@ -453,7 +456,7 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
         // actually ran, so its spend has to be accounted for.
         job.setExecutionStartedAt(Instant.now().minus(Duration.ofMinutes(29)));
         return jobRepository
-                .saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job))
+                .saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job, spent))
                 .getId();
     }
 }

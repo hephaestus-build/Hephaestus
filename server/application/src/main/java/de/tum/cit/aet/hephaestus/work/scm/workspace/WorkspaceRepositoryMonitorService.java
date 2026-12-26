@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
@@ -81,7 +83,8 @@ public class WorkspaceRepositoryMonitorService {
     private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
 
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
+    private final RecordedConnections recorded;
     private final ConnectionLocks locks;
     private final ActiveGitLabStops stops;
     private final InstallationConnections installations;
@@ -98,7 +101,8 @@ public class WorkspaceRepositoryMonitorService {
             UnusedRepositories unusedRepositories,
             IdentityProviderLookup identityProviders,
             WorkspaceScopeFilter workspaceScopeFilter,
-            SourceConnections sources,
+            ActiveConnections sources,
+            RecordedConnections recorded,
             ConnectionLocks locks,
             ActiveGitLabStops stops,
             InstallationConnections installations,
@@ -121,6 +125,7 @@ public class WorkspaceRepositoryMonitorService {
         this.identityProviders = identityProviders;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sources = sources;
+        this.recorded = recorded;
         this.locks = locks;
         this.stops = stops;
         this.installations = installations;
@@ -275,7 +280,7 @@ public class WorkspaceRepositoryMonitorService {
     public void removeRepositoryMonitorsForInstallation(long installationId, List<RepositoryRemoval> repositories) {
         // It can be suspended: the inbox does not keep an event of the installation for the resume. A purged one has no
         // active installation, which the fence below needs.
-        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lock);
+        var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lock);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -360,7 +365,7 @@ public class WorkspaceRepositoryMonitorService {
     /** The same ID at another provider or server is another repository, also after the workspace disconnected. */
     private boolean isExcludedAtSource(long workspaceId, long nativeId) {
         return workspaceScopeFilter.exclusionsOf(nativeId).stream()
-                .anyMatch(excluded -> sources.findLastActive(workspaceId)
+                .anyMatch(excluded -> recorded.findLastActive(workspaceId)
                         .filter(source -> source.kind() == excluded.kind() && source.isAt(excluded.serverUrl()))
                         .isPresent());
     }
@@ -371,7 +376,7 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private Optional<Workspace> removeAllRepositoriesInTransaction(long installationId, boolean deleteRepositories) {
-        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
+        var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
         workspaceOpt.ifPresent(workspace -> removeMonitors(
                 workspace.getId(),
                 monitors.monitors(workspace.getId()).stream()
@@ -390,7 +395,7 @@ public class WorkspaceRepositoryMonitorService {
             return;
         }
 
-        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lock);
+        var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lock);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -429,37 +434,38 @@ public class WorkspaceRepositoryMonitorService {
     public boolean ensureAllInstallationRepositoriesCovered(
             long installationId, @Nullable Collection<String> protectedRepositories, boolean deferSync) {
         // Empty for a paused workspace, and GitHub's suspension of the installation pauses it.
-        var captured =
-                readTransactionTemplate.execute(status -> installations.findActiveInstallationSnapshot(installationId));
+        var captured = readTransactionTemplate.execute(status -> captureInstallation(installationId));
         if (captured == null || captured.isEmpty()) return false;
-        var authority = captured.orElseThrow();
+        long workspaceId = captured.orElseThrow().workspaceId();
+        var authority = captured.orElseThrow().connection();
         Long providerId = identityProviders
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow();
-        var reads = observations.capture(authority.workspaceId(), providerId, null);
+        var reads = observations.capture(workspaceId, providerId, null);
         var snapshots = installationRepositories.enumerate(installationId);
         if (snapshots.isEmpty()) {
             log.warn(
                     "Skipped repository enumeration: reason=noDataReturned, installationId={}, workspaceId={}",
                     installationId,
-                    authority.workspaceId());
+                    workspaceId);
             return false;
         }
         return Boolean.TRUE.equals(transactionTemplate.execute(status -> {
-            var workspace = workspaceLocks.lockActive(authority.workspaceId()).orElse(null);
+            var workspace = workspaceLocks.lockActive(workspaceId).orElse(null);
             if (workspace == null) {
-                discardedEnumeration(installationId, authority, "workspaceChanged");
+                discardedEnumeration(installationId, workspaceId, authority, "workspaceChanged");
                 return false;
             }
-            boolean unchanged = locks.holdActive(authority.workspaceId(), IntegrationKind.GITHUB)
+            boolean unchanged = locks.holdActive(workspaceId, IntegrationKind.GITHUB)
                     .filter(held -> held.fencingToken().connectionId() == authority.connectionId())
-                    .filter(held -> held.fencingToken().lifecycleGeneration() == authority.lifecycleGeneration())
+                    .filter(held -> held.fencingToken().lifecycleGeneration()
+                            == authority.fencingToken().lifecycleGeneration())
                     .filter(held -> held.version() == authority.version())
-                    .flatMap(held -> sources.findActive(authority.workspaceId(), IntegrationKind.GITHUB))
-                    .filter(source -> Objects.equals(source.installationId(), installationId))
+                    .flatMap(held -> sources.findActive(workspaceId, IntegrationKind.GITHUB))
+                    .filter(source -> InstallationFacts.installationOf(source).equals(Optional.of(installationId)))
                     .isPresent();
             if (!unchanged) {
-                discardedEnumeration(installationId, authority, "connectionChanged");
+                discardedEnumeration(installationId, workspaceId, authority, "connectionChanged");
                 return false;
             }
             reconcileInstallationRepositories(
@@ -468,13 +474,24 @@ public class WorkspaceRepositoryMonitorService {
         }));
     }
 
+    /** The connection that an enumeration of the installation's repositories was started for. */
+    private record CapturedInstallation(long workspaceId, ActiveConnection connection) {}
+
+    private Optional<CapturedInstallation> captureInstallation(long installationId) {
+        return recorded.findInstallationWorkspaceId(installationId)
+                .flatMap(workspaceId -> sources.findForRequests(workspaceId)
+                        .filter(source ->
+                                InstallationFacts.installationOf(source).equals(Optional.of(installationId)))
+                        .map(source -> new CapturedInstallation(workspaceId, source)));
+    }
+
     private void discardedEnumeration(
-            long installationId, InstallationConnections.InstallationSnapshot authority, String reason) {
+            long installationId, long workspaceId, ActiveConnection authority, String reason) {
         log.info(
                 "Skipped repository enumeration result: reason={}, installationId={}, workspaceId={}, connectionId={}",
                 reason,
                 installationId,
-                authority.workspaceId(),
+                workspaceId,
                 authority.connectionId());
     }
 
@@ -562,7 +579,7 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(monitor.getNameWithOwner()));
             return;
         }
-        Optional<IntegrationKind> source = sources.findActive(workspace.getId()).map(SourceConnection::kind);
+        Optional<IntegrationKind> source = sources.findActive(workspace.getId()).map(ActiveConnection::kind);
         if (workspaceScopeFilter.mayMonitor(workspace, source.orElse(null), monitor)) {
             // Sync the just-persisted target through the bound kind's trigger (async, looked up
             // by monitor id). No trigger for the active kind = no sync wiring, not an error.

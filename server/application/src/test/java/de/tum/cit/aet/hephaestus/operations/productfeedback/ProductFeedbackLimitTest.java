@@ -9,7 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -104,7 +104,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
                 transactions,
                 mock(ProductFeedbackMeters.class),
                 mock(ApplicationEventPublisher.class),
-                mock(ProductFeedbackAudit.class),
+                mock(AuditLog.class),
                 Clock.systemUTC());
 
         assertThatThrownBy(() -> service.clean(attempt(ActionKind.CLEANUP_ISSUE, "", 1), row.getId()))

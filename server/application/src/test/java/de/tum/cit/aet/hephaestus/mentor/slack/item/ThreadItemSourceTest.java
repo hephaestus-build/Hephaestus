@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -80,6 +81,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 connections,
                 activeConnections,
                 mock(AccountIdentityQuery.class),
+                mock(AccountDirectory.class),
                 mock(GitProviderRegistry.class),
                 mock(SlackParticipantConsentGate.class));
         source = new ThreadItemSource(
@@ -391,8 +393,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
                 "T1",
                 author,
                 accountId,
-                null,
-                author,
                 text,
                 null);
     }

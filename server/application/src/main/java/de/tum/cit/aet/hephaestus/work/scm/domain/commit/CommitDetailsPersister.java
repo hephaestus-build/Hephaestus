@@ -29,7 +29,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Persists what JGit captured about one commit, one transaction per commit. A commit that is
  * already captured is left alone; otherwise the row is upserted with its values fitted to the column
- * widths, its file changes replaced, and — when the row did not exist before — a
+ * widths, its file changes replaced, and — when no activity holds the commit yet — a
  * {@link ScmDomainEvent.CommitCreated} published for the listeners that fire after commit. One
  * commit's failure is contained here so a walk over thousands of commits reports it and moves on.
  */
@@ -154,7 +154,9 @@ public class CommitDetailsPersister {
         if (!files.isEmpty()) commitRepository.save(commit);
 
         origin.enrichment().apply(commit, details, authorId, committerId);
-        if (existing == null) publishCreated(commit, repository, origin);
+        // The commit list of a GitHub pull request stores a commit without the event.
+        if (existing == null || !commitRepository.hasActivity(repositoryId, commit.getId()))
+            publishCreated(commit, repository, origin);
         return Outcome.CAPTURED;
     }
 

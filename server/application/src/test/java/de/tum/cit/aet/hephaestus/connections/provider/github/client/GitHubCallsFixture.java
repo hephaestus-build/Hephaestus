@@ -6,9 +6,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
@@ -109,7 +109,7 @@ public final class GitHubCallsFixture {
             GitHubLimits limits) {
         var connections = new ConnectedWorkspaces()
                 .connectEverywhere(
-                        SourceConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com"), token);
+                        ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com"), token);
         return over(
                 github,
                 new GitHubCredentials(connections, tokens, mock(ConnectionProblemRecorder.class)),

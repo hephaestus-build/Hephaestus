@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -11,12 +11,10 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Changes who runs this server (ADR 0125 decision 10). The change and its audit event commit together, or neither
@@ -27,10 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
 class OperatorStatementService {
     private final InstanceSettingsRepository settings;
     private final AccountIssuanceHolds accounts;
-    private final Optional<AuthEventLogger> audit;
+    private final AuditLog audit;
 
-    OperatorStatementService(
-            InstanceSettingsRepository settings, AccountIssuanceHolds accounts, Optional<AuthEventLogger> audit) {
+    OperatorStatementService(InstanceSettingsRepository settings, AccountIssuanceHolds accounts, AuditLog audit) {
         this.settings = settings;
         this.accounts = accounts;
         this.audit = audit;
@@ -118,19 +115,9 @@ class OperatorStatementService {
 
     /** Stages the audit event in this transaction; a change that cannot be audited does not commit. */
     private void record(boolean previousNotEmployer, boolean notEmployer) {
-        audit.ifPresent(logger -> {
-            boolean staged = logger.event(AuthEvent.EventType.OPERATOR_STATEMENT_CHANGED, AuthEvent.Result.SUCCESS)
-                    .actingAccount(CurrentAccount.requireId())
-                    .details(JsonMapper.shared()
-                            .createObjectNode()
-                            .put("previousNotEmployer", previousNotEmployer)
-                            .put("notEmployer", notEmployer)
-                            .toString())
-                    .recordInCurrentTransaction();
-            if (!staged) {
-                throw new IllegalStateException(
-                        "The audit event of an operator statement change could not be recorded");
-            }
-        });
+        if (!audit.adminAction(new AdminAction.OperatorStatementChanged(
+                CurrentAccount.requireId(), previousNotEmployer, notEmployer))) {
+            throw new IllegalStateException("The audit event of an operator statement change could not be recorded");
+        }
     }
 }

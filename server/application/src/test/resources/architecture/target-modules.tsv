@@ -1,12 +1,13 @@
 # The ten modules that the server moves to: docs/contributor/system-design.mdx § Module borders.
 # From low to high. A module can use the modules above it in this list. A closed module is used only through its contract.
+# A module can close its tables first: then no other module adds a read of them, and its classes stay open.
 Accounts	open
 Workspaces	open
 Connections	open
 Delivery	open
 AI	open
-Work	open
-Practices	open
+Work	tables-closed
+Practices	closed
 Reviews	open
 Mentor	open
 Instance	open

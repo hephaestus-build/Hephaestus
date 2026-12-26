@@ -87,6 +87,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1978,6 +1979,31 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             return node;
         }
 
+        @ParameterizedTest
+        @CsvSource({"false, false", "false, true", "true, false", "true, true"})
+        void shouldExpireOnlyOldWorkWhenAFirstSyncOrTheBackfillFindsIt(boolean backfill, boolean old) {
+            var createdAt = Instant.now().minus(Duration.ofHours(old ? 7 : 1)).toString();
+            var node = page(NEXT_HEAD, createdAt, null, "mergeable", List.of());
+            node.put("id", "gid://gitlab/MergeRequest/" + (NATIVE_MR2_ID + 500));
+            node.put("iid", String.valueOf(MR2_IID + 500));
+            node.put("createdAt", createdAt);
+
+            readPage(node, List.of(), null, service -> {
+                if (backfill) service.backfillMergeRequests(savedWorkspace.getId(), savedRepo, null, 10);
+                else service.syncMergeRequests(savedWorkspace.getId(), savedRepo, null);
+            });
+
+            assertThat(jdbcTemplate.queryForList(
+                            "SELECT e.state = 'EXPIRED' FROM item_event e"
+                                    + " JOIN item i ON i.workspace_id = e.workspace_id AND i.id = e.item_id"
+                                    + " JOIN issue w ON w.id = i.source_id"
+                                    + " WHERE e.workspace_id = ? AND w.number = ? AND e.name = 'scm.pull_request.opened'",
+                            Boolean.class,
+                            savedWorkspace.getId(),
+                            MR2_IID + 500))
+                    .containsExactly(old);
+        }
+
         private Map<String, @Nullable Object> approverNode() {
             return userNode(NATIVE_APPROVER_ID, "project_246765_bot_75d5fb2b096a67c668541ae88aa22385");
         }
@@ -2089,6 +2115,14 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             Map<String, @Nullable Object> node,
             List<Map<String, ?>> errors,
             GitLabApprovalClient.@Nullable Snapshot rows) {
+        readPage(node, errors, rows, service -> service.syncMergeRequests(savedWorkspace.getId(), savedRepo, null));
+    }
+
+    private void readPage(
+            Map<String, @Nullable Object> node,
+            List<Map<String, ?>> errors,
+            GitLabApprovalClient.@Nullable Snapshot rows,
+            Consumer<GitLabMergeRequestSyncService> read) {
         Map<String, @Nullable Object> pageInfo = new HashMap<>();
         pageInfo.put("hasNextPage", false);
         pageInfo.put("endCursor", null);
@@ -2106,16 +2140,15 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                             savedRepo.getNativeId(),
                             Integer.parseInt(Objects.toString(node.get("iid")))))
                     .thenReturn(rows);
-        new GitLabMergeRequestSyncService(
-                        provider,
-                        graphQlResponseHandler,
-                        mergeRequestProcessor,
-                        mock(GitLabDiscussionSyncService.class),
-                        mock(GitLabClosingIssueClient.class),
-                        gitLabProperties,
-                        approvalClient,
-                        projectAdmission)
-                .syncMergeRequests(savedWorkspace.getId(), savedRepo, null);
+        read.accept(new GitLabMergeRequestSyncService(
+                provider,
+                graphQlResponseHandler,
+                mergeRequestProcessor,
+                mock(GitLabDiscussionSyncService.class),
+                mock(GitLabClosingIssueClient.class),
+                gitLabProperties,
+                approvalClient,
+                projectAdmission));
     }
 
     private static final String FIXTURE_HEAD = "2be093fe73e06752381b635b99518c2255ee7946";

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection.Outcome;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -63,7 +63,7 @@ class GitLabSelectionSnapshots {
     private final WorkspaceProviderAccounts providerAccounts;
     private final WorkspaceRepositoryMonitors monitors;
     private final ConnectionLocks locks;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final WorkspaceActorSelector actorSelector;
 
     @PersistenceContext
@@ -74,7 +74,7 @@ class GitLabSelectionSnapshots {
             WorkspaceProviderAccounts providerAccounts,
             WorkspaceRepositoryMonitors monitors,
             ConnectionLocks locks,
-            SourceConnections sources,
+            ActiveConnections sources,
             WorkspaceActorSelector actorSelector) {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
@@ -91,7 +91,7 @@ class GitLabSelectionSnapshots {
     Capture capture(long workspaceId) {
         WorkspaceProviderAccounts.ProviderAccount policy =
                 providerAccounts.providerAccount(workspaceId).orElse(null);
-        SourceConnection source =
+        ActiveConnection source =
                 sources.findActive(workspaceId, IntegrationKind.GITLAB).orElse(null);
         Workspace workspace = workspaceLookup.find(workspaceId).orElse(null);
         if (policy == null
