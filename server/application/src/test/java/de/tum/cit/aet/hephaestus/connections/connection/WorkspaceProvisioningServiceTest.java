@@ -416,6 +416,7 @@ class WorkspaceProvisioningServiceTest {
         gitLabService("course").reconcile();
 
         verify(workspaceService).createWorkspace(anyString(), anyString(), eq("course"), eq(AccountType.ORG), eq(7L));
+        verify(followed).followFirst(91L, true, List.of());
         verify(userRepository)
                 .upsertUser(
                         eq(90001L),

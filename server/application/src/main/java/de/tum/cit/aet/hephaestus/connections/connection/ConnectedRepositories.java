@@ -16,9 +16,10 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "spi", propagate = false)
 public interface ConnectedRepositories {
     /**
-     * Whether no workspace may follow this repository. The answer can change while the server runs.
+     * Whether no workspace may start to follow this repository. Its name or its ID is enough. The answer can change
+     * while the server runs.
      *
-     * @param nativeId null until it is known: then only the name tells
+     * @param nativeId null while the caller has only the name
      */
     boolean isExcluded(String nameWithOwner, @Nullable Long nativeId);
 

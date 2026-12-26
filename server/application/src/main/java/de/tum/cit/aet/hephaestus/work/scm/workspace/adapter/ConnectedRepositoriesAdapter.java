@@ -37,7 +37,7 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
 
     @Override
     public boolean isExcluded(String nameWithOwner, @Nullable Long nativeId) {
-        return scopeFilter.isExcluded(nameWithOwner, nativeId);
+        return scopeFilter.refusesNew(nameWithOwner, nativeId);
     }
 
     @Override

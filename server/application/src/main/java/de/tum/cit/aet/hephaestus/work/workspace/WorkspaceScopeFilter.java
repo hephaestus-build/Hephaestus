@@ -66,7 +66,7 @@ public class WorkspaceScopeFilter {
      * Whether nothing of this repository may be read, which the allow-lists cannot override. The ID decides, so another
      * repository that took the old name stays. The name decides only while one of the two IDs is not known.
      */
-    public boolean isExcluded(String nameWithOwner, @Nullable Long nativeId) {
+    private boolean isExcluded(String nameWithOwner, @Nullable Long nativeId) {
         return isExcluded(nameWithOwner, nativeId, null);
     }
 
