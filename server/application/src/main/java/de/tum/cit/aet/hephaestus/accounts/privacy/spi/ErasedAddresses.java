@@ -12,8 +12,11 @@ public interface ErasedAddresses {
     /** Whether this address belonged to an erased person at this provider. Case does not matter. */
     boolean isErased(long providerId, String address);
 
-    /** Those of the addresses that belonged to an erased person at this provider. For a search among many. */
-    Set<String> erasedAmong(long providerId, Collection<String> addresses);
+    /**
+     * Those of the addresses that a person had whose erasure at this provider is not complete. After its end, an address
+     * can have a new owner, and only the provider can tell.
+     */
+    Set<String> beingErased(long providerId, Collection<String> addresses);
 
     /** Keeps the hash for good. Requires the caller's proof that the address is the erased person's and nobody else's. */
     void keep(long providerId, String address);

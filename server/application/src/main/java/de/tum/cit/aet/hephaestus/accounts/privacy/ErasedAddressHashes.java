@@ -12,12 +12,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * {@link ErasedAddresses} in {@code identity_restriction}. A row names no request, because the request would lead from
- * the hash to the person.
+ * {@link ErasedAddresses} in {@code identity_restriction}. A row names its request only until the erasure is complete,
+ * because the request leads from the hash to the person ({@link IdentityRestrictionService#release}).
  */
 @Component
 @RequiredArgsConstructor
@@ -42,9 +43,10 @@ class ErasedAddressHashes implements ErasedAddresses {
     }
 
     @Override
-    public Set<String> erasedAmong(long providerId, Collection<String> addresses) {
+    public Set<String> beingErased(long providerId, Collection<String> addresses) {
         var kept = new HashSet<>(jdbc.queryForList(
-                "SELECT provider_user_key FROM identity_restriction WHERE provider_id=? AND kind='ERASED_ADDRESS'",
+                "SELECT provider_user_key FROM identity_restriction WHERE provider_id=? AND kind='ERASED_ADDRESS'"
+                        + " AND active_request_id IS NOT NULL",
                 String.class,
                 providerId));
         if (kept.isEmpty()) return Set.of();
@@ -57,18 +59,27 @@ class ErasedAddressHashes implements ErasedAddresses {
 
     @Override
     public void keep(long providerId, String address) {
+        keep(providerId, address, null);
+    }
+
+    /** As {@link #keep(long, String)}, for the erasure that owns the hash until it completes. */
+    void keep(long providerId, String address, @Nullable UUID request) {
         String hash = KeyedHash.of(secrets, KEY_NAME, message(address));
         var providers = new ArrayList<>(IdentityRestrictionService.equivalentProviders(jdbc, providerId));
         providers.add(providerId);
         providers.sort(null);
         for (long provider : providers)
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
-                            + " VALUES (?,?,?,'','ERASED_ADDRESS')"
-                            + " ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO NOTHING",
+                    "INSERT INTO identity_restriction"
+                            + "(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
+                            + " VALUES (?,?,?,'','ERASED_ADDRESS',CAST(? AS uuid))"
+                            + " ON CONFLICT(provider_id,provider_user_key,provider_team_id,kind) DO UPDATE"
+                            + " SET active_request_id=EXCLUDED.active_request_id"
+                            + " WHERE EXCLUDED.active_request_id IS NOT NULL",
                     UUID.randomUUID(),
                     provider,
-                    hash);
+                    hash,
+                    request);
     }
 
     private static String message(String address) {

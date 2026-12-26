@@ -10,10 +10,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
- * Removes an erased person from commits that no link connected to them. The person's own erasure finds a commit by its
- * link, or by an address that the erasure knows ({@link CommitEmailErasure#removeUnlinked}). A commit can hold only their email, or a wrong link beside it, and Git gives the email back with the next clone.
- * So the removal runs again each time the provider names the erased account beside an email. A provider can also stop
- * naming an account for it. {@link ErasedAddresses} then recognizes it, without storing it.
+ * Removes an erased person from commits that their own erasure did not find. That erasure finds a commit by its link, or
+ * by an address that it knew ({@link CommitEmailErasure#removeUnlinked}). A commit can hold another email of theirs, or a
+ * wrong link beside it, and Git gives the email back with the next clone. So the removal runs again each time the
+ * provider names the erased account beside an email. A provider can also stop naming an account for it.
+ * {@link ErasedAddresses} then recognizes it, without storing it.
  */
 @Component
 @RequiredArgsConstructor

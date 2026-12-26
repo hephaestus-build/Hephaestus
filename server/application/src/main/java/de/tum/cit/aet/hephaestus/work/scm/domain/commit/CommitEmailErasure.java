@@ -41,8 +41,8 @@ public class CommitEmailErasure {
     }
 
     /**
-     * Removes the addresses that only erased people had from each place on a commit that links nobody, at the providers of
-     * this person. The steps of the erasure clear the linked places. It finds the addresses by their hashes alone: by now
+     * Removes the addresses of people whose erasure runs from each place on a commit that links nobody. The steps of the
+     * erasure clear the linked places. It finds the addresses by the hashes that the admission kept: by now
      * the sweep can have emptied the profile that held one.
      *
      * <p>Call it after the erasure has waited for the writes that were open at its admission. An earlier call would miss
@@ -51,7 +51,7 @@ public class CommitEmailErasure {
     public void removeUnlinked(PersonScope person) {
         if (person.userIds().isEmpty()) return;
         for (long providerId : erasures.providersOf(person.userIds()))
-            for (String address : erasedAddresses.erasedAmong(providerId, erasures.unlinkedAddresses(providerId)))
+            for (String address : erasedAddresses.beingErased(providerId, erasures.unlinkedAddresses(providerId)))
                 if (addresses.isNobodyElses(providerId, address))
                     inBatches(providerId, address, NO_COMMIT, commitIds -> {
                         int marked = erasures.markUnlinkedPlacesOfEmail(commitIds, address, clock.instant());

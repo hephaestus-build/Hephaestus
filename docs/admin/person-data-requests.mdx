@@ -325,8 +325,9 @@ These limits apply:
 - The erasure can miss an email that it did not know as only this person's.
   The commit then keeps that email until the provider answers.
   The message and the file list stay too.
-  A new commit that a local Git capture stores also keeps the email until then.
-  A GitHub noreply address that holds the account number of the person needs no answer.
+- A new commit that a local Git capture stores after the erasure keeps the email until the provider answers.
+- The erasure keeps no hash of a GitHub noreply address that holds the account number of the person.
+  Hephaestus removes this address when it next asks for the authors of commits. It needs no answer.
 - The provider can never answer about an email. The email then stays.
 - The provider can name no account for an email that has no hash. The email then stays.
   An email has no hash if nothing linked it to the person, or if another person had it too.
@@ -335,7 +336,8 @@ These limits apply:
   The repeated erasure then uses only the emails that the backup links to the person.
 - An address can get a new owner, or two people can use it.
   Hephaestus can then take commits of the other person for those of the erased person.
-  This happens only if the provider names no account, and no profile and no linked commit shows the other person.
+  This happens only if no profile and no linked commit shows the other person.
+  While the erasure runs, Hephaestus does not ask the provider. Later, it does this only if the provider names no account.
 - GitLab answers only for the email of a commit's author.
   The email of only a committer or a co-author on GitLab stays if the erasure did not know it.
 - One commit can hold the person more than once, for example as its author and as a co-author.

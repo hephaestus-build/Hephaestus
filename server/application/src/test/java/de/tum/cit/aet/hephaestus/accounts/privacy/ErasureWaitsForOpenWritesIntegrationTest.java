@@ -183,6 +183,10 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                 .as("written while the erasure started")
                 .isEqualTo("none, ");
         assertThat(authorOf(another)).isEqualTo("somebody@example.com, Headline");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_restriction WHERE active_request_id=?", Long.class, request))
+                .as("nothing leads from a hash to the person after the end")
+                .isZero();
     }
 
     private long commitBy(String email, long repository) {

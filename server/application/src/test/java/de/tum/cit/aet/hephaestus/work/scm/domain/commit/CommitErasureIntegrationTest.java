@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -329,11 +330,11 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(Place.class)
     void shouldRemoveTheAddressOfAPersonWhereItLinksNobodyAndKeepTheLinksForTheSteps(Place place) {
-        erasedAddresses.keep(provider, ERASED);
+        keepForARunningErasure();
         long person = user(provider, ERASED_NATIVE_ID, "erased");
         long linked = commit(repository, "a", place);
         // The database refuses a link to an erased person, so this one is from before the erasure.
-        jdbc.update("DELETE FROM identity_restriction WHERE provider_id = ?", provider);
+        jdbc.update("DELETE FROM identity_restriction WHERE provider_id = ? AND kind = 'ERASED'", provider);
         jdbc.update(
                 "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = ?",
                 person,
@@ -355,10 +356,31 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(marksOf(unrelated)).isEqualTo("false false false");
     }
 
-    /** The address got a new owner after an earlier erasure kept its hash. */
+    /** The address can have a new owner by now, whom only the provider knows. */
     @Test
-    void shouldLeaveAnUnlinkedAddressThatAnotherPersonHasNow() {
+    void shouldLeaveTheAddressOfAnErasureThatIsComplete() {
+        keepForARunningErasure();
+        jdbc.update("UPDATE identity_restriction SET active_request_id = NULL WHERE provider_id = ?", provider);
+        long unlinked = commit(repository, "a", Place.AUTHOR);
+
+        emails.removeUnlinked(scope(user(provider, ERASED_NATIVE_ID, "erased")));
+
+        assertThat(emailsOf(unlinked)).contains(ERASED);
+    }
+
+    private void keepForARunningErasure() {
+        UUID request = UUID.randomUUID();
+        new SchemaRowSeeder(jdbc).insert("person_data_request", Map.of("id", request, "state", "ERASING"));
         erasedAddresses.keep(provider, ERASED);
+        jdbc.update(
+                "UPDATE identity_restriction SET active_request_id = ? WHERE provider_id = ? AND kind = 'ERASED_ADDRESS'",
+                request,
+                provider);
+    }
+
+    @Test
+    void shouldLeaveAnUnlinkedAddressThatAnotherPersonHasToo() {
+        keepForARunningErasure();
         long unlinked = commit(repository, "a", Place.AUTHOR);
         jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
 

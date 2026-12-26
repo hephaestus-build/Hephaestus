@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
@@ -3164,7 +3163,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 jdbc,
                                 beans.getBean(PersonDataCopyFence.class),
                                 journal,
-                                beans.getBean(ErasedAddresses.class),
+                                beans.getBean(ErasedAddressHashes.class),
                                 beans.getBeanProvider(PersonAddresses.class).stream()
                                         .toList()),
                         beans.getBean(PersonRemovals.class),
