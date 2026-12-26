@@ -50,7 +50,7 @@ void test("a streamed call answers with the gateway's recorded answer, not with 
 		),
 	);
 
-	const answer = await gateway.model("openai-completions", "{}");
+	const answer = await gateway.model("openai-completions", "{}", Date.now() + 60_000);
 
 	assert.deepEqual(answer, { status: 200, body: ANSWER, refusal: null });
 });
@@ -60,7 +60,7 @@ void test("a stream that ends without the recorded answer is a failed call the l
 		stream('data: {"choices":[{"index":0,"delta":{"content":"Half an"}}]}\n\n'),
 	);
 
-	const answer = await gateway.model("openai-completions", "{}");
+	const answer = await gateway.model("openai-completions", "{}", Date.now() + 60_000);
 
 	assert.deepEqual(answer, { status: 502, body: "", refusal: null });
 });
@@ -69,7 +69,7 @@ void test("a provider's answer as one body and a refusal of the proxy reach the 
 	const body = client(
 		new Response(ANSWER, { status: 200, headers: { "content-type": "application/json" } }),
 	);
-	assert.deepEqual(await body.gateway.model("openai-completions", "{}"), {
+	assert.deepEqual(await body.gateway.model("openai-completions", "{}", Date.now() + 60_000), {
 		status: 200,
 		body: ANSWER,
 		refusal: null,
@@ -81,7 +81,7 @@ void test("a provider's answer as one body and a refusal of the proxy reach the 
 			headers: { "Hephaestus-Proxy-Refusal": "NOT_STREAMED" },
 		}),
 	);
-	assert.deepEqual(await refused.gateway.model("openai-completions", "{}"), {
+	assert.deepEqual(await refused.gateway.model("openai-completions", "{}", Date.now() + 60_000), {
 		status: 400,
 		body: "not streamed",
 		refusal: "NOT_STREAMED",
@@ -96,13 +96,13 @@ void test("the answer still reads when the provider left its last event open bef
 		),
 	);
 
-	assert.deepEqual(await gateway.model("openai-completions", "{}"), {
+	assert.deepEqual(await gateway.model("openai-completions", "{}", Date.now() + 60_000), {
 		status: 200,
 		body: ANSWER,
 		refusal: null,
 	});
 	// Without the gateway's blank line, the provider's open event swallows the answer: no answer, a retry.
-	const swallowed = await open.gateway.model("openai-completions", "{}");
+	const swallowed = await open.gateway.model("openai-completions", "{}", Date.now() + 60_000);
 	assert.equal(swallowed.status, 502);
 });
 
@@ -114,7 +114,7 @@ void test("only the stream's last event can be the answer, so a provider cannot 
 		),
 	);
 
-	assert.deepEqual(await gateway.model("openai-completions", "{}"), {
+	assert.deepEqual(await gateway.model("openai-completions", "{}", Date.now() + 60_000), {
 		status: 502,
 		body: "",
 		refusal: null,
@@ -126,7 +126,7 @@ void test("a stream that a provider answered with an error status keeps that sta
 		new Response("data: {}\n\n", { status: 400, headers: { "content-type": "text/event-stream" } }),
 	);
 
-	assert.deepEqual(await gateway.model("openai-completions", "{}"), {
+	assert.deepEqual(await gateway.model("openai-completions", "{}", Date.now() + 60_000), {
 		status: 400,
 		body: "",
 		refusal: null,
@@ -138,7 +138,7 @@ void test("line endings of any form separate the events", async () => {
 		stream(`data: [DONE]\r\n\r\nevent: ${ANSWER_EVENT}\r\ndata: ${ANSWER}\r\n\r\n`),
 	);
 
-	assert.deepEqual(await gateway.model("openai-completions", "{}"), {
+	assert.deepEqual(await gateway.model("openai-completions", "{}", Date.now() + 60_000), {
 		status: 200,
 		body: ANSWER,
 		refusal: null,

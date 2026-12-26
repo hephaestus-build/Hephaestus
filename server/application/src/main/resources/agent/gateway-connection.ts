@@ -86,3 +86,49 @@ export async function untilGatewayTakes<T>(
 		}
 	}
 }
+
+/** The header in which the model proxy names the rule that refused a call: `LlmProxyService.REFUSAL_HEADER`. */
+export const PROXY_REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
+
+/** The longest wait before a call asks a busy gateway again. */
+const MAX_BUSY_WAIT_MS = 15_000;
+
+/**
+ * Whether the proxy could not decide yet if the call may go: another transaction held what the decision reads. No byte
+ * reached a provider. A provider's own 503 carries no refusal header.
+ */
+function isBusy(response: Response): boolean {
+	return response.status === 503 && response.headers.get(PROXY_REFUSAL_HEADER) === "CONTEXT_BUSY";
+}
+
+/**
+ * Sends a model call again while the gateway is busy, after 1, 2, 4, 8 and then every 15 seconds, until `patience`
+ * ends; then the last busy answer is returned, without its body. The caller never counts a busy answer as a call or as
+ * a failure of the provider.
+ *
+ * @param patience ends with the work that the call serves: its deadline, its lease, or its cancellation
+ * @param waiting called before each wait
+ */
+export async function untilGatewayDecides(
+	send: () => Promise<Response>,
+	patience: AbortSignal,
+	waiting: () => void = () => undefined,
+): Promise<Response> {
+	for (let waitMs = 1000; ; waitMs = Math.min(waitMs * 2, MAX_BUSY_WAIT_MS)) {
+		const response = await send();
+		if (!isBusy(response)) {
+			return response;
+		}
+		// An unread body keeps its connection open.
+		await response.body?.cancel();
+		if (patience.aborted) {
+			return response;
+		}
+		waiting();
+		try {
+			await sleep(waitMs, undefined, { signal: patience });
+		} catch {
+			return response;
+		}
+	}
+}

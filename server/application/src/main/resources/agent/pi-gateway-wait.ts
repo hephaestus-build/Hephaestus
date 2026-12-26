@@ -8,6 +8,7 @@ import {
 	GatewayUnavailableError,
 	GATEWAY_RECONNECT_MS,
 	MAX_GATEWAY_RESPONSE_REPLAYS,
+	untilGatewayDecides,
 	untilGatewayTakes,
 } from "./gateway-connection.ts";
 import { diagnose } from "./pi-diagnostics.ts";
@@ -50,15 +51,25 @@ export function waitForGateway(
 			let refusals = 0;
 			let response: Response;
 			try {
-				// A refused connection reached no server, so the call waits here until the gateway takes it.
-				response = await untilGatewayTakes(
-					async () => transport(input, init),
-					signal,
-					() => {
-						refusals += 1;
-						waited();
+				// A refused connection reached no server, so the call waits here until the gateway takes it. A busy gateway
+				// answered, so it is not lost: the session sees neither a failed call nor a lost gateway.
+				response = await untilGatewayDecides(
+					async () => {
+						const taken = await untilGatewayTakes(
+							async () => transport(input, init),
+							signal,
+							() => {
+								refusals += 1;
+								waited();
+							},
+						);
+						refusals = 0;
+						return taken;
 					},
+					signal,
+					waited,
 				);
+				signal.throwIfAborted();
 			} catch (error) {
 				failure = isAborted() ? undefined : gatewayConnectionFailure(error);
 				lostAtWorkEnd =

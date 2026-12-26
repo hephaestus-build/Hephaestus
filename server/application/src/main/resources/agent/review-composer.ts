@@ -281,8 +281,12 @@ class Run {
 		try {
 			return await step;
 		} finally {
-			this.#longestStepMs = Math.max(this.#longestStepMs, Date.now() - started);
+			this.#took(started);
 		}
+	}
+
+	#took(started: number): void {
+		this.#longestStepMs = Math.max(this.#longestStepMs, Date.now() - started);
 	}
 
 	/**
@@ -312,7 +316,15 @@ class Run {
 		return new ModelSession(
 			async (protocol, body) => {
 				this.#calls += 1;
-				return this.#timed(this.#client.model(protocol, body));
+				// The wait for a busy gateway says nothing about how long the next step takes.
+				let started = Date.now();
+				try {
+					return await this.#client.model(protocol, body, this.#deadline, () => {
+						started = Date.now();
+					});
+				} finally {
+					this.#took(started);
+				}
 			},
 			session.model,
 			session.system,

@@ -175,6 +175,87 @@ for (const status of [429, 503]) {
 	});
 }
 
+/** What the proxy answers while another transaction holds what the call's permission reads. */
+function busy(): Response {
+	return new Response("Ask again.", {
+		status: 503,
+		headers: { "Hephaestus-Proxy-Refusal": "CONTEXT_BUSY", "retry-after": "1" },
+	});
+}
+
+await test("a busy gateway and then a refused connection stay inside one model stream, as waiting", async () => {
+	const requests: unknown[] = [];
+	let waits = 0;
+	const output = await waitForGateway(stream, Date.now() + 10_000, {
+		waiting: () => {
+			waits += 1;
+		},
+	})(model, context, {
+		...options,
+		fetch: async (_input, init) => {
+			requests.push(init?.body);
+			if (requests.length <= 2) {
+				return busy();
+			}
+			if (requests.length === 3) {
+				throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+			}
+			return completed();
+		},
+	});
+	const events = await eventsFrom(output);
+	assert.equal(requests.length, 4);
+	assert.ok(requests.every((request) => request === requests[0]));
+	assert.equal(waits, 3);
+	assert.equal(events.filter((event) => event.type === "error").length, 0);
+	assert.equal(events.filter((event) => event.type === "done").length, 1);
+});
+
+await test("a gateway that is busy until the work ends is a deadline, also after a refused connection", async () => {
+	let calls = 0;
+	let lost = 0;
+	const output = await waitForGateway(stream, Date.now() + 300, {
+		unavailable: () => {
+			lost += 1;
+		},
+	})(model, context, {
+		...options,
+		fetch: async () => {
+			calls += 1;
+			if (calls === 1) {
+				throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+			}
+			return busy();
+		},
+	});
+	await eventsFrom(output);
+	const result = await output.result();
+	assert.ok(calls > 2);
+	assert.equal(result.stopReason, "aborted");
+	assert.equal(lost, 0);
+});
+
+await test("cancellation ends the wait for a busy gateway without another model request", async () => {
+	const abort = new AbortController();
+	let calls = 0;
+	const output = await waitForGateway(stream, Date.now() + 5000, {
+		waiting: () => {
+			abort.abort();
+		},
+	})(model, context, {
+		...options,
+		signal: abort.signal,
+		fetch: async () => {
+			calls += 1;
+			return busy();
+		},
+	});
+	await eventsFrom(output);
+	const result = await output.result();
+	assert.equal(calls, 1);
+	assert.equal(result.stopReason, "aborted");
+});
+
 await test("cancellation ends a gateway wait without another model request", async () => {
 	const abort = new AbortController();
 	const called = Promise.withResolvers<undefined>();
