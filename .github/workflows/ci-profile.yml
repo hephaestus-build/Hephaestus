@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
-      fail-fast: false
+      fail-fast: true
       max-parallel: 3
       matrix:
         shard: ["5", "4", "8", "1", "2", "3", "6", "7", "review"]
@@ -92,13 +92,13 @@ jobs:
                       while (recording.hasMoreEvents()) {
                           var event = recording.readEvent();
                           String name = event.getEventType().getName();
-                          if (event.getThread() == null || !"Test worker".equals(event.getThread().getJavaName())) continue;
+                          if (event.getThread() == null) continue;
                           if (!Set.of("hephaestus.test.DatabaseCleanup", "jdk.ThreadSleep", "jdk.ThreadPark",
                                   "jdk.JavaMonitorWait", "jdk.SocketRead").contains(name)) continue;
-                          if (event.getStackTrace() == null) continue;
+                          if (event.getStackTrace() == null && !name.equals("hephaestus.test.DatabaseCleanup")) continue;
                           String test = "-", reason = "-", detail = "-";
                           boolean cleanup = false;
-                          for (var frame : event.getStackTrace().getFrames()) {
+                          for (var frame : event.getStackTrace() == null ? List.<RecordedFrame>of() : event.getStackTrace().getFrames()) {
                               String type = frame.getMethod().getType().getName();
                               String method = frame.getMethod().getName();
                               if (type.endsWith(".DatabaseTestUtils") && method.equals("cleanDatabase")) cleanup = true;
@@ -119,14 +119,18 @@ jobs:
                               case "jdk.SocketRead" -> "otherIO";
                               default -> "otherWait";
                           };
-                          System.out.printf("%d\t%d\t%s\t%s\t%s\t%s%n", event.getStartTime().toEpochMilli(),
-                                  event.getDuration().toNanos(), reason, test, detail, name);
+                          System.out.printf("%d\t%d\t%s\t%s\t%s\t%s\t%d%n", event.getStartTime().toEpochMilli(),
+                                  event.getDuration().toNanos(), reason, test, detail, name, event.getThread().getJavaThreadId());
                       }
                   }
               }
           }
           JAVA
-          java "$RUNNER_TEMP/Costs.java" server/application/build/integrationTest-pinned-virtual-threads.jfr > server/application/build/costs.tsv
+          file=server/application/build/integrationTest-pinned-virtual-threads.jfr
+          jfr summary "$file" | sed -n '1,30p'
+          java "$RUNNER_TEMP/Costs.java" "$file" > server/application/build/costs.tsv
+          test -s server/application/build/costs.tsv
+          grep -q 'DatabaseCleanup' server/application/build/costs.tsv
           awk -F '\t' '{ seconds[$3]+=$2/1e9; calls[$3]++ } END {for (k in seconds) print k,calls[k],seconds[k]}' server/application/build/costs.tsv
       - uses: ./.github/actions/upload-artifact-retry
         if: ${{ !cancelled() }}
