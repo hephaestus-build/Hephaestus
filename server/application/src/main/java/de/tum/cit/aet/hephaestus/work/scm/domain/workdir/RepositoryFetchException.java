@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.io.Serial;
 import java.util.Objects;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -34,19 +32,6 @@ public final class RepositoryFetchException extends GitRepositoryManager.GitOper
     private RepositoryFetchException(String message, Throwable cause, GitRefusal.@Nullable Reason refusal) {
         super(message, cause);
         this.refusal = refusal;
-    }
-
-    /**
-     * What a capture throws for this failure. A server can fetch with a cached token when the provider suspends the
-     * access. The work is then not ready, and its reader waits. Without a suspension the failure stays what it is.
-     *
-     * @param providerSuspended whether the provider suspends the access now, asked after the fetch failed
-     */
-    public RuntimeException toCaptureFailure(boolean providerSuspended) {
-        return providerSuspended
-                ? new ItemCaptureException(
-                        ItemCaptureCode.SOURCE_NOT_READY, "The provider suspends access to the repository", this)
-                : this;
     }
 
     /** Null when the server did not refuse the fetch: it did not answer, or answered with a fault. */

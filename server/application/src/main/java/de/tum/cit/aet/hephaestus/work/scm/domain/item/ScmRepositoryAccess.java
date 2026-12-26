@@ -123,7 +123,11 @@ public class ScmRepositoryAccess {
         try {
             git.ensureRepository(key, remote.cloneUrl(), credential);
         } catch (RepositoryFetchException e) {
-            throw e.toCaptureFailure(connections.providerSuspended(key.workspaceId()));
+            // The token can be a cached one that the provider refuses since it suspended the access: the reader waits.
+            if (connections.providerSuspended(key.workspaceId()))
+                throw new ItemCaptureException(
+                        ItemCaptureCode.SOURCE_NOT_READY, "The provider suspends access to the repository", e);
+            throw e;
         }
         return key;
     }
