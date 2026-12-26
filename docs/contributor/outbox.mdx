@@ -499,6 +499,9 @@ If the mark was removed during the check, the end queues a send of the parts tha
 If the check of a send that has not started ends `ABSENT`, the send posts the missing parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
 The edit takes only the found parts that the action still plans. A planned part that was not found ends as failed.
+If something holds back a found part before its edit starts, the end of the edit can record the part. It then queues the removal if the mark or the request still stands and no other write of the feedback needs proof.
+A removal request records each found part. An incorrect mark records only a part whose key names this feedback. If a part has both, the request decides.
+A part that other feedback on the same work records is never recorded here.
 A started action still needs readback.
 If an unclaimed account is claimed between the restore and the check, the check does not recognize a held-back part that a later send posted. That part can be posted again after its mark is removed, and a removal request leaves it on the work.
 A thread resolution checks the state of its provider thread.
