@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -32,7 +33,7 @@ public class FeedbackCopyCleanupCustody {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
     private final AgentActions actions;
-    private final FeedbackBasisRepository basis;
+    private final WorkItems work;
     private final RegisteredItemLabels labels;
     private final Optional<UnresolvedCopyChecks> checks;
 
@@ -129,14 +130,9 @@ public class FeedbackCopyCleanupCustody {
 
     private Map<Long, String> urls(long workspaceId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();
-        var items = basis.findItems(workspaceId, itemIds).stream()
+        var items = work.items(workspaceId, itemIds).stream()
                 .map(row -> new ItemRef(
-                        workspaceId,
-                        row.getId(),
-                        new ItemKind(row.getKind()),
-                        row.getSourceId(),
-                        row.getParentId(),
-                        row.getPath()))
+                        workspaceId, row.id(), new ItemKind(row.kind()), row.sourceId(), row.parentId(), row.path()))
                 .toList();
         var urls = new HashMap<Long, String>();
         labels.labels(workspaceId, items).forEach((id, label) -> {
