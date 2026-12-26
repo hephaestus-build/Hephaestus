@@ -5,7 +5,7 @@ page_type: explanation
 ---
 
 This page shows the target for the module, not the code on main today.
-The packages `accounts.people` and `accounts.auditlog` contain the first parts of this design. The work is in [#7480](https://github.com/hephaestus-build/Hephaestus/issues/7480).
+The package `accounts.people` supplies the four reads for account IDs. The work is in [#7480](https://github.com/hephaestus-build/Hephaestus/issues/7480).
 
 - Accounts knows who a person is, and lets only this person in.
 - It can give back or remove everything that Hephaestus has about a person.
@@ -90,7 +90,7 @@ These steps describe the target.
 ## What still changes
 
 - Many interfaces let other modules take part in a removal, an export, a join or a restore. *Data Owner* replaces them ([#7571](https://github.com/hephaestus-build/Hephaestus/issues/7571)).
-- Audit Log records changes to settings and admin actions. Each entry stays in its original history because access and retention differ between the histories ([#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)).
+- Audit Log must keep the two histories separate. They have different readers and retention periods ([#7491](https://github.com/hephaestus-build/Hephaestus/issues/7491)).
 
 ## Next steps
 
