@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
@@ -131,6 +132,18 @@ class CompositionClosedDestinationTest {
                         .count())
                 .isGreaterThan(0);
         verify(server.compositionAdmissions).markCompositionUnrecorded(identity(server));
+    }
+
+    @Test
+    void shouldRefuseTheCloseAsStaleWhenTheJobMovedToANewRun() throws Exception {
+        var server = allPending();
+        when(server.runs.facts(server.job.run())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> server.closing().close(server.job, identity(server), Map.of()))
+                .isInstanceOfSatisfying(
+                        StaleRunException.class,
+                        stale -> assertThat(stale.fence().run()).isEqualTo(server.job.run()));
+        assertThat(server.accepted).isEmpty();
     }
 
     private enum CloseRefusal {
