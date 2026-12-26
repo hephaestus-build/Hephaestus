@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
@@ -15,14 +14,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabProjectDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationResponseDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -50,23 +47,12 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        WorkspaceProviderAvailability defaultInstance = new WorkspaceProviderAvailability() {
-            @Override
-            public IntegrationKind kind() {
-                return IntegrationKind.GITLAB;
-            }
-
-            @Override
-            public Optional<String> hintUrl() {
-                return Optional.of("https://gitlab.lrz.de");
-            }
-        };
         GitLabClient calls = GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), request -> {
             asked.add(request);
             return gitlab.exchange(request);
         });
-        tokenValidationService =
-                new GitLabTokenValidationService(calls, new ConfiguredGitLabInstance(List.of(defaultInstance)));
+        tokenValidationService = new GitLabTokenValidationService(
+                calls, new ConfiguredGitLabInstance(new GitLabInstanceProperties("https://gitlab.lrz.de"), true));
     }
 
     /** GitLab answers every request with {@code answer}. */

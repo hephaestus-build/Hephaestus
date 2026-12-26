@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
@@ -38,7 +38,7 @@ public class MembershipService {
 
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
-    private final WorkspaceSourceConnection sources;
+    private final ConnectedProvider provider;
     private final MembershipAudit audit;
     private final WorkspaceAccessService access;
     private final ProviderMembershipService providerMemberships;
@@ -203,7 +203,7 @@ public class MembershipService {
         var page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id.accountId")));
         return memberSearch.findMembers(
                 workspaceId,
-                sources.activeIdentityProviderId(workspaceId).orElse(null),
+                provider.findIdentityProviderId(workspaceId).orElse(null),
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,
                 activeOnly,

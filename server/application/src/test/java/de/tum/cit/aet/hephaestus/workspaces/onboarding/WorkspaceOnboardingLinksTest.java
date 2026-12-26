@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.LoginProviderQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections.LinkableConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.LinkableConnection;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,7 @@ import org.mockito.Mock;
 
 class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     @Mock
-    private WorkspaceLinkableConnections connections;
+    private ConnectedProvider connected;
 
     @Mock
     private LoginProviderQuery providers;
@@ -35,7 +35,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        links = new WorkspaceOnboardingLinks(connections, providers, identities, registry);
+        links = new WorkspaceOnboardingLinks(connected, providers, identities, registry);
     }
 
     private LinkableConnection slack() {
@@ -52,7 +52,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
 
     @Test
     void shouldRequireTheWorkspaceSlackTeamNotAnySlackLink() {
-        when(connections.of(1L)).thenReturn(List.of(slack()));
+        when(connected.findLinkable(1L)).thenReturn(List.of(slack()));
         when(providers.enabledProviders())
                 .thenReturn(List.of(new LoginProviderQuery.Provider("slack", "Slack", "SLACK", "https://slack.com")));
         identity("SLACK", "https://slack.com", "OTHER");
@@ -66,7 +66,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
 
     @Test
     void shouldRecognizeVerifiedSlackLinkWhenItsLoginProviderIsDisabled() {
-        when(connections.of(1L)).thenReturn(List.of(slack()));
+        when(connected.findLinkable(1L)).thenReturn(List.of(slack()));
         identity("SLACK", "https://slack.com", "T123");
         assertThat(links.options(1L, 10L, List.of(9L))).singleElement().satisfies(link -> {
             assertThat(link.available()).isFalse();
@@ -78,7 +78,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     void shouldNotAcceptAnOutlineLinkFromAnotherServerWithTheSameTeamId() {
         var connection = new LinkableConnection(
                 9L, IntegrationKind.OUTLINE, true, "https://docs.example.org", "team", null, null);
-        when(connections.of(1L)).thenReturn(List.of(connection));
+        when(connected.findLinkable(1L)).thenReturn(List.of(connection));
         when(providers.enabledProviders())
                 .thenReturn(List.of(
                         new LoginProviderQuery.Provider("outline", "Outline", "OUTLINE", "https://docs.example.org")));
@@ -92,7 +92,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(IntegrationKind.class)
     void shouldNameALinkWithoutANameAfterItsTool(IntegrationKind kind) {
-        when(connections.of(1L))
+        when(connected.findLinkable(1L))
                 .thenReturn(List.of(new LinkableConnection(9L, kind, true, "https://example.org", "team", null, " ")));
 
         assertThat(links.options(1L, 10L, List.of()))
@@ -113,7 +113,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     @Test
     void shouldRejectMalformedOriginsEvenWhenBothAreMalformed() {
         var connection = new LinkableConnection(9L, IntegrationKind.OUTLINE, true, "not-a-url", "team", null, null);
-        when(connections.of(1L)).thenReturn(List.of(connection));
+        when(connected.findLinkable(1L)).thenReturn(List.of(connection));
         when(providers.enabledProviders())
                 .thenReturn(List.of(new LoginProviderQuery.Provider("outline", "Outline", "OUTLINE", "not-a-url")));
         assertThat(links.options(1L, 10L, List.of(9L))).singleElement().satisfies(link -> {

@@ -1,17 +1,15 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 
 /**
  * Trigger initial / full / on-demand data sync for a workspace.
  *
- * <p>Lets workspace lifecycle code (activation, repository-monitor changes, post-install
- * provisioning) drive vendor-specific sync without importing the vendor's sync service
- * directly. One impl per SCM kind; the workspace caller picks the impl by looking up the
- * active connection kind.
+ * <p>Lets the start of a workspace and a change of its repository monitors drive vendor-specific sync without importing
+ * the vendor's sync service directly. One impl per SCM kind; the caller picks the impl by looking up the active
+ * connection kind.
  *
- * <p>Implementations are expected to be idempotent and reentrant — the workspace caller
- * may invoke them multiple times across the activation + monitor + admin-trigger paths.
+ * <p>Implementations are expected to be idempotent and reentrant — a caller may invoke them multiple times.
  */
 public interface WorkspaceDataSyncTrigger {
     /** The SCM kind this trigger targets. */

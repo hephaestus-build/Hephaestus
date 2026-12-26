@@ -11,7 +11,7 @@ final class AnonymousEndpointAllowlist {
             "PublicUsageController.getPublicUsagePeriod",
             "BrowserFaultsController.report",
             "ContributorController.listGlobalContributors",
-            "WorkspaceRegistryController.getProviders",
+            "WorkspaceCreationController.getProviders",
             "EmailUnsubscribeController.unsubscribe",
             "AuthBeginController.begin",
             "AuthBeginController.beginClient",
