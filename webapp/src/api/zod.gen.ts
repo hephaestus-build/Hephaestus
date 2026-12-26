@@ -1493,6 +1493,10 @@ export const zFileNote = z.object({
 	path: z.string(),
 });
 
+export const zFileSavedProductFeedback = z.object({
+	reportIds: z.array(z.uuid()).min(1).max(500),
+});
+
 export const zFilingReportRoute = z.enum(["PUBLIC", "PRIVATE", "ADMINS"]);
 
 export const zFilingReportState = z.enum([
@@ -4003,6 +4007,7 @@ export const zProductFeedbackDestinations = z.object({
 	privateRepository: z.string().optional(),
 	publicCheck: zFilingRepositoryCheck,
 	publicRepository: z.string().optional(),
+	reportIdsToMove: z.array(z.uuid()),
 	reportsToMove: z.int(),
 	snapshotAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
