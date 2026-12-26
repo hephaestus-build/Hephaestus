@@ -123,16 +123,22 @@ class EventSenderMigrationTest {
                      ('group-padded', '7', '', '{"Hephaestus-Route-Group-Id":"042"}'),
                      ('project-zero', '7', '', '{"Hephaestus-Route-Project-Id":"0"}'),
                      ('project-padded', '7', '', '{"Hephaestus-Route-Project-Id":"099"}'),
+                     ('other-subject', '7', '', '{}'),
+                     ('lifecycle-zero', '7', '', '{"Hephaestus-Route-Lifecycle":"0"}'),
                      ('lifecycle-padded', '7', '', '{"Hephaestus-Route-Lifecycle":"03"}')
                 ) route(name, cid, missing, extra)
                 """, PROOF);
+        jdbc.update("""
+                UPDATE provider_event SET subject = 'gitlab.group.7.issue', scope_key = '974801:gitlab.group.7'
+                WHERE workspace_id = 974801 AND provider = 'gitlab' AND delivery_key = 'other-subject'
+                """);
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         var mapper = new JsonMapper();
         var rows = jdbc.query("""
                 SELECT sender::text FROM provider_event WHERE workspace_id = 974801 AND provider = 'gitlab'
                   AND sender IS NOT NULL ORDER BY delivery_key
                 """, (row, index) -> mapper.readValue(row.getString(1), ProviderEvent.Sender.class));
-        assertThat(rows).containsExactly(webhook(null), webhook(99L));
+        assertThat(rows).containsExactly(webhook(null, 3), webhook(null, 0), webhook(99L, 3));
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM provider_event WHERE workspace_id = 974801 AND provider = 'gitlab'
                   AND state = 'QUEUED' AND payload = convert_to(delivery_key, 'UTF8')
@@ -145,7 +151,10 @@ class EventSenderMigrationTest {
         PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
         var jdbc = jdbc(owner);
         jdbc.execute(file("seed"));
+        // ScmOrigin accepts this port, but the migration requires a port in the TCP range.
+        String outOfRange = "https://gitlab.com:65536";
         var origins = List.of(
+                outOfRange,
                 "https://gitlab.fixture.invalid",
                 "https://gitlab.example.test",
                 "https://gitlab.lrz.de",
@@ -181,15 +190,16 @@ class EventSenderMigrationTest {
                     WHERE workspace_id = 974801 AND provider = 'gitlab' AND delivery_key = ?
                       AND payload = convert_to(delivery_key, 'UTF8')
                     """, String.class, origin);
-            assertThat(stored)
-                    .as(origin)
-                    .isEqualTo(ScmOrigin.of(origin).filter(origin::equals).orElse(""));
+            String expected = origin.equals(outOfRange)
+                    ? ""
+                    : ScmOrigin.of(origin).filter(origin::equals).orElse("");
+            assertThat(stored).as(origin).isEqualTo(expected);
         }
     }
 
-    private static ProviderEvent.Webhook webhook(@Nullable Long project) {
+    private static ProviderEvent.Webhook webhook(@Nullable Long project, long lifecycle) {
         return new ProviderEvent.Webhook(
-                "https://gitlab.com", 974801, 7, 42, new UUID(0, 1), new UUID(0, 2), project, 3);
+                "https://gitlab.com", 974801, 7, 42, new UUID(0, 1), new UUID(0, 2), project, lifecycle);
     }
 
     @Test
@@ -221,6 +231,7 @@ class EventSenderMigrationTest {
                     .as(field.keySet().toString())
                     .isInstanceOf(IllegalStateException.class)
                     .hasStackTraceContaining("A stored webhook event has an unknown field")
+                    .hasStackTraceContaining("Stop every role before the upgrade converts stored webhook events")
                     .hasStackTraceContaining("admin/upgrade#if-migration-fails");
             assertThat(jdbc.queryForObject(history, Long.class)).isEqualTo(before);
             assertThat(jdbc.queryForObject(

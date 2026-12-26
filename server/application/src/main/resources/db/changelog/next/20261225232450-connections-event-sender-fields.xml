@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <!-- Check the old rows before any change set runs. Later updates have no headers column. -->
-    <preConditions onFail="HALT" onError="HALT" onFailMessage="A stored webhook event has an unknown field, an overlong value, an empty resource or a trace value that is not a string. No change set ran. Keep the original data. Report the failure and follow https://docs.hephaestus.build/admin/upgrade#if-migration-fails before you retry.">
+    <preConditions onFail="HALT" onError="HALT" onFailMessage="A stored webhook event has an unknown field, an overlong value, an empty resource or a trace value that is not a string. No change set ran. To find the event IDs and causes, run the query in the migration guide entry &quot;Stop every role before the upgrade converts stored webhook events&quot;. Keep the original data. Report the failure. Follow https://docs.hephaestus.build/admin/upgrade#if-migration-fails before you retry.">
         <or>
             <not><tableExists tableName="provider_event"/></not>
             <not><columnExists tableName="provider_event" columnName="headers"/></not>

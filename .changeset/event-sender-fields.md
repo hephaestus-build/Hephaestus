@@ -2,7 +2,9 @@
 "hephaestus": minor
 ---
 
-You can still replay failed webhook events after the upgrade. The migration removes the GitHub installation ID, the GitLab group path and external headers such as `X-GitHub-*` and `X-Gitlab-*`. It discards incomplete or invalid GitLab webhook proofs. Hephaestus keeps those payloads and holds the events without a sender.
+Fix the cause before you replay a failed webhook event. Do not replay a GitLab event without valid proof of its webhook registration. It fails again. See [GitLab events from an earlier version](https://docs.hephaestus.build/admin/webhook-replay#gitlab-events-from-an-earlier-version).
+
+The migration removes the GitHub installation ID, the GitLab group path and external headers such as `X-GitHub-*` and `X-Gitlab-*`. It discards incomplete or invalid GitLab webhook proofs. Hephaestus keeps those payloads and holds the events without a sender.
 
 **Operators:** Stop every role before the migration. Start all roles on the new release only after success.
 
