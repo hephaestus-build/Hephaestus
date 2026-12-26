@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 public class ScmPersonSourceIdentityContributor implements SourcePeople {
     private final JdbcTemplate jdbc;
     private final ItemIndexService index;
-    private final SourceConnections connections;
+    private final RecordedConnections connections;
     static final String ROLES = """
         SELECT id AS source_id,author_id AS user_id FROM issue
         UNION ALL SELECT id,merged_by_id FROM issue
@@ -312,7 +312,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
         jdbc.query(
                 """
                 SELECT i.id,r.native_id,p.type,p.server_url FROM issue i
-                JOIN repository r ON r.id=i.repository_id JOIN identity_provider p ON p.id=r.provider_id
+                JOIN repository r ON r.id=i.repository_id JOIN identity_provider_view p ON p.id=r.provider_id
                 WHERE i.id=ANY(?)
                 """,
                 rs -> {
@@ -325,7 +325,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
                 },
                 ids);
         // A disconnected connection still says which server the workspace read from.
-        List<SourceConnection> servers = connections.findAll(workspaceId);
+        List<RecordedConnection> servers = connections.findAll(workspaceId);
         Map<RepositorySource, Boolean> connectedRepository = new HashMap<>();
         return repositoryOf.entrySet().stream()
                 .filter(entry -> connectedRepository.computeIfAbsent(
@@ -344,7 +344,7 @@ public class ScmPersonSourceIdentityContributor implements SourcePeople {
     }
 
     private record RepositorySource(long nativeRepositoryId, String type, Optional<String> origin) {
-        boolean isAt(SourceConnection connection) {
+        boolean isAt(RecordedConnection connection) {
             return connection.kind().name().equals(type)
                     && origin.filter(connection::isAt).isPresent();
         }

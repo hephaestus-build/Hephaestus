@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.withState;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,11 +8,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -62,10 +58,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.com";
 
     @Mock
-    private SourceConnections sources;
-
-    @Mock
-    private ConnectionWebhookQueries hooks;
+    private ActiveConnections sources;
 
     @Mock
     private GitLabCalls gitlab;
@@ -98,7 +91,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private GitLabConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
         return new GitLabConnectionSyncStateProvider(
-                sources, hooks, gitlab, properties, monitors, repositoryRepository, countReader, clock);
+                sources, gitlab, properties, monitors, repositoryRepository, countReader, clock);
     }
 
     @Nested
@@ -106,8 +99,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookRegisteredWhenIdPresent() {
-            when(hooks.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
+            when(sources.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -116,8 +109,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookNotRegisteredWhenIdAbsent() {
-            when(hooks.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
+            when(sources.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -126,7 +119,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportUnknownWebhookWhenNoActiveConfig() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -135,8 +128,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportUntilWhenGitLabLimitsTheToken() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
-            when(hooks.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(source()));
+            when(sources.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
             RateLimitSnapshot snapshot =
                     new RateLimitSnapshot(100, 42, Instant.now().plusSeconds(30), Instant.now(), null);
             when(gitlab.limitOf(WORKSPACE_ID)).thenReturn(Optional.of(snapshot));
@@ -148,8 +141,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportNoRateLimitWhenGitLabNamedNone() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
-            when(hooks.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(source()));
+            when(sources.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
             when(gitlab.limitOf(WORKSPACE_ID)).thenReturn(Optional.empty());
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
@@ -159,7 +152,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportTheCronsNextRunAfterTheClock() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
             Clock clock = Clock.fixed(scheduled("2026-10-24T03:34"), ZoneOffset.UTC);
 
             Instant next =
@@ -170,7 +163,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldYieldNullNextScheduledSyncAtForAnInvalidCron() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
             GitLabConnectionSyncStateProvider brokenCron = provider(
                     new SyncSchedulerProperties(
                             true,
@@ -187,7 +180,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldComputeSyncIntervalFromCron() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -198,7 +191,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldNeverReportVendorHealthDegraded() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -211,7 +204,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         void shouldReportBackfillDisabledWhenScheduledBackfillOff() {
             // The default scheduler props (setUp) leave backfill disabled — parity with GitHub, which
             // reports "DISABLED" for the scheduled-backfill diagnostic when the flag is off.
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 
@@ -220,7 +213,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportBackfillNotStartedWhenEnabledButNoMonitoredRepos() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
             when(monitors.monitors(WORKSPACE_ID)).thenReturn(List.of());
 
             ConnectionSyncDetails details = backfillEnabledProvider().describe(ref, CONNECTION_ID);
@@ -232,7 +225,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportBackfillCompleteWithFullPercentWhenAllReposDone() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
             RepositoryToMonitor rtm = monitor(1L, "group/done-repo");
             rtm.setIssueBackfillHighWaterMark(100);
             rtm.setIssueBackfillCheckpoint(0);
@@ -249,7 +242,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportBackfillInProgressWithCoarsePercentWhenPartiallyDone() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.empty());
             RepositoryToMonitor rtm = monitor(2L, "group/partial-repo");
             // High-water-mark 100, checkpoint (lowest IID still to reach) at 25 → 75 of 100 done.
             rtm.setIssueBackfillHighWaterMark(100);
@@ -281,9 +274,9 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldReportNoWebhookAndNoRateLimitOfADisconnectedConnection() {
-            var ended = withState(source(), ConnectionState.DISCONNECTED);
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(ended));
+        void shouldReportNoWebhookAndNoRateLimitOfAConnectionThatAnotherReplaced() {
+            var replacement = gitLab(CONNECTION_ID + 1, 1L, SERVER);
+            when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(replacement));
 
             var details = provider.describe(ref, CONNECTION_ID);
 
@@ -292,8 +285,8 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
             verifyNoInteractions(gitlab);
         }
 
-        private SourceConnection source() {
-            return gitLab(CONNECTION_ID, 1L, SERVER, new Health(false, false));
+        private ActiveConnection source() {
+            return gitLab(CONNECTION_ID, 1L, SERVER);
         }
     }
 

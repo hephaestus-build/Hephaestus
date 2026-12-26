@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -112,7 +112,7 @@ class WorkspaceProvisioningServiceTest {
     private FirstSource firstSource;
 
     @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     private WorkspaceProvisioningService provisioningService;
     private WorkspaceSlugService workspaceSlugs;

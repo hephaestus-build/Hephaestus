@@ -38,7 +38,7 @@ final class InstallationAccountPersonDataStore implements PersonDataContributor,
     private final List<ProviderPersonLookup> people;
     private final IdentityProviderLookup providers;
     private final WorkspaceNamespaceErasure workspaces;
-    private final SourceConnections sources;
+    private final RecordedConnections sources;
     private final ConnectionQueries connections;
     private final ConnectionRepository settings;
     private final ErasedNamespaces namespaces;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.withGrant;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withGrant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -11,11 +11,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -55,12 +55,12 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     private static final String SHA = "a".repeat(40);
     private static final Question QUESTION = new Question(SHA, "someone@example.com");
 
-    private final SourceConnection connection = withGrant(
+    private final ActiveConnection connection = withGrant(
             gitLab(10L, 41L, "https://gitlab.example.test"),
             new ConnectionFencingToken(10L, IntegrationKind.GITLAB, 1L, 2L));
 
     @Mock
-    private SourceConnections connections;
+    private ActiveConnections connections;
 
     private final ConnectedWorkspaces credentials = new ConnectedWorkspaces();
 

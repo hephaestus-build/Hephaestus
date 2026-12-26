@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param position its place in its group
  * @param inUse false only for a draft
+ * @param state the name of its state
  * @param feedbackMode the name of the feedback mode that the practice sets, or else its group; null when both follow the
  *     default of the workspace
  * @param current the version that the practice has now, which can be newer than the version of a result
@@ -17,6 +18,7 @@ public record PresentPractice(
         int position,
         @Nullable Group group,
         boolean inUse,
+        String state,
         @Nullable String feedbackMode,
         VersionFacts current) {
     /** @param position its place among the groups of the workspace */

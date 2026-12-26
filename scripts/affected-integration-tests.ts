@@ -12,6 +12,7 @@
  *   the classes that the pull request itself adds or changes stay. When these are above it too, none
  *   does. The merge group runs every class, and a warning on the pull request says how many wait for
  *   it: a green pull request must not hide a skipped class. The log of the step names them.
+ *   When `repository` is true, `REPOSITORY_CHECK` runs too, outside the budget.
  * - `repository`: whether a Spring Data repository or a fragment that one extends changed. The
  *   database tests then run on the pull request, as they do for a migration.
  *
@@ -33,10 +34,12 @@ const TEST = "server/application/src/test/java/";
 export const BUDGET_SECONDS = 15 * 60;
 /** A class that the durations file does not hold yet, such as a new one, with a boot of its own. */
 const UNRECORDED_SECONDS = 30;
+/** Calls each method that the repositories of the application declare, so it can fail for a repository of any package. */
+export const REPOSITORY_CHECK = `${TEST}de/tum/cit/aet/hephaestus/platform/tenancy/RepositoryMethodsTenancyIntegrationTest.java`;
 
 export interface Affected {
 	readonly classes: readonly string[];
-	/** The classes beside the change that the time budget leaves to the merge group. */
+	/** The selected classes that the time budget leaves to the merge group. */
 	readonly leftOut: readonly string[];
 	readonly repository: boolean;
 	/** The recorded seconds of `classes` and `leftOut`, with one boot of each test context they share. */
@@ -93,10 +96,6 @@ export function affected(
 		.filter((file) => packages.has(path.posix.dirname(file.slice(TEST.length))))
 		.map(className)
 		.toSorted();
-	const own = new Set(changed.filter((file) => file.startsWith(TEST)).map(className));
-	const fits = (names: readonly string[]) => estimate(names, durations) <= BUDGET_SECONDS;
-	const classes =
-		[beside, beside.filter((name) => own.has(name))].find((names) => fits(names)) ?? [];
 	const repository = changed.some((file) => {
 		if (!file.startsWith(MAIN)) {
 			return false;
@@ -117,11 +116,20 @@ export function affected(
 		);
 		return [...repositorySources.values()].some((source) => extendsFragment.test(source));
 	});
+	const own = new Set(changed.filter((file) => file.startsWith(TEST)).map(className));
+	const fits = (names: readonly string[]) => estimate(names, durations) <= BUDGET_SECONDS;
+	const withinBudget =
+		[beside, beside.filter((name) => own.has(name))].find((names) => fits(names)) ?? [];
+	// Outside the budget, so that the check never pushes out a class beside the change.
+	const check =
+		repository && testFiles.includes(REPOSITORY_CHECK) ? [className(REPOSITORY_CHECK)] : [];
+	const classes = [...new Set([...withinBudget, ...check])].toSorted();
+	const selected = [...new Set([...beside, ...check])];
 	return {
 		classes,
-		leftOut: beside.filter((name) => !classes.includes(name)),
+		leftOut: selected.filter((name) => !classes.includes(name)),
 		repository,
-		seconds: estimate(beside, durations),
+		seconds: estimate(selected, durations),
 	};
 }
 
@@ -134,11 +142,11 @@ export function annotation({ classes, leftOut, seconds }: Affected): string | un
 		return undefined;
 	}
 	const minutes = (seconds / 60).toFixed(1);
-	const reason = `The integration classes beside this change take about ${minutes} min, more than ${BUDGET_SECONDS / 60}.`;
+	const reason = `The integration classes selected for this change take about ${minutes} min, more than ${BUDGET_SECONDS / 60}.`;
 	const runs =
 		classes.length === 0
 			? "The job Integration (affected) runs none of them"
-			: `The job Integration (affected) runs only those that this pull request adds or changes (${classes.length})`;
+			: `The job Integration (affected) runs ${classes.length} of them`;
 	return `::warning title=Integration classes not run::${reason} ${runs}. The merge group runs the other ${leftOut.length}, and the log of this step names them. The label ci:full runs them before the queue.`;
 }
 

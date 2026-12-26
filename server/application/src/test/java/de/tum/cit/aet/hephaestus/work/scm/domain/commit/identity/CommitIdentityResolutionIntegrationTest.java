@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -26,8 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -173,7 +173,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private final RepositoryScopeProvider scopes = (_, nativeIds) -> nativeIds.stream()
             .collect(Collectors.toMap(Function.identity(), id -> monitoredBy.getOrDefault(id, monitoredByDefault)));
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final List<SourceConnection> askedConnections = new ArrayList<>();
+    private final List<ActiveConnection> askedConnections = new ArrayList<>();
 
     private IdentityProvider github;
     private Function<Question, @Nullable Answer> provider = question -> null;
@@ -193,7 +193,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private StoredCredentials sourceCredentials;
 
     @Autowired
-    private SourceConnections sourceConnections;
+    private ActiveConnections sourceConnections;
 
     @Autowired
     private ConnectionService connections;
@@ -1743,7 +1743,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 String nameWithOwner,
                 long providerId,
                 long scopeId,
-                SourceConnection connection,
+                ActiveConnection connection,
                 Set<Question> questions) {
             askedConnections.add(connection);
             batchDeadline = null;

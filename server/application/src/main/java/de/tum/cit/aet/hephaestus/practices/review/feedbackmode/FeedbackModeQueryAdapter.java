@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.feedbackmode;
 
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider;
+import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.Collection;

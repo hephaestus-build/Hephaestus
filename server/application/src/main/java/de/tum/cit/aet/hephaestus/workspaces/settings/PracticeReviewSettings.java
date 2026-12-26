@@ -55,20 +55,6 @@ public class PracticeReviewSettings {
     @Column(name = "practice_config_version", nullable = false)
     private long configVersion;
 
-    // Kept as a String because the workspace module cannot depend on the practices module.
-    @Column(name = "practice_default_feedback_mode", length = 16)
-    @Nullable
-    private String defaultFeedbackMode;
-
-    /**
-     * Whether a copy may appear on the work for a practice that follows this default. False keeps Results and the
-     * private destinations. A workspace that stores no default mode stores false, so the column agrees with what the
-     * workspace shows.
-     */
-    @ColumnDefault("false")
-    @Column(name = "work_copy_enabled", nullable = false)
-    private boolean workCopyEnabled;
-
     public PracticeReviewPolicy snapshot() {
         return new PracticeReviewPolicy(
                 deliverToMerged,
@@ -77,9 +63,7 @@ public class PracticeReviewSettings {
                 reviewScopePeople,
                 deliveryStatus,
                 rolloutRevision,
-                configVersion,
-                defaultFeedbackMode,
-                workCopyEnabled);
+                configVersion);
     }
 
     public static PracticeReviewSettings detached(PracticeReviewPolicy policy) {
@@ -96,8 +80,6 @@ public class PracticeReviewSettings {
         reviewScopeRepositories = policy.reviewScopeRepositories();
         reviewScopePeople = policy.reviewScopePeople();
         deliveryStatus = policy.deliveryStatus();
-        defaultFeedbackMode = policy.defaultFeedbackMode();
-        workCopyEnabled = policy.workCopyEnabled();
     }
 
     public boolean resolveDeliverToMerged(boolean fallback) {
@@ -131,22 +113,6 @@ public class PracticeReviewSettings {
         return ++configVersion;
     }
 
-    /**
-     * PATCH semantics, same as the scalars. Clearing back to the feedback mode default is a {@link
-     * PracticeReviewField#DEFAULT_FEEDBACK_MODE} reset, not a null here — otherwise a client that
-     * simply omitted the field would silently reset it.
-     */
-    public void applyDefaultFeedbackMode(@Nullable String tierName) {
-        if (tierName != null) {
-            this.defaultFeedbackMode = tierName;
-        }
-    }
-
-    /** PATCH semantics: null leaves the flag as it is. */
-    public void applyWorkCopyEnabled(@Nullable Boolean enabled) {
-        if (enabled != null) this.workCopyEnabled = enabled;
-    }
-
     /** Clear the named fields back to {@code null} (inherit the fleet default). */
     public void reset(@Nullable Set<PracticeReviewField> fields) {
         if (fields == null) {
@@ -168,13 +134,6 @@ public class PracticeReviewSettings {
                 case REVIEW_SCOPE -> {
                     this.reviewScopeRepositories = ReviewScopeMode.ALL;
                     this.reviewScopePeople = ReviewScopeMode.ALL;
-                    yield true;
-                }
-                case DEFAULT_FEEDBACK_MODE -> {
-                    this.defaultFeedbackMode = null;
-                    // A workspace with no default mode posts nothing on the work, so it stores the switch off.
-                    // Choosing a mode later does not turn it on.
-                    this.workCopyEnabled = false;
                     yield true;
                 }
             };

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureW
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -108,6 +109,9 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     List<ResearchDatasetSource> sources;
 
     @Autowired
+    ResearchPractices practices;
+
+    @Autowired
     PlatformTransactionManager transactions;
 
     @Autowired
@@ -146,7 +150,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetReader(datasetRows, consent, sources);
+        source = new ResearchDatasetReader(datasetRows, consent, sources, practices);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR, periods);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);

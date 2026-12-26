@@ -48,6 +48,8 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -95,6 +97,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
@@ -638,12 +643,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
             case RESTORE_CHECK_UNPROVABLE -> {
                 expireClaim();
                 UUID token = UUID.randomUUID();
-                jdbc.update("""
-                    UPDATE agent_action
-                       SET restore_barrier_at = clock_timestamp(), restore_outcome = 'PENDING',
-                           check_token = ?, check_leased_until = clock_timestamp() + interval '1 minute'
-                     WHERE id = ?
-                    """, token, owner.id());
+                holdForRestoreCheck(owner, token);
                 assertThat(ActionTestSupport.recordRestoreDecision(
                                 context, owner, token, new CheckResult.Unprovable("TARGET_UNREADABLE")))
                         .isTrue();
@@ -652,6 +652,16 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", owner.id()))
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("stop_reason", end.reason.name());
+    }
+
+    /** A restore check with this token runs for the send. */
+    private void holdForRestoreCheck(ActionAttempt owner, UUID token) {
+        jdbc.update("""
+            UPDATE agent_action
+               SET restore_barrier_at = clock_timestamp(), restore_outcome = 'PENDING',
+                   check_token = ?, check_leased_until = clock_timestamp() + interval '1 minute'
+             WHERE id = ?
+            """, token, owner.id());
     }
 
     /** The send's process stops on its last attempt, and the reaper ends the send. */
@@ -1663,6 +1673,57 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(sendsOfFeedback()).as("the purge asked for the check").isEqualTo(before + 1);
+    }
+
+    private enum EndOfASend {
+        RESULT,
+        LOST_LEASE,
+        RESTORE_CHECK
+    }
+
+    /** Each end of a send holds its feedback before its action, and a purge deletes actions last. */
+    @ParameterizedTest(name = "{0}, purge first: {1}")
+    @CsvSource({
+        "RESULT,true",
+        "RESULT,false",
+        "LOST_LEASE,true",
+        "LOST_LEASE,false",
+        "RESTORE_CHECK,true",
+        "RESTORE_CHECK,false"
+    })
+    void shouldFinishAPurgeThatMeetsTheEndOfASend(EndOfASend how, boolean purgeFirst) {
+        prepare(true);
+        var send = claimSend(feedbackId);
+        UUID token = UUID.randomUUID();
+        if (how != EndOfASend.RESULT) {
+            jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", send.id());
+            expireClaim();
+        }
+        if (how == EndOfASend.RESTORE_CHECK) holdForRestoreCheck(send, token);
+        // The purge stops between the feedback and the actions, so an end that held its action would stop it.
+        Tx<Boolean> purge = Tx.stopping(
+                () -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)),
+                "DELETE FROM feedback WHERE workspace_id");
+        Tx<Boolean> end = Tx.stopping(
+                () -> {
+                    switch (how) {
+                        case RESULT ->
+                            ActionTestSupport.record(
+                                    context, send, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+                        case LOST_LEASE -> ActionTestSupport.endStale(context, send.id());
+                        case RESTORE_CHECK ->
+                            ActionTestSupport.recordRestoreDecision(
+                                    context, send, token, new CheckResult.Unprovable("TARGET_UNREADABLE"));
+                    }
+                    return true;
+                },
+                "WITH RECURSIVE family");
+
+        meetings.meet(purgeFirst ? purge : end, purgeFirst ? end : purge);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Long.class, workspace.getId()))
+                .isZero();
     }
 
     private long recheckAudits() {

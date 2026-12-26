@@ -1,9 +1,0 @@
-# debt: shrink-only
-Instance ResearchDatasetSource x1
-Instance ResearchRows x1
-Instance ResearchWindow x1
-Reviews PracticeReviewPreconditionRequiredException x1
-Reviews StalePracticeReviewSettingsException x1
-Reviews TeamReviewSetupService x1
-Reviews WorkspaceReviewDefaults x5
-Reviews WorkspaceReviewDefaultsProvider x6

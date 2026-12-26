@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
-import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceExtent;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
@@ -173,8 +173,8 @@ final class SnapshotStaging {
             contentStates.put(source, withElements.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
         }
 
-        /** States how much of the work the sender put into {@code source}, which {@link #add} has staged. */
-        void extent(SourceKind source, CapturedExtent extent) {
+        /** States what is known of how much of the work the sender put into {@code source}, staged by {@link #add}. */
+        void extent(SourceKind source, SourceExtent extent) {
             // An unavailable source holds nothing that an extent could describe.
             if (states.containsKey(source)) return;
             var observed = Objects.requireNonNull(observedAt.get(source), "The source is not staged");

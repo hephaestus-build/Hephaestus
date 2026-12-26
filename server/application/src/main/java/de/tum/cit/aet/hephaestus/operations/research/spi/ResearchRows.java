@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.research.spi;
 
+import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ResearchPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ResearchVersion;
+import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices.ShippedDefinition;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -8,11 +11,11 @@ import lombok.With;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The rows that the parts of one export return, with database identifiers. These identifiers never leave the server:
- * the export replaces every one of them with a per-export key. Each part adds the rows of its own module with the
- * redaction of its owner applied. Some rows and columns are only for the checks of the assembler, such as feedback
- * without its complete support, the slug of a practice that this release does not ship, and a review digest that does
- * not match. The file does not name them.
+ * The rows of one export, from its parts and from Practices, with database identifiers. These identifiers never leave
+ * the server: the export replaces every one of them with a per-export key. Each part adds the rows of its own module
+ * with the redaction of its owner applied. Some rows and columns are only for the checks of the assembler, such as
+ * feedback without its complete support, the slug of a practice that this release does not ship, and a review digest
+ * that does not match. The file does not name them.
  *
  * @param bundled slug → the definition this release ships under that slug, from the bundled catalogue only
  */
@@ -23,13 +26,13 @@ public record ResearchRows(
         List<ReviewRow> reviews,
         List<ReviewPracticeRow> reviewPractices,
         List<ItemRow> items,
-        List<PracticeRow> practices,
-        List<PracticeVersionRow> practiceVersions,
+        List<ResearchPractice> practices,
+        List<ResearchVersion> practiceVersions,
         List<FeedbackRow> feedback,
         List<BasisRow> basis,
         List<DecisionRow> decisions,
         List<ResponseRow> responses,
-        Map<String, Standard> bundled) {
+        Map<String, ShippedDefinition> bundled) {
 
     /** The rows before the first part runs. */
     public static final ResearchRows NONE = new ResearchRows(
@@ -93,10 +96,6 @@ public record ResearchRows(
 
     public record ItemRow(long id, String kind) {}
 
-    public record PracticeRow(long id, @Nullable String catalogSlug) {}
-
-    public record PracticeVersionRow(long id, long practiceId, String reviewDigest) {}
-
     /** {@code stopReason} is the reason as the export names it, and null when this server does not know it. */
     public record FeedbackRow(
             UUID id,
@@ -121,7 +120,4 @@ public record ResearchRows(
             @Nullable String resolution,
             @Nullable String usefulness,
             Instant createdAt) {}
-
-    /** The review digest and the public criteria of a definition that this release ships. */
-    public record Standard(String reviewDigest, String criteria) {}
 }

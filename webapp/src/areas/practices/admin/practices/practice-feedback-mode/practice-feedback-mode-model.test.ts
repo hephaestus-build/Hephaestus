@@ -131,7 +131,7 @@ describe("reviewedByHephaestus", () => {
 });
 
 const build = (workCopy: boolean, groupOff: boolean, practiceOff: boolean) => {
-	const { settings, groups, practices } = buildFeedbackModeFixture({
+	const { practiceSettings, groups, practices } = buildFeedbackModeFixture({
 		workspaceDefault: "AUTOMATIC",
 		workCopy,
 		groups: [
@@ -148,7 +148,7 @@ const build = (workCopy: boolean, groupOff: boolean, practiceOff: boolean) => {
 	const [practice] = practices;
 	assert(group);
 	assert(practice);
-	const workspace = workspaceWorkCopy(settings);
+	const workspace = workspaceWorkCopy(practiceSettings);
 	const groupState = groupWorkCopy(group, workspace);
 	return {
 		workspace,
@@ -176,7 +176,7 @@ describe("work copy", () => {
 	});
 
 	it("keeps the choice of a level that follows its parent out of the answer", () => {
-		const { settings, groups } = buildFeedbackModeFixture({
+		const { practiceSettings, groups } = buildFeedbackModeFixture({
 			workspaceDefault: "AUTOMATIC",
 			groups: [{ slug: "hygiene", name: "Hygiene", practices: [{ name: "One" }] }],
 		});
@@ -185,7 +185,7 @@ describe("work copy", () => {
 		expect(
 			groupWorkCopy(
 				{ ...group, feedbackMode: { ...group.feedbackMode, workCopyEnabled: false } },
-				workspaceWorkCopy(settings),
+				workspaceWorkCopy(practiceSettings),
 			).allowed,
 		).toBe(true);
 	});
