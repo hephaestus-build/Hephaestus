@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.PublicationContextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -45,6 +46,7 @@ public class CompositionClosing {
 
     private final CompositionAdmissions compositionAdmissions;
     private final AgentCapacityProperties agentCapacity;
+    private final AgentRuns runs;
     private final MeterRegistry meters;
     private final FeedbackRepair repairs;
     private final CompositionToolTrace toolTrace;
@@ -53,12 +55,14 @@ public class CompositionClosing {
     public CompositionClosing(
             CompositionAdmissions compositionAdmissions,
             AgentCapacityProperties agentCapacity,
+            AgentRuns runs,
             MeterRegistry meters,
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans) {
         this.compositionAdmissions = compositionAdmissions;
         this.agentCapacity = agentCapacity;
+        this.runs = runs;
         this.meters = meters;
         this.repairs = repairs;
         this.toolTrace = toolTrace;
@@ -100,7 +104,7 @@ public class CompositionClosing {
 
     /** Whether this is the review's last attempt: a passing cause then withholds instead of handing the run on. */
     public boolean lastAttempt(ReviewJob job) {
-        return job.spentAttempts() >= agentCapacity.reviewRetries();
+        return runs.requireFacts(job.run()).spentAttempts() >= agentCapacity.reviewRetries();
     }
 
     /**

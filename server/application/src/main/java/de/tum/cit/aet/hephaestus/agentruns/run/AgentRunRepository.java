@@ -522,7 +522,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     /** Offers now the workspace's queued sandbox runs that {@code hold} held; a retry's backoff stays. */
     // A list result runs as a query, which neither flushes nor clears; Hibernate flushes before a native statement.
-    // So a run or job loaded earlier in the caller's transaction keeps its stale hold until it is read again.
+    // So a run loaded earlier in the caller's transaction keeps its stale hold until it is read again.
     @Query(value = """
             UPDATE agent_run SET available_at = clock_timestamp(), hold_reason = NULL
              WHERE workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0) AND state = 'QUEUED' AND hold_reason = :hold
@@ -716,6 +716,81 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(
             "SELECT r FROM AgentRun r WHERE r.id = :id AND (r.workspaceId = :workspaceId OR (r.workspaceId IS NULL AND :workspaceId = 0))")
     Optional<AgentRun> findByRef(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** The columns of {@link FactsRow}, in its order. */
+    String FACTS = """
+            SELECT id, kind, band, concurrency_key, state, lease_epoch, attempt, available_at, hold_reason, deadline,
+                   created_at, started_at
+              FROM agent_run
+            """;
+
+    /** A run's facts, read from the row: a native write of this transaction is not in the persistence context. */
+    record FactsRow(
+            UUID id,
+            String kind,
+            String band,
+            String concurrencyKey,
+            String state,
+            int leaseEpoch,
+            int attempt,
+            Instant availableAt,
+            @Nullable String holdReason,
+            @Nullable Instant deadline,
+            Instant createdAt,
+            @Nullable Instant startedAt) {
+        AgentRunFacts facts() {
+            return new AgentRunFacts(
+                    id,
+                    AgentRunKind.valueOf(kind),
+                    AgentRunBand.valueOf(band),
+                    concurrencyKey,
+                    AgentRunState.valueOf(state),
+                    leaseEpoch,
+                    attempt,
+                    availableAt,
+                    holdReason == null ? null : AgentRunHold.valueOf(holdReason),
+                    deadline,
+                    createdAt,
+                    startedAt);
+        }
+    }
+
+    @Query(
+            value = FACTS + " WHERE id = :id AND workspace_id IS NOT DISTINCT FROM NULLIF(:workspaceId, 0)",
+            nativeQuery = true)
+    Optional<FactsRow> findFacts(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    @Query(value = FACTS + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
+    List<FactsRow> findAllFacts(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** The first runs by {@code available_at}, with every run that ties with the last of them. */
+    @Query(value = FACTS + """
+             WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS uuid[]))
+             ORDER BY available_at FETCH FIRST :runs ROWS WITH TIES
+            """, nativeQuery = true)
+    List<FactsRow> findEarliestAvailable(
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("runs") int runs);
+
+    @Query(value = FACTS + """
+             WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS uuid[])) AND available_at >= :since
+             ORDER BY available_at DESC, id LIMIT :runs
+            """, nativeQuery = true)
+    List<FactsRow> findNewestAvailable(
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") UUID[] ids,
+            @Param("since") Instant since,
+            @Param("runs") int runs);
+
+    @Query(value = """
+            SELECT COALESCE(array_agg(id), CAST('{}' AS uuid[])) AS ids FROM agent_run
+             WHERE workspace_id = :workspaceId AND state = 'QUEUED' AND hold_reason = :#{#hold.name()}
+            """, nativeQuery = true)
+    HeldRuns findQueuedHeld(@Param("workspaceId") long workspaceId, @Param("hold") AgentRunHold hold);
+
+    /** One array and not a row for each run: a workspace can hold all its queued runs at once. */
+    interface HeldRuns {
+        UUID[] getIds();
+    }
 
     /** Whether the run waits on a hold, read from the row: a native requeue in this transaction is not in the cache. */
     @Query(value = """

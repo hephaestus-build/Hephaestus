@@ -240,6 +240,14 @@ public class AgentSandboxes {
         return sandboxes.findLive(workspaceId, subjectKey).isPresent();
     }
 
+    /** The subject's sandbox once it made its first call; empty while it starts and when it is taken back. */
+    public Optional<UUID> ready(long workspaceId, String subjectKey) {
+        return sandboxes
+                .findLive(workspaceId, subjectKey)
+                .filter(row -> row.getState().equals(AgentSandboxState.READY.name()))
+                .map(AgentSandboxRepository.SandboxRow::getId);
+    }
+
     /** The runs among {@code due} whose subject has a live sandbox, read in one statement. */
     public Set<AgentRuns.DueRun> withLive(List<AgentRuns.DueRun> due) {
         if (due.isEmpty()) return Set.of();

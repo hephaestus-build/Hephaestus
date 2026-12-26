@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -36,8 +34,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnBean(GitLabInitializationService.class)
 public class GitLabConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final SourceConnections sources;
-    private final ConnectionWebhookQueries hooks;
+    private final ActiveConnections sources;
 
     private final GitLabCalls gitlab;
     private final SyncSchedulerProperties syncSchedulerProperties;
@@ -47,8 +44,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final Clock clock;
 
     public GitLabConnectionSyncStateProvider(
-            SourceConnections sources,
-            ConnectionWebhookQueries hooks,
+            ActiveConnections sources,
             GitLabCalls gitlab,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
@@ -56,8 +52,6 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
             ScmResourceCountReader countReader,
             Clock clock) {
         this.sources = sources;
-        this.hooks = hooks;
-
         this.gitlab = gitlab;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
@@ -74,10 +68,9 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        var source = sources.find(workspaceId, connectionId);
         // A disconnected connection keeps its webhooks until GitLab removed them, and receives nothing.
-        var active = source.filter(connection -> connection.state() == ConnectionState.ACTIVE);
-        Boolean webhookRegistered = active.map(ignored -> hooks.hasWebhook(workspaceId, connectionId))
+        var active = sources.findActive(workspaceId).filter(source -> source.connectionId() == connectionId);
+        Boolean webhookRegistered = active.map(ignored -> sources.hasWebhook(workspaceId, connectionId))
                 .orElse(null);
 
         // The limit is counted for the token in use, which only the active connection has.

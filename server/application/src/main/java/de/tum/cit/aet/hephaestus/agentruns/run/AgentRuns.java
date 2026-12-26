@@ -22,13 +22,16 @@ import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import java.util.random.RandomGenerator;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -586,7 +589,50 @@ public class AgentRuns {
     /** What the run's row says, for a caller outside Agent Runs; locks nothing. */
     @Transactional(readOnly = true)
     public Optional<AgentRunFacts> facts(AgentRunRef run) {
-        return runs.findByRef(run.id(), run.workspaceId()).map(AgentRunFacts::of);
+        return runs.findFacts(run.id(), run.workspaceId()).map(AgentRunRepository.FactsRow::facts);
+    }
+
+    /** {@link #facts(AgentRunRef)} of a run that a domain row names, whose foreign key keeps the run. */
+    @Transactional(readOnly = true)
+    public AgentRunFacts requireFacts(AgentRunRef run) {
+        return runs.findFacts(run.id(), run.workspaceId())
+                .map(AgentRunRepository.FactsRow::facts)
+                .orElseThrow(() -> new IllegalStateException("The run of a domain row is gone"));
+    }
+
+    /** What the rows of these runs of the workspace say, by run, in one read; locks nothing. */
+    @Transactional(readOnly = true)
+    public Map<UUID, AgentRunFacts> facts(long workspaceId, Collection<UUID> runIds) {
+        if (runIds.isEmpty()) return Map.of();
+        return facts(runs.findAllFacts(workspaceId, runIds.toArray(UUID[]::new))).stream()
+                .collect(Collectors.toUnmodifiableMap(AgentRunFacts::runId, Function.identity()));
+    }
+
+    /**
+     * Of these runs, the first {@code count} by the time from which a claim is offered them, and every run that has the
+     * same time as the last one. The caller orders the runs of one time and cuts.
+     */
+    @Transactional(readOnly = true)
+    public List<AgentRunFacts> earliestAvailable(long workspaceId, Collection<UUID> runIds, int count) {
+        if (runIds.isEmpty()) return List.of();
+        return facts(runs.findEarliestAvailable(workspaceId, runIds.toArray(UUID[]::new), count));
+    }
+
+    /** Of these runs, the last {@code count} that a claim was offered at or after {@code since}, the newest first. */
+    @Transactional(readOnly = true)
+    public List<AgentRunFacts> newestAvailable(long workspaceId, Collection<UUID> runIds, Instant since, int count) {
+        if (runIds.isEmpty()) return List.of();
+        return facts(runs.findNewestAvailable(workspaceId, runIds.toArray(UUID[]::new), since, count));
+    }
+
+    private static List<AgentRunFacts> facts(List<AgentRunRepository.FactsRow> rows) {
+        return rows.stream().map(AgentRunRepository.FactsRow::facts).toList();
+    }
+
+    /** The workspace's queued runs that wait for {@code hold}. */
+    @Transactional(readOnly = true)
+    public UUID[] queuedHeld(long workspaceId, AgentRunHold hold) {
+        return runs.findQueuedHeld(workspaceId, hold).getIds();
     }
 
     /** Whether the run waits on a hold now, as its row says. */

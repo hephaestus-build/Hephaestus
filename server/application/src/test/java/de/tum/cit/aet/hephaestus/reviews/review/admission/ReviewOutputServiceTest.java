@@ -52,12 +52,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
@@ -167,6 +169,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         capture.set("manifest", mapper.valueToTree(manifest));
         job.setCapture(capture);
         job.setRunId(LEASE);
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
     }
 
     private void acceptReadReceipts() {
@@ -1124,7 +1127,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"job", "attempt", "run", "capture"})
+    @ValueSource(strings = {"job", "attempt", "run", "waiting", "capture"})
     void shouldKeepTheWorkerAttemptFenceAroundTheProductWrite(String change) {
         acceptReadReceipts();
         when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
@@ -1135,9 +1138,11 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             case "job" -> {
                 owned.setCapture(job.getCapture());
                 owned.setRunId(job.getRunId());
+                ReviewJobFixtures.withStatus(owned, ReviewJobStatus.RUNNING);
             }
             case "attempt" -> RuntimeJobTestData.attempt(job, 1);
             case "run" -> job.setRunId(UUID.randomUUID());
+            case "waiting" -> ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
             case "capture" -> ((ObjectNode) Objects.requireNonNull(job.getCapture())).put("changed", true);
             default -> throw new AssertionError(change);
         }
@@ -2048,10 +2053,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         var drawings =
                 CapturedEvidence.of(manifestOf(TEAM_ELEMENTS, SourceCompleteness.PARTIAL, List.of("IMAGE", "DRAWING")));
 
-        assertThat(ReviewOutputService.incompleteCapture(bounded, images)).isNull();
-        assertThat(ReviewOutputService.incompleteCapture(unbounded, images))
-                .contains("team.work.elements left out IMAGE");
-        assertThat(ReviewOutputService.incompleteCapture(bounded, drawings))
+        assertThat(AnswerCheck.incompleteCapture(bounded, images)).isNull();
+        assertThat(AnswerCheck.incompleteCapture(unbounded, images)).contains("team.work.elements left out IMAGE");
+        assertThat(AnswerCheck.incompleteCapture(bounded, drawings))
                 .contains("team.work.elements left out IMAGE, DRAWING");
     }
 
@@ -2279,16 +2283,16 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             String source, String summary, SourceCompleteness completeness, String gap) {
         var kind = new SourceKind(source);
 
-        var refused = ReviewOutputService.incompleteCapture(
+        var refused = AnswerCheck.incompleteCapture(
                 universalMet(kind, summary), CapturedEvidence.of(manifestOf(kind, completeness, List.of())));
 
         assertThat(refused).contains(gap).doesNotContain("left out PARTIAL").doesNotContain("left out UNKNOWN");
-        assertThat(ReviewOutputService.incompleteCapture(
+        assertThat(AnswerCheck.incompleteCapture(
                         universalMet(kind, summary),
                         CapturedEvidence.of(manifestOf(kind, SourceCompleteness.COMPLETE, List.of()))))
                 .as("a whole capture shows a universal")
                 .isNull();
-        assertThat(ReviewOutputService.incompleteCapture(
+        assertThat(AnswerCheck.incompleteCapture(
                         universalMet(kind, "The record on line 1 is done"),
                         CapturedEvidence.of(manifestOf(kind, completeness, List.of()))))
                 .as("a Met bounded to its citation")
@@ -2299,7 +2303,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     void shouldNameTheCodesThatACaptureLeftOut() {
         var linked = new SourceKind("scm.linked-work-items");
 
-        assertThat(ReviewOutputService.incompleteCapture(
+        assertThat(AnswerCheck.incompleteCapture(
                         universalMet(linked, "Every linked issue states its acceptance criteria"),
                         CapturedEvidence.of(manifestOf(
                                 linked, SourceCompleteness.PARTIAL, List.of("BODY_TRUNCATED", "BODY_TRUNCATED")))))
@@ -2319,23 +2323,19 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 manifestOf(comments, SourceCompleteness.PARTIAL, List.of("DISCUSSION_NOT_READ_WHOLE")));
         String gap = "scm.pull-request.comments left out " + LeftOutWords.LIMITATION + ".";
 
-        assertThat(ReviewOutputService.incompleteCapture(
-                        universalMet(comments, "Every message is resolved"), wordsLeftOut))
+        assertThat(AnswerCheck.incompleteCapture(universalMet(comments, "Every message is resolved"), wordsLeftOut))
                 .startsWith("The Met says")
                 .contains(gap);
-        assertThat(ReviewOutputService.incompleteCapture(
-                        notMet(comments, "No reply answers the question"), wordsLeftOut))
+        assertThat(AnswerCheck.incompleteCapture(notMet(comments, "No reply answers the question"), wordsLeftOut))
                 .startsWith("The Not met says")
                 .contains(gap);
-        assertThat(ReviewOutputService.incompleteCapture(
-                        universalMet(comments, "The record on line 1 is done"), wordsLeftOut))
+        assertThat(AnswerCheck.incompleteCapture(universalMet(comments, "The record on line 1 is done"), wordsLeftOut))
                 .as("a Met bounded to its citation")
                 .isNull();
-        assertThat(ReviewOutputService.incompleteCapture(
-                        notMet(comments, "The question on line 1 is open"), wordsLeftOut))
+        assertThat(AnswerCheck.incompleteCapture(notMet(comments, "The question on line 1 is open"), wordsLeftOut))
                 .as("a Not met bounded to its citation")
                 .isNull();
-        assertThat(ReviewOutputService.incompleteCapture(notMet(comments, "No reply answers the question"), truncated))
+        assertThat(AnswerCheck.incompleteCapture(notMet(comments, "No reply answers the question"), truncated))
                 .as("a Not met over another gap")
                 .isNull();
     }

@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -17,7 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,11 +31,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Every provider call asks which connection it uses, so each answer is one read. A question about the settings alone
  * reads no credential, so an unreadable token cannot break it.
  */
-class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String GITLAB = "https://gitlab.example.com";
+    private static final String TOKEN = "glpat-stored-token";
 
     @Autowired
-    private SourceConnections sources;
+    private ActiveConnections sources;
+
+    @Autowired
+    private RecordedConnections recorded;
 
     @Autowired
     private StoredCredentials credentials;
@@ -72,8 +78,8 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(used.value().connection().id()).isEqualTo(gitlab.getId());
         assertThat(used.value().connection().fencingToken())
                 .isEqualTo(sources.findActive(workspace.getId()).orElseThrow().fencingToken());
-        assertThat(used.value().token()).isEqualTo(new BearerToken("glpat-stored-token", null));
-        assertThat(used.value().toString()).doesNotContain("glpat-stored-token");
+        assertThat(used.value().token()).isEqualTo(new BearerToken(TOKEN, null));
+        assertThat(used.value().toString()).doesNotContain(TOKEN);
     }
 
     @Test
@@ -110,6 +116,54 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .contains(new SourceAccess(AuthMode.INSTALLATION_APP, "https://github.com", workspace.getId()));
         assertThat(read.value().token()).isNull();
         assertThat(read.cost().statements()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldNeverAnswerWithTheStoredCredential() {
+        Workspace workspace = workspace("source-secret");
+        long id = gitLab(workspace).getId();
+
+        var answers = new ArrayList<Object>();
+        var read = reads.measure(() -> {
+            answers.add(sources.findActive(workspace.getId()).orElseThrow());
+            answers.add(sources.findForRequests(workspace.getId()).orElseThrow());
+            answers.add(recorded.find(workspace.getId(), id).orElseThrow());
+            answers.addAll(recorded.findAll(workspace.getId()));
+            answers.add(recorded.findLastActive(workspace.getId()).orElseThrow());
+            return answers;
+        });
+
+        assertThat(read.value())
+                .hasSize(5)
+                .allSatisfy(answer -> assertThat(answer)
+                        .usingRecursiveAssertion()
+                        .allFieldsSatisfy(value -> !(value instanceof CredentialBundle)
+                                && !(value instanceof String text && text.contains(TOKEN))));
+    }
+
+    @Test
+    void shouldSaySinceWhenTheConnectionIsActive() {
+        Workspace workspace = workspace("source-since");
+        long id = gitLab(workspace).getId();
+        jdbc.update("UPDATE connection SET activated_at = '2026-03-01T00:00:00Z' WHERE id = ?", id);
+
+        assertThat(sources.findActive(workspace.getId()).orElseThrow().since()).isEqualTo("2026-03-01T00:00:00Z");
+    }
+
+    @Test
+    void shouldFindTheWorkspaceOfAnInstallationAlsoAfterTheDisconnect() {
+        Workspace first = workspace("installation-first");
+        Workspace second = workspace("installation-second");
+        long installation = first.getId() + 1_000_000_000L;
+        installation(first, installation, ConnectionState.DISCONNECTED);
+        assertThat(recorded.findInstallationWorkspaceId(installation)).contains(first.getId());
+
+        var active = installation(second, installation, ConnectionState.ACTIVE);
+        assertThat(recorded.findInstallationWorkspaceId(installation)).contains(second.getId());
+
+        jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", active.getId());
+        assertThat(recorded.findInstallationWorkspaceId(installation)).contains(second.getId());
+        assertThat(recorded.findInstallationWorkspaceId(installation + 1)).isEmpty();
     }
 
     @Test
@@ -167,24 +221,25 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long gitlab = gitLab(other).getId();
 
         assertThat(sources.findActive(mine.getId())).isEmpty();
-        assertThat(sources.find(mine.getId(), gitlab)).isEmpty();
+        assertThat(recorded.find(mine.getId(), gitlab)).isEmpty();
         assertThat(credentialOf(mine)).isEmpty();
-        assertThat(sources.find(other.getId(), gitlab)).isEqualTo(sources.findActive(other.getId()));
+        assertThat(sources.findActive(other.getId()).orElseThrow().connectionId())
+                .isEqualTo(gitlab);
+        assertThat(recorded.find(other.getId(), gitlab)).isPresent();
     }
 
     @Test
-    void shouldFindADisconnectedConnectionAndItsHealthOnlyById() {
+    void shouldFindADisconnectedConnectionOnlyInTheRecord() {
         Workspace workspace = workspace("source-ended");
         Connection ended = gitLab(workspace);
         ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
-        ended.reportProblem(ConnectionProblemType.CREDENTIAL_REFUSED, Instant.now());
         connections.saveAndFlush(ended);
 
         assertThat(sources.findActive(workspace.getId())).isEmpty();
         assertThat(credentialOf(workspace)).isEmpty();
-        var found = sources.find(workspace.getId(), ended.getId()).orElseThrow();
+        var found = recorded.find(workspace.getId(), ended.getId()).orElseThrow();
         assertThat(found.state()).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(found.health().credentialRefused()).isTrue();
+        assertThat(recorded.findAll(workspace.getId())).containsExactly(found);
     }
 
     @Test
@@ -198,16 +253,17 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", gitHub);
         jdbc.update("UPDATE connection SET activated_at = now() WHERE id = ?", first.getId());
         jdbc.update("UPDATE connection SET activated_at = now() - interval '1 day' WHERE id = ?", gitHub);
-        assertThat(sources.findLastActive(workspace.getId()).orElseThrow().connectionId())
+        assertThat(recorded.findLastActive(workspace.getId()).orElseThrow().connectionId())
                 .isEqualTo(first.getId());
 
         jdbc.update("UPDATE connection SET activated_at = NULL WHERE id = ?", first.getId());
-        assertThat(sources.findLastActive(workspace.getId()).orElseThrow().connectionId())
+        assertThat(recorded.findLastActive(workspace.getId()).orElseThrow().connectionId())
                 .isEqualTo(gitHub);
 
         jdbc.update("UPDATE connection SET state = 'ACTIVE' WHERE id = ?", first.getId());
-        assertThat(sources.findLastActive(workspace.getId())).isEqualTo(sources.findActive(workspace.getId()));
-        assertThat(sources.findLastActive(workspace("source-never").getId())).isEmpty();
+        assertThat(recorded.findLastActive(workspace.getId()).orElseThrow().connectionId())
+                .isEqualTo(first.getId());
+        assertThat(recorded.findLastActive(workspace("source-never").getId())).isEmpty();
     }
 
     @Test
@@ -221,13 +277,20 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long id = connections.saveAndFlush(outline).getId();
 
         assertThat(sources.findActive(workspace.getId())).isEmpty();
-        assertThat(sources.find(workspace.getId(), id)).isEmpty();
+        assertThat(recorded.find(workspace.getId(), id)).isEmpty();
+    }
+
+    private Connection installation(Workspace workspace, long installationId, ConnectionState state) {
+        var gitHub =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));
+        ConnectionFixtures.reachState(gitHub, state);
+        return connections.saveAndFlush(gitHub);
     }
 
     private Connection gitLab(Workspace workspace) {
         Connection gitlab =
                 new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 7L, null));
-        gitlab.setCredentials(new BearerToken("glpat-stored-token", null), converter);
+        gitlab.setCredentials(new BearerToken(TOKEN, null), converter);
         ConnectionFixtures.reachState(gitlab, ConnectionState.ACTIVE);
         return connections.saveAndFlush(gitlab);
     }

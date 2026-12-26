@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -73,7 +73,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     private IdentityProviderRepository gitProviderRepository;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -140,7 +140,9 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handle(handler, new GitHubInstallationEventDTO("created", reinstalled, List.of()));
 
-        assertThat(installationConnections.findWorkspaceId(reinstalled.id()).flatMap(workspaceRepository::findById))
+        assertThat(recordedConnections
+                        .findInstallationWorkspaceId(reinstalled.id())
+                        .flatMap(workspaceRepository::findById))
                 .hasValueSatisfying(persisted -> {
                     assertThat(persisted.getId()).isEqualTo(workspace.getId());
                     assertThat(persisted.getClosingAt()).isNull();
@@ -186,7 +188,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handle(handler, event);
 
-        assertThat(installationConnections.findWorkspaceId(installationId(event)))
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId(event)))
                 .isEmpty();
     }
 
@@ -318,7 +320,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         assertThatIllegalStateException().isThrownBy(() -> handle(handler, event));
 
-        assertThat(installationConnections.findWorkspaceId(installationId(event)))
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId(event)))
                 .isEmpty();
     }
 
@@ -330,7 +332,7 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handle(handler, event);
 
-        assertThat(installationConnections.findWorkspaceId(installationId(event)))
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId(event)))
                 .isEmpty();
     }
 
@@ -347,7 +349,8 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         handle(handler, event);
 
-        assertThat(installationConnections.findWorkspaceId(installation.id())).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installation.id()))
+                .isEmpty();
         long providerId = Objects.requireNonNull(gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow()
@@ -382,8 +385,8 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     private Workspace persistedWorkspace(GitHubInstallationEventDTO event) {
-        return installationConnections
-                .findWorkspaceId(installationId(event))
+        return recordedConnections
+                .findInstallationWorkspaceId(installationId(event))
                 .flatMap(workspaceRepository::findById)
                 .orElseThrow();
     }

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabManualRepositoryMonitor;
@@ -29,7 +29,7 @@ public class ManualRepositoryMonitorService {
     private final ManualMonitorGrants grants;
     private final GitLabManualRepositoryMonitor gitLab;
     private final WorkspaceRepositoryMonitors monitors;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final TransactionTemplate transactionTemplate;
     private final WorkspaceScopeFilter scopeFilter;
 
@@ -37,7 +37,7 @@ public class ManualRepositoryMonitorService {
         String slug = workspace.getWorkspaceSlug();
 
         Long workspaceId = workspace.getId();
-        SourceConnection source =
+        ActiveConnection source =
                 sources.findActive(workspaceId).orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
         if (source.kind() == IntegrationKind.GITLAB) {
             return gitLab.add(workspace, nameWithOwner);
@@ -60,7 +60,7 @@ public class ManualRepositoryMonitorService {
             // Disconnect and credential changes take this same lock; decide from the configuration they committed.
             var current =
                     grants.lockAnsweringConnection(workspaceId, IntegrationKind.GITHUB, source.connectionId(), slug);
-            SourceConnection currentSource = sources.findActive(workspaceId, IntegrationKind.GITHUB)
+            ActiveConnection currentSource = sources.findActive(workspaceId, IntegrationKind.GITHUB)
                     .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
             requireToken(currentSource, slug);
             if (scopeFilter.refusesNew(nameWithOwner, null)
@@ -85,7 +85,7 @@ public class ManualRepositoryMonitorService {
     }
 
     /** Only a workspace on a personal access token adds repositories itself. */
-    private static void requireToken(SourceConnection source, String slug) {
+    private static void requireToken(ActiveConnection source, String slug) {
         if (source.authMode() != AuthMode.ACCESS_TOKEN) throw new RepositoryManagementNotAllowedException(slug);
     }
 }

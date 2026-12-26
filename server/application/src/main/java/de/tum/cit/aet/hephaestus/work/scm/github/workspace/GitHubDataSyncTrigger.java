@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
 import java.time.Duration;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -52,7 +52,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
 
     private final ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider;
     private final ObjectProvider<SyncTargetProvider> syncTargetProvider;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final ObjectProvider<SyncJobService> syncJobServiceProvider;
     private final ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider;
     private final AsyncTaskExecutor monitoringExecutor;
@@ -62,7 +62,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     public GitHubDataSyncTrigger(
             ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider,
             ObjectProvider<SyncTargetProvider> syncTargetProvider,
-            SourceConnections sources,
+            ActiveConnections sources,
             ObjectProvider<SyncJobService> syncJobServiceProvider,
             ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
@@ -79,7 +79,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     GitHubDataSyncTrigger(
             ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider,
             ObjectProvider<SyncTargetProvider> syncTargetProvider,
-            SourceConnections sources,
+            ActiveConnections sources,
             ObjectProvider<SyncJobService> syncJobServiceProvider,
             ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider,
             AsyncTaskExecutor monitoringExecutor,
@@ -107,7 +107,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     @Override
     public void syncAllRepositories(long workspaceId) {
         // A live row still needs a tracked job even if its settings cannot identify an installation.
-        Optional<Long> connectionId = sources.findActive(workspaceId, kind()).map(SourceConnection::connectionId);
+        Optional<Long> connectionId = sources.findActive(workspaceId, kind()).map(ActiveConnection::connectionId);
         if (connectionId.isEmpty()) {
             dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId);
             return;
@@ -125,7 +125,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
      */
     public void syncNewConnection(long workspaceId) {
         sources.findActive(workspaceId, kind())
-                .filter(source -> source.installationId() != null)
+                .filter(source -> InstallationFacts.installationOf(source).isPresent())
                 .ifPresentOrElse(
                         source -> syncInstallation(workspaceId, source, SyncJobType.INITIAL, true),
                         () -> syncAllRepositories(workspaceId));
@@ -139,7 +139,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     @Override
     public void syncOnStartup(long workspaceId, boolean fullSync) {
         sources.findActive(workspaceId, kind())
-                .filter(source -> source.installationId() != null)
+                .filter(source -> InstallationFacts.installationOf(source).isPresent())
                 .ifPresentOrElse(
                         source -> syncInstallation(workspaceId, source, SyncJobType.RECONCILIATION, fullSync),
                         () -> WorkspaceDataSyncTrigger.super.syncOnStartup(workspaceId, fullSync));
@@ -150,8 +150,8 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
      * the installation no longer covers. The monitor transaction commits before the sync starts, so the sync and the
      * scope consumer see the reconciled monitors.
      */
-    private void syncInstallation(long workspaceId, SourceConnection source, SyncJobType type, boolean fullSync) {
-        long installationId = Objects.requireNonNull(source.installationId());
+    private void syncInstallation(long workspaceId, ActiveConnection source, SyncJobType type, boolean fullSync) {
+        long installationId = InstallationFacts.installationOf(source).orElseThrow();
         runLifecycleJob(workspaceId, source.connectionId(), type, handle -> {
             if (!repositoryMonitorServiceProvider
                     .getObject()

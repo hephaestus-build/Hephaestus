@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
@@ -44,6 +45,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
     private final ReviewAssignmentStore membership;
     private final FeedbackRepair repairs;
     private final AgentCapacityProperties capacity;
+    private final AgentRuns runs;
     private final ReviewCompositionResume resume;
 
     public ReviewCompositionContinuation(
@@ -54,6 +56,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
             ReviewAssignmentStore membership,
             FeedbackRepair repairs,
             AgentCapacityProperties capacity,
+            AgentRuns runs,
             ReviewCompositionResume resume) {
         this.bases = bases;
         this.files = files;
@@ -62,6 +65,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
         this.membership = membership;
         this.repairs = repairs;
         this.capacity = capacity;
+        this.runs = runs;
         this.resume = resume;
     }
 
@@ -259,7 +263,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
             return;
         }
         // A stopped repair is not pending; reading it again here would see the row from before the stop's update.
-        if (job.spentAttempts() > capacity.reviewRetries())
+        if (runs.requireFacts(job.run()).spentAttempts() > capacity.reviewRetries())
             repairs.stop(job.getWorkspaceId(), job.getReviewId(), "RETRIES_EXHAUSTED");
         else if (repairs.pending(job.getWorkspaceId(), job.getReviewId())) {
             resume.resumeComposition(job.getWorkspaceId(), job.getReviewId());

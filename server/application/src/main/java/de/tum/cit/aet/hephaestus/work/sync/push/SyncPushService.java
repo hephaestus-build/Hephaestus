@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.sync.push;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
@@ -53,7 +53,7 @@ public class SyncPushService {
     private final ObjectMapper mapper;
     private final DataSourceProperties dataSource;
     private final SyncJobRepository syncJobs;
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final String listenerName = APPLICATION_NAME + "-" + UUID.randomUUID();
     private final Counter publishSuccess;
     private final Counter publishFailure;
@@ -68,7 +68,7 @@ public class SyncPushService {
             ObjectMapper mapper,
             DataSourceProperties dataSource,
             SyncJobRepository syncJobs,
-            SourceConnections connections,
+            ActiveConnections connections,
             MeterRegistry meters) {
         this.hub = hub;
         this.mapper = mapper;

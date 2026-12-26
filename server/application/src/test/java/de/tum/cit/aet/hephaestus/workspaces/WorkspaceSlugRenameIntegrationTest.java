@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -35,7 +35,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
 
     @Autowired
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     @Autowired
     private OrganizationService organizationService;
@@ -205,7 +205,7 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(created.getWorkspaceSlug()).isNotEqualTo("install-alpha");
         assertThat(created.getWorkspaceSlug()).startsWith("install-alpha".substring(0, 3));
         // provider mode lives on the Connection registry now, not on Workspace.
-        assertThat(sources.findActive(created.getId()).map(SourceConnection::installationId))
+        assertThat(sources.findActive(created.getId()).flatMap(InstallationFacts::installationOf))
                 .as("GitHub App Connection should be active after the installation")
                 .isPresent();
     }

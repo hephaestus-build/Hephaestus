@@ -949,9 +949,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     private void producedByJob(Result result) {
         var job = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,"
+                "INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,"
                         + "config_snapshot,submitted_at,completed_at)"
-                        + " VALUES(?,?,?,'COMPLETED',?,'NONE',?,'{}'::jsonb,'{}'::jsonb,now(),now())",
+                        + " VALUES(?,?,?,'COMPLETED',?,1,'NONE',?,'{}'::jsonb,'{}'::jsonb,now(),now())",
                 job,
                 result.getReviewId(),
                 result.getWorkspaceId(),

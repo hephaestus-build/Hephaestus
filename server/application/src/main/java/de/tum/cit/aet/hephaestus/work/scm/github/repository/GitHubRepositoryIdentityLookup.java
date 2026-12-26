@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
@@ -29,7 +29,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup 
     static final String CLIENT_ORIGIN = "https://github.com";
 
     private final GitHubGraphQlClientProvider clients;
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final GitHubSyncProperties syncProperties;
 
     @Override

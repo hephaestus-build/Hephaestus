@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
@@ -104,9 +103,7 @@ public class ResultAdmissionService {
         // Read with no lock; the locked start repeats these checks.
         var claimed = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
                 .orElseThrow(StaleAttemptException::new);
-        if (claimed.getStatus() != ReviewJobStatus.RUNNING
-                || claimed.getAttempt() != identity.attempt()
-                || !identity.runId().equals(claimed.getRunId())) throw new StaleAttemptException();
+        if (!claimed.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
         if (isAdmitted(claimed)) throw new AdmissionConflictException();
         try {
             assignments.syncSources(claimed, request.practiceSlug());
@@ -386,10 +383,7 @@ public class ResultAdmissionService {
         writeGuard.lock(identity.workspaceId(), retained.reviewId());
         var job = jobs.findByIdAndWorkspaceIdForUpdate(identity.jobId(), identity.workspaceId())
                 .orElseThrow(StaleAttemptException::new);
-        if (job.getStatus() != ReviewJobStatus.RUNNING
-                || job.getAttempt() != identity.attempt()
-                || !identity.runId().equals(job.getRunId())
-                || identity.attempt() < 0) throw new StaleAttemptException();
+        if (!job.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
         // The job row first, then its run, as every writer of both takes them; the lease holds until this commits.
         try {
             runs.requireCurrent(new AgentRunFence(
@@ -401,7 +395,7 @@ public class ResultAdmissionService {
     }
 
     static void requireIdentity(ReviewJob job, UUID reviewId, UUID jobId, int attempt) {
-        if (!job.getReviewId().equals(reviewId) || !job.getId().equals(jobId) || job.getAttempt() != attempt)
+        if (!job.getReviewId().equals(reviewId) || !job.getId().equals(jobId) || !job.isHeldBy(attempt))
             throw new StaleAttemptException();
     }
 
@@ -420,6 +414,10 @@ public class ResultAdmissionService {
         return Objects.requireNonNull(job.getAdmissionAttempt());
     }
 
+    /**
+     * Whether the claim that took the admitted job came after the one that admitted it. Ask it of a claimed job: a job
+     * that waits keeps the number of its last claim, which can be the one that admitted it.
+     */
     public static boolean isContinuation(ReviewJob job) {
         return isAdmitted(job) && citationAttempt(job) != job.getAttempt();
     }

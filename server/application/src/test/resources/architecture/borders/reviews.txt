@@ -42,3 +42,39 @@ Mentor team_message database-reads x3
 Mentor team_message database-writes x3
 Mentor team_message_source database-reads x3
 Mentor team_message_source database-writes x3
+Practices AppliesWhen x2
+Practices AppliesWhenClause x2
+Practices CanonicalDigest x5
+Practices EvidenceSources x2
+Practices FeedbackDestination x2
+Practices FeedbackMode x10
+Practices FeedbackModeQuery x6
+Practices FeedbackPlaces x2
+Practices GroupRefDTO x5
+Practices PracticeDefinition x24
+Practices PracticeDeletion x1
+Practices PracticeDrafts x1
+Practices PracticeGuidance x2
+Practices PracticeItemOptions x10
+Practices PracticeLevel x18
+Practices PracticeQuestion x3
+Practices PracticeReadSource x6
+Practices PracticeReads x6
+Practices PracticeReviewDigest x5
+Practices PracticeReviewKeys x5
+Practices PracticeState x3
+Practices PracticeTrialState x1
+Practices PracticeTrials x2
+Practices ReadNeed x3
+Practices ReviewLimit x1
+Practices ReviewOn x7
+Practices ReviewPracticeAssignments x4
+Practices ReviewPracticeGroups x1
+Practices ReviewPracticeQueries x38
+Practices ReviewedBy x6
+Practices ReviewedByKind x5
+Practices ScanDefinition x3
+Practices UncapturableReads x2
+Practices UnofferedItemCapabilities x2
+Practices practice reads x1
+Practices practice_version database-reads x2
