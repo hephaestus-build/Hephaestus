@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -55,7 +56,7 @@ class CleanupService {
     private final TransactionTemplate transactions;
     private final ProductFeedbackMeters meters;
     private final ApplicationEventPublisher events;
-    private final ProductFeedbackAudit audit;
+    private final AuditLog audit;
     private final Clock clock;
 
     CleanupService(
@@ -67,7 +68,7 @@ class CleanupService {
             TransactionTemplate transactions,
             ProductFeedbackMeters meters,
             ApplicationEventPublisher events,
-            ProductFeedbackAudit audit,
+            AuditLog audit,
             Clock clock) {
         this.cleanups = cleanups;
         this.records = records;
@@ -543,8 +544,8 @@ class CleanupService {
         return cleanups.findByIdAndManualSinceNotNull(id)
                 .map(row -> {
                     cleanups.delete(row);
-                    if (!audit.recordCleanupConfirmed(
-                            accountId, id, String.valueOf(row.getManualStep()), row.getRepository()))
+                    if (!audit.adminAction(new AdminAction.CleanupConfirmed(
+                            accountId, id, String.valueOf(row.getManualStep()), row.getRepository())))
                         throw new IllegalStateException("The confirmation could not be audited");
                     return true;
                 })

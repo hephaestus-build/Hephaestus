@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecretOwner;
@@ -34,7 +34,7 @@ public class WorkspaceLlmConnectionService implements SystemSecretOwner {
     private final EgressPolicy egressPolicy;
     private final InstanceLlmSettingsService instanceLlmSettingsService;
     private final LlmModelLimitDiscovery limitDiscovery;
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
     private final SystemSecrets secrets;
     private final TransactionTemplate transactions;
 

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -41,7 +41,7 @@ public class PracticeReviewSettingsService {
     private final WorkspaceQueries workspaceRepository;
     private final WorkspaceCommands workspaceCommands;
     private final PracticeReviewProperties reviewProperties;
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
     private final PracticeReviewCoverageService coverageService;
     private final PracticeReviewVolumeQuery volumeQuery;
 

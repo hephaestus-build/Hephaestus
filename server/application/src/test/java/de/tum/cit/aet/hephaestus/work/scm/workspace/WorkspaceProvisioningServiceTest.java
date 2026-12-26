@@ -14,7 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -592,6 +592,6 @@ class WorkspaceProvisioningServiceTest {
                 workspaceRepository,
                 workspaceMembershipService,
                 mock(MembershipByLink.class),
-                mock(ConfigAuditPort.class));
+                mock(AuditLog.class));
     }
 }
