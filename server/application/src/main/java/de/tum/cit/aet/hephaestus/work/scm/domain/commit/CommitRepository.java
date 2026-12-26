@@ -69,8 +69,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
                 SELECT 1 FROM "user" u
                 WHERE lower(btrim(u.email)) = lower(btrim(git_commit.author_email))
                   AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
-                  AND ((u.id = git_commit.author_id
-                        AND lower(git_commit.author_email) = lower(git_commit.author_email))
+                  AND (u.id = git_commit.author_id
                     OR (u.id = git_commit.committer_id
                         AND lower(git_commit.committer_email) = lower(git_commit.author_email))
                     OR EXISTS (
@@ -83,8 +82,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
                   AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
                   AND ((u.id = git_commit.author_id
                         AND lower(git_commit.author_email) = lower(git_commit.committer_email))
-                    OR (u.id = git_commit.committer_id
-                        AND lower(git_commit.committer_email) = lower(git_commit.committer_email))
+                    OR u.id = git_commit.committer_id
                     OR EXISTS (
                       SELECT 1 FROM commit_contributor cc
                       WHERE cc.commit_id = git_commit.id AND cc.user_id = u.id

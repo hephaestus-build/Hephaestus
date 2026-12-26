@@ -324,6 +324,22 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(emailsOf(unlinked)).doesNotContain(ERASED);
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepBothPlacesOfAnEmailWhenOneOfThemLinksItsOtherOwner(Place linked) {
+        jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", ERASED, other);
+        long commit = commit(repository, "a", Place.AUTHOR);
+        jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", ERASED, commit);
+        link(commit, linked, other);
+
+        erasure.markActors(commit, true, false, true);
+
+        assertThat(marksOf(commit)).isEqualTo("false false false");
+        assertThat(textOf(commit)).isEqualTo("Headline Body");
+    }
+
     /** A sync can link the other person while the erasure waits for the commit. */
     @Test
     void shouldLeaveACommitThatAnotherTransactionLinkedWhileTheErasureWaited() throws Exception {
