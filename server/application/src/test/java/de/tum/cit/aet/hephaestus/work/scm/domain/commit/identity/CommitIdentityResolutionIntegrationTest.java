@@ -1602,12 +1602,15 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(EMAIL);
     }
 
-    @Test
-    void shouldAskAboutANewCommitWhenAnEarlierOneKeepsTheEmailForAnotherPerson() throws Exception {
+    /** The transaction of a commit with a lower id can end after the question about a higher one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskAboutAnotherCommitWhenOneKeepsTheEmailForAnotherPerson(boolean lowerId) throws Exception {
         asksAboutNewAuthors = true;
         Repository repository = repository();
         User other = user("other");
         jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
+        long lower = commit(repository, other, other, "other@example.com");
         long kept = commit(repository, null, null, EMAIL);
         contributor(kept, other, EMAIL);
         var asked = new AtomicInteger();
@@ -1616,7 +1619,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             return new Answer.Erased();
         };
         run(50);
-        long later = commit(repository, null, null, EMAIL);
+        long later = lowerId ? lower : commit(repository, null, null, EMAIL);
+        jdbc.update(
+                "UPDATE git_commit SET author_id = NULL, committer_id = NULL, author_email = ? WHERE id = ?",
+                EMAIL,
+                later);
 
         run(50);
         run(50);
