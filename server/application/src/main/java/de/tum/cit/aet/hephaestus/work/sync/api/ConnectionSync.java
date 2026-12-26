@@ -14,6 +14,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Propagation;
 
 /** A first read discovers the repositories. A later one reads what the connection missed during a gap. */
@@ -41,6 +42,7 @@ public class ConnectionSync {
         } catch (SyncJobConflictException
                 | TaskRejectedException
                 | DataAccessException
+                | TransactionException
                 | MaintenanceInProgressException later) {
             throw later;
         } catch (EntityNotFoundException | SyncStateConflictException ended) {

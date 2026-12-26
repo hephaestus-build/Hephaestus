@@ -34,6 +34,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -233,8 +234,9 @@ public class SyncJobService implements SmartLifecycle {
             MarkRunningResult start;
             try {
                 start = markRunning(jobId);
-            } catch (DataAccessException e) {
-                // The claim could not be written, as while a migration holds the table: nothing was attempted.
+            } catch (DataAccessException | TransactionException e) {
+                // The claim could not be written, as while a migration holds the table or no database connection is
+                // free: nothing was attempted.
                 log.warn("Sync job {} could not start: {}", jobId, e.getClass().getName());
                 settle(jobId, SyncJobStatus.CANCELLED, DATABASE_BUSY, handle);
                 return false;
@@ -383,7 +385,7 @@ public class SyncJobService implements SmartLifecycle {
             try {
                 completeJob(jobId, outcome.status(), outcome.summary(), outcome.handle());
                 unsettled.remove(jobId);
-            } catch (DataAccessException e) {
+            } catch (DataAccessException | TransactionException e) {
                 log.warn(
                         "Sync job {} outcome still not recorded: {}",
                         jobId,
@@ -561,7 +563,7 @@ public class SyncJobService implements SmartLifecycle {
     private void settle(long jobId, SyncJobStatus status, @Nullable String summary, SyncJobHandle handle) {
         try {
             completeJob(jobId, status, summary, handle);
-        } catch (DataAccessException e) {
+        } catch (DataAccessException | TransactionException e) {
             unsettled.put(jobId, new Unsettled(status, summary, handle));
             log.warn(
                     "Sync job {} outcome not recorded, retried at the next heartbeat: {}",

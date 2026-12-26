@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -455,6 +456,20 @@ class SyncJobServiceTest extends BaseUnitTest {
                     handle.reportCancelled();
                 }))
                 .isFalse();
+    }
+
+    @Test
+    void shouldLeaveTheRequestOpenWhenNoTransactionCanStart() {
+        var started = beginTestJob();
+        doThrow(new CannotCreateTransactionException("pool is full"))
+                .when(transactionTemplate)
+                .execute(any());
+        var ran = new AtomicBoolean();
+
+        assertThat(service.executeBody(started, handle -> ran.set(true))).isFalse();
+
+        assertThat(ran).isFalse();
+        assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
     }
 
     @Test

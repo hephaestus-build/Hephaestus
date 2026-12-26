@@ -73,7 +73,8 @@ Some interfaces need more than their name:
     It checks the problem again before it sends an email.
 
 The transaction that announces a fact also stores the requests for the sync and for each email in `event_publication`.
-A request for a sync stays open until its sync ran.
+If the server could not run the sync, or a stop interrupted it, the request stays open for the next delivery.
+It closes without a sync if the workspace is paused or the connection ended. After ten attempts, nothing retries it.
 A retry reads the current connection. A later connect has a different lifecycle generation.
 Activation checks, credential replacement and provider cleanup stay inside Connections.
 See [how the server retries](./ingest-durability.mdx).

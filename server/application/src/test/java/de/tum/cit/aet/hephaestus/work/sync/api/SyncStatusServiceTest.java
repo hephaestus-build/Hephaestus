@@ -56,6 +56,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 /**
  * Unit coverage for {@link SyncStatusService}: connection-health derivation across every
@@ -567,6 +568,15 @@ class SyncStatusServiceTest extends BaseUnitTest {
         when(syncJobService.executeBody(any(), any())).thenReturn(false);
         var sync = listener();
         assertThatThrownBy(() -> sync.on(event)).isInstanceOf(TaskRejectedException.class);
+    }
+
+    @Test
+    void shouldLeaveTheRequestOpenWhenNoTransactionCanStart() {
+        var event = new ConnectionAccessRestoredEvent(
+                CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 1, true, Instant.now());
+        when(syncJobService.beginJob(any(), eq(event))).thenThrow(new CannotCreateTransactionException("pool is full"));
+        var sync = listener();
+        assertThatThrownBy(() -> sync.on(event)).isInstanceOf(CannotCreateTransactionException.class);
     }
 
     @Test
