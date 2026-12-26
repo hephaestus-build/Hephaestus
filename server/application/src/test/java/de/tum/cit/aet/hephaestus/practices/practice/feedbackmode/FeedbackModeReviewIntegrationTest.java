@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -15,7 +16,6 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
