@@ -804,14 +804,48 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepThePeopleOfTheJobReceiptWhenAnEarlierTextHasAnIncompleteRecord() {
+        var earlier = feedback();
+        var later = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        var laterJob = data.job(later);
+        record(later, laterJob, "{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + laterJob + "\"]}");
+        receipt(laterJob, "COMPLETE", SUBJECT);
+        var read = new PrivateSources(Set.of(), Set.of(earlier), true);
+
+        // With no result reads, only the earlier text can make this call's record incomplete.
+        var copied = Objects.requireNonNull(transactions.execute(status -> copies.privateCall(
+                later.getWorkspaceId(),
+                later.getReviewId(),
+                Objects.requireNonNull(later.getDeveloperId()),
+                read,
+                Set.of())));
+
+        assertThat(copied.complete()).isFalse();
+        assertThat(copied.people()).containsExactly(identity());
+    }
+
+    @Test
     void shouldRefuseAnEarlierTextOfAnotherDeveloperInTheSameWorkspace() {
         var other = anotherDevelopersResult();
-        var earlier = feedback(other);
+        var read = new PrivateSources(Set.of(), Set.of(feedback(other)), true);
+        assertEarlierTextUnavailable(read, other.getId());
+    }
+
+    @Test
+    void shouldRefuseAnEarlierTextThatWasDeletedAfterTheRead() {
+        var earlier = feedback();
         var read = new PrivateSources(Set.of(), Set.of(earlier), true);
+        assertThat(jdbc.update("DELETE FROM feedback WHERE workspace_id=? AND id=?", result.getWorkspaceId(), earlier))
+                .isOne();
+
+        assertEarlierTextUnavailable(read, result.getId());
+    }
+
+    private void assertEarlierTextUnavailable(PrivateSources read, UUID cited) {
         long developer = Objects.requireNonNull(result.getDeveloperId());
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> copies.privateCall(
-                        result.getWorkspaceId(), result.getReviewId(), developer, read, Set.of(other.getId()))))
+                        result.getWorkspaceId(), result.getReviewId(), developer, read, Set.of(cited))))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refusal -> {
                     assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(refusal.getReason()).isEqualTo("An earlier feedback text is no longer available.");

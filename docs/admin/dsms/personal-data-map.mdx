@@ -520,8 +520,11 @@ after every step that erases data that a turn can read. It also removes the turn
 sandboxes of those workspaces.
 
 `text_source` stores source IDs without the words of the sources.
-For feedback, it records the citations and what Hephaestus read to write private feedback on the practice page or in a conversation.
-The `feedback_basis` store exports the citations. When Hephaestus deletes feedback, it also deletes the rows for its citations and private reads.
+When Hephaestus stores feedback, it records the cited results and problems, even for withheld feedback.
+For private feedback on the practice page or in a conversation, it can also store the other sources that the writer read.
+It does so only if the writer recorded the sources and Hephaestus did not withhold the feedback at that step.
+The `feedback_basis` store exports the citations.
+When Hephaestus deletes feedback, it also deletes the citations and any private reads that it recorded for that feedback.
 
 For a conversation turn, `text_source` records what the turn could read.
 It names the repositories, Slack threads, results and feedback.
