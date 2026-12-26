@@ -1009,8 +1009,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                         List.of(),
                         Set.of(),
                         guidance,
-                        new TeamSealReply.MemberNames(Set.of(), Set.of()),
-                        Map.of()));
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         return built.read(new ContextPacket.Ready(
                 "{}",
                 built.items().stream()
