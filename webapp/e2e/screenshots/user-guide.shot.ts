@@ -65,7 +65,9 @@ const shots: Shot[] = [
 		name: "drafts",
 		route: `/w/${WORKSPACE}/admin/practices`,
 		role: "ADMIN",
-		prepare: (page) => page.getByRole("button", { name: "Review drafts" }).click(),
+		prepare: async (page) => {
+			await page.getByRole("button", { name: "Review drafts" }).click();
+		},
 		ready: (page) => page.getByRole("button", { name: "Review version 1" }),
 	},
 	{

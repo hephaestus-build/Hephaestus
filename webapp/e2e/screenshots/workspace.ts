@@ -555,22 +555,26 @@ const catalog = {
 };
 
 const setupPractices = feedbackModes.practices.map((practice) => {
-	const entry = catalog.practices.find(
+	const catalogEntry = catalog.practices.find(
 		(item) => item.definition.name === practice.currentVersion.name,
 	);
-	if (!entry) throw new Error(`Missing catalog entry for ${practice.slug}`);
+	if (!catalogEntry) {
+		throw new Error(`Missing catalog entry for ${practice.slug}`);
+	}
 	return {
 		...practice,
 		catalogOrigin: catalogOrigin(
-			entry.slug,
-			entry.slug === "describe-what-and-why" ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
+			catalogEntry.slug,
+			catalogEntry.slug === "describe-what-and-why" ? "UPDATE_WAITING" : "FROM_HEPHAESTUS",
 		),
 	};
 });
 const description = setupPractices.find(
 	(practice) => practice.catalogOrigin.state === "UPDATE_WAITING",
 );
-if (!description) throw new Error("Missing practice with a catalog update");
+if (!description || description.currentVersion.name === null) {
+	throw new Error("Missing practice with a catalog update");
+}
 const base = catalogPracticeDefinition({
 	name: description.currentVersion.name,
 	criteria: "Explain why the change is needed.",
