@@ -605,6 +605,9 @@ message order and conversation times. A delivery workspace mismatch stops previe
 Activity reconciliation acquires one ordered set of native-identity transaction locks before filling
 unresolved commit actors. It updates only admitted authors. An erased author cannot reappear in the activity ledger. This does not prevent reconciliation of other authors in the same batch.
 
+Hephaestus records an activity row only for a kind of work that the Activity pages show.
+Rows of other kinds, which an earlier release recorded, stay in the export and in the erasure.
+
 An activity row with no resolved actor is still included when its stable work reference identifies
 the person's authored commit, issue, pull request or comment. Another person's resolved actor is
 not replaced or removed by that source-based selection. An erasure also keeps an activity row that the
@@ -937,6 +940,8 @@ A new commit can bring the same email, and holds it until the provider's next an
 [Person data requests](/admin/person-data-requests) lists the limits.
 
 Each provider answer also corrects the actor of existing commit Activity events, including an explicit clear.
+Only an earlier release recorded these events.
+
 The commit links, queue result, and Activity correction commit in one transaction. A failed Activity correction rolls them back together.
 Person export and erasure follow the corrected Activity actor.
 If ingestion links a cleared commit again from a stored email, its Activity follows that link. The queue does not reopen.

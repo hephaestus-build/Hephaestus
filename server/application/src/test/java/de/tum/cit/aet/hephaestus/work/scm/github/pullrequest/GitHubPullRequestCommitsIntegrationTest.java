@@ -593,10 +593,9 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         assertThat(storedCommits()).isZero();
     }
 
-    /** The list stored the commit without this act, so the first capture of the commit records it. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRecordTheActOfAListedCommitOnceWhenItIsCaptured(boolean mergeFirst) {
+    void shouldKeepOneCommitAndRecordNoActivityWhenAListedCommitIsCaptured(boolean mergeFirst) {
         lists(pullRequest(1, Issue.State.OPEN, NOW), commit("a"));
         PullRequest merged = pullRequest(2, Issue.State.OPEN, LONG_AGO);
         service.readCommits(workspaceId, repository, null);
@@ -606,11 +605,13 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
         Runnable clone = () -> capture(commit("a"));
 
         (mergeFirst ? merge : clone).run();
-        assertThat(commitActs()).isOne();
+        assertThat(storedCommits()).isOne();
+        assertThat(commitActs()).isZero();
         (mergeFirst ? clone : merge).run();
         merge.run();
 
-        assertThat(commitActs()).isOne();
+        assertThat(storedCommits()).isOne();
+        assertThat(commitActs()).isZero();
     }
 
     /** Git and GitHub keep an erased person, so the list and the enrichment both bring them again. */

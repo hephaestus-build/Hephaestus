@@ -445,7 +445,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateComm
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateCommitterIdFromStoredEmail(java.lang.String, java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.deleteFileChanges(java.lang.Long, java.lang.String)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.findMergeRequestsWithUnlinkedAuthors(java.lang.Long, java.time.Instant, java.time.Instant)
-de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.hasActivity(long, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.linkCommitToPullRequests(java.lang.Long, java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.linkPullRequestToCommits(java.lang.Long, long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.markErased(long, boolean, boolean, boolean)
