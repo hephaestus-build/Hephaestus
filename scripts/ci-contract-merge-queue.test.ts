@@ -400,6 +400,7 @@ void describe("ci-contract: merge-queue", () => {
 		assert.equal(evaluateTierOutput(recorded, "merge_group", {}), "false");
 		assert.deepEqual(guarded.toSorted(), [
 			"extension-e2e",
+			"postgres-drill",
 			"server-database",
 			...Array.from({ length: committedShards() }, (_, index) => `server-integration-${index + 1}`),
 			"webapp-e2e",
@@ -546,7 +547,12 @@ void describe("ci-contract: merge-queue", () => {
 			);
 		}
 		for (const [file, input, queue, fast] of [
-			[".github/workflows/ci-build.yml", "queue_tier", ["server-database"], ["server-api"]],
+			[
+				".github/workflows/ci-build.yml",
+				"queue_tier",
+				["server-database", "postgres-drill"],
+				["server-api"],
+			],
 			[".github/workflows/ci-browser-tests.yml", "queue_tier", ["webapp-e2e", "extension-e2e"], []],
 			[
 				".github/workflows/ci-tests.yml",
@@ -557,11 +563,13 @@ void describe("ci-contract: merge-queue", () => {
 		] as const) {
 			const workflow = parseDocument(await readFile(file, "utf8"));
 			assert.equal(workflow.getIn(["on", "workflow_call", "inputs", input, "required"]), true);
-			// The job of the database tests and the drills also follows the migrations, the server pull
-			// requests that select the database tests, and the files that the drills read.
+			// The database tests also run on every server pull request; the drills follow the migrations
+			// and the files that the drills read.
 			const conditions: Record<string, RegExp> = {
 				"server-database":
-					/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.database_tier == 'true' \|\| inputs\.drill_inputs_changed == 'true'\)$/u,
+					/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.database_tier == 'true'\)$/u,
+				"postgres-drill":
+					/&& \(inputs\.queue_tier == 'true' \|\| inputs\.migrations_changed == 'true' \|\| inputs\.drill_inputs_changed == 'true'\)$/u,
 			};
 			for (const name of queue) {
 				assert.match(

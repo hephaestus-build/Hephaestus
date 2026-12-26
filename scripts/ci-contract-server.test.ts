@@ -8,7 +8,6 @@ import { isMap, isSeq, visit } from "yaml";
 import { pathFilters } from "./check-affected.ts";
 import {
 	type Completion,
-	databaseChecksRun,
 	escapeRegExp,
 	evaluateTierOutput,
 	expandExpressions,
@@ -28,7 +27,6 @@ import {
 	stepInputs,
 	workflowSources,
 } from "./ci-contract-support.ts";
-import { DATABASE_TESTS_STEP } from "./detect-rename-only.ts";
 import { isSet } from "./lib/env.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
@@ -388,21 +386,21 @@ void describe("ci-contract: server", () => {
 				},
 			);
 			const readsDrillInputs = event === "pull_request" && selected["postgres-drill"] === "true";
-			for (const checks of ["RUN_DATABASE_TESTS", "RUN_DRILLS"] as const) {
+			for (const name of ["server-database", "postgres-drill"]) {
 				assert.equal(
-					databaseChecksRun(build, checks, event, {
+					jobRuns(build, name, event, {}, false, {
 						contracts_changed: contracts,
 						queue_tier: output("queue-tier"),
 						migrations_changed: output("migrations-changed"),
 						database_tier: databaseTier,
 						drill_inputs_changed: drillInputs,
 					}),
-					// The contract checks gate both sets; within them, a server change selects the database tests.
+					// The contract checks gate both jobs; within them, a server change selects the database tests.
 					contracts === "true" &&
-						(checks === "RUN_DATABASE_TESTS"
+						(name === "server-database"
 							? database || (server && shards)
 							: database || readsDrillInputs),
-					`${checks}: ${label}`,
+					`${name}: ${label}`,
 				);
 			}
 			// The drills run only inside the Build caller, which needs the server package.
@@ -577,11 +575,11 @@ void describe("ci-contract: server", () => {
 				]),
 			);
 			// A draft leaves the database tests and the drills to its ready run: ci-cd.mdx § Draft tier.
-			for (const checks of ["RUN_DATABASE_TESTS", "RUN_DRILLS"] as const) {
+			for (const name of ["server-database", "postgres-drill"]) {
 				assert.equal(
-					built && databaseChecksRun(build, checks, "pull_request", inputs),
+					built && jobRuns(build, name, "pull_request", {}, false, inputs),
 					built && !draft,
-					`${checks}: ${JSON.stringify(run)}`,
+					`${name}: ${JSON.stringify(run)}`,
 				);
 			}
 			assert.equal(outputs.publishable, String(!fork));
@@ -971,7 +969,7 @@ void describe("ci-contract: server", () => {
 			config,
 			/"gate:server-test-analysis": run\(`\$\{gradlew\} :application:compileTestJava --quiet`, \{\s*dependsOn: \["gate:server"\],/u,
 		);
-		for (const name of ["server-api", "server-database"]) {
+		for (const name of ["server-api", "server-database", "postgres-drill"]) {
 			const consumer = job(build, name);
 			assert.doesNotMatch(consumer, /needs:/u);
 			assert.match(consumer, /uses: \.\/\.github\/actions\/restore-server-build/u);
@@ -1004,7 +1002,7 @@ void describe("ci-contract: server", () => {
 		assert.match(job(build, "server-api"), /HEPHAESTUS_APPLICATION_JAR/u);
 		// The drills migrate from the JAR this job restored, never from the checkout's resources.
 		const drill = parseDocument(build);
-		const drillSteps = drill.getIn(["jobs", "server-database", "steps"]);
+		const drillSteps = drill.getIn(["jobs", "postgres-drill", "steps"]);
 		assert.ok(isSeq(drillSteps));
 		const restored = drillSteps.items.find(
 			(candidate) =>
@@ -1016,30 +1014,11 @@ void describe("ci-contract: server", () => {
 		assert.equal(restored.get("id"), "server");
 		for (const drillName of ["backup-restore", "pitr"]) {
 			assert.equal(
-				namedStep(
-					drill,
-					["jobs", "server-database"],
-					`Run the PostgreSQL ${drillName} drill`,
-				).getIn(["env", "HEPHAESTUS_APPLICATION_JAR"]),
+				namedStep(drill, ["jobs", "postgres-drill"], `Run the PostgreSQL ${drillName} drill`).getIn(
+					["env", "HEPHAESTUS_APPLICATION_JAR"],
+				),
 				`\${{ steps.server.outputs.executable-jar }}`,
 			);
-		}
-		// Each check of the shared job reports its own result: it runs after a failed check before it, only a
-		// failed setup skips it, and that already fails the job.
-		for (const [name, selector] of [
-			["Check the PostgreSQL wait against the init server", "RUN_DRILLS"],
-			["Run the PostgreSQL backup-restore drill", "RUN_DRILLS"],
-			["Run the PostgreSQL pitr drill", "RUN_DRILLS"],
-			["Run the PostgreSQL init drill", "RUN_DRILLS"],
-			[DATABASE_TESTS_STEP, "RUN_DATABASE_TESTS"],
-		] as const) {
-			const check = namedStep(drill, ["jobs", "server-database"], name);
-			assert.equal(
-				check.get("if"),
-				`\${{ !cancelled() && steps.postgres.outcome == 'success' && env.${selector} == 'true' }}`,
-				name,
-			);
-			assert.equal(check.get("continue-on-error"), undefined, name);
 		}
 		const changedPaths = step(
 			parseDocument(orchestrator),
@@ -1088,7 +1067,7 @@ void describe("ci-contract: server", () => {
 		}
 		// docs/contributor/ci-cd.mdx § Parallelism and concurrency owns action-context setup ordering.
 		for (const [file, names] of [
-			[".github/workflows/ci-build.yml", ["server-api", "server-database"]],
+			[".github/workflows/ci-build.yml", ["server-api", "server-database", "postgres-drill"]],
 			[".github/workflows/ci-browser-tests.yml", ["webapp-e2e", "extension-e2e"]],
 			[".github/workflows/ci-tests.yml", ["server-verification", "server-integration"]],
 		] as const) {
@@ -1276,13 +1255,12 @@ void describe("ci-contract: server", () => {
 				if (given.every((name) => name === undefined)) {
 					continue;
 				}
-				// The wait ends the download that the start began, so both get the same name. The database job
-				// also runs for the drills alone, and then the job that compiles the tests can be skipped.
-				const name =
-					String(key) === "server-database"
-						? `\${{ env.RUN_DATABASE_TESTS == 'true' && env.SERVER_TEST_CLASSES_ARTIFACT || '' }}`
-						: `\${{ env.SERVER_TEST_CLASSES_ARTIFACT }}`;
-				assert.deepEqual(given, [name, name], `${file}: ${String(key)}`);
+				// The wait ends the download that the start began, so both get the same name.
+				assert.deepEqual(
+					given,
+					Array.from({ length: 2 }, () => `\${{ env.SERVER_TEST_CLASSES_ARTIFACT }}`),
+					`${file}: ${String(key)}`,
+				);
 				assert.equal(
 					document.getIn(["env", "SERVER_TEST_CLASSES_ARTIFACT"]),
 					`server-test-classes-\${{ github.run_id }}`,
