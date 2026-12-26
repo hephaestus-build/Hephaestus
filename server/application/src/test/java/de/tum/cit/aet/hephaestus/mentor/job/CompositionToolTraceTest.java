@@ -13,11 +13,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;

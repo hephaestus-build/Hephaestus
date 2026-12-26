@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;

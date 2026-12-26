@@ -12,7 +12,7 @@ import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pendi
 import type { FeedbackMode } from "@/lib/practice-feedback-mode";
 import { problemDetailOf } from "@/lib/problem-detail";
 
-import { refreshPracticeCatalog } from "./practice-catalog-cache";
+import { refreshPracticeCatalog } from "./refresh-practice-catalog";
 
 export interface BulkProgress {
 	done: number;

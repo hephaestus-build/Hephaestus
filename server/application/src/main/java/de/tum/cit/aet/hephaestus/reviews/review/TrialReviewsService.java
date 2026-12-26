@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -15,8 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class TrialReviewsService implements TrialReviews {
     private final ReviewRepository reviews;
+    private final ReviewRequestAdmission admission;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
+
+    @Override
+    public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
+        return admission.replay(workspaceId, key, digest, ReviewKind.TRIAL);
+    }
 
     @Override
     public Optional<Trial> find(long workspaceId, UUID reviewId) {
@@ -57,8 +67,18 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
-    public List<TrialState> states(long workspaceId, Set<Long> practiceIds) {
-        return practiceIds.isEmpty() ? List.of() : reviews.findTrialStates(workspaceId, practiceIds);
+    public Map<Long, String> trialTags(long workspaceId, Set<Long> practiceIds) {
+        if (practiceIds.isEmpty()) return Map.of();
+        var digests = new HashMap<Long, CanonicalDigest>();
+        for (var trial : reviews.findTrialStates(workspaceId, practiceIds)) {
+            digests.computeIfAbsent(trial.practiceId(), ignored -> new CanonicalDigest())
+                    .add(trial.reviewId().toString())
+                    .add(trial.status().name())
+                    .add(trial.practiceStatus().name());
+        }
+        var tags = new HashMap<Long, String>();
+        digests.forEach((id, digest) -> tags.put(id, digest.hex()));
+        return tags;
     }
 
     @Override

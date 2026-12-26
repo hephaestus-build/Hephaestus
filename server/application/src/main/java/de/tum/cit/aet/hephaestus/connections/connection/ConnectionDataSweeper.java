@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 /**
  * The second step of an ending: erases the data of each connection whose erasure date has come, also in a paused or
  * closed workspace. A disconnect calls it at once; the pass takes the dates that come later and every erasure that
- * failed. Each connection commits on its own, so a failure keeps the others. The pass also erases the data of an
+ * failed. Each owner commits on its own, so a failure keeps the earlier deletions. The pass also erases the data of an
  * integration that is turned off.
  */
 @Component
@@ -47,16 +47,20 @@ public class ConnectionDataSweeper {
         int erased = 0;
         boolean complete = false;
         try {
-            int failed = 0;
+            boolean pending = false;
             for (var due : connections.findDueErasures(clock.instant())) {
                 try {
-                    if (erasures.eraseDue(due.workspaceId(), due.connectionId())) erased++;
+                    switch (erasures.eraseDue(due.workspaceId(), due.connectionId())) {
+                        case DONE -> erased++;
+                        case MORE -> pending = true;
+                        case SKIPPED -> {}
+                    }
                 } catch (RuntimeException e) {
-                    failed++;
+                    pending = true;
                     logFailure(due.workspaceId(), due.connectionId(), e);
                 }
             }
-            complete = failed == 0;
+            complete = !pending;
         } finally {
             runs.ended(erased, complete);
         }

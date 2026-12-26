@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import java.util.UUID;
@@ -26,8 +27,9 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class FeedbackThreadResolutionAdapter implements ActionAdapter {
+class FeedbackThreadResolutionAdapter implements ToolActionAdapter {
     private final FeedbackThreadResolutionService service;
+    private final ActiveConnections sources;
     private final ObjectMapper mapper;
 
     @Override
@@ -49,6 +51,11 @@ class FeedbackThreadResolutionAdapter implements ActionAdapter {
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
         return InactiveWorkspace.WAITS;
+    }
+
+    @Override
+    public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
+        return sources.providerSuspended(Objects.requireNonNull(workspaceId));
     }
 
     @Override

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
@@ -486,8 +487,9 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 }
 
                 @Override
-                public void erase(WorkspaceConnectionRef ref) {
+                public ErasureProgress erase(WorkspaceConnectionRef ref) {
                     erase.accept(ref);
+                    return ErasureProgress.DONE;
                 }
             };
         }

@@ -422,7 +422,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return request(
                 tool,
                 TRY.equals(tool)
-                        ? Map.of("practiceSlug", "explain", "itemId", "7", "waitSeconds", 10)
+                        ? Map.of(
+                                "practiceSlug",
+                                "explain",
+                                "itemId",
+                                "7",
+                                "requestKey",
+                                UUID.randomUUID().toString(),
+                                "waitSeconds",
+                                10)
                         : Map.of("trialId", trial.toString()));
     }
 

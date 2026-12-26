@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemToolPause;
 import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
@@ -49,6 +50,7 @@ public class ProductItemQuery {
     private final WorkItems rows;
     private final List<ItemSource> sources;
     private final List<ItemHoldSource> holds;
+    private final List<ItemToolPause> pauses;
     private final List<ItemUrlResolver> urlResolvers;
     private final List<ItemChecksSource> checks;
     private final ObjectMapper mapper;
@@ -133,6 +135,11 @@ public class ProductItemQuery {
     /** {@link ItemSource#refusedForNow}, for the source of the item. */
     public boolean refusedForNow(ItemRef item) {
         return sources.stream().anyMatch(source -> source.supports(item) && source.refusedForNow(item));
+    }
+
+    /** {@link ItemToolPause#paused}, for the tool of the item. */
+    public boolean toolPaused(ItemRef item) {
+        return pauses.stream().anyMatch(pause -> pause.paused(item));
     }
 
     private ItemSource source(ItemRef item) {

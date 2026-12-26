@@ -433,7 +433,7 @@ public class WorkspaceRepositoryMonitorService {
     @Transactional(propagation = Propagation.NEVER)
     public boolean ensureAllInstallationRepositoriesCovered(
             long installationId, @Nullable Collection<String> protectedRepositories, boolean deferSync) {
-        // Empty for a paused workspace, and GitHub's suspension of the installation pauses it.
+        // Empty for a paused workspace, and while GitHub suspends the installation.
         var captured = readTransactionTemplate.execute(status -> captureInstallation(installationId));
         if (captured == null || captured.isEmpty()) return false;
         long workspaceId = captured.orElseThrow().workspaceId();

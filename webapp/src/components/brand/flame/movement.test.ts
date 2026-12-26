@@ -32,3 +32,20 @@ it("gives every height a real number for ten minutes", () => {
 		expect(profile.every(Number.isFinite)).toBe(true);
 	}
 });
+
+it("grows a tapered third tongue from the shoulder and draws it back into the body", () => {
+	const movement = createMovement();
+	const profile = createProfile();
+	const shoulder = 4 * Math.round(SAMPLES * 0.3);
+	movement.shape(profile);
+	const rest = Float32Array.from(profile);
+	movement.shape(profile, 1);
+	expect(profile.slice(0, shoulder)).toStrictEqual(rest.slice(0, shoulder));
+	const widths = profile.slice(4 * SAMPLES * 4, 5 * SAMPLES * 4).filter((_, i) => i % 4 === 2);
+	const tip = [...widths].map((w) => w > 0).lastIndexOf(true);
+	expect(tip).toBeGreaterThan(SAMPLES * 0.49);
+	expect(widths[tip]).toBeLessThan(0.025);
+	expect(profile.every(Number.isFinite)).toBe(true);
+	movement.shape(profile, 0);
+	expect(profile).toStrictEqual(rest);
+});

@@ -10,12 +10,9 @@ import {
 import type { CreatePracticeRequest, Practice, UpdatePracticeRequest } from "@/api/types.gen";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
-import {
-	practiceCatalogStructureScope,
-	refreshPracticeCatalog,
-	upsertPractice,
-} from "./practice-catalog-cache";
+import { practiceCatalogStructureScope, upsertPractice } from "./practice-catalog-cache";
 import { refreshPracticeGuidance } from "./practice-guidance-cache";
+import { refreshPracticeCatalog } from "./refresh-practice-catalog";
 
 export interface PracticeEditor {
 	create: (request: CreatePracticeRequest) => Promise<Practice>;

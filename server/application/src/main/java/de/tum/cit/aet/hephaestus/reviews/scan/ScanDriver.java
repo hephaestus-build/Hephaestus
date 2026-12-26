@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Set;
@@ -41,7 +43,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnBooleanProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY)
 @RequiredArgsConstructor
 public class ScanDriver {
-    private static final int ACTIVE_SCAN_LIMIT = 20;
+    /** The scans that one tick loads at most. */
+    private static final int LOADED_SCAN_LIMIT = 1000;
+
+    /** The scans that one tick advances at most. A scan whose tool the provider paused does not count. */
+    private static final int ADVANCED_SCAN_LIMIT = 20;
+
     private static final Set<ReviewJobStatus> ACTIVE = Set.of(ReviewJobStatus.QUEUED, ReviewJobStatus.RUNNING);
     private final ReviewScanStore scans;
     private final ReviewScanReuse reuse;
@@ -61,11 +68,19 @@ public class ScanDriver {
     @WorkspaceAgnostic("Enumerates bounded active scan identities; each mutation carries its workspace")
     public void tick() {
         boolean enumerated = false;
-        for (var active : scans.active(ACTIVE_SCAN_LIMIT)) {
+        int advanced = 0;
+        for (var active : scans.active(LOADED_SCAN_LIMIT)) {
+            if (advanced == ADVANCED_SCAN_LIMIT) break;
             ScanExecutionSnapshot candidate;
             try {
                 candidate = load(active);
+                boolean paused = toolPaused(candidate);
+                if (!paused) advanced++;
+                // The files of the scan can be listed only when the provider ends the pause. Another scan takes the
+                // listing of this tick.
+                if (paused && !candidate.inventoryRecorded() && !mustEnd(candidate)) continue;
             } catch (RuntimeException failure) {
+                advanced++;
                 log.atWarn()
                         .addKeyValue("event.name", "practice_review.scan_load_failed")
                         .addKeyValue("review.id", active.reviewId())
@@ -138,7 +153,7 @@ public class ScanDriver {
                 transactions.executeWithoutResult(status -> advance(scans.lock(
                         candidate.review().workspaceId(), candidate.review().id())));
             } catch (ScanService.EnumerationFailure failure) {
-                enumerated &= closeAfterFailure(candidate, failure.reason());
+                enumerated &= closeAfterFailure(candidate, failure, failure.reason());
             } catch (ReviewMemberAiPolicy.TeamAiRuleUnreadable unreadable) {
                 // The binding reads the rule again; that read failing is no answer either.
                 log.warn(
@@ -149,7 +164,7 @@ public class ScanDriver {
                                 .getSimpleName());
             } catch (RuntimeException failure) {
                 log.warn("Scan {} advance failed", candidate.review().id(), failure);
-                enumerated &= closeAfterFailure(candidate, ReviewStopReason.ERROR);
+                enumerated &= closeAfterFailure(candidate, failure, ReviewStopReason.ERROR);
             }
         }
     }
@@ -278,6 +293,12 @@ public class ScanDriver {
         }
     }
 
+    private boolean toolPaused(ScanExecutionSnapshot state) {
+        return starts.sourceWait(
+                        state.review().workspaceId(), state.review().item().itemId())
+                == ReviewStart.SourceWait.PAUSED;
+    }
+
     /** Whether the scan starts no further work, whatever is left of it. */
     private boolean mustEnd(ScanExecutionSnapshot state) {
         return state.cancellationRequested() || state.itemRemoved() || pastDeadline(state);
@@ -321,12 +342,18 @@ public class ScanDriver {
 
     /**
      * Never fails the tick: the scans of other workspaces wait behind this one. A later tick tries again.
+     * A scan whose work could not be read because the provider paused the tool stays open and waits for the end of the
+     * pause.
      *
      * @return false when the scan had the one listing of the tick and could not close. Another scan then takes the
      *     listing, or this one would take it on every tick and no other scan would ever be listed.
      */
-    private boolean closeAfterFailure(ScanExecutionSnapshot candidate, ReviewStopReason reason) {
+    private boolean closeAfterFailure(
+            ScanExecutionSnapshot candidate, RuntimeException cause, ReviewStopReason reason) {
         try {
+            boolean paused = cause instanceof ItemCaptureException unread
+                    && unread.code() == ItemCaptureCode.SOURCE_NOT_READY
+                    && toolPaused(candidate);
             transactions.executeWithoutResult(status -> {
                 var state = scans.lock(
                         candidate.review().workspaceId(), candidate.review().id());
@@ -334,6 +361,10 @@ public class ScanDriver {
                 // The removal explains the failure: the work went while the driver read it.
                 if (state.itemRemoved()) {
                     advance(state);
+                    return;
+                }
+                if (paused) {
+                    starts.requeue(state.review().workspaceId(), state.review().id());
                     return;
                 }
                 if (jobs.findActiveId(state.review().id(), state.review().workspaceId(), ACTIVE)

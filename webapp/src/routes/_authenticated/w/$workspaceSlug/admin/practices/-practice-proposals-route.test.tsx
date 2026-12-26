@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 
 import type { PracticeProposal } from "@/api/types.gen";
 import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
@@ -187,6 +187,19 @@ it("deletes a draft only after the admin confirms", async () => {
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ deleted: "explain-the-change" }]);
 	expect(document.activeElement).toBe(screen.getByRole("button", { name: "Review drafts" }));
+});
+
+it("reads the groups again after deleting a draft", async () => {
+	const writes = await review(savedDraft);
+	const readGroups = vi.fn<(after: unknown[]) => void>();
+	server.use(
+		http.get("*/workspaces/acme/practice-groups", () => {
+			readGroups([...writes]);
+			return HttpResponse.json([]);
+		}),
+	);
+	await answerDelete("Delete draft");
+	await waitFor(() => expect(readGroups).toHaveBeenCalledWith([{ deleted: savedDraft.slug }]));
 });
 
 function changeDraftBeforeDelete() {

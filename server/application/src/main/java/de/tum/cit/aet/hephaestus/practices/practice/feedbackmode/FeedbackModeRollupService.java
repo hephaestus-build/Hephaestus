@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.practice.feedbackmode;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.FeedbackModeRollupDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

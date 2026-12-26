@@ -165,7 +165,7 @@ export const Answered = meta.story({
 							setOpen(false);
 						}}
 					/>
-					<h1 className="text-xl font-semibold">Practice profile</h1>
+					<h1 className="type-display text-2xl">Practice profile</h1>
 				</main>
 			)}
 		</Stateful>

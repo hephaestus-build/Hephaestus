@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncPause;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -56,15 +57,15 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void onlyARefusedCredentialIsARefusal() {
+    void theProblemsOfTheConnectionSayWhyASyncPauses() {
         active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, ConnectionProblemType.CREDENTIAL_REFUSED));
-        assertThat(adapter.credentialRefused(WORKSPACE)).isTrue();
+        assertThat(adapter.syncPause(WORKSPACE)).contains(SyncPause.CREDENTIAL_REFUSED);
 
         active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, ConnectionProblemType.PROVIDER_SUSPENDED));
-        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
+        assertThat(adapter.syncPause(WORKSPACE)).contains(SyncPause.PROVIDER_SUSPENDED);
 
         active(gitLab(1L, 3L, SELF_HOSTED_GITLAB));
-        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
+        assertThat(adapter.syncPause(WORKSPACE)).isEmpty();
     }
 
     @Test
@@ -177,7 +178,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         assertThat(adapter.activeKind(WORKSPACE)).isEmpty();
         assertThat(adapter.activeInstance(WORKSPACE)).isEmpty();
         assertThat(adapter.activeIdentityProviderId(WORKSPACE)).isEmpty();
-        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
+        assertThat(adapter.syncPause(WORKSPACE)).isEmpty();
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
         verifyNoInteractions(identityProviders);
     }

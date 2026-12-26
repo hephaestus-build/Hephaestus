@@ -32,13 +32,13 @@ import {
 	movePractice,
 	practiceCatalogStructureScope,
 	practicePositionSnapshot,
-	refreshPracticeCatalog,
 	removeGroup,
 	unassignPractices,
 	upsertGroup,
 	upsertPractice,
 } from "@/areas/practices/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
+import { refreshPracticeCatalog } from "@/areas/practices/hooks/refresh-practice-catalog";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";

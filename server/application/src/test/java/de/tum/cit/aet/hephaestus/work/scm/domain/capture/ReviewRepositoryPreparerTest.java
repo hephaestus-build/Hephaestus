@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
+import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -32,8 +35,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.ObjectMapper;
 
 class ReviewRepositoryPreparerTest extends BaseUnitTest {
@@ -105,6 +111,31 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY))
                 .hasCause(outage);
+    }
+
+    /** The mirror and the review ref are two fetches, and the provider can refuse either. */
+    @ParameterizedTest
+    @CsvSource({"false, true", "false, false", "true, true", "true, false"})
+    void shouldCallTheSourceNotReadyOnlyDuringASuspensionWhenAFetchFails(boolean reviewRef, boolean suspended) {
+        var remote = preparer.remote(context.pinned(), context.work());
+        when(connections.providerSuspended(1L)).thenReturn(suspended);
+        var refused = GitFetchFailures.refused(GitRefusal.Reason.UNKNOWN);
+        if (reviewRef) {
+            when(credentials.reviewHead(IntegrationKind.GITHUB, 1)).thenReturn(Optional.of("refs/pull/1/head"));
+            doThrow(refused)
+                    .when(git)
+                    .fetchRemoteCommit(remote.key(), CLONE_URL, "refs/pull/1/head", "a".repeat(40), CREDENTIAL);
+        } else doThrow(refused).when(git).ensureRepository(remote.key(), CLONE_URL, CREDENTIAL);
+
+        var failure = catchThrowable(() -> preparer.fetch(remote));
+
+        if (suspended)
+            assertThat(failure)
+                    .hasCause(refused)
+                    .asInstanceOf(InstanceOfAssertFactories.type(ItemCaptureException.class))
+                    .extracting(ItemCaptureException::code)
+                    .isEqualTo(ItemCaptureCode.SOURCE_NOT_READY);
+        else assertThat(failure).isSameAs(refused);
     }
 
     @Test

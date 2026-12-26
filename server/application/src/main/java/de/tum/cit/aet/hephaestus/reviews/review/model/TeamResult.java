@@ -14,8 +14,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * Links a team observation, a {@code result} with no person, to the project team that submitted its work (ADR 0165).
- * The team is a plain id because Practice Review does not depend on the project module: the database checks it through
- * the result's item and its subject key at insert, refuses every change, and deletes the link with its result.
+ * The writer checks the item and its submitted version with Work. The database checks the team against the review's
+ * audience, refuses every change and deletes the link with its result.
  */
 @Entity
 @RawObservationAccess

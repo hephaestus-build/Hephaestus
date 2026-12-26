@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import org.jspecify.annotations.Nullable;
 
 /** The workspace's default mode and whether a copy may appear on the work under it. */

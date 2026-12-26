@@ -6,7 +6,7 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
 
-import { refreshPracticeCatalog } from "./practice-catalog-cache";
+import { refreshPracticeCatalog } from "./refresh-practice-catalog";
 
 export function usePracticeSettingsMutation(workspaceSlug: string) {
 	const queryClient = useQueryClient();

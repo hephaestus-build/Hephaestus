@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
@@ -79,12 +80,13 @@ public class SlackDataEraser implements ConnectionDataErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(WorkspaceConnectionRef ref) {
+    public ErasureProgress erase(WorkspaceConnectionRef ref) {
         if (!contextFence.heldExclusively(ref.workspaceId()))
             throw new IllegalStateException(
                     "The Slack rows of workspace " + ref.workspaceId() + " go only under its context fence");
         eraseRows(ref.workspaceId());
         log.info("slack.audit: erase — cleared ingested Slack content and consent for workspace={}", ref.workspaceId());
+        return ErasureProgress.DONE;
     }
 
     /** For the workspace purge. Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */

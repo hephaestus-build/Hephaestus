@@ -22,7 +22,7 @@ export function BrowserAssistantSection({
 			className="scroll-mt-20 space-y-4"
 			aria-labelledby="browser-assistant-heading"
 		>
-			<h2 id="browser-assistant-heading" className="text-xl font-semibold">
+			<h2 id="browser-assistant-heading" className="type-display text-xl">
 				Browser assistant
 			</h2>
 			<Field orientation="horizontal">
