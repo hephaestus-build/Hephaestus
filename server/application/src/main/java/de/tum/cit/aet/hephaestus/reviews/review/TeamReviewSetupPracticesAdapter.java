@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -8,8 +11,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -24,12 +30,29 @@ import org.springframework.transaction.annotation.Transactional;
 class TeamReviewSetupPracticesAdapter implements TeamReviewSetupPractices {
 
     private final ReviewPracticeQueries practices;
+    private final PracticeVersions present;
+    private final PracticeLocks locks;
     private final ItemDescriptorRegistry descriptors;
     private final ReviewGate gate;
 
     @Override
     public Map<String, Long> inUse(long workspaceId, Collection<String> slugs) {
         return practices.idsInUse(workspaceId, Set.copyOf(slugs));
+    }
+
+    @Override
+    public Map<Long, String> slugsInUse(long workspaceId, Set<Long> practiceIds) {
+        Map<Long, String> slugs = new LinkedHashMap<>();
+        present.practices(workspaceId, practiceIds).values().stream()
+                .filter(PresentPractice::inUse)
+                .forEach(practice -> slugs.put(practice.id(), practice.slug()));
+        return Collections.unmodifiableMap(slugs);
+    }
+
+    @Override
+    public Optional<HeldPractice> holdInUse(long workspaceId, long practiceId) {
+        return locks.holdInUse(workspaceId, practiceId)
+                .map(practice -> new HeldPractice(practice.slug(), practice.kind()));
     }
 
     @Override

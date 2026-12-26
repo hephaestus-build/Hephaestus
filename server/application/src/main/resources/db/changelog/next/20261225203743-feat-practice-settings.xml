@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798218900000-1" author="hephaestus">
+        <comment>What a workspace stores about its practices gets a table of its own, with one row for each workspace. This change set moves the time when the workspace got its copy of the catalog. An empty time stays empty: the workspace never got a copy.</comment>
+        <createTable tableName="practice_settings">
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="practice_settingsPK"/>
+            </column>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="catalog_installed_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </createTable>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE public.practice_settings
+    ADD CONSTRAINT sfk_practice_settings_workspace FOREIGN KEY (workspace_id)
+        REFERENCES public.workspace (id) ON DELETE CASCADE;
+ALTER TABLE public.practice_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY practice_settings_owner ON public.practice_settings TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+INSERT INTO public.practice_settings (workspace_id, version, catalog_installed_at)
+SELECT w.id, 0, w.practice_catalog_installed_at FROM public.workspace w;
+
+DO $$
+DECLARE
+    missing bigint;
+BEGIN
+    SELECT count(*) INTO missing FROM public.workspace w
+    WHERE NOT EXISTS (
+        SELECT FROM public.practice_settings s
+        WHERE s.workspace_id = w.id AND s.catalog_installed_at IS NOT DISTINCT FROM w.practice_catalog_installed_at);
+    IF missing > 0 THEN
+        RAISE EXCEPTION '% workspaces have no practice settings with their catalog time', missing;
+    END IF;
+END
+$$;
+ALTER TABLE public.workspace DROP COLUMN practice_catalog_installed_at;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.workspace IN ACCESS EXCLUSIVE MODE;
+ALTER TABLE public.workspace ADD COLUMN practice_catalog_installed_at timestamp with time zone;
+UPDATE public.workspace w SET practice_catalog_installed_at = s.catalog_installed_at
+FROM public.practice_settings s
+WHERE s.workspace_id = w.id AND s.catalog_installed_at IS NOT NULL;
+DROP TABLE public.practice_settings;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

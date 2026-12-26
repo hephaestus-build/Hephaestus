@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials.Tried;
@@ -358,6 +360,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReadTheAnswersOfATrialAndNoneFromAReportOfTheFirstVersion() {
+        scenario = data.scenario(DefinitionTestFixtures.withQuestions(
+                DefinitionTestFixtures.definition(),
+                List.of(new PracticeQuestion("names-goal", "Does the description name the goal?"))));
         var first = endedTrial(Instant.now().minus(Duration.ofDays(1)));
         assertThat(getTrial(first).questions()).isEmpty();
 
@@ -388,12 +393,18 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(read.questions())
                 .extracting(
                         TrialQuestionAnswerDTO::key,
+                        TrialQuestionAnswerDTO::question,
                         TrialQuestionAnswerDTO::answer,
                         TrialQuestionAnswerDTO::corrected,
                         TrialQuestionAnswerDTO::refused)
                 .containsExactly(
-                        tuple("names-goal", QuestionAnswer.Answer.YES, false, null),
-                        tuple("names-risk", null, true, QuestionAnswer.Check.EVIDENCE));
+                        tuple(
+                                "names-goal",
+                                "Does the description name the goal?",
+                                QuestionAnswer.Answer.YES,
+                                false,
+                                null),
+                        tuple("names-risk", null, null, true, QuestionAnswer.Check.EVIDENCE));
         assertThat(read.questions().getFirst().citations())
                 .containsExactly(new TrialAnswerCitationDTO("work/context/description.md", null, 1, 2));
     }

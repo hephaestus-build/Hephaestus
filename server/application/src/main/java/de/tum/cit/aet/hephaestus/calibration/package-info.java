@@ -9,6 +9,7 @@
             "accounts::person-data",
             "platform::errors",
             "platform::runtime",
+            "practices::contract",
             "practices::model",
             "practices::spi",
             "reviews::admission",

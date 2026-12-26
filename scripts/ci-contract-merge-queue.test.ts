@@ -2708,7 +2708,7 @@ function stepCommand(
 	return asString(namedStep(kubernetes, ["jobs", key], name).get("run"), `${key}: ${name}`);
 }
 
-/** A drill has its own install, so its step must add the same gVisor flags as the install of `k3d`. */
+/** A step that installs or upgrades must add the same gVisor flags as the install of `k3d`. */
 function assertSandboxesUseGvisor(
 	kubernetes: ReturnType<typeof parseDocument>,
 	command: string,
@@ -2716,11 +2716,8 @@ function assertSandboxesUseGvisor(
 	const flags =
 		/^if \[ "\$GVISOR" = true \]; then PROFILES="\$PROFILES .*runtimeClassName=gvisor.*$/mu;
 	const added = flags.exec(command)?.[0];
-	assert.ok(added !== undefined, "the drill installs its sandboxes with gVisor");
-	assert.equal(
-		added,
-		flags.exec(stepCommand(kubernetes, "k3d", "Install, upgrade and verify"))?.[0],
-	);
+	assert.ok(added !== undefined, "the step gives its sandboxes gVisor");
+	assert.equal(added, flags.exec(stepCommand(kubernetes, "k3d", "Install and verify"))?.[0]);
 }
 
 void test("the queue runs roll, while nightly and dispatch add eviction", async () => {
@@ -2778,7 +2775,9 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 					drills && event !== "pull_request" && event !== "merge_group",
 				);
 				const restore = key === "k3d-restore";
-				assert.equal(selected("Install, upgrade and verify"), !drills && !restore);
+				for (const name of ["Install and verify", "Upgrade", "Verify the upgrade"]) {
+					assert.equal(selected(name), !drills && !restore);
+				}
 				assert.equal(
 					selected("Start a sandbox on a new node without an image pull"),
 					key === "k3d",
@@ -2799,12 +2798,31 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	assert.deepEqual(permissions.toJSON(), { contents: "read", packages: "read" });
 	const steps = drillJob.get("steps");
 	assert.ok(isSeq(steps));
-	const join = steps.items.findIndex((item) => isMap(item) && item.get("wait-all") === true);
+	const position = (name: string) =>
+		steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+	const joins = steps.items.flatMap((item, index) =>
+		isMap(item) && item.get("wait-all") === true ? [index] : [],
+	);
+	const nodeCheck = "Start a sandbox on a new node without an image pull";
+	assert.equal(namedStep(kubernetes, ["jobs", "k3d"], nodeCheck).get("background"), true);
+	assert.ok(position("Install and verify") < position(nodeCheck));
+	assert.ok(position(nodeCheck) < position("Upgrade"));
+	assert.ok(
+		joins.some((join) => position("Upgrade") < join && join < position("Verify the upgrade")),
+		"the new node must be gone before the check that opens the sandbox boundary",
+	);
+	const upgrade = stepCommand(kubernetes, "k3d", "Upgrade");
+	assert.match(
+		upgrade,
+		/^node scripts\/kubernetes-cluster\.ts upgrade --work "[^"]+" \$PROFILES /mu,
+	);
+	assertSandboxesUseGvisor(kubernetes, upgrade);
+	const join = joins.at(-1) ?? -1;
 	for (const name of [
 		"Keep a TURN run in its sandbox through a server roll",
 		"Verify kubelet memory eviction order on a disposable node",
 	]) {
-		const index = steps.items.findIndex((item) => isMap(item) && item.get("name") === name);
+		const index = position(name);
 		const worker = namedStep(kubernetes, ["jobs", "k3d-drills"], name);
 		assert.equal(worker.get("background"), true);
 		assert.equal(worker.has("continue-on-error"), false);

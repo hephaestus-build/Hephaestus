@@ -12,10 +12,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent.Deactivated;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -38,10 +39,10 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private InstallationConnections installations;
+    private RecordedConnections installations;
 
     @Mock
-    private ConnectionQueries connections;
+    private ActiveConnections connections;
 
     @Mock
     private RepositoryRepository repositoryRepository;
@@ -147,12 +148,12 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     /** The connection of the workspace names the installation. A purge ends it. */
     private void connected(Workspace workspace, ConnectionState state) {
         locked(workspace);
-        when(installations.findWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
-        var connection = new ConnectionQueries.ConnectionView(
-                1L, IntegrationKind.GITHUB, state, Long.toString(INSTALLATION_ID), null);
-        when(connections.findByProviderAccountId(
-                        workspace.getId(), IntegrationKind.GITHUB, Long.toString(INSTALLATION_ID)))
-                .thenReturn(Optional.of(connection));
+        when(installations.findInstallationWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
+        when(connections.findActive(workspace.getId()))
+                .thenReturn(
+                        state == ConnectionState.ACTIVE
+                                ? Optional.of(ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID))
+                                : Optional.empty());
     }
 
     private static Workspace workspace(long id, String slug) {

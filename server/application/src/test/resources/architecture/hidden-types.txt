@@ -36,7 +36,6 @@ de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.c
 
 # Delivery has no interface with delivery.review.dto.DeliveredWorkFeedbackItemDTO yet.
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO x2
-de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO x6
 
 # Delivery has no interface with delivery.scm.github.feedback.GitHubCommentReplySink yet.
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink x1
@@ -221,9 +220,6 @@ de.tum.cit.aet.hephaestus.reviews.review.setup.TeamReviewRequestService -> de.tu
 # Workspaces has no interface with workspaces.review.setup.ReviewSetupRepository$SetupForRequest yet.
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$SetupForRequest x8
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests$Setup -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository$SetupForRequest x3
-
-# Workspaces has no interface with workspaces.review.setup.TeamReviewSetupService yet.
-de.tum.cit.aet.hephaestus.practices.PracticeService -> de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupService x3
 
 # Reviews has no interface with reviews.agent.job.ReviewCompositionBasis yet.
 de.tum.cit.aet.hephaestus.mentor.handler.WorkPlaceHandoffEnrolment -> de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasis x2

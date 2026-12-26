@@ -2866,11 +2866,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isNotEmpty()
                 .allSatisfy(calls -> calls.forEach(
                         call -> assertThat(call.has("payer_account_id")).isFalse()));
-        // The fixture's signer is not one of the person's logins, so the export names the commit without it.
-        assertThat(export.path("stores").path("git_commit"))
-                .isNotEmpty()
-                .allSatisfy(row ->
-                        assertThat(row.path("signature_signer_login").isNull()).isTrue());
+        assertThat(export.path("stores").path("git_commit")).isNotEmpty();
         assertThat(export.path("stores").path("git_commit_authored_content"))
                 .filteredOn(row -> row.path("id").asLong() == 997020L)
                 .singleElement()

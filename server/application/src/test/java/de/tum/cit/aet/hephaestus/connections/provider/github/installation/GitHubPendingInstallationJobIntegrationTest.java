@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
@@ -89,7 +89,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     private GitHubInstallationRepository requests;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private StoredConnectionQuery storedConnections;
@@ -192,7 +192,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
         reported();
 
-        assertThat(installationConnections.findWorkspaceId(installationId)).isPresent();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isPresent();
     }
 
     @Test
@@ -278,7 +279,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
         pass().decidePending();
 
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
         assertThat(requests.findStatus(installationId)).isEmpty();
     }
 
@@ -433,16 +435,20 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     private void assertDeclined() {
         assertThat(requests.findStatus(installationId)).contains(GitHubInstallationStatus.DECLINED);
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
     }
 
     private void assertWaits() {
         assertThat(requests.findStatus(installationId)).contains(GitHubInstallationStatus.PENDING);
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
     }
 
     private void assertOnlyWorkspace(Workspace workspace) {
-        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
+        assertThat(recordedConnections
+                        .findInstallationWorkspaceId(installationId)
+                        .flatMap(workspaces::findById))
                 .map(Workspace::getId)
                 .contains(workspace.getId());
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(login))
@@ -453,8 +459,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private void assertCreatedOnce() {
-        assertOnlyWorkspace(installationConnections
-                .findWorkspaceId(installationId)
+        assertOnlyWorkspace(recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaces::findById)
                 .orElseThrow());
     }

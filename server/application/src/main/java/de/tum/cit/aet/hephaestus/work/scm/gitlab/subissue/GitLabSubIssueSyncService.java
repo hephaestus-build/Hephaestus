@@ -340,11 +340,18 @@ public class GitLabSubIssueSyncService {
         return cleared;
     }
 
+    /**
+     * GitLab reports a link only through a sync and gives no date for it, so the time of the read counts: without it, no
+     * link could start a review.
+     */
     private void publishProgress(Issue parent, Long scopeId) {
         var context = EventContext.forSync(
                 scopeId, RepositoryRef.from(parent.getRepository()), IdentityProviderType.GITLAB, Instant.now());
         events.publishEvent(new ScmDomainEvent.IssueUpdated(
-                ScmEventPayload.IssueData.from(parent), Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD), context));
+                ScmEventPayload.IssueData.from(parent),
+                Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
+                context.occurredAt(),
+                context));
     }
 
     /**

@@ -13,13 +13,11 @@ import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSettingsDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
 import de.tum.cit.aet.hephaestus.workspaces.review.UpdatePracticeReviewSettingsRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaults;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewField;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
@@ -87,20 +85,7 @@ public class PracticeReviewSettingsService {
         if (req.generatedPaths() != null) {
             coverageService.patchGeneratedPaths(workspace, req.generatedPaths());
         }
-        settings = workspace
-                .reviewSettings()
-                .applyRollout(null, null, req.deliveryStatus())
-                .applyDefaultFeedbackMode(
-                        req.defaultFeedbackMode() == null
-                                ? null
-                                : req.defaultFeedbackMode().name())
-                .applyWorkCopyEnabled(req.workCopyEnabled());
-        // A copy on the work follows a stored default mode. An admin who turns it on over no stored mode chooses the
-        // mode that the default already resolved to.
-        if (Boolean.TRUE.equals(req.workCopyEnabled()) && settings.defaultFeedbackMode() == null) {
-            settings = settings.applyDefaultFeedbackMode(
-                    WorkspaceReviewDefaults.UNSET.defaultFeedbackMode().name());
-        }
+        settings = workspace.reviewSettings().applyRollout(null, null, req.deliveryStatus());
         workspace = workspace.withReviewSettings(settings);
         var afterScope = coverageService.scope(workspace);
         PracticeReviewSnapshot after =
@@ -137,7 +122,6 @@ public class PracticeReviewSettingsService {
 
     private PracticeReviewSettingsDTO toView(ReviewWorkspace workspace) {
         PracticeReviewPolicy s = workspace.reviewSettings();
-        WorkspaceReviewDefaults defaults = WorkspaceReviewDefaults.of(s);
         int recentVolume = recentVolume(workspace);
         return new PracticeReviewSettingsDTO(
                 EntityTagPrecondition.format(Long.toString(s.configVersion())),
@@ -148,9 +132,6 @@ public class PracticeReviewSettingsService {
                 coverageService.wireScope(workspace),
                 s.deliveryStatus(),
                 coverageService.summary(workspace, recentVolume),
-                defaults.defaultFeedbackMode(),
-                s.defaultFeedbackMode() == null ? null : FeedbackMode.valueOf(s.defaultFeedbackMode()),
-                defaults.workCopyEnabled(),
                 coverageService.generatedPaths(workspace));
     }
 

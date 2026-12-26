@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -39,7 +39,7 @@ public class GitLabRepositorySelectionService {
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final ConnectionLocks locks;
     private final ConfigAuditPort audit;
     private final TransactionTemplate transactionTemplate;
@@ -49,7 +49,7 @@ public class GitLabRepositorySelectionService {
             WorkspaceLocks workspaceLocks,
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
-            SourceConnections sources,
+            ActiveConnections sources,
             ConnectionLocks locks,
             ConfigAuditPort audit,
             TransactionTemplate transactionTemplate) {

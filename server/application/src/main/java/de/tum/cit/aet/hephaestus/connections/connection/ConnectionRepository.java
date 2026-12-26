@@ -38,6 +38,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long version,
             ConnectionConfig config,
             @Nullable String providerAccountId,
+            @Nullable Instant activatedAt,
+            @Nullable Instant rotationFailedAt,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
 
     /**
@@ -47,7 +49,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.problems)
+                c.providerAccountId, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
@@ -58,7 +60,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.problems)
+                c.providerAccountId, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             ORDER BY c.activatedAt DESC NULLS LAST, c.id DESC
@@ -484,16 +486,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.id = :connectionId
             """)
     Optional<ConnectionQueries.ConnectionView> findView(long workspaceId, IntegrationKind kind, long connectionId);
-
-    /** At most one row, except for a GitLab group. */
-    @Query("""
-            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
-                c.id, c.kind, c.state, c.providerAccountId, c.displayName)
-            FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.providerAccountId = :providerAccountId
-            """)
-    Optional<ConnectionQueries.ConnectionView> findViewByProviderAccountId(
-            long workspaceId, IntegrationKind kind, String providerAccountId);
 
     /**
      * Loads the settings of every connection, so one that this server cannot read fails the call. A rule that needs one

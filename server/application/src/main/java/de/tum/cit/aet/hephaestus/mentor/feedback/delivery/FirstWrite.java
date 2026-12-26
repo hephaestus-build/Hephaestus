@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import java.io.Serial;
 import java.time.Duration;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The provider writes of one send attempt. Each write starts inside the action's write fence, and the copies' fences
@@ -28,7 +28,7 @@ final class FirstWrite {
         started = owner.writeStarted();
     }
 
-    /** Whether the write may start now. {@code copies} decides for the copies, under the action lock. */
+    /** Whether the write may start now. {@code copies} decides for the copies, before the action is locked. */
     boolean begin(BooleanSupplier copies) {
         for (int tries = 1; ; tries++) {
             try {
@@ -43,16 +43,17 @@ final class FirstWrite {
     }
 
     private boolean beginNow(BooleanSupplier copies) {
-        var admitted = new AtomicReference<@Nullable Boolean>();
+        var refusedByCopies = new AtomicBoolean();
         if (owner.fence().beginWrite(() -> {
-            boolean decision = copies.getAsBoolean();
-            admitted.set(decision);
-            return decision;
+            boolean admitted = copies.getAsBoolean();
+            // When the action refuses too, the refusal of the copies rolls back, so only a committed one counts.
+            if (!admitted) TransactionCallbacks.afterCommit(() -> refusedByCopies.set(true));
+            return admitted;
         })) {
             started = true;
             return true;
         }
-        if (!Boolean.FALSE.equals(admitted.get())) refusedByAction = true;
+        if (!refusedByCopies.get()) refusedByAction = true;
         return false;
     }
 

@@ -654,7 +654,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             @Param("decodable") String decodable);
 
     /**
-     * Locks the claim in its workspace before taking any source locks. Instance actions have a null workspace. An action
+     * Locks the claim in its workspace after its source answered. Instance actions have a null workspace. An action
      * past its expiry that has not started is refused: its first write starts before {@code expires_at} or never. A
      * removal is refused past its expiry in every case.
      */
@@ -727,6 +727,32 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                    restore_outcome IS NOT NULL AS "restored", clock_timestamp() AS "now"
               FROM agent_action
             """;
+
+    interface RefRow {
+        UUID getId();
+
+        @Nullable
+        Long getWorkspaceId();
+
+        String getKind();
+
+        String getIdempotencyKey();
+    }
+
+    /** What names a live action, read without a lock: these values never change. */
+    @WorkspaceAgnostic("Names one live action by its id, before its end holds the row that it serves")
+    @Query(value = """
+            SELECT id AS "id", workspace_id AS "workspaceId", kind AS "kind", idempotency_key AS "idempotencyKey"
+              FROM agent_action WHERE id = :id AND state IN ('ADMITTED', 'EXECUTING') AND kind IN (:kinds)
+            """, nativeQuery = true)
+    Optional<RefRow> findRefRow(@Param("id") UUID id, @Param("kinds") Collection<String> kinds);
+
+    /** The action, if it is live and this build knows its kind. */
+    default Optional<ActionRef> findRef(UUID id) {
+        return findRefRow(id, ActionKind.names())
+                .map(row -> new ActionRef(
+                        row.getId(), row.getWorkspaceId(), ActionKind.valueOf(row.getKind()), row.getIdempotencyKey()));
+    }
 
     /** Locks the action while the attempt of {@code epoch} still holds it; empty when another claim or an end took it. */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")

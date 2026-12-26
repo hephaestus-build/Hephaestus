@@ -97,8 +97,6 @@ public class SlackPersonErasureService {
 
     private void erasePersonInternal(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
         PersonIdentity subject = slackIdentity(workspaceId, slackUserId).orElse(null);
-        // The durable actions addressed to this Slack user.
-        if (subject != null) actions.eraseRecipient(workspaceId, subject);
         int messagesBySlackId = slackUserId == null || slackUserId.isBlank()
                 ? 0
                 : messageRepository.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
@@ -117,6 +115,8 @@ public class SlackPersonErasureService {
                 events.publishEvent(new OptOutResultErasure(workspaceId, accountId, subject));
             }
         }
+        // The durable actions addressed to this Slack user, after every row that they serve.
+        if (subject != null) actions.eraseRecipient(workspaceId, subject);
         int messages = messagesBySlackId + messagesByAccountId;
         log.info(
                 "Slack person erasure: workspace={} account={} slackUser={} → messages={} threadsPruned={} derivedRows={}"

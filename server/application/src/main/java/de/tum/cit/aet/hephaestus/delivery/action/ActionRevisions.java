@@ -21,8 +21,8 @@ public interface ActionRevisions {
     Optional<UUID> enqueueAgain(ActionRequest request, Duration delay, Set<ActionState> ended);
 
     /**
-     * Locks the actions under these keys, so a caller that enqueues them again takes them before its other locks. It
-     * needs the caller's transaction.
+     * Locks the actions under these keys, so a caller decides by how they stand. It comes after the caller's locks of
+     * the domain rows and needs the caller's transaction.
      */
     void lockByKeys(long workspaceId, Collection<String> keys);
 }

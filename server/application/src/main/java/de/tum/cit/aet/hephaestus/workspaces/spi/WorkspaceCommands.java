@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -11,8 +10,6 @@ import org.jspecify.annotations.Nullable;
 
 /** Mutations join the caller's workspace transaction and retain its workspace row lock. */
 public interface WorkspaceCommands {
-    void markPracticeCatalogInstalled(long workspaceId, Instant installedAt);
-
     PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy, boolean sendingPaused);
 
     void replaceReviewScope(

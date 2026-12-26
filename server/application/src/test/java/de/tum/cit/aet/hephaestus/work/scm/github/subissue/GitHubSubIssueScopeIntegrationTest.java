@@ -306,10 +306,11 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                                 parent.getId())
                         .count())
                 .isEqualTo(1);
+        // The changed progress has no provider time, so it starts no review and only ends outdated results, once.
         assertThat(publications.stream(ItemSourceObserved.class, ItemSourceObserved::itemId, item.itemId())
                         .filter(event -> event.workspaceId() == item.workspaceId())
                         .count())
-                .isZero();
+                .isOne();
         assertThat(occasionRows
                         .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                                 item.workspaceId(),

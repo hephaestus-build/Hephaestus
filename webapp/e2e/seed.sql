@@ -6,6 +6,8 @@ SELECT 1, 'hephaestustest', 'ORG', now(), 'E2E Practice Review', false, 'e2e', '
   true, true, true
 WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 1);
 
+INSERT INTO practice_settings (workspace_id, version) VALUES (1, 0) ON CONFLICT DO NOTHING;
+
 INSERT INTO llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode, enabled, created_at)
 VALUES (1, 'e2e-gateway', 'E2E LLM Gateway', 'https://llm-gateway.example/api', 'openai-completions', 'BEARER', true, now())
 ON CONFLICT (id) DO NOTHING;
@@ -58,6 +60,29 @@ ON CONFLICT DO NOTHING;
 -- The packaged conversation tests use the in-house slot.
 UPDATE account SET ai_choice = 'IN_HOUSE_ONLY', ai_choice_at = now()
 WHERE primary_email = 'e2e@dev.invalid' AND ai_choice IS NULL;
+
+-- The person whose questions wait in `conversation.spec.ts`. A waiting question shows a loading
+-- placeholder for as long as it waits, and `accessibility.spec.ts` scans the e2e developer's conversation only when
+-- nothing on the page loads.
+-- Dev-login finds the account by its address.
+INSERT INTO account (display_name, primary_email, status, ai_choice, ai_choice_at, created_at, updated_at)
+SELECT 'E2E Asker', 'e2e-asker@dev.invalid', 'ACTIVE', 'IN_HOUSE_ONLY', now(), now(), now()
+WHERE NOT EXISTS (SELECT 1 FROM account WHERE primary_email = 'e2e-asker@dev.invalid');
+INSERT INTO membership (workspace_id, account_id, role)
+SELECT 1, id, 'MEMBER' FROM account WHERE primary_email = 'e2e-asker@dev.invalid'
+ON CONFLICT DO NOTHING;
+-- Hephaestus answers only a person with a linked identity.
+INSERT INTO "user" (id, native_id, provider_id, login, type, avatar_url, html_url, created_at, updated_at)
+SELECT 900002, 900002, id, 'e2e-asker', 'USER', '', 'https://github.com/e2e-asker', now(), now()
+FROM identity_provider
+WHERE type = 'GITHUB' AND server_url = 'https://github.com'
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO identity (account_id, provider_id, provider_user_key, linked_at, linked_via)
+SELECT a.id, p.id, '900002', now(), 'SIGN_IN'
+FROM account a
+JOIN identity_provider p ON p.type = 'GITHUB' AND p.server_url = 'https://github.com'
+WHERE a.primary_email = 'e2e-asker@dev.invalid'
+ON CONFLICT DO NOTHING;
 
 -- One answered exchange in the e2e developer's conversation: `conversation.spec.ts` votes on the answer. The
 -- question is older than anything a test asks, so every test's own messages are the newest.
@@ -119,6 +144,8 @@ INSERT INTO workspace (id, account_login, account_type, created_at, display_name
 SELECT 9, 'e2e-public', 'ORG', now(), 'E2E Public Workspace', true, 'e2e-public', 'ACTIVE',
   false, false, false
 WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 9);
+
+INSERT INTO practice_settings (workspace_id, version) VALUES (9, 0) ON CONFLICT DO NOTHING;
 
 INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, config, created_at, updated_at, version)
 VALUES (9, 'GITHUB', 'e2e-public', 'ACTIVE', 'https://github.com', 'https://github.com',

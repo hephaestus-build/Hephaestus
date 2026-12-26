@@ -18,7 +18,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long> {
         JOIN issue work ON work.id=i.source_id AND work.issue_type=CASE :kind WHEN 'scm.pull_request' THEN 'PULL_REQUEST' ELSE 'ISSUE' END
           AND work.deleted_at IS NULL
         JOIN repository r ON r.id=work.repository_id AND r.provider_id=work.provider_id
-        JOIN identity_provider provider ON provider.id=r.provider_id
+        JOIN identity_provider_view provider ON provider.id=r.provider_id
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
           AND parent.kind='scm.repository' AND parent.source_id=r.id AND parent.removed_at IS NULL
         WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.removed_at IS NULL
@@ -63,7 +63,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long> {
           WHEN idx.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN idx.source_id END
         JOIN repository ON repository.id=CASE idx.kind WHEN :#{#kinds.repository()} THEN idx.source_id
           WHEN :#{#kinds.file()} THEN holder.source_id ELSE work.repository_id END
-        JOIN identity_provider provider ON provider.id=repository.provider_id
+        JOIN identity_provider_view provider ON provider.id=repository.provider_id
         WHERE provider.type IN ('GITHUB','GITLAB') AND (
           (idx.kind=:#{#kinds.issue()} AND work.issue_type='ISSUE')
           OR (idx.kind=:#{#kinds.pullRequest()} AND work.issue_type='PULL_REQUEST')
@@ -101,7 +101,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long> {
     @Query(value = """
                 SELECT i.id AS item_id, m.id AS monitor_id, r.name_with_owner, p.server_url
                 FROM item i JOIN repository r ON r.id=i.source_id
-                JOIN identity_provider p ON p.id=r.provider_id
+                JOIN identity_provider_view p ON p.id=r.provider_id
                 JOIN repository_to_monitor m ON m.workspace_id=i.workspace_id
                   AND m.name_with_owner=r.name_with_owner
                   AND m.native_id=r.native_id
@@ -117,7 +117,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long> {
     @Query(value = """
                 SELECT i.id AS item_id, r.id AS repository_id, r.native_id, r.name_with_owner, p.server_url
                 FROM item i JOIN repository r ON r.id=i.source_id
-                JOIN identity_provider p ON p.id=r.provider_id
+                JOIN identity_provider_view p ON p.id=r.provider_id
                 WHERE i.workspace_id=:workspaceId AND i.kind=:repositoryKind AND i.parent_id IS NULL
                   AND i.removed_at IS NULL AND p.type=:providerType
                   AND NOT EXISTS (SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id=i.workspace_id

@@ -5,11 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -39,7 +40,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     @Autowired
     private OrganizationService organizationService;
@@ -86,7 +87,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(incoming.getId()).isNotEqualTo(existing.getId());
         assertThat(incoming.getWorkspaceSlug()).isNotEqualTo(existing.getWorkspaceSlug());
-        assertThat(sources.findActive(existing.getId()).map(SourceConnection::installationId))
+        assertThat(sources.findActive(existing.getId()).flatMap(InstallationFacts::installationOf))
                 .isEmpty();
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         incoming.getId(), accountId(formerAccount)))
@@ -218,14 +219,15 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // provider mode + installation id live on the Connection
         // registry now, not on Workspace.
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
-        assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB).map(SourceConnection::installationId))
+        assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB)
+                        .flatMap(InstallationFacts::installationOf))
                 .contains(95711017L);
         assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isFalse();
-        assertThat(promoted.getPracticeCatalogInstalledAt())
+        assertThat(PracticeSettingsFixtures.catalogInstallations(promoted.getId()))
                 .as("a workspace that exists already keeps the practices it has")
-                .isNull();
+                .containsOnlyNulls();
     }
 
     @Test
@@ -246,12 +248,16 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace created = event.get();
         assertThat(created.getWorkspaceSlug()).isEqualTo(login);
         assertThat(practices(created)).isNotEmpty();
+        var installed = PracticeSettingsFixtures.catalogInstallations(created.getId());
+        assertThat(installed).singleElement().isNotNull();
 
         // An admin removes a practice of the catalog. A later event of the installation does not bring it back.
         List<String> before = practices(created);
         practiceService.deletePractice(WorkspaceContext.fromWorkspace(created, null, null), before.getFirst());
         assertThat(event.get().getId()).isEqualTo(created.getId());
         assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
+        assertThat(PracticeSettingsFixtures.catalogInstallations(created.getId()))
+                .isEqualTo(installed);
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
     }
 
