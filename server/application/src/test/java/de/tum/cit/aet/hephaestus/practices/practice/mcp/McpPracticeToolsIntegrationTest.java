@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -107,7 +107,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
     private McpStatelessSyncServer server;
 
     @Autowired
-    private PracticeItemOptions items;
+    private ItemDescriptorRegistry items;
 
     @Autowired
     private MeterRegistry meterRegistry;

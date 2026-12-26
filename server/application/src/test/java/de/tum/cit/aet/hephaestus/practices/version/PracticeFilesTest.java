@@ -35,14 +35,14 @@ class PracticeFilesTest extends BaseUnitTest {
     private final PracticeDefinitionValidator validator = new PracticeDefinitionValidator(
             json,
             new ClasspathSourceCatalogRegistry(json, Clock.systemUTC()),
-            new PracticeItemOptions(new ItemDescriptorRegistry(List.of(
+            new ItemDescriptorRegistry(List.of(
                     new PullRequestItemDescriptor(),
                     new PullRequestReviewItemDescriptor(),
                     new IssueItemDescriptor(),
                     new FileItemDescriptor(),
                     new RepositoryItemDescriptor(),
                     new ThreadItemDescriptor(),
-                    new DocumentItemDescriptor()))));
+                    new DocumentItemDescriptor())));
     private final PracticeFiles files = new PracticeFiles(json, validator);
     private final BundledPracticeCatalogLoader catalog = new BundledPracticeCatalogLoader(json, validator);
 

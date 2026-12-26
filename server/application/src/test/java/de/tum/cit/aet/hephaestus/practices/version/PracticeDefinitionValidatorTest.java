@@ -8,8 +8,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.CompletenessPolicy;
@@ -51,7 +51,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
     void setUp() {
         sources = mock(ClasspathSourceCatalogRegistry.class);
         catalog = mock(SourceCatalog.class);
-        var options = mock(PracticeItemOptions.class);
+        var options = mock(ItemDescriptorRegistry.class);
         descriptor = mock(ItemDescriptor.class);
         var event = mock(ItemEventDefinition.class);
         lenient().when(sources.current()).thenReturn(catalog);
@@ -78,8 +78,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var real = new PracticeDefinitionValidator(
                 JsonMapper.builder().build(),
                 new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()),
-                new PracticeItemOptions(new ItemDescriptorRegistry(
-                        List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor()))));
+                new ItemDescriptorRegistry(
+                        List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor())));
         JsonNode seeded;
         try (var input = Objects.requireNonNull(
                 getClass().getResourceAsStream("/db/practice-retired/seeded-definitions.json"))) {
@@ -159,8 +159,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
         var registered = new PracticeDefinitionValidator(
                 JsonMapper.builder().build(),
                 sources,
-                new PracticeItemOptions(new ItemDescriptorRegistry(
-                        List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor()))));
+                new ItemDescriptorRegistry(
+                        List.of(new PullRequestItemDescriptor(), new PullRequestReviewItemDescriptor())));
         lenient()
                 .when(catalog.sourcesFor("scm.pull_request_review"))
                 .thenReturn(Set.of(new SourceKind("scm.pull-request.core")));

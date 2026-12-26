@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
@@ -94,6 +95,8 @@ public class FeedbackRestoreCheck {
         var seen = new HashMap<KeyPart, String>();
         var exact = new HashMap<String, DeliveryMarkers.Marker>();
         var newest = new HashMap<String, DeliveryMarkers.Marker>();
+        var withheld = new HashMap<String, DeliveryMarkers.Marker>();
+        var work = new WorkCopyDelivery(workspaceId, snapshot.providerTarget(), snapshot.accountId());
 
         for (var marker : markers) {
             String lane = marker.lane();
@@ -121,6 +124,13 @@ public class FeedbackRestoreCheck {
                     && snapshot.ownGeneration() > 0
                     && Objects.requireNonNull(generation) >= snapshot.ownGeneration())
                 newest.merge(part, marker, FeedbackRestoreCheck::newer);
+            // A later marker of the lane can be the copy of newer feedback whose rows the restore lost. The end of the
+            // check can take a withheld copy off the work, so its key must name this feedback.
+            if (ownLane.equals(lane) && snapshot.withheldParts().contains(part)) {
+                String ownPost =
+                        work.key(FeedbackSendAction.POST, snapshot.problemIds(), Objects.requireNonNull(generation));
+                if (ownKey || ownPost.equals(marker.key())) withheld.merge(part, marker, FeedbackRestoreCheck::newer);
+            }
         }
 
         // Sorting the floor writes gives concurrent checks of the same target one lock order.
@@ -128,7 +138,15 @@ public class FeedbackRestoreCheck {
         maximums.forEach((lane, generation) ->
                 floors.add(new Floor(Objects.requireNonNull(accounts.get(lane)), lane, generation)));
         return decide(
-                deliveryKey, snapshot, reconciling, ownLane, maximums.getOrDefault(ownLane, 0), floors, exact, newest);
+                deliveryKey,
+                snapshot,
+                reconciling,
+                ownLane,
+                maximums.getOrDefault(ownLane, 0),
+                floors,
+                exact,
+                newest,
+                withheld);
     }
 
     private static DeliveryMarkers.Marker newer(DeliveryMarkers.Marker left, DeliveryMarkers.Marker right) {
@@ -143,14 +161,15 @@ public class FeedbackRestoreCheck {
             int maximum,
             List<Floor> floors,
             Map<String, DeliveryMarkers.Marker> exact,
-            Map<String, DeliveryMarkers.Marker> newest) {
+            Map<String, DeliveryMarkers.Marker> newest,
+            Map<String, DeliveryMarkers.Marker> withheld) {
         var reply = exact.get("reply");
         if (reply != null && reply.lane() == null)
             return result(new CheckResult.Found(reply.nativeRef()), snapshot, floors, Map.of(), null);
         if (deliveryKey.startsWith("reply:v1:"))
             return result(new CheckResult.Absent(), snapshot, floors, Map.of(), null);
 
-        var recovered = new HashMap<String, DeliveryMarkers.Marker>();
+        var recovered = new HashMap<>(withheld);
         for (String part : snapshot.expectedParts()) {
             var marker = exact.get(part);
             if (marker == null && !exact.isEmpty()) marker = newest.get(part);

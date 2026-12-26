@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.OwnItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.OwnItemTraceDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -37,7 +37,7 @@ public class OwnItemTraceQueryService {
     private final ResultPresentation presentation;
     private final CurrentDeveloperLookup developer;
     private final EvidenceAuthorization authorization;
-    private final PracticeItemOptions itemOptions;
+    private final ItemDescriptorRegistry itemOptions;
 
     /** A request receipt is visible before a first observation. It does not enter the list of observations. */
     public @Nullable OwnItemTraceDTO latest(long ws, long itemId) {

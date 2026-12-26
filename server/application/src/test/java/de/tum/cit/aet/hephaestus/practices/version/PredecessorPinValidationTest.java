@@ -28,7 +28,7 @@ class PredecessorPinValidationTest extends BaseUnitTest {
         return new PracticeDefinitionValidator(
                 JsonMapper.builder().build(),
                 sources,
-                new PracticeItemOptions(new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()))));
+                new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
     }
 
     @Test

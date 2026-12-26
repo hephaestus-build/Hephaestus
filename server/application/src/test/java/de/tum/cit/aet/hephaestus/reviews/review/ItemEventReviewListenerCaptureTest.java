@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventView;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
@@ -67,7 +67,7 @@ class ItemEventReviewListenerCaptureTest {
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final WorkspaceQueries workspaces = mock(WorkspaceQueries.class);
     private final ReviewService reviews = mock(ReviewService.class);
-    private final PracticeItemOptions itemOptions = mock(PracticeItemOptions.class);
+    private final ItemDescriptorRegistry itemOptions = mock(ItemDescriptorRegistry.class);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
     private final ReviewRepository reviewRows = mock(ReviewRepository.class);
     private final ReviewStart starts = mock(ReviewStart.class);

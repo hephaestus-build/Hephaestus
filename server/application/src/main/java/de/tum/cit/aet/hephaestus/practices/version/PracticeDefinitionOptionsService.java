@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ApplicabilityClauseKind;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.version.dto.ItemEventOptionDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeDefinitionOptionsDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeItemTypeOptionDTO;
@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.version.dto.ReadSourceOptionDTO;
 import de.tum.cit.aet.hephaestus.practices.version.dto.StateDimensionDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.EvidenceCollection;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
@@ -22,7 +23,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class PracticeDefinitionOptionsService {
-    private final PracticeItemOptions items;
+    private final ItemDescriptorRegistry items;
     private final ClasspathSourceCatalogRegistry sources;
     private final ItemEventCoverage coverage;
 
