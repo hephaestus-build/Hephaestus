@@ -147,7 +147,7 @@ export const Holding = meta.story({
 		await expect(canvas.getByRole("cell", { name: "Feedback on the work" })).toBeVisible();
 		const sent = within(table).getByRole("row", { name: /Product feedback issue/u });
 		await expect(
-			within(sent).getByText("It went out, so Hephaestus will not send it again."),
+			within(sent).getByText("It took effect, so Hephaestus will not do it again."),
 		).toBeVisible();
 		await expect(canvas.getAllByText("Waiting for its check")).toHaveLength(3);
 		await expect(canvas.getAllByText("Not shown")).toHaveLength(2);
@@ -239,7 +239,9 @@ export const Stopped = meta.story({
 	args: { state: ready(LIFTED), outcome: { status: "stopped", stopped: 1, stillPending: 0 } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Checks stopped")).toBeVisible();
-		await expect(canvas.getByText(/1 send will not be sent. It stays listed/u)).toBeVisible();
+		await expect(
+			canvas.getByText(/1 send will not be carried out. It stays listed/u),
+		).toBeVisible();
 		await expect(canvas.getByText("checks-stopped")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: HOLD })).toBeVisible();
 	},

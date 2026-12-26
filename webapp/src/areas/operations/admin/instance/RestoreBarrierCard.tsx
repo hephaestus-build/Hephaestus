@@ -87,8 +87,8 @@ export function RestoreBarrierCard({
 					Sends held after a restore
 				</CardTitle>
 				<CardDescription>
-					After a restore, Hephaestus holds every send that was on its way. It asks GitHub, GitLab
-					or Slack whether each one already went out, so nothing is sent twice.
+					After a restore, Hephaestus holds every send that was on its way. Where GitHub, GitLab or
+					Slack can tell, it asks them what already went out.
 				</CardDescription>
 				{state.status === "ready" && (
 					<CardAction>
@@ -188,8 +188,8 @@ function ReadyBarrier({
 				title={({ action }) => (action === "hold" ? "Hold sends again?" : "Stop the checks?")}
 				description={({ action }) =>
 					action === "hold"
-						? "Hephaestus will hold sends across every workspace from now until the new checks end. Sends whose checks you stopped stay stopped."
-						: "Hephaestus will not send anything whose check you stop. Each stopped send stays listed as not proven. You can hold sends again later. This does not restart a stopped send."
+						? "Hephaestus will hold sends across every workspace from now until the new checks end. Emails that wait to go out now will not be sent. Sends whose checks you stopped stay stopped."
+						: "Hephaestus will not carry out a send whose check you stop. Each stopped send stays listed as not proven. You can hold sends again later. This does not restart a stopped send."
 				}
 				confirmLabel={({ action }) => (action === "hold" ? "Hold sends again" : "Stop the checks")}
 				confirmVariant={({ action }) => (action === "hold" ? "default" : "destructive")}
@@ -377,7 +377,7 @@ function ChangeOutcome({ outcome }: { outcome: RestoreChangeOutcome }) {
 					<AlertDescription>
 						{outcome.stopped === 0
 							? "No check was left to stop."
-							: `${sendsLabel(outcome.stopped)} will not be sent. ${outcome.stopped === 1 ? "It stays" : "They stay"} listed as not proven.`}
+							: `${sendsLabel(outcome.stopped)} will not be carried out. ${outcome.stopped === 1 ? "It stays" : "They stay"} listed as not proven.`}
 					</AlertDescription>
 				</Alert>
 			);
