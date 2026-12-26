@@ -6,7 +6,7 @@
             "accounts::audited",
             "accounts::auth-spi",
             "accounts::authority-spi",
-            "accounts::config-audit-spi",
+            "accounts::auditlog",
             "accounts::current-account",
             "accounts::identity",
             "accounts::person-data",

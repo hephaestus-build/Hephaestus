@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -50,7 +50,7 @@ public class PracticeService {
     private final WorkspaceQueries workspaces;
     private final PracticeVersionService versions;
     private final WorkspaceReviewDefaultsProvider defaults;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final JsonMapper mapper;
     private final PracticeDrafts drafts;
     private final TeamRedactionLock redaction;

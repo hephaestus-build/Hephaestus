@@ -6,7 +6,7 @@
             "accounts::audited",
             "accounts::auth-spi",
             "accounts::auth-types",
-            "accounts::config-audit-spi",
+            "accounts::auditlog",
             "accounts::current-account",
             "accounts::identity",
             "accounts::installed-client-kinds",

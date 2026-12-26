@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.practice.settings;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
@@ -27,7 +27,7 @@ public class PracticeSettingsService {
     private final PracticeSettingsRepository settings;
     private final WorkspaceQueries workspaces;
     private final OwnerScope owners;
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
 
     public PracticeSettingsDTO get(WorkspaceContext workspace) {
         return PracticeSettingsDTO.of(stored(workspace));

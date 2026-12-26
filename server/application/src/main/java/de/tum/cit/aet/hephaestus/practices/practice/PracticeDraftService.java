@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -55,7 +55,7 @@ public class PracticeDraftService {
     private final SourceContractPins pins;
     private final PracticeDrafts drafts;
     private final PracticeGroupRepository groups;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final PracticeTrials trials;
     private final DraftErasure erasure;
 
