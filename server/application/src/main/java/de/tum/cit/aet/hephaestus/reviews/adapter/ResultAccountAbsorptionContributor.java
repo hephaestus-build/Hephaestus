@@ -22,6 +22,7 @@ public class ResultAccountAbsorptionContributor implements AccountAbsorptionCont
         rows.lockAccountReviews(claimedAccountId, unclaimedAccountId);
         rows.lockAccountResults(claimedAccountId, unclaimedAccountId);
         rows.endOverlappingClaims(claimedAccountId, unclaimedAccountId, clock.instant());
+        rows.outrankWithinReviews(claimedAccountId, unclaimedAccountId);
         rows.reassignResults(claimedAccountId, unclaimedAccountId);
         rows.reassignMembers(claimedAccountId, unclaimedAccountId);
     }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798309500214-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <indexExists schemaName="public" tableName="result" indexName="uk_result_review_claim"/>
+        </preConditions>
+        <comment>An outranked result holds no claim, so it takes no place in the unique key of a review's results.</comment>
+        <sql>
+DROP INDEX public.uk_result_review_claim;
+CREATE UNIQUE INDEX uk_result_review_claim ON public.result (review_id, practice_id, item_id, person_account_id)
+    NULLS NOT DISTINCT WHERE evidence_version >= 1 AND end_reason IS DISTINCT FROM 'OUTRANKED';
+        </sql>
+        <!-- The old index cannot come back when an outranked result shares its key with another result. The rollback then
+             fails and leaves the new index in place. Restore the backup from before the upgrade instead. -->
+        <rollback>
+            <sql>
+DROP INDEX public.uk_result_review_claim;
+CREATE UNIQUE INDEX uk_result_review_claim ON public.result (review_id, practice_id, item_id, person_account_id)
+    NULLS NOT DISTINCT WHERE evidence_version >= 1;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

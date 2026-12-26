@@ -18,14 +18,18 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -109,6 +113,128 @@ class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Only an unclaimed account can be absorbed by its verified owner.");
         assertThat(owner(link)).isEqualTo(link.source());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheNewerOfTwoCurrentResultsOfOneReview(boolean movedIsNewer) {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        var kept = beside(link, movedIsNewer ? -1 : 1, null);
+
+        join(link);
+
+        assertThat(state(link, movedIsNewer ? link.result() : kept)).isEqualTo(new State(link.target(), null, null));
+        var loser = state(link, movedIsNewer ? kept : link.result());
+        assertThat(loser.owner()).isEqualTo(link.target());
+        assertThat(loser.reason()).isEqualTo("OUTRANKED");
+        assertThat(loser.endedAt()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOutrankTheOlderOfTwoEndedResultsOfOneReviewAndKeepItsEnd(boolean movedIsNewer) {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        end(link, link.result(), "WORK_CHANGED");
+        var other = beside(link, movedIsNewer ? -1 : 1, "REPLACED");
+        var winner = movedIsNewer ? link.result() : other;
+        var loser = movedIsNewer ? other : link.result();
+        var winnerBefore = state(link, winner);
+        var loserBefore = state(link, loser);
+
+        join(link);
+
+        assertThat(state(link, winner))
+                .isEqualTo(new State(link.target(), winnerBefore.reason(), winnerBefore.endedAt()));
+        assertThat(state(link, loser)).isEqualTo(new State(link.target(), "OUTRANKED", loserBefore.endedAt()));
+    }
+
+    @Test
+    void shouldKeepBothEndsWhenOneResultOfTheReviewWasAlreadyOutranked() {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        end(link, link.result(), "WORK_CHANGED");
+        var outranked = beside(link, 1, "OUTRANKED");
+        var before = state(link, link.result());
+        var outrankedBefore = state(link, outranked);
+
+        join(link);
+
+        assertThat(state(link, link.result())).isEqualTo(new State(link.target(), before.reason(), before.endedAt()));
+        assertThat(state(link, outranked)).isEqualTo(outrankedBefore);
+    }
+
+    @Test
+    void shouldKeepTheCurrentResultWhenANewerOneOfTheReviewHasEnded() {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        var ended = beside(link, 1, "REPAIRED");
+        var endedBefore = state(link, ended);
+
+        join(link);
+
+        assertThat(state(link, link.result())).isEqualTo(new State(link.target(), null, null));
+        assertThat(state(link, ended)).isEqualTo(new State(link.target(), "OUTRANKED", endedBefore.endedAt()));
+    }
+
+    @Test
+    void shouldChangeNoResultOfAnotherWorkspaceWhenAccountsAreJoined() {
+        var link = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        end(link, link.result(), "WORK_CHANGED");
+        beside(link, -1, "WORK_CHANGED");
+        // The same practice and source id, with a pair of two other people.
+        var elsewhere = link(Account.Status.UNCLAIMED, Account.Status.ACTIVE);
+        end(elsewhere, elsewhere.result(), "WORK_CHANGED");
+        var besideElsewhere = beside(elsewhere, -1, "REPLACED");
+        var before = state(elsewhere, elsewhere.result());
+        var besideBefore = state(elsewhere, besideElsewhere);
+
+        join(link);
+
+        assertThat(state(elsewhere, elsewhere.result())).isEqualTo(before);
+        assertThat(state(elsewhere, besideElsewhere)).isEqualTo(besideBefore);
+    }
+
+    private record State(
+            long owner, @Nullable String reason, @Nullable Instant endedAt) {}
+
+    private State state(Link link, UUID result) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT person_account_id, end_reason, ended_at FROM result WHERE id=? AND workspace_id=?",
+                (rows, index) -> {
+                    var endedAt = rows.getTimestamp(3);
+                    return new State(rows.getLong(1), rows.getString(2), endedAt == null ? null : endedAt.toInstant());
+                },
+                result,
+                link.workspace()));
+    }
+
+    private void join(Link link) {
+        var claim = verifiedClaim(link.target(), link.source(), link.identity());
+        transactions.executeWithoutResult(status -> people.absorbUnclaimed(claim));
+    }
+
+    private void end(Link link, UUID result, String reason) {
+        jdbc.update(
+                "UPDATE result SET ended_at=recorded_at + interval '1 second', end_reason=? WHERE id=? AND workspace_id=?",
+                reason,
+                result,
+                link.workspace());
+    }
+
+    /** A result of the target account for the same review, practice and item, recorded so many minutes later. */
+    private UUID beside(Link link, int minutes, @Nullable String reason) {
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER') ON CONFLICT DO NOTHING",
+                link.workspace(),
+                link.target());
+        var id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
+                    person_account_id,outcome,summary,evidence,coverage,recorded_at)
+                SELECT ?,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
+                    ?,outcome,summary,evidence,coverage,recorded_at + make_interval(mins => ?)
+                FROM result WHERE id=? AND workspace_id=?
+                """, id, link.target(), minutes, link.result(), link.workspace());
+        if (reason != null) end(link, id, reason);
+        return id;
     }
 
     private record Link(long workspace, UUID review, UUID result, long source, long target, PersonIdentity identity) {}

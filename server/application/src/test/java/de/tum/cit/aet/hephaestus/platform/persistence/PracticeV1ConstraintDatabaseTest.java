@@ -164,6 +164,12 @@ class PracticeV1ConstraintDatabaseTest {
                                 .replace(RESULT, "00000000-0000-0000-0000-000000978022")))
                 .hasRootCauseInstanceOf(SQLException.class)
                 .hasMessageContaining("uk_result_review_claim");
+        PracticeMigrationFixture.execute(
+                database, "UPDATE result SET end_reason='OUTRANKED' WHERE id='" + RESULT + "'");
+        PracticeMigrationFixture.execute(
+                database,
+                NativePracticeFixture.insertResult("MET", "'{}'")
+                        .replace(RESULT, "00000000-0000-0000-0000-000000978022"));
     }
 
     @ParameterizedTest

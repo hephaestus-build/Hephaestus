@@ -143,6 +143,20 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     int endOverlappingClaims(long claimed, long unclaimed, Instant at);
 
+    // uk_result_review_claim has one place for a review, practice, item and developer, and skips OUTRANKED results.
+    // A current result comes first, so it stays current. Then the newer one wins, as in endOverlappingClaims.
+    @WorkspaceAgnostic("Resolves ended claims of one review before verified account attribution is combined")
+    @Modifying
+    @Query(value = """
+        WITH ranked AS (
+         SELECT r.id,ROW_NUMBER() OVER(PARTITION BY r.workspace_id,r.review_id,r.practice_id,r.item_id ORDER BY (r.ended_at IS NULL) DESC,r.recorded_at DESC,r.id::text DESC) AS ordinal
+         FROM result r WHERE r.person_account_id IN (:claimed,:unclaimed) AND r.evidence_version>=1
+          AND r.end_reason IS DISTINCT FROM 'OUTRANKED'
+        ) UPDATE result r SET end_reason='OUTRANKED'
+        FROM ranked WHERE ranked.id=r.id AND ranked.ordinal>1
+        """, nativeQuery = true)
+    int outrankWithinReviews(long claimed, long unclaimed);
+
     @WorkspaceAgnostic("Moves immutable result attribution between two globally locked, verified accounts")
     @Modifying
     @Query(

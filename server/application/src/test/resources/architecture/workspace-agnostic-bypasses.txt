@@ -649,6 +649,7 @@ de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.endOverlapp
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.hasAccountResults(long)
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.lockAccountResults(long, long)
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.lockAccountReviews(long, long)
+de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.outrankWithinReviews(long, long)
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.reassignMembers(long, long)
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.reassignResults(long, long)
 de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportRepository.findObservations(long)
