@@ -99,16 +99,16 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
      * Adds a question for each email of an unlinked author that no question asked about, behind the questions that wait.
      * An earlier question that ended with an account is asked again: the account's other commits are linked, and only the
      * provider can say so for a new one. No account, or no answer, is final. A commit whose author has no link can keep the
-     * email for another person whom it links. Its question is asked again only with another commit, first one that links
-     * nobody beside the email. Such a commit can have a lower id: it was stored first and committed later.
+     * email for another person whom it links. Its question is asked again only for a newer commit, or while a commit links
+     * nobody beside the email. That one can have a lower id: it was stored first and committed later.
      */
     @WorkspaceAgnostic("Bound to repositories that an active connection monitors; the queue spans shared commit rows")
     @Modifying
     @Transactional
     @Query(value = """
         WITH unlinked AS (
-            SELECT found.repository_id, found.email, bool_and(found.linked) AS linked,
-                   COALESCE(max(found.commit_id) FILTER (WHERE NOT found.linked), max(found.commit_id)) AS commit_id
+            SELECT found.repository_id, found.email, max(found.commit_id) AS commit_id,
+                   bool_and(found.linked) AS linked
             FROM (
                 SELECT c.repository_id, c.author_email AS email, c.id AS commit_id,
                        (c.committer_id IS NOT NULL AND lower(c.committer_email) = lower(c.author_email)) IS TRUE

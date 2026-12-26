@@ -1581,13 +1581,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** GitLab can link only the contributor row, so the author without a link would bring the question back. */
-    @Test
-    void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson(boolean committer) throws Exception {
         asksAboutNewAuthors = true;
         User other = user("other");
         jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
-        long commit = commit(repository(), null, null, EMAIL);
-        contributor(commit, other, EMAIL);
+        long commit = commit(repository(), null, committer ? other : null, EMAIL);
+        if (!committer) contributor(commit, other, EMAIL);
         var asked = new AtomicInteger();
         provider = question -> {
             asked.incrementAndGet();
