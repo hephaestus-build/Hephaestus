@@ -1886,6 +1886,29 @@ tests:
         alertname: HephaestusAgentRunReaperFailing
         exp_alerts: []
 
+  - name: the oldest open run fires after an hour across replicas and clears on recovery
+    interval: 1m
+    input_series:
+      - series: 'agent_run_reaper_first_failure_timestamp_seconds{job="hephaestus",instance="server:9090"}'
+        values: "0 60x60 0x5"
+      - series: 'agent_run_reaper_first_failure_timestamp_seconds{job="hephaestus",instance="server-b:9090"}'
+        values: "0x65"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HephaestusAgentRunEndDelayed
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: HephaestusAgentRunEndDelayed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A run still waits after an hour. Find agent.run.reaper.failed for Unix time 60
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 62m
+        alertname: HephaestusAgentRunEndDelayed
+        exp_alerts: []
+
   - name: a sandbox reaper that keeps failing fires, a short failure does not
     interval: 1m
     input_series:

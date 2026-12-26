@@ -2126,6 +2126,10 @@ A commit from before an image was renamed or added published nothing under that 
   In the scan job, the two scan databases download at the same time.
   Grype indexes its database after the download, which takes one to two minutes.
   In both jobs, `wait-all` joins this work before the first step that reads its results.
+  When Trivy has its Java index, the scan job checks both platforms at the same time.
+  Each scan keeps its layer cache in memory.
+  If the download fails, the job checks one platform at a time.
+  This lets one scan download the index before the next scan starts.
 - A push to a pull request cancels the earlier runs of that pull request, and no other runs.
   A superseded run validates a commit that nobody merges, and it holds runners that other pull requests wait for.
   Each workflow that runs on `pull_request` declares this at the top level:

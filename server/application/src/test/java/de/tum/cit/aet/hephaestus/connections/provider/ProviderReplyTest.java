@@ -15,16 +15,50 @@ import java.util.Map;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.Exceptions;
 
 /** Every provider response that a read can meet, and the one class that it has: a throttle is never a miss. */
 @Tag("unit")
 public class ProviderReplyTest {
 
     private static final Instant NOW = Instant.parse("2026-11-26T03:00:00Z");
+
+    @Test
+    void shouldFindALimitWhenReactorJoinsFailures() {
+        var limit = new ProviderReply.ThrottleException(NOW);
+        var other = new IllegalStateException();
+        assertThat(ProviderReply.causeOf(Exceptions.multiple(limit, other), ProviderReply.ThrottleException.class))
+                .isSameAs(limit);
+        assertThat(ProviderReply.causeOf(Exceptions.multiple(other, limit), ProviderReply.ThrottleException.class))
+                .isSameAs(limit);
+    }
+
+    @Test
+    void shouldFindAWrappedLimitWhenAnotherMemberHasALoopingCause() {
+        var loop = new IllegalStateException();
+        loop.initCause(new RuntimeException(loop));
+        var joined = Exceptions.multiple(loop, new IllegalArgumentException());
+        assertThat(ProviderReply.causeOf(joined, ProviderReply.ThrottleException.class))
+                .isNull();
+
+        var limit = new ProviderReply.ThrottleException(NOW);
+        var nested = Exceptions.multiple(joined, new RuntimeException(limit));
+        assertThat(ProviderReply.causeOf(nested, ProviderReply.ThrottleException.class))
+                .isSameAs(limit);
+    }
+
+    @Test
+    void shouldIgnoreASuppressedLimitOnAnOrdinaryFailure() {
+        var failure = new IllegalStateException();
+        failure.addSuppressed(new ProviderReply.ThrottleException(NOW));
+        assertThat(ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class))
+                .isNull();
+    }
 
     private static Signal signal(int status, Map<String, String> headers, List<BodyError> errors) {
         return new Signal(status, headers, errors, null, null);

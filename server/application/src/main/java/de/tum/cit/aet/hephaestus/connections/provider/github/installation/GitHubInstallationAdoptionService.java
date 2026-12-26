@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitHubInstallationDecisionAudit;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRepository.View;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -38,7 +39,7 @@ public class GitHubInstallationAdoptionService {
     private final GitHubInstallationBinding binding;
     private final WorkspaceSummaryQuery workspaces;
     private final AccountRoleHold roles;
-    private final GitHubInstallationDecisionAudit audit;
+    private final AuditLog audit;
     private final TransactionTemplate transactions;
 
     GitHubInstallationAdoptionService(
@@ -48,7 +49,7 @@ public class GitHubInstallationAdoptionService {
             GitHubInstallationBinding binding,
             WorkspaceSummaryQuery workspaces,
             AccountRoleHold roles,
-            GitHubInstallationDecisionAudit audit,
+            AuditLog audit,
             PlatformTransactionManager transactionManager) {
         this.requests = requests;
         this.gate = gate;
@@ -105,7 +106,7 @@ public class GitHubInstallationAdoptionService {
                         "You are no longer an instance admin, so Hephaestus changed nothing.");
             }
             request.adopt(adminAccountId, accountId, live.login(), adopted, Instant.now());
-            if (!audit.adopted(adminAccountId, installationId, adopted)) {
+            if (!audit.adminAction(new AdminAction.InstallationAdopted(adminAccountId, installationId, adopted))) {
                 throw new IllegalStateException("The adoption was not audited, so it was not saved");
             }
             return adopted;
@@ -128,7 +129,7 @@ public class GitHubInstallationAdoptionService {
                         HttpStatus.CONFLICT, "Only an installation that waits for a decision can be declined.");
             }
             request.decline(adminAccountId, Instant.now());
-            if (!audit.declined(adminAccountId, installationId)) {
+            if (!audit.adminAction(new AdminAction.InstallationDeclined(adminAccountId, installationId))) {
                 throw new IllegalStateException("The decline was not audited, so it was not saved");
             }
         });

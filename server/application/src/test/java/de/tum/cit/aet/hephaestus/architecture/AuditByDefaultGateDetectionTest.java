@@ -6,7 +6,7 @@ import com.tngtech.archunit.ArchConfiguration;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
@@ -71,9 +71,9 @@ class AuditByDefaultGateDetectionTest {
     }
 
     static class AuditedMutation implements MutationPort {
-        private final ConfigAuditPort audit;
+        private final AuditLog audit;
 
-        AuditedMutation(ConfigAuditPort audit) {
+        AuditedMutation(AuditLog audit) {
             this.audit = audit;
         }
 
