@@ -116,7 +116,7 @@ void test("the single JVM can fit a package whose recorded work exceeds the budg
 		new Map(),
 		{
 			...durations,
-			seconds: { [name]: 1_000 },
+			seconds: { [name]: 1000 },
 		},
 	);
 	assert.deepEqual(result.classes, [name]);
