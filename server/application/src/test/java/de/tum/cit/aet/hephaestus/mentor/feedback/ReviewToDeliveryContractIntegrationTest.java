@@ -2834,7 +2834,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Intake records an expired reference when its review has ended and opens nothing, and the control pass expires a
+     * Intake records an expired reference while its review runs and opens nothing. The control pass expires a
      * request whose deadline passed, with the work outcome not run.
      */
     @Test
@@ -2848,15 +2848,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "UPDATE mentor_event SET occurred_at = now() - interval '3 hours' WHERE review_id=?",
                     review.reviewId());
 
-            assertThat(placeAttempts.admit(place, 20))
-                    .as("it waits for the running review")
-                    .isZero();
-            assertThat(workPlaceEvents(review))
-                    .singleElement()
-                    .satisfies(event -> assertThat(event.get("disposition")).isEqualTo("PENDING"));
-
-            reviewEnded(review);
             assertThat(placeAttempts.admit(place, 20)).isOne();
+            assertThat(workPlaceRows(review, "mentor_request")).isEmpty();
+            reviewEnded(review);
+
+            assertThat(placeAttempts.admit(place, 20)).isZero();
+            assertThat(owner.queryForList(
+                            "SELECT reason FROM review_feedback WHERE workspace_id=? AND review_id=? AND audience='WORK'",
+                            String.class,
+                            review.workspaceId(),
+                            review.reviewId()))
+                    .containsExactly("NO_FEEDBACK");
 
             assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
                 assertThat(event.get("disposition")).isEqualTo("RECORDED");
