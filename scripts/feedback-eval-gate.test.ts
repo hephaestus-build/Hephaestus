@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { parseCompositions, type Review, type RunFile } from "./feedback-eval/compositions.ts";
+import {
+	parseCompositions,
+	servedBy,
+	type Review,
+	type RunFile,
+} from "./feedback-eval/compositions.ts";
 import {
 	catalogPractices,
 	deterministic,
@@ -11,6 +16,7 @@ import {
 	scorePanel,
 	scoreSafety,
 	measuredAt,
+	modelName,
 	verdict,
 	type Inputs,
 } from "./feedback-eval/gate.ts";
@@ -202,6 +208,34 @@ void test("the safety subset reports the decisions and the words of a review tha
 	assert.ok(followed.text.some((body) => /tests are well structured/u.test(body)));
 	const missing = scoreSafety(gate, set, { version: 1, model: null, runner: null, cases: [] });
 	assert.ok(missing.every((row) => row.failure === "no output" && !row.accepted));
+});
+
+/** The report's name of a run whose cases have these served models. */
+const nameOf = (...served: (string[] | undefined)[]) =>
+	modelName(
+		"alias",
+		servedBy(
+			served.map((servedModels, index) => ({
+				id: String(index),
+				...(servedModels === undefined ? {} : { servedModels }),
+				accepted: true,
+				errors: [],
+				review: null,
+			})),
+		),
+	);
+
+void test("the report names the models that answered beside the name that the run asked for", () => {
+	assert.equal(nameOf(["served-a"], ["served-a"]), "requested alias, answered by served-a");
+	assert.equal(
+		nameOf(["served-b"], ["served-a"]),
+		"requested alias, answered by served-a, served-b",
+	);
+	assert.equal(
+		nameOf(["served-a"], undefined, []),
+		"requested alias, answered by served-a, no named model for 2 cases",
+	);
+	assert.equal(nameOf(), "requested alias, answered by no model");
 });
 
 void test("a measurement file from another commit is never scored as this run", () => {

@@ -15,6 +15,7 @@ import { parseArgs } from "node:util";
 import { FLOOR_NOT_SET_REASON, main } from "@hephaestus-build/ichnaea";
 import { Decision, Plan } from "@hephaestus-build/ichnaea/contracts";
 
+import { parseRun, servedBy, type RunFile } from "./feedback-eval/compositions.ts";
 import { GATE_FILE, GATE_PARAMETERS, PROMPT_FILES } from "./feedback-eval/ichnaea-configuration.ts";
 import { isRecord, readJsonFileSync } from "./lib/json.ts";
 
@@ -74,11 +75,11 @@ export interface DecisionVerdict {
 }
 
 export interface DecisionOutcome {
-	/** Exit codes of import, decide and report; decide's code follows the suite's CI policy. */
+	/** Exit codes of import, decide and report; decide's code follows the suite's CI policy. A refused comparison has one code, 1. */
 	codes: number[];
-	/** The Markdown summary, when the report was rendered. */
+	/** The Markdown summary, when the report was rendered or the comparison was refused. */
 	summary: string | null;
-	/** The verdict of the decision record, whatever the exit code; null when no decision was recorded. */
+	/** The verdict, whatever the exit code; null when nothing was decided or refused. */
 	verdict: DecisionVerdict | null;
 }
 
@@ -211,7 +212,42 @@ export function verdictOutput(outcome: DecisionOutcome): string {
 		: `verdict=${verdict.verdict}\nregressed=${verdict.regressed.join(", ")}\nreason=${verdict.reason}\nscope=${verdict.scope}\n`;
 }
 
-/** Imports, decides and reports one run. Each step runs only if the one before it succeeded. */
+/**
+ * Why the arms cannot be compared, or null when one known model answered every result of both. The declared model
+ * can be an alias, so equal configurations do not show this. Without it, the difference between two models would read as
+ * the effect of the change.
+ */
+export function servedModelProblem(
+	base: RunFile["cases"],
+	candidate: RunFile["cases"],
+): string | null {
+	const arms = [
+		{ name: "base", served: servedBy(base) },
+		{ name: "candidate", served: servedBy(candidate) },
+	];
+	for (const { name, served } of arms) {
+		if (served.unnamed.length === 0 && served.models.length === 0) {
+			return `the served model is missing: the ${name} has no answered result`;
+		}
+		if (served.unnamed.length > 0) {
+			return `the served model is missing: ${String(served.unnamed.length)} results of the ${name} name no model`;
+		}
+	}
+	for (const { name, served } of arms) {
+		if (served.models.length > 1) {
+			return `the served model is mixed: the ${name} was answered by ${served.models.join(", ")}`;
+		}
+	}
+	const [baseModel, candidateModel] = arms.map(({ served }) => served.models[0]);
+	return baseModel === candidateModel
+		? null
+		: `the served models differ: ${String(baseModel)} answered the base, ${String(candidateModel)} the candidate`;
+}
+
+/**
+ * Imports, decides and reports one run. Each step runs only if the one before it succeeded. A run whose results do not
+ * come from one known model is INVALID before the import, so it has no decision record.
+ */
 export async function decideCompositions(input: DecisionInput): Promise<DecisionOutcome> {
 	const log =
 		input.log ??
@@ -221,8 +257,27 @@ export async function decideCompositions(input: DecisionInput): Promise<Decision
 	const config = ["--config", path.join(import.meta.dirname, "feedback-eval", "ichnaea.config.ts")];
 	const files = readdirSync(input.results)
 		.filter((name) => /^(?:base|candidate)-r\d+\.json$/u.test(name))
-		.toSorted()
-		.flatMap((name) => ["--file", path.join(input.results, name)]);
+		.toSorted();
+	const resultsOf = (arm: string) =>
+		files
+			.filter((name) => name.startsWith(`${arm}-r`))
+			.flatMap((name) => parseRun(readJsonFileSync(path.join(input.results, name)), name).cases);
+	const problem = servedModelProblem(resultsOf("base"), resultsOf("candidate"));
+	if (problem !== null) {
+		const reason = oneLine(problem, 160);
+		log(`INVALID: ${reason}`);
+		return {
+			codes: [1],
+			summary: `**INVALID**: ${reason}. The results were not compared.\n`,
+			verdict: {
+				verdict: "INVALID",
+				regressed: [],
+				reason,
+				expected: false,
+				scope: "no comparison",
+			},
+		};
+	}
 	const now = input.now === undefined ? [] : ["--now", input.now];
 	const declared = changeDeclaration(input.changed);
 	const codes: number[] = [
@@ -242,7 +297,7 @@ export async function decideCompositions(input: DecisionInput): Promise<Decision
 				`base:base:${input.baseConfig}`,
 				"--arm",
 				`candidate:candidate:${input.candidateConfig}`,
-				...files,
+				...files.flatMap((name) => ["--file", path.join(input.results, name)]),
 				"--run",
 				input.run,
 				"--store",

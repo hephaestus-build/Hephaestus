@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -17,6 +25,7 @@ import {
 	NOISE_PLAN_ICHNAEA,
 	READINESS_CARD,
 	readVerdict,
+	servedModelProblem,
 	verdictOutput,
 } from "./feedback-eval-decision.ts";
 import { parseCompositions, type Review, type RunFile } from "./feedback-eval/compositions.ts";
@@ -34,7 +43,7 @@ import {
 	PROMPT_FILES,
 } from "./feedback-eval/ichnaea-configuration.ts";
 import { records } from "./feedback-eval/ichnaea-generate.ts";
-import { hephaestus } from "./feedback-eval/ichnaea-plugin.ts";
+import { hephaestus, SERVED_MODEL } from "./feedback-eval/ichnaea-plugin.ts";
 import { isRecord, parseJson } from "./lib/json.ts";
 
 const here = path.join(import.meta.dirname, "feedback-eval", "ichnaea");
@@ -69,7 +78,12 @@ void test("the 29 cases with an expected withholding run 3 trials per arm, every
 });
 
 /** One arm's result files: each case's reference composition, changed by `review`, for every replicate it runs in. */
-function writeArm(dir: string, arm: string, review: (reference: Review) => Review): void {
+function writeArm(
+	dir: string,
+	arm: string,
+	review: (reference: Review) => Review,
+	served: (index: number) => string[] | undefined = () => ["served-a"],
+): void {
 	for (const k of [0, 1, 2]) {
 		const ids = new Set(casesInReplicate(k));
 		const run: RunFile = {
@@ -79,11 +93,13 @@ function writeArm(dir: string, arm: string, review: (reference: Review) => Revie
 			runner: null,
 			cases: set.cases
 				.filter((item) => ids.has(item.id))
-				.map((item) => {
+				.map((item, index) => {
+					const servedModels = served(index);
 					const reference = item.compositions.find((composition) => composition.id === "reference");
 					assert.ok(reference, `${item.id} has a reference composition`);
 					return {
 						id: item.id,
+						...(servedModels === undefined ? {} : { servedModels }),
 						accepted: true,
 						failure: null,
 						errors: [],
@@ -120,10 +136,11 @@ function fixture(
 	candidate: (reference: Review) => Review,
 	candidateModel?: string,
 	candidateRoot?: string,
+	served: Replay["served"] = {},
 ) {
 	const dir = mkdtempSync(path.join(tmpdir(), "feedback-eval-decision-"));
-	writeArm(dir, "base", (review) => review);
-	writeArm(dir, "candidate", candidate);
+	writeArm(dir, "base", (review) => review, served.base);
+	writeArm(dir, "candidate", candidate, served.candidate);
 	return { dir, ...configs(dir, candidateModel, candidateRoot) };
 }
 
@@ -162,6 +179,8 @@ const changedSettings = (panel: GatePanel): GatePanel => ({
 });
 
 interface Replay {
+	/** The models that answered an arm's case at an index; `served-a` for every case when absent. */
+	served?: Partial<Record<"base" | "candidate", (index: number) => string[] | undefined>>;
 	candidateModel?: string;
 	/** The checkout that the candidate's configuration is written from; this checkout when absent. */
 	candidateRoot?: string;
@@ -178,7 +197,7 @@ async function replay(candidate: (reference: Review) => Review, options: Replay 
 		dir,
 		base,
 		candidate: candidateConfig,
-	} = fixture(candidate, options.candidateModel, options.candidateRoot);
+	} = fixture(candidate, options.candidateModel, options.candidateRoot, options.served);
 	if (options.candidateConfig !== undefined) {
 		const config = parseJson(readFileSync(candidateConfig, "utf8"));
 		assert.ok(isRecord(config));
@@ -326,6 +345,77 @@ void test("a code change whose arms run different models is INVALID, never decid
 	assert.ok(verdict);
 	assert.equal(verdict.verdict, "INVALID");
 	assert.equal(verdict.expected, false);
+});
+
+/** An alias that served another model for one case. */
+const changedOnce = (index: number) => (index === 3 ? ["served-b"] : ["served-a"]);
+
+void test("the arms are compared only if one known model answered both, whatever name the run asked for", async () => {
+	const cases: [string, NonNullable<Replay["served"]>, RegExp][] = [
+		[
+			"different",
+			{ candidate: () => ["served-b"] },
+			/^the served models differ: served-a answered the base, served-b the candidate$/u,
+		],
+		// Both arms report the same two names, so a comparison of the arms alone would find no difference.
+		[
+			"mixed",
+			{ base: changedOnce, candidate: changedOnce },
+			/^the served model is mixed: the base .*served-a, served-b$/u,
+		],
+		[
+			"mixed in one case",
+			{ candidate: (index) => (index === 3 ? ["served-a", "served-b"] : ["served-a"]) },
+			/^the served model is mixed: the candidate /u,
+		],
+		[
+			"missing in both",
+			{ base: () => undefined, candidate: () => undefined },
+			/^the served model is missing: 173 results of the base /u,
+		],
+		[
+			"missing in one case",
+			{ candidate: (index) => (index === 3 ? [] : ["served-a"]) },
+			/^the served model is missing: \d results of the candidate /u,
+		],
+	];
+	for (const [name, served, reason] of cases) {
+		// This candidate is a REGRESSION when one model answered both arms.
+		const { codes, summary, verdict } = await replay(raiseEverything, { served });
+		assert.deepEqual(codes, [1], name);
+		assert.ok(verdict, name);
+		assert.equal(verdict.verdict, "INVALID", name);
+		assert.match(verdict.reason, reason, name);
+		assert.deepEqual(verdict.regressed, [], name);
+		assert.ok((summary ?? "").includes(verdict.reason), name);
+	}
+});
+
+void test("a case that no model answered misses no served model, and an answer without a name does", () => {
+	const row = { id: "a", accepted: true, errors: [], review: null, servedModels: ["served-a"] };
+	const failed = { ...row, id: "b", accepted: false, failure: "PROVIDER", servedModels: [] };
+	assert.equal(servedModelProblem([row, failed], [row]), null);
+	assert.match(servedModelProblem([failed], [row]) ?? "", /the base has no answered result/u);
+	// A 4xx is the composer's own failure: it stays in the comparison, and no model answered it.
+	const refused = { ...failed, failure: "MODEL_REFUSED", answers: 0 };
+	assert.equal(servedModelProblem([row], [row, refused]), null);
+	assert.match(
+		servedModelProblem([{ ...refused, answers: 1 }, row], [row]) ?? "",
+		/1 results of the base name no model/u,
+	);
+});
+
+void test("each imported trial records the model that answered it", async () => {
+	const { store } = await replayUnchanged();
+	const trials = readdirSync(store, { recursive: true, encoding: "utf8" })
+		.filter((file) => path.basename(file) === "trials.jsonl")
+		.flatMap((file) => readFileSync(path.join(store, file), "utf8").trim().split("\n"))
+		.map((line) => parseJson(line));
+	assert.equal(trials.length, 346);
+	for (const trial of trials) {
+		assert.ok(isRecord(trial));
+		assert.deepEqual(trial.observed, [{ name: SERVED_MODEL, value: "served-a" }]);
+	}
 });
 
 // Whole paths, so that a package move can follow each file.

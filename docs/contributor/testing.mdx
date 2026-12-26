@@ -538,6 +538,7 @@ Use `--tests ClassName` to select a suite. An unmatched filter fails.
 Without model credentials, ask a maintainer to dispatch `pi-live-review.yml` on a branch of this repository.
 It runs one review of
 `PracticeRunnerLiveLlmTest` against the [CI model connection](./ci-cd.mdx#ci-model-connection).
+For each result, the test prints the requested model and the models that the answers name.
 
 To send only some catalogue criteria cases to the model, name their `id` values from
 `src/test/resources/practices/criteria-cases.json`:
@@ -757,11 +758,14 @@ The eval in `server/application/src/test/resources/agent/conversation-voice/` se
 The eval composes the prompt as `ConversationTurnContexts` does, from `system.md` and the writing guide, and a fake server serves a small context folder.
 Each case checks the answer against the rules for that situation.
 
-For a completed turn, the eval prints `eval <case> outputTokens=<n> words=<n> fieldsRead=<true|false>`.
-If the model still requests a tool on its last call, the eval prints `eval <case> call_limit tools=…` instead.
+For a completed turn, the eval prints `eval <case> servedModel=<names> outputTokens=<n> words=<n> fieldsRead=<true|false>`.
+If the model still requests a tool on its last call, the eval prints `eval <case> servedModel=<names> call_limit tools=…` instead.
 The list gives the tool names in call order and omits arguments and results.
 An exclamation mark (`!`) after a name marks an error.
 Pi also reports an error for a tool call that the limit stopped before it ran.
+
+`servedModel` lists the model names in the endpoint's answers. `unknown` means that an answer named no model, or that no call was answered.
+Compare two turns only if one known model answered both: `HEPHAESTUS_LIVE_LLM_MODEL` [can be an alias](./feedback-quality-evals.mdx#the-served-model).
 
 The case file names do not match `*.spec.ts`, so `vp run test:agents` and `vp run check` do not run them.
 The eval reads the `@LiveLlmTest` credentials in the [meta-annotation cheat sheet](#meta-annotation-cheat-sheet).
