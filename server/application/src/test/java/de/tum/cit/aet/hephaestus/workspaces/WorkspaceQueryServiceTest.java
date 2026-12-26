@@ -58,7 +58,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 connectionSummaries,
                 new ModelLinkHosts(connectionSummaries, "http://localhost:4200"),
                 publicActivityPolicy,
-                new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY),
+                new WorkspaceProperties(WorkspaceProperties.CreationPolicy.ADMIN_ONLY),
                 "http://localhost:4200",
                 List.of(providers));
     }

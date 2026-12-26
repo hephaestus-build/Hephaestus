@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabProjectDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationResponseDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;

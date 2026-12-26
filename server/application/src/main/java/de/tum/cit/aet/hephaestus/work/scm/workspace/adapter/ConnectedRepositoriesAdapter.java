@@ -3,12 +3,16 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccount;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -20,12 +24,22 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-class ConnectedRepositoriesAdapter implements ConnectedRepositories {
+public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
     private final RepositoryMonitorSources sources;
     private final RepositoryMonitorQuery monitors;
     private final WorkspaceScopeFilter scopeFilter;
     private final OrganizationService organizations;
     private final InstalledRepositories installed;
+    private final WorkspaceRoots roots;
+    private final RepositoryMonitorCommands commands;
+
+    @Override
+    public void followFirst(long workspaceId, boolean all, List<SelectedRepository> first) {
+        roots.selectRepositories(workspaceId, all ? RepositorySelection.ALL : RepositorySelection.SELECTED);
+        for (var repository : first) {
+            commands.add(workspaceId, repository.nameWithOwner(), repository.nativeId());
+        }
+    }
 
     @Override
     public Set<Long> followedIds(long workspaceId) {

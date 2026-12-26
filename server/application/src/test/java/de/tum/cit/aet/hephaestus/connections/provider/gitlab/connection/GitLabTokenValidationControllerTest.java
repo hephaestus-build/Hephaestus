@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
-import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import java.util.List;
 import java.util.Optional;
@@ -45,7 +44,7 @@ class GitLabTokenValidationControllerTest {
 
     private final GitLabTokenValidationService service = mock(GitLabTokenValidationService.class);
     private final GitLabTokenValidationController controller = new GitLabTokenValidationController(
-            service, new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY));
+            service, new WorkspaceProperties(WorkspaceProperties.CreationPolicy.ADMIN_ONLY));
 
     @AfterEach
     void clearSecurityContext() {
@@ -73,7 +72,7 @@ class GitLabTokenValidationControllerTest {
                         .build()));
         var limited = new GitLabTokenValidationController(
                 new GitLabTokenValidationService(gitLab, new ConfiguredGitLabInstance(List.of(new DefaultInstance()))),
-                new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.SELF_SERVICE));
+                new WorkspaceProperties(WorkspaceProperties.CreationPolicy.SELF_SERVICE));
 
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("endpoints", endpoints);

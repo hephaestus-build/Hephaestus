@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRunnerProfile;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.ResourceLimits;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmProbeTarget;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceConnectionTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
-import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import java.lang.reflect.RecordComponent;
 import java.net.URI;
 import java.time.Duration;

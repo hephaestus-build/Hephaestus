@@ -34,6 +34,7 @@
             "workspaces::events",
             "workspaces::resource",
             "workspaces::spi",
+            "workspaces::validation",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.connections;

@@ -87,7 +87,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // backfill
                     "GitHubPullRequestSyncService", // Coordinates review, review comment, and project item sub-sync
                     // services
-                    "WorkspaceProvisioningService", // Orchestrates provisioning across GitHub and GitLab providers
                     // A full provider-lifecycle orchestrator with broad ConnectionService usage —
                     // splitting it further scatters related logic without reducing coupling.
                     "WorkspaceRepositoryMonitorService",

@@ -67,6 +67,10 @@ public class WorkspaceQueryService {
         this.providerAvailability = List.copyOf(providerAvailability);
     }
 
+    public WorkspaceDTO createdWorkspace(long workspaceId) {
+        return toWorkspaceDTO(workspaceRepository.findById(workspaceId).orElseThrow());
+    }
+
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
         return WorkspaceDTO.from(
                 workspace,

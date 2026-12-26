@@ -9,7 +9,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Request;
+import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
@@ -17,11 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Confirmed;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Owner;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Request;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -33,7 +32,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
-class ConnectedFirstSourceTest extends BaseUnitTest {
+class WorkspaceTokensTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.example.com";
     private static final GitLabConfig GROUP = new GitLabConfig(SERVER, 42L, null);
     private static final Account ACCOUNT = new Account("renamed-group", AccountType.ORG);
@@ -47,13 +46,13 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
     @Mock
     private ConnectionProvisioning connect;
 
-    private ConnectedFirstSource source;
+    private WorkspaceTokens source;
 
     @BeforeEach
     void setUp() {
         when(rules.kind()).thenReturn(IntegrationKind.GITLAB);
         when(check.kind()).thenReturn(IntegrationKind.GITLAB);
-        source = new ConnectedFirstSource(List.of(rules), new TokenChecks(List.of(check)), connect);
+        source = new WorkspaceTokens(List.of(rules), new TokenChecks(List.of(check)), connect);
     }
 
     private static Request request(@Nullable Long accountId, @Nullable Set<Long> chosen) {
@@ -85,7 +84,11 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
                 .usingRecursiveComparison()
                 .ignoringFields("connection")
                 .isEqualTo(new Confirmed(
-                        SERVER, "renamed-group", AccountType.ORG, RepositorySelection.ALL, List.of(), id -> {}));
+                        SERVER,
+                        "renamed-group",
+                        AccountType.ORG,
+                        new WorkspaceTokens.Choice(true, List.of()),
+                        id -> {}));
     }
 
     @Test
@@ -97,8 +100,9 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
                 List.of(new TokenCheck.Repository(5L, "renamed-group/five")),
                 request(null, Set.of(5L)));
 
-        assertThat(confirmed.selection()).isEqualTo(RepositorySelection.SELECTED);
-        assertThat(confirmed.repositories()).containsExactly(new Repository(5L, "renamed-group/five"));
+        assertThat(confirmed.selection())
+                .isEqualTo(
+                        new WorkspaceTokens.Choice(false, List.of(new SelectedRepository(5L, "renamed-group/five"))));
     }
 
     @Test
@@ -153,8 +157,8 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
 
     @Test
     void shouldAskTheServerOfTheToolForTheOwnerAndTheRepositoriesOfTheSettings() {
-        var owner = new Owner(7L, "owner", null, null, null, null);
-        var repository = new Repository(5L, "my-group/five");
+        var owner = new BootstrapOwner(7L, "owner", null, null, null, null);
+        var repository = new SelectedRepository(5L, "my-group/five");
         when(rules.serverUrl(null)).thenReturn(SERVER);
         when(rules.findOwner(SERVER, "glpat-test", "my-group")).thenReturn(owner);
         when(rules.findRepository(SERVER, "glpat-test", "my-group/five")).thenReturn(Optional.of(repository));

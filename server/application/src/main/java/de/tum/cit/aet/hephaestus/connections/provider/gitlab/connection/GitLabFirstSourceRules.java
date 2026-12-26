@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -67,7 +67,7 @@ class GitLabFirstSourceRules implements FirstSourceRules {
 
     /** The user of the token, because a group is no person. */
     @Override
-    public FirstSource.Owner findOwner(String serverUrl, String token, String account) {
+    public BootstrapOwner findOwner(String serverUrl, String token, String account) {
         var access = gitlab.ofToken(serverUrl, token);
         TokenUser user;
         try {
@@ -85,7 +85,7 @@ class GitLabFirstSourceRules implements FirstSourceRules {
         String avatar = user.avatarUrl();
         // A self-hosted GitLab gives the path of a picture that it stores itself.
         if (avatar != null && avatar.startsWith("/")) avatar = access.serverUrl() + avatar;
-        return new FirstSource.Owner(user.id(), user.username(), user.name(), avatar, user.webUrl(), user.bot());
+        return new BootstrapOwner(user.id(), user.username(), user.name(), avatar, user.webUrl(), user.bot());
     }
 
     private static IllegalStateException withoutUser(String group, String serverUrl, @Nullable Exception refused) {

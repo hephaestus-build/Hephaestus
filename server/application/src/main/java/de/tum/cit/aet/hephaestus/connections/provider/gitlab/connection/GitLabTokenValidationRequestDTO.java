@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.dto;
+package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.workspaces.validation.ScmServerUrl;
 import io.swagger.v3.oas.annotations.media.Schema;

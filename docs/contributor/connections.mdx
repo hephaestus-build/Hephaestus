@@ -30,6 +30,8 @@ Active Connections and Event Handling appear twice: at the border for the other 
 | Connection Events | Connection | Work, Delivery, Mentor, Reviews |
 | Active Connections | Connection | Work, Delivery, Mentor, Reviews, Event Inbox |
 | Data Erasure | Work, Mentor, Reviews | Connection |
+| Bootstrap People | Work | Connection |
+| Connected Repositories | Work | Connection |
 | Event Handling | Work, Mentor, Provider Adapter | Event Inbox |
 | Provider API | The provider | Provider Adapter |
 | Provider Webhooks | Webhook Receiver | The provider |
@@ -86,6 +88,27 @@ See [how the server retries](./ingest-durability.mdx).
   Each module implements `ConnectionDataErasure` and returns `ErasureProgress` after each batch.
   Return `MORE` if you erased some rows and more remain. Return `DONE` if no rows remain, also on a retry.
   If a batch fails, throw an exception. See the [lock order](./transactions.mdx#6-concurrent-writers).
+
+## How a workspace starts
+
+For `POST /workspaces`, Workspaces checks who may create a workspace.
+Connections checks the account link and asks the tool about the token before it opens the write transaction.
+A tool that can start a workspace supplies `FirstSourceRules` and a `TokenCheck`.
+The same `TokenCheck` answers when an admin replaces a token.
+
+At server startup, the GitHub and GitLab adapters read their settings in that order, before the GitHub installation scan.
+Each adapter with a default workspace enabled asks Connection to start it through `WorkspaceProvisioningService`.
+If the workspace is necessary, Connections checks the token from the server settings.
+It asks the tool for any missing owner and for the repositories that the settings name.
+After the tool answers, Connections checks again if the workspace already exists.
+
+Connections takes the [copy fence](./transactions.mdx#people-and-workspaces) first.
+For a request from a person, Workspaces checks the account and any required instance admin role again.
+For a default workspace, Work checks the owner and stores the profile if necessary through Bootstrap People (`BootstrapPeople`).
+Workspaces creates the workspace and its owner membership through `NewWorkspaces`.
+Work records the first choice of repositories through Connected Repositories (`ConnectedRepositories.followFirst`).
+Connections then connects the tool.
+The workspace, the owner, the practices, the choice of repositories and the connection commit together.
 
 ## When a provider refuses or does not answer
 

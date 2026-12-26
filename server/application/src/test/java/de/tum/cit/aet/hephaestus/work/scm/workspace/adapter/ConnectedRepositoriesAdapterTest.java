@@ -66,7 +66,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         var filter = new FilterProperties(organizations, names);
         var properties = new SyncSchedulerProperties(false, 7, "0 0 3 * * *", 15, null, filter);
         return new ConnectedRepositoriesAdapter(
-                sources, monitors, new WorkspaceScopeFilter(properties, List.of()), mock(), mock());
+                sources, monitors, new WorkspaceScopeFilter(properties, List.of()), mock(), mock(), mock(), mock());
     }
 
     private static Set<String> only(@Nullable String name) {

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.workspace;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
@@ -18,30 +19,28 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
+import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabDefaultWorkspace;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.BootstrapPeopleAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -49,7 +48,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -97,7 +95,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         var calls = new AtomicInteger();
         var service = service(group, nativeId, connect, calls);
-        service.bootstrapDefaultGitLabPatWorkspace();
+        service.reconcile();
         var workspace = workspaces.findAllByAccountLoginIgnoreCase(group).stream()
                 .findFirst()
                 .orElseThrow();
@@ -114,11 +112,40 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                         "select count(*) from \"user\" where native_id = ? and login = ?", Long.class, nativeId, group))
                 .isEqualTo(1L);
         assertThat(calls).hasValue(2);
-        service.bootstrapDefaultGitLabPatWorkspace();
+        service.reconcile();
         assertThat(calls).hasValue(2);
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(group))
                 .extracting(w -> w.getId())
                 .containsExactly(workspace.getId());
+    }
+
+    @Test
+    void shouldLeaveAMatchingWorkspaceWithoutGitLabAloneDuringTheCallAndOnRestart() {
+        String group = "other-" + UUID.randomUUID();
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        var calls = new AtomicInteger();
+        var service = service(
+                group,
+                nativeId,
+                connect,
+                calls,
+                () -> workspaces.saveAndFlush(
+                        Workspace.create(group, "Existing", group, AccountType.ORG, NewWorkspaceBudget.NOT_SET)));
+
+        service.reconcile();
+        service.reconcile();
+
+        assertThat(calls).hasValue(2);
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(group))
+                .singleElement()
+                .satisfies(existing -> {
+                    assertThat(existing.getDisplayName()).isEqualTo("Existing");
+                    assertThat(connections.findActiveConfig(existing.getId(), IntegrationKind.GITLAB))
+                            .isEmpty();
+                });
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM \"user\" WHERE native_id = ? AND login = ?", Long.class, nativeId, group))
+                .isZero();
     }
 
     @Test
@@ -130,7 +157,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 .when(refused)
                 .withToken(anyLong(), any(), any(), any(), any());
         var service = service(group, nativeId, refused, new AtomicInteger());
-        assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
+        assertThatThrownBy(service::reconcile)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("write refused");
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
@@ -145,11 +172,11 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         var service = service(group, nativeId, connect, new AtomicInteger());
 
-        databaseTestUtils.withFailingCatalogCopy(() -> assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
-                .isInstanceOf(InvalidInputException.class));
+        databaseTestUtils.withFailingCatalogCopy(
+                () -> assertThatThrownBy(service::reconcile).isInstanceOf(InvalidInputException.class));
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
 
-        service.bootstrapDefaultGitLabPatWorkspace();
+        service.reconcile();
         var workspace = workspaces.findAllByAccountLoginIgnoreCase(group).stream()
                 .findFirst()
                 .orElseThrow();
@@ -166,7 +193,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         var calls = new AtomicInteger();
         var service = service(group, 123L, connect, calls);
         new TransactionTemplate(transactions)
-                .executeWithoutResult(status -> assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
+                .executeWithoutResult(status -> assertThatThrownBy(service::reconcile)
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("cannot hold a transaction"));
         assertThat(calls).hasValue(0);
@@ -184,7 +211,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         String configured = "pat-" + UUID.randomUUID();
         var service = gitHubService(configured, context.getBean(ErasedScmPeople.class), erasedNativeId, reportedLogin);
 
-        assertThatThrownBy(service::bootstrapDefaultPatWorkspace)
+        assertThatThrownBy(service::reconcile)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("whose data was erased");
 
@@ -206,7 +233,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         String configured = "pat-" + UUID.randomUUID();
         var service = gitHubService(configured, mock(ErasedScmPeople.class), nativeId, "reported-" + UUID.randomUUID());
 
-        assertThatThrownBy(service::bootstrapDefaultPatWorkspace)
+        assertThatThrownBy(service::reconcile)
                 .as("the owner row is found by its native ID, and the erased person takes no account")
                 .isInstanceOf(HumanAccountRefusedException.class);
 
@@ -222,8 +249,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         var service = gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login);
 
         assertOwnerFreeWhileWaiting(
-                new PersonIdentity(gitHubProviderId(), Long.toString(nativeId), null),
-                service::bootstrapDefaultPatWorkspace);
+                new PersonIdentity(gitHubProviderId(), Long.toString(nativeId), null), service::reconcile);
 
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
     }
@@ -238,7 +264,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
 
         assertThatThrownBy(() -> assertOwnerFreeWhileWaiting(
                         new PersonIdentity(providerId, Long.toString(nativeId), null),
-                        service::bootstrapDefaultPatWorkspace,
+                        service::reconcile,
                         () -> databaseTestUtils.erase(providerId, Long.toString(nativeId), null)))
                 .hasCauseInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("whose data was erased");
@@ -255,9 +281,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                         .registerIdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
         var service = service(group, nativeId, connect, new AtomicInteger());
 
-        assertOwnerFreeWhileWaiting(
-                new PersonIdentity(providerId, Long.toString(nativeId), null),
-                service::bootstrapDefaultGitLabPatWorkspace);
+        assertOwnerFreeWhileWaiting(new PersonIdentity(providerId, Long.toString(nativeId), null), service::reconcile);
 
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).hasSize(1);
     }
@@ -330,13 +354,13 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     /** The GitHub PAT bootstrap for {@code login}; this test answers for GitHub. */
-    private WorkspaceProvisioningService gitHubService(
+    private WorkspaceProvisioningHook gitHubService(
             String login, ErasedScmPeople erasure, long reportedNativeId, String reportedLogin) {
-        Function<String, FirstSource.Owner> github = asked -> {
+        Function<String, BootstrapOwner> github = asked -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             assertThat(asked).isEqualTo(login);
-            return new FirstSource.Owner(
+            return new BootstrapOwner(
                     reportedNativeId,
                     reportedLogin,
                     "Pat Owner",
@@ -344,121 +368,82 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                     "https://github.com/" + reportedLogin,
                     null);
         };
-        var settings = new WorkspaceProperties(
-                true,
-                new WorkspaceProperties.DefaultProperties(login, "pat-token", List.of()),
-                false,
-                null,
-                WorkspaceProperties.CreationPolicy.SELF_SERVICE);
-        return new WorkspaceProvisioningService(
+        var settings = new GitHubDefaultWorkspace.Settings(
+                true, new GitHubDefaultWorkspace.Account(login, "pat-token", List.of()));
+        return new GitHubDefaultWorkspace(
                 settings,
-                context.getBean(WorkspaceRoots.class),
-                context.getBean(WorkspaceLookup.class),
-                context.getBean(RepositoryMonitorCommands.class),
-                context.getBean(WorkspaceService.class),
-                context.getBean(WorkspaceSlugService.class),
-                context.getBean(UserRepository.class),
-                erasure,
-                context.getBean(IdentityProviderLookup.class),
-                context.getBean(IdentityProviderLookup.Registration.class),
-                copies,
-                context.getBean(WorkspaceMemberships.class),
-                context.getBean(MembershipService.class),
-                new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github),
-                context.getBean(ActiveConnections.class),
-                transactions,
-                List.of());
+                new WorkspaceProvisioningService(
+                        context.getBean(NewWorkspaces.class),
+                        context.getBean(WorkspaceLookup.class),
+                        context.getBean(ConnectedRepositories.class),
+                        new BootstrapPeopleAdapter(context.getBean(UserRepository.class), erasure),
+                        context.getBean(IdentityProviderLookup.class),
+                        context.getBean(IdentityProviderLookup.Registration.class),
+                        copies,
+                        source(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github),
+                        context.getBean(ActiveConnections.class),
+                        transactions,
+                        List.of()));
     }
 
-    private WorkspaceProvisioningService service(
+    private WorkspaceProvisioningHook service(
             String group, long nativeId, ConnectionProvisioning connector, AtomicInteger calls) {
-        Function<String, FirstSource.Owner> gitlab = asked -> {
+        return service(group, nativeId, connector, calls, () -> {});
+    }
+
+    private WorkspaceProvisioningHook service(
+            String group, long nativeId, ConnectionProvisioning connector, AtomicInteger calls, Runnable duringCall) {
+        Function<String, BootstrapOwner> gitlab = asked -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
             calls.incrementAndGet();
-            return new FirstSource.Owner(nativeId, group, "Bootstrap owner", null, null, false);
+            duringCall.run();
+            return new BootstrapOwner(nativeId, group, "Bootstrap owner", null, null, false);
         };
-        var settings = new WorkspaceProperties(
-                false,
-                null,
-                true,
-                new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, GITLAB),
-                null);
-        return new WorkspaceProvisioningService(
+        var settings = new GitLabDefaultWorkspace.Settings(
+                true, new GitLabDefaultWorkspace.Account(group, "token-of-" + group, GITLAB));
+        return new GitLabDefaultWorkspace(
                 settings,
-                context.getBean(WorkspaceRoots.class),
-                context.getBean(WorkspaceLookup.class),
-                context.getBean(RepositoryMonitorCommands.class),
-                context.getBean(WorkspaceService.class),
-                context.getBean(WorkspaceSlugService.class),
-                context.getBean(UserRepository.class),
-                context.getBean(ErasedScmPeople.class),
-                context.getBean(IdentityProviderLookup.class),
-                context.getBean(IdentityProviderLookup.Registration.class),
-                copies,
-                context.getBean(WorkspaceMemberships.class),
-                context.getBean(MembershipService.class),
-                new UnaskedSource(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab),
-                context.getBean(ActiveConnections.class),
-                transactions,
-                List.of());
+                new WorkspaceProvisioningService(
+                        context.getBean(NewWorkspaces.class),
+                        context.getBean(WorkspaceLookup.class),
+                        context.getBean(ConnectedRepositories.class),
+                        context.getBean(BootstrapPeople.class),
+                        context.getBean(IdentityProviderLookup.class),
+                        context.getBean(IdentityProviderLookup.Registration.class),
+                        copies,
+                        source(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab),
+                        context.getBean(ActiveConnections.class),
+                        transactions,
+                        List.of()));
     }
 
     /** Confirms every token without a provider, and connects as the real one does. */
-    private record UnaskedSource(
+    private static WorkspaceTokens source(
             IntegrationKind kind,
             String serverUrl,
             ConnectionProvisioning connect,
             Runnable onConfirm,
-            Function<String, Owner> owner)
-            implements FirstSource {
-        @Override
-        public boolean canStartWorkspace(IntegrationKind tool) {
-            return tool == kind;
-        }
-
-        @Override
-        public boolean choosesRepositories(IntegrationKind tool) {
-            return false;
-        }
-
-        @Override
-        public boolean findsAccountById(IntegrationKind tool) {
-            return false;
-        }
-
-        @Override
-        public void requireLinkedPerson(IntegrationKind tool, @Nullable String serverUrl) {
-            throw new AssertionError("The start of the server has no signed-in person");
-        }
-
-        @Override
-        public Owner findOwner(Request request) {
-            return owner.apply(request.account());
-        }
-
-        @Override
-        public Optional<Repository> findRepository(Request request, String nameWithOwner) {
-            throw new AssertionError("The settings of this test name no repository");
-        }
-
-        @Override
-        public Confirmed confirm(Request request) {
+            Function<String, BootstrapOwner> owner) {
+        var rules = mock(FirstSourceRules.class);
+        when(rules.kind()).thenReturn(kind);
+        when(rules.serverUrl(any())).thenReturn(serverUrl);
+        when(rules.findOwner(any(), any(), any())).thenAnswer(call -> owner.apply(call.getArgument(2)));
+        var check = mock(TokenCheck.class);
+        when(check.kind()).thenReturn(kind);
+        when(check.check(any())).thenAnswer(call -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
-            assertThat(request.tool()).isEqualTo(kind);
             onConfirm.run();
+            TokenCheck.Question request = call.getArgument(0);
             var config =
                     kind == IntegrationKind.GITHUB ? new GitHubPatConfig(null) : new GitLabConfig(serverUrl, 42L, null);
-            return new Confirmed(
-                    serverUrl,
-                    request.account(),
-                    AccountType.ORG,
-                    null,
-                    List.of(),
-                    workspaceId -> connect.withToken(
-                            workspaceId, config, request.account(), request.token(), "start-" + workspaceId));
-        }
+            return new TokenCheck.Answer.Confirmed(
+                    config,
+                    new TokenCheck.Account(Objects.requireNonNull(request.accountName()), AccountType.ORG),
+                    List.of());
+        });
+        return new WorkspaceTokens(List.of(rules), new TokenChecks(List.of(check)), connect);
     }
 }

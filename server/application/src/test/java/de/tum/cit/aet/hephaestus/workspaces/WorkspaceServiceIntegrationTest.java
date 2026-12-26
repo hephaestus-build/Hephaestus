@@ -61,7 +61,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldNotBlameTheSlugWhenTheDatabaseRefusesAnotherValue() {
         var transactions = new TransactionTemplate(transactionManager);
 
-        assertThatThrownBy(() -> transactions.execute(status -> workspaceService.createForInstallation(
+        assertThatThrownBy(() -> transactions.execute(status -> workspaceService.createForAccount(
                         "free-slug", "x".repeat(121), "free-slug", AccountType.ORG, null)))
                 .isInstanceOf(DataIntegrityViolationException.class);
 

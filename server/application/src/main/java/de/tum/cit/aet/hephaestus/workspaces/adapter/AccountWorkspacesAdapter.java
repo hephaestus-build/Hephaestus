@@ -78,7 +78,7 @@ public class AccountWorkspacesAdapter implements AccountWorkspaces {
         // hijack that workspace, so there is none.
         String slug = slugs.allocate(accountLogin, fallbackSlug);
         slugs.validate(slug);
-        long workspaceId = creation.createForInstallation(slug, accountLogin, accountLogin, type, owner)
+        long workspaceId = creation.createForAccount(slug, accountLogin, accountLogin, type, owner)
                 .getId();
         // An erased person's installation gets its workspace, but no human owner (#6185).
         if (owner == null && person != null) {
