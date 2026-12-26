@@ -273,9 +273,9 @@ Save an amount, or select **No limit** to confirm it.
 
 The budget counts a call in the UTC month when it started.
 When retention removes the call details, the cost still counts for that month.
-If the removed call had an unknown cost, a budget with a limit refuses calls until the next UTC month.
 Thus, the tables by use and by day can show less than the budget total.
 For earlier months, the report shows only the calls that still have details.
+If a removed call of this month had an unknown cost, a budget with a limit refuses calls until the next UTC month.
 
 Send `{"monthlyBudgetUsd": 50}` for a limit, or `{"unlimited": true}` for no limit.
 A request with a null or missing amount and without `"unlimited": true` gets 422 `budget-choice-required`, and nothing changes.

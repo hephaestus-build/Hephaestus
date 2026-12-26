@@ -383,6 +383,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   An installation model test or report draft locks the installation budget before the model.
 - A settlement locks the usage row and updates the budget in the same transaction.
   After a settlement, the transaction must not lock another run or usage row.
+  An account absorption is the exception. It settles one workspace after another, in order of workspace ID (`ConversationAccountAbsorptionContributor`).
   To delete conversation history, cancel all affected runs in turn lock order.
   Then settle their open calls in one statement.
   A statement that charges several budgets takes them in order of workspace ID, with global rows first, then by purse.
