@@ -2321,7 +2321,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @ParameterizedTest(name = "the later choice is in the backup: {0}")
     @ValueSource(booleans = {true, false})
     void shouldLetThePersonsLaterChoiceStandAgainstAnOlderNoAi(
-            boolean inTheBackup, @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory)
+            boolean inTheBackup, @Autowired PeopleRegistryService people)
             throws Exception {
         var provider = loginProvider("later-" + System.nanoTime());
         long unclaimed = people.ensureHuman(new PersonIdentity(namespace(provider), "103", null), "Synced member")
@@ -2348,7 +2348,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** An identity moved from one used account to another, so two facts name it. Each fact still counts for its account. */
     @Test
     void shouldKeepNoAiOnTheAccountThatAFactNamesWhenItsIdentityMovedToAnotherAccount(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("moved-on-" + System.nanoTime());
         var identity = new PersonIdentity(namespace(provider), "115", null);
         long before = Objects.requireNonNull(persistAccount("Account before").getId());
@@ -2362,7 +2362,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         assertThat(accountReads.find(before).orElseThrow().aiChoice()).isEqualTo(AiChoice.NO_AI);
         assertThat(accountReads.find(after).orElseThrow().aiChoice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
-        assertThat(directory
+        assertThat(accountReads
                         .find(people.findHuman(identity).orElseThrow())
                         .orElseThrow()
                         .aiChoice())
@@ -2372,7 +2372,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldLeaveAnIdentityThatAnotherPersonsAccountHoldsAndCountIt(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("moved-" + System.nanoTime());
         long other = signIn(provider, "104");
         var choice = accountReads.find(other).orElseThrow().aiChoice();
@@ -2400,7 +2400,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The person came back with another identity, and chose No AI again. */
     @Test
     void shouldMakeNoAccountForAnErasedIdentityAndKeepTheChoiceOfTheNewOne(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("came-back-" + System.nanoTime());
         // The restored database knows the provider, but neither identity.
         assertThat(namespace(provider)).isPositive();
@@ -2540,7 +2540,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** An operator can write a fact by hand and not know when the identity was linked. */
     @Test
     void shouldReachTheNewAccountWithEveryFactWhenOnlyOneSaysWhenTheIdentityWasLinked(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("half-dated-" + System.nanoTime());
         var identity = new PersonIdentity(namespace(provider), "116", null);
 
@@ -2565,7 +2565,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** Neither person is in the restore. The block replays first, and it is not about the later holder. */
     @Test
     void shouldMakeTheNewAccountForTheLastHolderThatTheFactsName(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("two-holders-" + System.nanoTime());
         var identity = new PersonIdentity(namespace(provider), "117", null);
         long former = above(JournalIdSequence.ACCOUNT);
@@ -2592,7 +2592,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** Two paths on one host are two instances. An older database also holds the address without a path. */
     @Test
     void shouldReachTheHolderOfTheSameUserIdOnEachInstanceOfOneHost(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         String host = "https://two-paths-" + System.nanoTime() + ".example";
         identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, host));
         var one = identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, host + "/a"));
@@ -2630,7 +2630,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** The restored database holds the later holder already, in an account that nobody signed in to. */
     @Test
     void shouldLeaveALaterHolderOfTheUserIdOutOfAChoiceAndABlock(
-            @Autowired PeopleRegistryService people, @Autowired AccountDirectory directory) throws Exception {
+            @Autowired PeopleRegistryService people) throws Exception {
         var provider = loginProvider("reused-restored-" + System.nanoTime());
         long holder = linkedInMarch(people, provider, "112");
         long former = Objects.requireNonNull(persistAccount("Former holder").getId());

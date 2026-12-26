@@ -502,7 +502,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("commitSources")
     void shouldRecordAPersonThatOnlyTheCloneNamesAsAPersonOfTheCapture(SourceKind source) {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var committed = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         when(people.users.findAllById(List.of(22L))).thenReturn(List.of(committed));
@@ -518,7 +518,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     /** A committer alone changed nothing, and an erasure must not take the author's results for them. */
     @Test
     void shouldRecordACommitterAsOnlyNamedUnlessTheyAlsoWroteSomethingThere() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var stored = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         var inRange = people.add(33, Account.Status.ACTIVE, AiChoice.CLOUD);
@@ -557,7 +557,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("commitSources")
     void shouldRecordOnlyThePeopleOfTheCommitsAsTheOnesWhoMadeTheChange(SourceKind source) {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var coAuthor = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         var committer = people.add(33, Account.Status.ACTIVE, AiChoice.CLOUD);
@@ -600,7 +600,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     @Test
     void shouldRecordNobodyAsMakerOfTheChangeWhenOnePersonRefusesOrTheCaptureHoldsNoChange() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var coAuthor = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         var refusing = people.add(33, Account.Status.ACTIVE, AiChoice.NO_AI);
@@ -678,7 +678,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveOutOnlyTheWordsOfACommenterWhoChoseNoAiAndReadABlockedOne() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var refusing = people.add(22, Account.Status.ACTIVE, AiChoice.NO_AI);
         var blocked = people.add(33, Account.Status.BLOCKED, AiChoice.CLOUD);
@@ -707,7 +707,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"ACTIVE,NO_AI", "BLOCKED,CLOUD", "DELETING,CLOUD", "DELETED,CLOUD"})
     void shouldRefuseTheCaptureOfWorkWhoseAuthorRefusesOrIsBlocked(Account.Status status, AiChoice choice) {
-        var people = new People();
+        var people = new CapturePeople();
         var work = new PullRequest();
         work.setId(456L);
         work.setAuthor(people.add(11, status, choice));
@@ -728,7 +728,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     /** On a submitted review the reviewer is the subject; the pull request's author wrote context for it. */
     @Test
     void shouldLeaveOutThePullRequestAuthorsWordsOnAReviewSomeoneElseSubmitted() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.NO_AI);
         var reviewer = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
         var work = new PullRequest();
@@ -745,7 +745,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseACaptureThatNamesAMergerWhoseCopyNoErasureCouldFind() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var merger = person(people.provider, 44);
         when(people.identities.accountFor(new PersonIdentity(1L, "44", null)))
@@ -770,7 +770,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
 
     @Test
     void shouldStillRefuseACaptureThatOnlyNamesAnErasedMerger() {
-        var people = new People();
+        var people = new CapturePeople();
         var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
         var merger = person(people.provider, 44);
         when(people.removals.isRemoved(1L, "11", null)).thenReturn(false);
@@ -793,7 +793,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
     }
 
     /** Mirror people on one GitHub provider, each with an account of the given state and AI choice. */
-    private final class People {
+    private final class CapturePeople {
         final IdentityProvider provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
         final People accounts = mock(People.class);
@@ -802,7 +802,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         final UserRepository users = mock(UserRepository.class);
         final ScmContributorQueryRepository queries = mock(ScmContributorQueryRepository.class);
 
-        People() {
+        CapturePeople() {
             provider.setId(1L);
         }
 
