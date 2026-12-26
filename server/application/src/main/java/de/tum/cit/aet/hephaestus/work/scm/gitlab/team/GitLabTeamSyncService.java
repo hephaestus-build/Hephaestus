@@ -263,7 +263,7 @@ public class GitLabTeamSyncService {
                         scopeId, Objects.requireNonNull(organization.getId()), groupFullPath, providerId, complete));
             } catch (Exception e) {
                 log.warn(
-                        "Team membership listener failed for groupPath={}: error={}",
+                        "Failed to sync workspace members after team sync: groupPath={}, error={}",
                         groupFullPath,
                         e.getClass().getSimpleName());
             }

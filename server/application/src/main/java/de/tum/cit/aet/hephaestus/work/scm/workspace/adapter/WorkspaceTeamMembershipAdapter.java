@@ -90,7 +90,8 @@ public class WorkspaceTeamMembershipAdapter {
         Organization organization = organizations.find(workspace).orElse(null);
 
         // With the organization roster and a complete team list, a member who lost their last team and had
-        // no other grant leaves now, without waiting for the next roster sync. Otherwise teams only add members.
+        // no other grant leaves now, without waiting for the next roster sync. An incomplete list can add
+        // members and end an erased person's grant, but an omission alone ends no membership.
         if (event.complete() && organization != null && workspace.getMembersSyncedAt() != null) {
             int members = organizationMembershipAdapter.reconcileWorkspaceMembers(sync.get(), organization.getId());
             log.info(

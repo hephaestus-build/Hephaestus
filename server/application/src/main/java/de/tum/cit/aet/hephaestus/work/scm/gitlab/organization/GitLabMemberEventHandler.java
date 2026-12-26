@@ -124,8 +124,8 @@ public class GitLabMemberEventHandler implements ProviderEventHandler<GitLabMemb
             return;
         }
         Optional<GitLabEventInterceptor.ReportedMembership> reported = GitLabEventInterceptor.reportedMembership();
-        // The person's keys come before the workspace row, and the workspace before the connection: the order of every
-        // provider sync (ProviderSyncLocks), which the membership listener runs in this transaction (#6803).
+        // The organization adapter runs a provider sync in this transaction. Keep the order of ProviderSyncLocks:
+        // the person's keys, the workspace row, then the connection (#6803).
         var person = new PersonIdentity(route.get().providerId(), Long.toString(event.userId()), null);
         if (reported.isPresent()
                 && syncLocks.lock(route.get().workspaceId(), List.of(person)).isPresent()
