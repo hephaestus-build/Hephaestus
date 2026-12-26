@@ -85,9 +85,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ResourceLock(providers = IsolatedTests.class)
 @TestPropertySource(
         properties = {
-            // The public address of production, with the hosts of its workspaces.
-            "hephaestus.workspace.public-hosts.enabled=true",
-            "hephaestus.workspace.public-hosts.base-domain=hephaestus.build",
+            // The public address of production.
             "hephaestus.webapp.url=https://hephaestus.build",
             "hephaestus.auth.issuer=https://hephaestus.build",
             // The MCP resource of one workspace, whose client token McpTokenRestRefusalIntegrationTest tries at the

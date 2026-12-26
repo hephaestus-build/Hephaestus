@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.dto.ExportStatusDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountExportController;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
@@ -21,8 +23,10 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
 import java.net.URI;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -33,6 +37,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -45,9 +51,8 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * {@code Authorization} header. The framework default resolver reads ONLY the header, so a
  * cookie-only request proves the custom resolver is wired.
  *
- * <p>Unlike most integration tests this one deliberately uses the <b>real</b>
- * {@code RevocationAwareJwtDecoder} (it does NOT import {@code TestSecurityConfig}'s mock decoder)
- * and mints a genuine ES256 cookie-JWT through {@link HephaestusJwtIssuer}, so the full
+ * <p>It mints a genuine ES256 cookie-JWT through {@link HephaestusJwtIssuer}. {@link TestSecurityConfig} hands every
+ * token that is no mock to the server's own {@link RevocationAwareJwtDecoder}, so the full
  * resolver → decoder → revocation → controller path is exercised end-to-end.
  */
 class CookieAuthenticationIntegrationTest extends RealAuthIntegrationTest {
@@ -72,6 +77,20 @@ class CookieAuthenticationIntegrationTest extends RealAuthIntegrationTest {
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
+
+    /** The security chain takes the one {@link JwtDecoder}. Without the mock of the tests, that is this one. */
+    @Test
+    void shouldHaveOnlyTheRevocationAwareDecoderWhenTheMockOfTheTestsIsAbsent() {
+        var decoders = context.getBeansOfType(JwtDecoder.class);
+        assertThat(decoders.remove("mockJwtDecoder")).isNotNull();
+
+        assertThat(decoders.values())
+                .singleElement()
+                .isInstanceOfSatisfying(RevocationAwareJwtDecoder.class, decoder -> {
+                    for (String mock : List.of("mock-jwt-token-for-admin-user", "mock-jwt-sub-1", "mock-jwt-admin-1"))
+                        assertThatThrownBy(() -> decoder.decode(mock)).isInstanceOf(JwtException.class);
+                });
+    }
 
     @Test
     void shouldDownloadTheSignedInAccountsReadyExport() {

@@ -24,7 +24,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  *
  * <p>Two classes that set the same mock do not run beside each other: a mock of {@link SharedTestDoubles}, or one that
  * replaces the same bean with {@link MockitoBean} or {@link MockitoSpyBean}. Their application has it once, and each of
- * them tells it what to answer. Spring resets only the second kind after a test.
+ * them tells it what to answer. {@link MocksOfIsolatedTests} resets the second kind, only for a class that runs alone.
  *
  * <p>A test of something that the whole instance has once stays outside the list.
  */

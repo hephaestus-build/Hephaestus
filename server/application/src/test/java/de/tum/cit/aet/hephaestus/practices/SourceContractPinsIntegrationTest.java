@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 /**
  * The source contract 3.2.0 accepts the bundled catalog's 3.0.0 pins while their sources are unchanged: nothing an
@@ -27,6 +28,7 @@ class SourceContractPinsIntegrationTest extends AbstractWorkspaceIntegrationTest
     private PracticeVersionService versions;
 
     @Autowired
+    @Qualifier("bundledPracticeCatalogLoader")
     private BundledPracticeCatalogLoader bundled;
 
     @Autowired

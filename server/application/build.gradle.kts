@@ -644,7 +644,7 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 "junit.jupiter.testmethod.order.default",
                 "org.junit.jupiter.api.MethodOrderer\$Random",
             )
-            // Four classes beside each other leave G1 no idle core for its concurrent work, and no
+            // Classes beside each other leave G1 no idle core for its concurrent work, and no
             // test needs its short pauses.
             jvmArgs("-XX:+UseParallelGC", "-XX:+UseCompactObjectHeaders")
             val processorTime = layout.buildDirectory.file("$name-processor-time.txt").get().asFile
