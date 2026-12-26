@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -67,7 +67,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     private MembershipRoster roster;
 
     @Autowired
-    private ProductItemRepository items;
+    private ProductReferenceQuery references;
 
     @Autowired
     private ProviderSyncLocks providerSyncLocks;
@@ -596,8 +596,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .ignoringFields("properties.requestId")
                 .isEqualTo(unknown);
         assertThat(listedMembers(workspace)).containsExactly(accountId(owner));
-        assertThat(items.memberAccountIds(workspace.getId(), List.of(contributorId, accountId(owner))))
-                .containsExactly(accountId(owner));
+        assertThat(references.developers(workspace.getId(), List.of(contributorId, accountId(owner))))
+                .containsOnlyKeys(accountId(owner));
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), contributorId))
                 .hasValueSatisfying(row -> assertThat(row.isHidden()).isEqualTo(stillHidden));
     }
