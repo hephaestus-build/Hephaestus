@@ -7,7 +7,8 @@ page_type: how-to
 Run a backfill when a workspace shows no activity before a date, or fewer pull requests or merge requests than the provider.
 The backfill rebuilds the missing activity events from the stored pull requests, merge requests, reviews, issues and comments.
 It does not restore the work of an erased person, deleted work, or work with no author.
-It does not invent edit, reopen, label or dismissal times.
+It adds only the kinds of event that Activity shows.
+Rows of other kinds in `activity_event`, such as `COMMIT_CREATED`, come from an earlier release. The backfill adds none.
 
 ## Before you start
 

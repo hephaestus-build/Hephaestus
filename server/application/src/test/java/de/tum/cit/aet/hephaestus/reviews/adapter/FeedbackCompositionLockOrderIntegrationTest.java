@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;

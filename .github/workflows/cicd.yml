@@ -477,7 +477,7 @@ jobs:
               - 'server/application/src/main/resources/practices/default-catalog.json'
               - 'server/application/src/test/resources/agent/internal-feedback-terms.json'
               - 'server/application/src/main/resources/practices/guidance/**'
-              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/PracticeGuidanceRules.java'
+              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/version/PracticeGuidanceRules.java'
               - 'server/application/src/main/resources/contracts/source-use/**'
               - 'server/application/src/main/resources/security/content-security-policy.txt'
               - 'package.json'

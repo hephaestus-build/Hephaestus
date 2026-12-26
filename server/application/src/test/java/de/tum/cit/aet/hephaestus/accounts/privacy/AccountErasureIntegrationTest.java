@@ -81,9 +81,9 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
@@ -360,6 +360,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
     void shouldEraseDeliveriesThatArriveBeforeAFailedRequestIsResumed(IntegrationKind kind) {
         eraseArrivals(kind, true);
+    }
+
+    @Test
+    void shouldDetachPersonalCallsAndDeleteAttemptsBeforeTheirRunsAndTheAccount() {
+        assertThat(registry.stores())
+                .extracting(PersonDataContributor::store)
+                .containsSubsequence("llm_usage_event", "mentor_attempt", "agent_run", "account");
     }
 
     /**

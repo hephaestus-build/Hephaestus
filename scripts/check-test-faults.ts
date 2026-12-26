@@ -473,12 +473,38 @@ function split(sources: ReadonlyMap<string, string>) {
 	return { java: new Map(java), web: new Map(web) };
 }
 
+/** The tests that moved to another folder under their own name, from their old path to their new one. */
+function movedTests(cwd: string, base: string) {
+	const fields = git(cwd, [
+		"diff",
+		"--name-status",
+		"-z",
+		"-M90%",
+		"--diff-filter=R",
+		base,
+		"--",
+		TESTS,
+	])
+		.toString("utf8")
+		.split("\0");
+	const moved = new Map<string, string>();
+	// Each rename is its status, its old path and its new path.
+	for (let index = 0; index + 2 < fields.length; index += 3) {
+		const [from = "", to = ""] = fields.slice(index + 1, index + 3);
+		if (path.posix.basename(from) === path.posix.basename(to)) {
+			moved.set(from, to);
+		}
+	}
+	return moved;
+}
+
 /** What the checkout adds to the base, and how many test files it changes. */
 export function check(cwd: string) {
 	const base = debtBase("check-test-faults", cwd);
 	const present = presentPaths(cwd);
 	const committed = listed(cwd, ["ls-tree", "-r", "--name-only", base, TESTS, PRODUCT, WEB]);
 	const known = new Set(committed);
+	const moved = movedTests(cwd, base);
 	const changed = [
 		...new Set([
 			...listed(cwd, ["diff", "--name-only", "--no-renames", base, "--", TESTS, WEB]),
@@ -491,7 +517,10 @@ export function check(cwd: string) {
 		changed: changed.length,
 		problems: [
 			...addedFaults(before.java, after.java),
-			...addedClasses(committed, present),
+			...addedClasses(
+				committed.map((file) => moved.get(file) ?? file),
+				present,
+			),
 			...addedComponentTests(before.web, after.web, { before: committed, after: present }),
 		],
 	};

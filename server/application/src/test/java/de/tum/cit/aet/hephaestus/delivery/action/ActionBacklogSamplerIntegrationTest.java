@@ -16,8 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
- * The backlog gauges read PostgreSQL. Rows of other tests share the table, so each check is a lower bound that this
- * test's own action sets.
+ * The backlog gauges read PostgreSQL. Rows of other tests share the table, so a count is compared with the count before
+ * this test's own action, and a time is a lower bound that this action sets.
  */
 class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
@@ -47,6 +47,8 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountAnAdmittedActionAndHowLongItHasBeenDue() {
+        sampler.sample();
+        double before = admitted();
         String key = "key:" + UUID.randomUUID();
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
                 ActionKind.EMAIL,
@@ -59,18 +61,21 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
         sampler.sample();
 
-        assertThat(meters.get(CoreMetrics.ACTION_BACKLOG)
-                        .tag("kind", "EMAIL")
-                        .tag("state", "ADMITTED")
-                        .gauge()
-                        .value())
-                .isGreaterThanOrEqualTo(1);
+        assertThat(admitted()).isEqualTo(before + 1);
         assertThat(meters.get(CoreMetrics.ACTION_OLDEST_DUE_SECONDS)
                         .tag("kind", "EMAIL")
                         .gauge()
                         .value())
                 .as("the oldest due action waited at least as long as this one")
                 .isGreaterThanOrEqualTo(600);
+    }
+
+    private double admitted() {
+        return meters.get(CoreMetrics.ACTION_BACKLOG)
+                .tag("kind", "EMAIL")
+                .tag("state", "ADMITTED")
+                .gauge()
+                .value();
     }
 
     @Test

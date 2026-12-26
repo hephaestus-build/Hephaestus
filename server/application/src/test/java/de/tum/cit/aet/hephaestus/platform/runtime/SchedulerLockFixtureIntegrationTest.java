@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
@@ -21,13 +24,18 @@ class SchedulerLockFixtureIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void shouldPreserveSchedulerLocksWhileCleaningApplicationData() {
+    void shouldPreserveSchedulerLocksWhileCleaningApplicationData(@Autowired AccountRepository accounts) {
+        long account = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Cleanup probe")).getId());
         String name = "fixture-" + UUID.randomUUID();
         var configuration = new LockConfiguration(Instant.now(), name, Duration.ofMinutes(1), Duration.ZERO);
         var first = locks.lock(configuration).orElseThrow();
         try {
             try {
                 databaseTestUtils.cleanDatabase();
+                assertThat(accounts.existsById(account))
+                        .as("the cleanup removed the application data")
+                        .isFalse();
                 assertThat(locks.lock(configuration)).isEmpty();
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM shedlock WHERE name = ?", Integer.class, name))
                         .isEqualTo(1);
