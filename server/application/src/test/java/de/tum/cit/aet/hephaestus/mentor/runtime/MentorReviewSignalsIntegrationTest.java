@@ -42,6 +42,9 @@ class MentorReviewSignalsIntegrationTest extends BaseIntegrationTest {
     private MentorAttempts attempts;
 
     @Autowired
+    private MentorWorkPlaceAttempts places;
+
+    @Autowired
     private MentorReviewWaiting waiting;
 
     @Autowired
@@ -225,6 +228,21 @@ class MentorReviewSignalsIntegrationTest extends BaseIntegrationTest {
 
         owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
         assertThat(intake.due(1)).containsExactly(account);
+    }
+
+    @Test
+    void shouldListTheNextWorkPlaceWhileTheFirstWorkspaceIsPaused() {
+        var first = seeds.placeEvent(seeds.sealed("WORK_PLACE"));
+        assertThat(places.admit(first, LIMIT)).isOne();
+        var next = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
+        var second = next.placeEvent(next.sealed("WORK_PLACE"));
+        assertThat(places.admit(second, LIMIT)).isOne();
+
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(places.due(1)).containsExactly(second);
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
+        assertThat(places.due(1)).containsExactly(first);
     }
 
     @Test

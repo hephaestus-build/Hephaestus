@@ -1666,7 +1666,14 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         double before = notWritten("on_work");
 
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+        assertThat(inTransaction(() -> places.control(place, 20))).isZero();
+
+        owner.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", seeds.workspace());
         assertThat(inTransaction(() -> places.control(place, 20))).isOne();
+        assertThat(owner.queryForObject(
+                        "SELECT state FROM mentor_request WHERE review_id = ?", String.class, sealed.review()))
+                .isEqualTo("EXPIRED");
 
         assertThat(records(sealed.review())).containsExactly("WORK SILENT NO_FEEDBACK");
         assertThat(notWritten("on_work")).isEqualTo(before);
