@@ -3233,6 +3233,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldNotOpenAPageThatWouldBeEmpty() {
             User outsider = persistUser("hidden-kinds-only");
+            // Keep the repository in the filter even when the outsider has no shown act.
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -187L, DAY);
             recordEachKindNotShown(outsider, DAY, monitored);
             for (String suffix : List.of("", "/work")) {
                 get("/people/" + outsider.getId() + suffix, uri -> uri)
