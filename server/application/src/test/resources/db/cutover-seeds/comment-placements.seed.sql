@@ -3,6 +3,8 @@ INSERT INTO workspace (id,slug,display_name,account_login,account_type,status)
 VALUES (984100,'comments-984100','Comments','comments-984100','ORG','ACTIVE');
 -- These reviews and results need no input from a provider.
 SET session_replication_role = replica;
+INSERT INTO item (id, workspace_id, kind, source_id)
+SELECT 984100+n, 984100, 'test.item', 984100+n FROM generate_series(1,6) n;
 DO $$
 DECLARE
     has_kind boolean := EXISTS (SELECT FROM information_schema.columns

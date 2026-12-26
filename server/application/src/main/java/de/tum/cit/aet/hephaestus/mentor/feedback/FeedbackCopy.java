@@ -17,7 +17,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -37,9 +36,7 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"feedback_id", "position"})
         })
 @Getter
-@Builder(buildMethodName = "make")
 @NoArgsConstructor
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class FeedbackCopy {
 
     @Id
@@ -130,6 +127,105 @@ public class FeedbackCopy {
     @ColumnDefault("CURRENT_TIMESTAMP")
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /** Build the copy and the initial placement together. Only a conversation has a local receipt. */
+    @Builder
+    private FeedbackCopy(
+            UUID id,
+            long workspaceId,
+            UUID feedbackId,
+            FeedbackCopyKind kind,
+            int position,
+            @Nullable String body,
+            @Nullable String path,
+            @Nullable Integer startLine,
+            @Nullable Integer endLine,
+            @Nullable CitationSide side,
+            @Nullable FeedbackStopReason stopReason,
+            @Nullable Instant removalAskedAt,
+            @Nullable UUID conversationTurnId,
+            @Nullable UUID conversationEntryId,
+            Instant createdAt,
+            @Nullable FeedbackCopyState state,
+            @Nullable FeedbackCopyReadback readback,
+            @Nullable String lastError,
+            @Nullable Instant writeStartedAt,
+            @Nullable Instant writeSentAt,
+            @Nullable String writeKey,
+            @Nullable String writeMarker,
+            @Nullable String externalRef,
+            @Nullable String externalUrl,
+            @Nullable String threadRef,
+            @Nullable String editedRef,
+            @Nullable String editedUrl,
+            @Nullable String observedKey,
+            @Nullable String observedMarker,
+            @Nullable Instant postedAt) {
+        this.id = id;
+        this.workspaceId = workspaceId;
+        this.feedbackId = feedbackId;
+        this.kind = kind;
+        this.position = position;
+        this.body = body;
+        this.path = path;
+        this.startLine = startLine;
+        this.endLine = endLine;
+        this.side = side;
+        this.stopReason = stopReason;
+        this.removalAskedAt = removalAskedAt;
+        this.conversationTurnId = conversationTurnId;
+        this.conversationEntryId = conversationEntryId;
+        this.createdAt = createdAt;
+        if (kind == FeedbackCopyKind.CHAT_TURN) {
+            chatState = state;
+            chatReadback = readback;
+            chatLastError = lastError;
+            chatWriteStartedAt = writeStartedAt;
+            chatWriteKey = writeKey;
+            chatPostedAt = postedAt;
+            return;
+        }
+
+        var initial = state == null ? FeedbackCopyState.PLANNED : state;
+        String seen = switch (initial) {
+            case POSTED -> "PRESENT";
+            case RETRACTED -> "GONE";
+            case WRITE_STARTED -> "UNKNOWN";
+            default -> "NOTHING";
+        };
+        boolean providerReason = initial != FeedbackCopyState.WITHHELD
+                && (stopReason == FeedbackStopReason.DELIVERY_UNCONFIRMED
+                        || stopReason == FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+        String wanted = removalAskedAt != null
+                        || initial == FeedbackCopyState.RETRACTED
+                        || stopReason == FeedbackStopReason.RESULT_MARKED_INCORRECT
+                        || stopReason == FeedbackStopReason.REACTED_DISAGREE
+                ? "GONE"
+                : "PRESENT";
+        placement = new Receipt(
+                workspaceId,
+                id,
+                feedbackId,
+                wanted,
+                readback == FeedbackCopyReadback.TRANSIENT ? "UNKNOWN" : seen,
+                initial.name(),
+                readback == null ? null : readback.name(),
+                lastError,
+                providerReason ? Objects.requireNonNull(stopReason).name() : null,
+                writeStartedAt,
+                writeSentAt,
+                writeKey,
+                writeMarker,
+                externalRef,
+                externalUrl,
+                threadRef,
+                editedRef,
+                editedUrl,
+                observedKey,
+                observedMarker,
+                postedAt);
+        if (providerReason) this.stopReason = null;
+    }
 
     public FeedbackCopyState getState() {
         return kind == FeedbackCopyKind.CHAT_TURN
@@ -222,145 +318,6 @@ public class FeedbackCopy {
         return placement == null ? chatPostedAt : placement.postedAt();
     }
 
-    /** Build the copy and the initial placement together. Only a conversation has a local receipt. */
-    public static class FeedbackCopyBuilder {
-        private @Nullable Instant writeSentAt;
-        private @Nullable String writeMarker;
-        private @Nullable String externalRef;
-        private @Nullable String externalUrl;
-        private @Nullable String threadRef;
-        private @Nullable String editedRef;
-        private @Nullable String editedUrl;
-        private @Nullable String observedKey;
-        private @Nullable String observedMarker;
-
-        public FeedbackCopyBuilder state(FeedbackCopyState value) {
-            chatState = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder readback(@Nullable FeedbackCopyReadback value) {
-            chatReadback = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder lastError(@Nullable String value) {
-            chatLastError = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder writeStartedAt(@Nullable Instant value) {
-            chatWriteStartedAt = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder writeSentAt(@Nullable Instant value) {
-            writeSentAt = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder writeKey(@Nullable String value) {
-            chatWriteKey = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder writeMarker(@Nullable String value) {
-            writeMarker = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder externalRef(@Nullable String value) {
-            externalRef = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder externalUrl(@Nullable String value) {
-            externalUrl = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder threadRef(@Nullable String value) {
-            threadRef = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder editedRef(@Nullable String value) {
-            editedRef = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder editedUrl(@Nullable String value) {
-            editedUrl = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder observedKey(@Nullable String value) {
-            observedKey = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder observedMarker(@Nullable String value) {
-            observedMarker = value;
-            return this;
-        }
-
-        public FeedbackCopyBuilder postedAt(@Nullable Instant value) {
-            chatPostedAt = value;
-            return this;
-        }
-
-        public FeedbackCopy build() {
-            var copy = make();
-            if (kind != FeedbackCopyKind.CHAT_TURN) {
-                var initial = chatState == null ? FeedbackCopyState.PLANNED : chatState;
-                String seen = switch (initial) {
-                    case POSTED -> "PRESENT";
-                    case RETRACTED -> "GONE";
-                    case WRITE_STARTED -> "UNKNOWN";
-                    default -> "NOTHING";
-                };
-                boolean providerReason = initial != FeedbackCopyState.WITHHELD
-                        && (stopReason == FeedbackStopReason.DELIVERY_UNCONFIRMED
-                                || stopReason == FeedbackStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
-                String wanted = removalAskedAt != null
-                                || initial == FeedbackCopyState.RETRACTED
-                                || stopReason == FeedbackStopReason.RESULT_MARKED_INCORRECT
-                                || stopReason == FeedbackStopReason.REACTED_DISAGREE
-                        ? "GONE"
-                        : "PRESENT";
-                copy.placement = new Receipt(
-                        workspaceId,
-                        id,
-                        feedbackId,
-                        wanted,
-                        chatReadback == FeedbackCopyReadback.TRANSIENT ? "UNKNOWN" : seen,
-                        initial.name(),
-                        chatReadback == null ? null : chatReadback.name(),
-                        chatLastError,
-                        providerReason ? Objects.requireNonNull(stopReason).name() : null,
-                        chatWriteStartedAt,
-                        writeSentAt,
-                        chatWriteKey,
-                        writeMarker,
-                        externalRef,
-                        externalUrl,
-                        threadRef,
-                        editedRef,
-                        editedUrl,
-                        observedKey,
-                        observedMarker,
-                        chatPostedAt);
-                if (providerReason) copy.stopReason = null;
-                copy.chatState = null;
-                copy.chatWriteKey = null;
-                copy.chatLastError = null;
-                copy.chatPostedAt = null;
-                copy.chatReadback = null;
-                copy.chatWriteStartedAt = null;
-            }
-            return copy;
-        }
-    }
     /**
      * Whether another try can still remove this copy from the work: the provider did not confirm the removal, or it
      * kept a copy of another account from the current one, which ends when the workspace uses that account again. A

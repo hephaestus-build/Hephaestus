@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -125,7 +126,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                         "feedback_copy t LEFT JOIN LATERAL public.comment_receipts(t.workspace_id,ARRAY[t.id]) cp ON cp.owner_id=t.feedback_id",
                         selection)
                 .stream()
-                .sorted(java.util.Comparator.comparing(row -> row.path("id").asString()))
+                .sorted(Comparator.comparing(row -> row.path("id").asString()))
                 .toList();
     }
 

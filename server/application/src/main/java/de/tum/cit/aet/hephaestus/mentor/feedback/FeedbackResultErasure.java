@@ -78,9 +78,9 @@ public class FeedbackResultErasure {
                 && copy.getReadback() == FeedbackCopyReadback.ABSENT;
         return copy.needsRemoval()
                 || copy.located()
-                || !absent
+                || (!absent
                         && (copy.getPostedAt() != null
                                 || copy.getWriteStartedAt() != null
-                                || copy.getState() == FeedbackCopyState.WRITE_STARTED);
+                                || copy.getState() == FeedbackCopyState.WRITE_STARTED));
     }
 }
