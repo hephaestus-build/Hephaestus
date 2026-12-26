@@ -22,4 +22,5 @@ public record ProfileReviewRefDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewProgressDTO progress,
 
-        @Nullable FeedbackAfterReviewDTO feedbackAfterReview) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        FeedbackAfterReviewDTO feedbackAfterReview) {}

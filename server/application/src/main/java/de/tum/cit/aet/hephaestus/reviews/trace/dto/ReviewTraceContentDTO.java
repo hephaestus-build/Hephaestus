@@ -51,7 +51,8 @@ public record ReviewTraceContentDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewUsageDTO usage,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewTraceResultsDTO results,
 
-        @Nullable FeedbackAfterReviewDTO feedbackAfterReview,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        FeedbackAfterReviewDTO feedbackAfterReview,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
