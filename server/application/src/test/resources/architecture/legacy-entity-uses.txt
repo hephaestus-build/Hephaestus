@@ -14,7 +14,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService 
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x21
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.work.scm.workspace.ManualRepositoryMonitorService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
-de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository -> de.tum.cit.aet.hephaestus.workspaces.Membership x1
 de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x35
