@@ -6,8 +6,6 @@
 de/tum/cit/aet/hephaestus/work/activity/ActivityLedgerRepository.java GITHUB x1
 de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB x1
 de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain x6
-de/tum/cit/aet/hephaestus/agentruns/adapter/AgentPersonDataCatalog.java scm.issue x1
-de/tum/cit/aet/hephaestus/agentruns/adapter/AgentPersonDataCatalog.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java OUTLINE x1
 de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java OUTLINE x1
 de/tum/cit/aet/hephaestus/mentor/composer/CapturedWork.java scm.general x1
@@ -86,6 +84,8 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x1
+de/tum/cit/aet/hephaestus/work/item/SourceItemsAdapter.java scm.issue x1 | The person's issue ids include issues and pull requests.
+de/tum/cit/aet/hephaestus/work/item/SourceItemsAdapter.java scm.pull_request x1 | The person's issue ids include issues and pull requests.
 de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x2 | Declare the submission provider with its provider type.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x2 | Names the provider type of GitHub sign-ins, which no longer names its kind.
