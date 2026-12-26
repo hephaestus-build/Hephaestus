@@ -186,10 +186,14 @@ public class SharedTestDoubles {
     @Primary
     SlackMessageService slackMessageService() {
         var slack = mock(SlackMessageService.class);
+        declareSlackMessaging(slack);
+        return slack;
+    }
+
+    public static void declareSlackMessaging(SlackMessageService slack) {
         // The server's start matches the bean to Slack's declaration.
         when(slack.kind()).thenReturn(IntegrationKind.SLACK);
         when(slack.capability()).thenReturn(Capability.MESSAGING);
-        return slack;
     }
 
     @Bean

@@ -179,9 +179,9 @@ class ReviewsContractTest {
 
     @Test
     void shouldGiveAScanOrTrialWithoutASetupToAdminsAndAnyOtherReviewToAPersonButNeverToATeam() {
-        assertThat(NoSetupAudience.of(ReviewKind.SCAN, ReviewOrigin.SCHEDULE)).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(NoSetupAudience.of(ReviewKind.ITEM, ReviewOrigin.TRIAL)).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(NoSetupAudience.of(ReviewKind.ITEM, ReviewOrigin.EVENT)).isEqualTo(ReviewAudience.PERSONAL);
+        assertThat(NoSetupAudience.of(ReviewKind.SCAN)).isEqualTo(ReviewAudience.OPERATIONAL);
+        assertThat(NoSetupAudience.of(ReviewKind.TRIAL)).isEqualTo(ReviewAudience.OPERATIONAL);
+        assertThat(NoSetupAudience.of(ReviewKind.ITEM)).isEqualTo(ReviewAudience.PERSONAL);
         assertThat(ReviewVersionKind.of(ReviewKind.SCAN)).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
     }
 
@@ -370,6 +370,7 @@ class ReviewsContractTest {
                 practices,
                 total(practices),
                 s.feedback(),
+                s.feedbackAfterReview(),
                 s.jobCount(),
                 0,
                 null,
@@ -458,6 +459,7 @@ class ReviewsContractTest {
                 List.of(),
                 null,
                 s.feedback(),
+                s.feedbackAfterReview(),
                 s.jobCount(),
                 s.activeJobCount(),
                 s.model(),
@@ -504,6 +506,7 @@ class ReviewsContractTest {
                 practices,
                 total(practices),
                 ReviewFeedbackCountsDTO.NONE,
+                null,
                 practices.size(),
                 0,
                 "review-model",
@@ -540,6 +543,7 @@ class ReviewsContractTest {
                 summary.practices(),
                 summary.results(),
                 summary.feedback(),
+                summary.feedbackAfterReview(),
                 summary.jobCount(),
                 summary.activeJobCount(),
                 summary.model(),

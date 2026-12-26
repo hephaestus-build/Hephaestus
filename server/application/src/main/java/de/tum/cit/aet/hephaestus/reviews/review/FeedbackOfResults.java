@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -10,11 +12,14 @@ import org.springframework.modulith.NamedInterface;
 /**
  * The feedback that rests on results, for the trace of a review. The mentor owns feedback and implements this read.
  *
- * <p>The read can fail on its own. Call it outside a transaction, and never show a failed read as a result without
+ * <p>The read of pieces for staff can fail on its own. Call it outside a transaction, and never show a failed read as a result without
  * feedback.
  */
 @NamedInterface(name = "review", propagate = false)
 public interface FeedbackOfResults {
+    /** Feedback after the reviews the caller admitted. Only a personal route asks for the reader's own record. */
+    Map<UUID, FeedbackAfterReviewDTO> afterReviews(long workspaceId, Collection<UUID> reviewIds, boolean own);
+
     /**
      * What staff may know of the feedback on {@code resultIds}. A result that staff may not read brings no feedback, and
      * feedback in a conversation is absent, also that it exists (ADR 0125).

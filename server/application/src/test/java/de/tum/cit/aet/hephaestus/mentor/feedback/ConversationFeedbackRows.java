@@ -80,12 +80,14 @@ public final class ConversationFeedbackRows {
             UUID review,
             long item) {
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,body,"
-                        + "created_at) VALUES (?,?,?,?,?,'CONVERSATION','UNCONFIRMED','DELIVERY_UNCONFIRMED',?,now())",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,body,"
+                        + "created_at) VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'CONVERSATION','UNCONFIRMED','DELIVERY_UNCONFIRMED',?,now())",
                 feedback,
                 workspaceId,
                 review,
                 item,
+                item,
+                workspaceId,
                 developerAccountId,
                 body);
         UUID copy = UUID.randomUUID();

@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -101,7 +100,6 @@ class FeedbackGateTest {
                 mock(SilentModeQuery.class),
                 List.of(),
                 Clock.systemUTC(),
-                mock(PracticeReviewProperties.class),
                 members);
         var feedback = Feedback.builder()
                 .id(UUID.randomUUID())

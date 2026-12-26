@@ -75,7 +75,7 @@ public class ItemTraceQueryService {
         var versionById = practices.versions(ws, versionIds);
         var refusals = members.candidateRefusals(
                 ws, history.stream().map(Review::getId).toList(), itemId);
-        var refs = reviewQuery.refs(ws, history);
+        var refs = reviewQuery.refs(ws, history, false);
         var modes = feedbackModes.effectiveModes(
                 ws, practiceRows.stream().map(PracticeFacts::id).toList());
         var trace = practiceRows.stream()

@@ -349,7 +349,7 @@ class FilingService {
             }
             filed(filing, report, issue, now);
         } else if (ended.reason() == ActionStopReason.ABSENT || ended.reason() == ActionStopReason.WITHDRAWN) {
-            // Nothing is on GitHub: no earlier generation reached it, or the reporter's choice changed before the
+            // An admin's retry found no issue of an earlier generation, or the reporter's choice changed before the
             // create. The report takes the ordinary path again, from routing.
             filing.apply(FilingLifecycle.Event.FILING_REQUEUED);
             filing.setNextAttemptAt(now);

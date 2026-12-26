@@ -102,7 +102,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, membershipService, mock());
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, membershipService);
         lenient().when(providers.providerTypeName(PROVIDER_ID)).thenReturn(IdentityProviderType.GITLAB.name());
         adapter = new WorkspaceOrganizationMembershipAdapter(
                 roots,

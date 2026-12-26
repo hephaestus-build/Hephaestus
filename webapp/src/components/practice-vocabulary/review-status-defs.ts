@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import type {
+	FeedbackAfterReview,
 	ReviewJob,
 	ReviewPractice,
 	ReviewProgress,
@@ -24,6 +25,10 @@ import type {
 import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
 
 import { BOT_REVIEW_REFUSAL_SENTENCE } from "./bot-review-refusal";
+
+export function feedbackPending(feedback: FeedbackAfterReview | null | undefined): boolean {
+	return feedback?.work === "PENDING" || feedback?.personal === "PENDING";
+}
 
 export type ReviewStatus = ReviewRef["status"];
 /** A review status that this build names, and the ones that a filter can ask for. */
@@ -127,6 +132,7 @@ export const OWN_REVIEW_STATUS_DEFS = {
 export const PARTIAL_REVIEW_SCOPE = {
 	ITEM: "Its observations and feedback cover only the practices it reviewed.",
 	SCAN: "Its observations cover only the work it reached.",
+	TRIAL: "The trial report includes only the answers Hephaestus accepted.",
 } satisfies Record<string, string>;
 
 /** What a partial review covers; a review kind that this build does not know names no scope. */
@@ -383,12 +389,27 @@ export const REVIEW_CONTINUING_DEF: StatusDef = {
 		"An attempt finished some practices, and the review continues with the rest. A slow AI provider can take several attempts. Observations appear when the whole review finishes.",
 };
 
-/** The status words a review shows, where its progress says more than its status. */
+export const COMPLETED_WITHOUT_TEXT: StatusDef = {
+	label: "Complete, feedback not written",
+	icon: CircleAlertIcon,
+	badgeVariant: "warning",
+	description:
+		"The review finished. Hephaestus could not write the feedback. The observations still stand.",
+};
+
+/** Filters count the stored status. Only a reader who can see a writing failure sees it beside that status. */
 export function shownReviewStatusDef(
 	defs: StatusDefs<ReviewStatus>,
 	status: ReviewStatus,
-	progress: ReviewProgress | null | undefined,
+	progress?: ReviewProgress | null,
+	feedback?: FeedbackAfterReview | null,
 ): StatusDef {
+	if (
+		status === "COMPLETE" &&
+		(feedback?.work === "NOT_WRITTEN" || feedback?.personal === "NOT_WRITTEN")
+	) {
+		return COMPLETED_WITHOUT_TEXT;
+	}
 	return progress?.continuing === true ? REVIEW_CONTINUING_DEF : definitionFor(defs, status);
 }
 

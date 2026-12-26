@@ -101,6 +101,10 @@ public class ConversationSituation {
                     case SYSTEM ->
                         throw new IllegalStateException("A system turn belonged to the retired weekly digest");
                 });
+        if (turn.isWithFile()) {
+            text.append("Their message also had a file, which you cannot read. ")
+                    .append("Answer only the text. A line under your answer says that the file was not read.\n");
+        }
         String page = turn.getPageContext();
         if (page != null && !page.isBlank()) {
             text.append("They asked from this page in Hephaestus: ")

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
@@ -67,8 +66,9 @@ class GitHubInstallationAdmissionLockOrderIntegrationTest extends BaseIntegratio
     }
 
     @ParameterizedTest
-    @EnumSource(AccountType.class)
-    void shouldFinishAnAdoptionAndAnErasureOfItsAccountThatStartsAfterTheAdmission(AccountType kind) throws Exception {
+    @EnumSource(GitHubAccountType.class)
+    void shouldFinishAnAdoptionAndAnErasureOfItsAccountThatStartsAfterTheAdmission(GitHubAccountType kind)
+            throws Exception {
         long providerId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         var person = new PersonIdentity(providerId, Long.toString(ACCOUNT_ID), null);

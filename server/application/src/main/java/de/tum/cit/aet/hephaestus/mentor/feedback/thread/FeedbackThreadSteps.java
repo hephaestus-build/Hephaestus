@@ -76,7 +76,10 @@ class FeedbackThreadSteps {
         return copyPlan(row, owner, copy);
     }
 
-    /** Reads a check's work and note without changing the ask. */
+    /**
+     * Reads a check's work and note without changing the ask. Null when the ask has nothing left to write: it stopped,
+     * another replaced it, or its note is gone.
+     */
     @Transactional(readOnly = true)
     public @Nullable Plan checkPlan(long workspaceId, FeedbackThreadResolver.Payload ask) {
         var row = resolutions

@@ -163,9 +163,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void methodsHaveLimitedParameters() {
             Set<String> allowedMethods = Set.of(
-                    // Activity writes carry the event identity and its context through the SPI.
+                    // Activity writes carry the event identity and its context.
                     "ActivityEventService.record",
-                    "ActivityRecorder.record",
                     // OAuth protocol endpoints bind each RFC 6749 parameter by its registered snake_case name.
                     "McpAuthorizationController.authorize",
                     "McpAuthorizationController.token");

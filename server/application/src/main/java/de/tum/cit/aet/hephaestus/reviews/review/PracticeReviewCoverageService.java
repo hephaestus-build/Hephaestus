@@ -240,6 +240,6 @@ public class PracticeReviewCoverageService {
                 workspace.id(),
                 requested.personMode() == ReviewScopeMode.SELECTED ? requested.accountIds() : List.of());
         return workspace.withReviewSettings(
-                workspace.reviewSettings().applyRollout(requested.repositoryMode(), requested.personMode(), null));
+                workspace.reviewSettings().applyRollout(requested.repositoryMode(), requested.personMode()));
     }
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
@@ -927,7 +928,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         && message.author().equals("ANSWER"))
                 .extracting(ConversationExportAdapter.Message::text)
                 .containsExactly("Reword the title.", "");
-        List<JsonNode> exported = exportOwnEntries();
+        List<JsonNode> exported = exported("conversation_entry");
 
         assertThat(exported)
                 .filteredOn(
@@ -944,7 +945,35 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         redaction.redact(List.of(answers.shown()));
 
         assertThat(search("reword")).isEmpty();
-        assertThat(exportOwnEntries().toString()).doesNotContain("Reword the title.", "fixup");
+        assertThat(exported("conversation_entry").toString()).doesNotContain("Reword the title.", "fixup");
+    }
+
+    @Test
+    void shouldExportThatAQuestionHadAFile() {
+        ConversationTurnService.Submission withFile = turns.submit(
+                workspace.getId(),
+                main.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.SLACK,
+                        "What is in this file?",
+                        "slack:T:D:7.1",
+                        "7.1",
+                        null,
+                        List.of(),
+                        true));
+        ConversationTurnService.Submission withoutFile = ask(main, "What did we decide?");
+
+        assertThat(exported("conversation_turn"))
+                .filteredOn(row -> Set.of(
+                                withFile.turn().getId().toString(),
+                                withoutFile.turn().getId().toString())
+                        .contains(row.path("id").asString()))
+                .extracting(
+                        row -> row.path("id").asString(),
+                        row -> row.path("with_file").asBoolean())
+                .containsExactlyInAnyOrder(
+                        tuple(withFile.turn().getId().toString(), true),
+                        tuple(withoutFile.turn().getId().toString(), false));
     }
 
     @Test
@@ -1204,10 +1233,10 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 EVERY_SURFACE);
     }
 
-    /** The developer's own Hephaestus messages as the person-data export writes them. */
-    private List<JsonNode> exportOwnEntries() {
+    /** The rows of one store about the developer, as the person-data export writes them. */
+    private List<JsonNode> exported(String storeName) {
         PersonDataContributor store = personDataCatalog.contributors().stream()
-                .filter(contributor -> contributor.store().equals("conversation_entry"))
+                .filter(contributor -> contributor.store().equals(storeName))
                 .findFirst()
                 .orElseThrow();
         PersonScope scope = new PersonScope(developerAccountId, List.of(), List.of());

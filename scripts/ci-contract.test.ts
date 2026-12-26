@@ -178,7 +178,11 @@ void describe("ci-contract: tooling", () => {
 		const inputs = commandsOf(tasks["test:tooling"]).flatMap((command) => command.split(/\s+/u));
 		// The promises need a running server, so the browser jobs that have one run them.
 		const browser = readFileSync(".github/workflows/ci-browser-tests.yml", "utf8");
-		for (const promises of ["scripts/promises/*.test.ts", "scripts/promises/restarts/*.test.ts"]) {
+		for (const promises of [
+			"scripts/promises/*.test.ts",
+			"scripts/promises/alone/*.test.ts",
+			"scripts/promises/restarts/*.test.ts",
+		]) {
 			assert.match(
 				browser,
 				new RegExp(`^\\s+timeout .*node --test .*'${RegExp.escape(promises)}'$`, "mu"),
@@ -813,7 +817,7 @@ void test(
 		const script = runScript(workflow, ["jobs", "quality"], "Quality gates");
 		// The task runs under the step's deadline: `node scripts/ci-deadline.ts <seconds> <vp arguments>`.
 		const probe = `node() { printf 'deadline=%s %s\\nlimit=%s\\n' "$1" "$2" "\${VP_RUN_CONCURRENCY_LIMIT-}" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
-		// This suite itself runs in a tooling test job, so each probe sets the half explicitly.
+		// This suite itself runs in a tooling test job, so each probe sets the shard explicitly.
 		for (const leg of ["server", "tooling", "webapp", "extension", "windows"]) {
 			const result = await runStep(probe, {
 				LEG: leg,
@@ -838,9 +842,9 @@ void test(
 			});
 			assert.equal(alerts.outputs.command, "vp run ci:tooling-and-alerts");
 		}
-		const half = await runStep(probe, { LEG: "tooling", HEPHAESTUS_NODE_TEST_SHARD: "2/2" });
-		assert.equal(half.outputs.command, "vp run --no-bail ci:tooling-tests");
-		assert.equal(half.outputs.limit, "1", "the suites of a half run one after the other");
+		const tests = await runStep(probe, { LEG: "tooling", HEPHAESTUS_NODE_TEST_SHARD: "1/1" });
+		assert.equal(tests.outputs.command, "vp run --no-bail ci:tooling-tests");
+		assert.equal(tests.outputs.limit, "1", "the two suites run one after the other");
 		const invalid = await runStep(probe, { LEG: "unknown" });
 		assert.equal(invalid.failed, true);
 		assert.deepEqual(invalid.outputs, {});

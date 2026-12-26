@@ -18,7 +18,10 @@ import {
 import type { ProfileReviewListState } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
 import { type PanelState, panelState } from "@/components/common/panel-state";
 import { useNow } from "@/components/common/use-now";
-import type { ReviewStatus } from "@/components/practice-vocabulary/review-status-defs";
+import {
+	feedbackPending,
+	type ReviewStatus,
+} from "@/components/practice-vocabulary/review-status-defs";
 import { useInvalidateOnSettle } from "@/hooks/use-invalidate-on-settle";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams, pageContents } from "@/runtime/tanstack-query/list-pages";
@@ -90,8 +93,12 @@ export function usePracticeProfileReviews({
 		...reviewOptions,
 		queryFn: reviewId === undefined ? skipToken : reviewOptions.queryFn,
 		retry: retryQuery,
-		refetchInterval: (query) =>
-			isActive(query.state.data?.review) ? ACTIVE_REVIEW_POLL_MS : false,
+		refetchInterval: ({ state: { data } }) => {
+			if (isActive(data?.review)) {
+				return ACTIVE_REVIEW_POLL_MS;
+			}
+			return feedbackPending(data?.review.feedbackAfterReview) ? BACKGROUND_POLL_MS : false;
+		},
 	});
 	const active = isActive(reviewQuery.data?.review);
 

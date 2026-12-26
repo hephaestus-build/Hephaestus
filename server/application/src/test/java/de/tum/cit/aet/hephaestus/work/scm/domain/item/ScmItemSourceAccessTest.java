@@ -12,7 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -103,22 +103,22 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.identities().accountFor(new PersonIdentity(7L, "coauthor", null)))
                 .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
         when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
         for (var status : List.of(Account.Status.BLOCKED, Account.Status.DELETED)) {
             when(fixture.accounts().find(9L))
-                    .thenReturn(Optional.of(
-                            new AccountDirectory.AccountView(9, status, "Co-author", AiChoice.CLOUD, null, true)));
+                    .thenReturn(
+                            Optional.of(new People.AccountView(9, status, "Co-author", AiChoice.CLOUD, null, true)));
             assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
         }
         when(fixture.accounts().find(9L)).thenReturn(Optional.empty());
         assertThat(fixture.service().permits(ref, PURPOSE)).isFalse();
         when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         9, Account.Status.ACTIVE, "Co-author", AiChoice.IN_HOUSE_ONLY, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
         when(fixture.removals().isRemoved(7, "coauthor", null)).thenReturn(true);
@@ -156,14 +156,14 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.removals().removedAccounts(Set.of(9L))).thenReturn(Set.of());
         when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.DELETING, "Co-author", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(9, Account.Status.DELETING, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.accounts().find(9L)).thenReturn(Optional.empty());
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
         when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isTrue();
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unmonitored"))
                 .when(fixture.access())
@@ -194,18 +194,18 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.identities().accountFor(new PersonIdentity(7L, "reviewer", null)))
                 .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        8, Account.Status.ACTIVE, "Author", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(8, Account.Status.ACTIVE, "Author", AiChoice.NO_AI, null, true)));
         when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Reviewer", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(9, Account.Status.ACTIVE, "Reviewer", AiChoice.CLOUD, null, true)));
 
         assertThat(fixture.service().permits(pullRequestRef, PURPOSE)).isFalse();
         assertThat(fixture.service().permits(reviewRef, PURPOSE)).isTrue();
 
         when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Reviewer", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(9, Account.Status.ACTIVE, "Reviewer", AiChoice.NO_AI, null, true)));
         assertThat(fixture.service().permits(reviewRef, PURPOSE)).isFalse();
         assertThat(fixture.service().permits(reviewRef, PURPOSE, SourceReadAudience.HUMAN_RECORDED_STANDING))
                 .isTrue();
@@ -226,8 +226,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.identities().accountFor(other)).thenReturn(Optional.empty());
         when(fixture.identities().accountFor(coAuthor)).thenReturn(Optional.of(9L));
         when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         var items = List.of(ROOT, theirs, alsoTheirs, ofOthers);
 
         assertThat(fixture.service().partlyWithheld(items, SourceReadAudience.PROCESSING))
@@ -252,8 +252,8 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .thenReturn(Map.of(6L, List.of(author)));
         when(fixture.identities().accountFor(author)).thenReturn(Optional.of(8L));
         when(fixture.accounts().find(8L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
         for (var audience : SourceReadAudience.values())
             assertThat(fixture.service().partlyWithheld(List.of(theirs), audience))
                     .isEmpty();
@@ -291,11 +291,11 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         when(fixture.identities().accountFor(new PersonIdentity(7L, "coauthor", null)))
                 .thenReturn(Optional.of(9L));
         when(fixture.accounts().find(8L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(8, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, null, true)));
         when(fixture.accounts().find(9L))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
-                        9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
+                .thenReturn(Optional.of(
+                        new People.AccountView(9, Account.Status.ACTIVE, "Co-author", AiChoice.NO_AI, null, true)));
         return ref;
     }
 
@@ -333,7 +333,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var removals = mock(Removals.class);
         var sources = mock(SourceSuppressions.class);
         var identities = mock(PersonIdentityResolver.class);
-        var accounts = mock(AccountDirectory.class);
+        var accounts = mock(People.class);
         var repository = new Repository();
         repository.setId(3L);
         lenient().when(items.require(any())).thenAnswer(call -> call.getArgument(0));
@@ -363,6 +363,6 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             Removals removals,
             SourceSuppressions sources,
             PersonIdentityResolver identities,
-            AccountDirectory accounts,
+            People accounts,
             Repository repository) {}
 }

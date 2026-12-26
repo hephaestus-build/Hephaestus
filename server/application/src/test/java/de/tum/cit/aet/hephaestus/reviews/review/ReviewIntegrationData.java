@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
@@ -163,6 +164,7 @@ public class ReviewIntegrationData {
         workspaces.saveAndFlush(workspace);
         CurrentTest.owns(Objects.requireNonNull(workspace.getId()));
         PracticeSettingsFixtures.row(jdbcTemplate, workspace.getId());
+        FeedbackSettingsFixtures.row(jdbcTemplate, workspace.getId());
         var account = accounts.saveAndFlush(new Account("S5 developer"));
         var membership = new Membership();
         membership.setId(new Membership.Id(workspace.getId(), account.getId()));

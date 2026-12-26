@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
@@ -33,7 +33,7 @@ public class WorkspaceQueryService {
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository workspaceMembershipRepository;
-    private final AccountDirectory accounts;
+    private final People accounts;
     private final WorkspaceSourceConnection sourceConnection;
     private final WorkspaceConnectionSummaries connectionSummaries;
     private final ModelLinkHosts linkHosts;
@@ -47,7 +47,7 @@ public class WorkspaceQueryService {
     public WorkspaceQueryService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository workspaceMembershipRepository,
-            AccountDirectory accounts,
+            People accounts,
             WorkspaceSourceConnection sourceConnection,
             WorkspaceConnectionSummaries connectionSummaries,
             ModelLinkHosts linkHosts,

@@ -130,6 +130,14 @@ A mode that nobody chose stays null. A deleted workspace has no answer.
 A workspace without its row is an error, because "nobody chose" can allow more than the stored mode.
 While another workspace is bound, the function refuses the call.
 
+`feedback_settings` works in the same way, for the pause of sending.
+The check before a send, the creation of a review and the health of reviews read it through the owner function `workspace_feedback_sending`.
+
+It returns only the state of sending and the count of pauses of the workspace that its caller names. It takes no lock.
+A deleted workspace has no answer.
+A workspace without its row is an error, because "not paused" would send feedback.
+While another workspace is bound, the function refuses the call.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.
@@ -247,6 +255,7 @@ It answers with the change, with no change, or with a refusal and its reason.
 It also says who the last owner is.
 
 The caller loads the facts under its locks, asks, and stores the answer.
+The role of the acting person is one of these facts. `MembershipDecisions` reads it from the database under the workspace lock, not from `WorkspaceContext`.
 A service or a query does not compare a role, a role source or an end itself to decide a wish.
 A write that another transaction can overtake also names the row state that it expects in SQL.
 

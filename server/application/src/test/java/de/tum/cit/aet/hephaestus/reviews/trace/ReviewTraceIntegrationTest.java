@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
@@ -16,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -138,6 +142,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         respond(onPage, result, "DISAGREE");
         noteKeptBackAfterAReaction(onWork);
 
+        assertThat(before.path("content").path("feedbackAfterReview"))
+                .isEqualTo(json.readTree("{\"work\":\"FEEDBACK\"}"));
         assertThat(before.path("content").path("feedback").path("onPracticePage"))
                 .singleElement()
                 .satisfies(page -> assertThat(page.propertyNames()).containsExactlyInAnyOrder("id", "resultIds"));
@@ -249,17 +255,11 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         permit(result);
         feedback(result, "ON_WORK", "Words");
         var meters = new SimpleMeterRegistry();
-        var service = new ReviewTraceService(
-                reviews,
-                results,
-                resultRows,
-                evidence,
-                (workspace, content, ids) -> {
-                    throw new IllegalStateException("The feedback cannot be read");
-                },
-                teamContent,
-                json,
-                meters);
+        var unavailable = mock(FeedbackOfResults.class);
+        when(unavailable.forStaff(anyLong(), any(), anyCollection()))
+                .thenThrow(new IllegalStateException("The feedback cannot be read"));
+        var service =
+                new ReviewTraceService(reviews, results, resultRows, evidence, unavailable, teamContent, json, meters);
 
         var content = Objects.requireNonNull(service.forStaff(
                         result.getWorkspaceId(),
@@ -279,18 +279,18 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotKnowATrialOfAnotherAdminOrAReviewOfAnotherWorkspace() {
-        var result = data.operationalResult(scenario, ResultOutcome.MET, AT);
-        permit(result);
+    void shouldNotKnowATrialOfAnotherAdminOrAReviewOfAnotherWorkspace(@Autowired ReviewAdmissionData admissions) {
+        var trial = admissions.pending(scenario, AT, null, "trial-version", ReviewOrigin.TRIAL);
         long other =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
-        jdbc.sql("UPDATE review SET origin='TRIAL',requested_by_id=:other WHERE id=:review")
+        jdbc.sql("UPDATE review SET requested_by_id=:other WHERE id=:review AND workspace_id=:workspace")
                 .param("other", other)
-                .param("review", result.getReviewId())
+                .param("review", trial.review().getId())
+                .param("workspace", scenario.workspace().getId())
                 .update();
         var foreign = data.operationalResult(data.scenario(), ResultOutcome.MET, AT);
 
-        read(result.getReviewId()).expectStatus().isNotFound();
+        read(trial.review().getId()).expectStatus().isNotFound();
         read(foreign.getReviewId()).expectStatus().isNotFound();
     }
 
@@ -356,8 +356,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     private UUID feedback(Result result, String destination, String body) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,:developer,:destination,'DELIVERED',:body,:at,:at)
+            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
+            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,:destination,'DELIVERED',:body,:at,:at)
             """)
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -56,7 +55,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
             ORDER BY r.receivedAt DESC, r.installationId DESC
             """)
     List<GitHubInstallation> findBoundByAccount(
-            @Param("accountId") long accountId, @Param("accountType") AccountType accountType, Limit limit);
+            @Param("accountId") long accountId, @Param("accountType") GitHubAccountType accountType, Limit limit);
 
     /** Records an installation once. A redelivered or replayed installation event changes nothing. */
     @Modifying
@@ -86,7 +85,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
     @Query("SELECT DISTINCT r.accountId FROM GitHubInstallation r WHERE r.workspaceId = :workspaceId")
     List<@Nullable Long> findAccountIds(@Param("workspaceId") long workspaceId);
 
-    record Pending(long installationId, @Nullable Long accountId, AccountType accountType) {}
+    record Pending(long installationId, @Nullable Long accountId, GitHubAccountType accountType) {}
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRepository$Pending(
@@ -114,7 +113,7 @@ public interface GitHubInstallationRepository extends JpaRepository<GitHubInstal
             long installationId,
             @Nullable Long accountId,
             @Nullable String accountLogin,
-            AccountType accountType,
+            GitHubAccountType accountType,
             GitHubInstallationStatus status,
             Instant receivedAt,
             @Nullable Instant decidedAt,
