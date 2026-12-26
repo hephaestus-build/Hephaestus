@@ -589,7 +589,8 @@ class TeamJourneyLoopTest {
                         previous,
                         decisions,
                         Set.of(),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 
     private TeamSealReply.Checked check(
