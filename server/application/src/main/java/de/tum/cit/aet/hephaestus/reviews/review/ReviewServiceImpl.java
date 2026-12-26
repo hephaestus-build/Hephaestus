@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -313,6 +314,12 @@ public class ReviewServiceImpl implements ReviewService {
     @Transactional(readOnly = true)
     public Map<UUID, List<PinnedPractice>> findPinned(long workspaceId, Collection<UUID> reviewIds) {
         return snapshots.findPinned(workspaceId, reviewIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> requestedAt(long workspaceId, UUID reviewId) {
+        return snapshots.requestedAt(workspaceId, reviewId);
     }
 
     @Override

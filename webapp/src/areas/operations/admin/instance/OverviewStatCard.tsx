@@ -35,7 +35,7 @@ export function OverviewStatCard({
 						{loading ? (
 							<Skeleton className="h-8 w-16" />
 						) : (
-							<p className="text-2xl font-semibold tabular-nums">
+							<p className="type-display text-2xl tabular-nums">
 								{isError ? (
 									<>
 										<span aria-hidden>—</span>

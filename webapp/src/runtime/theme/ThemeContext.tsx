@@ -85,7 +85,7 @@ export function ThemeProvider({
 
 		const metaThemeColor = document.querySelector('meta[name="theme-color"]');
 		if (metaThemeColor) {
-			const color = appliedTheme === "dark" ? "hsl(0 0% 10%)" : "hsl(0 0% 100%)";
+			const color = appliedTheme === "dark" ? "#0c0b0a" : "#ffffff";
 			metaThemeColor.setAttribute("content", color);
 		}
 	}, [theme]);

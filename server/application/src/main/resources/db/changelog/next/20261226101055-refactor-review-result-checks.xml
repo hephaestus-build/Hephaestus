@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798243074934-1" author="hephaestus">
+        <comment>Reviews checks scan files and team submissions with Work and Practices before it writes them. Accounts locks and checks both accounts before Reviews moves results. Keep the assignment, job and result checks here.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_result_facts() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF (to_jsonb(NEW)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds') IS DISTINCT FROM
+    (to_jsonb(OLD)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds')
+    AND (OLD.evidence_version<>0
+     OR (to_jsonb(NEW)-'summary'-'explanation'-'evidence'-'example'-'coverage') IS DISTINCT FROM
+        (to_jsonb(OLD)-'summary'-'explanation'-'evidence'-'example'-'coverage')
+     OR NEW.summary IS DISTINCT FROM (CASE WHEN OLD.summary IS NULL THEN NULL ELSE 'Erased text' END)
+     OR NEW.explanation IS NOT NULL OR NEW.example IS NOT NULL OR NEW.coverage IS NOT NULL
+     OR NEW.evidence IS DISTINCT FROM
+        (CASE WHEN OLD.source_kinds IS NULL THEN CAST('{"citations":[{}]}' AS jsonb) END)) THEN
+  RAISE EXCEPTION 'result facts are immutable' USING ERRCODE='55000'; END IF;
+ IF NEW.source_kinds IS DISTINCT FROM OLD.source_kinds AND (OLD.source_kinds IS NOT NULL
+    OR NOT pg_has_role(current_user, (SELECT relowner FROM pg_catalog.pg_class WHERE oid=TG_RELID), 'MEMBER')) THEN
+  RAISE EXCEPTION 'result source kinds are recorded once, at insert or by the upgrade' USING ERRCODE='55000'; END IF;
+ IF (NEW.person_account_id IS NULL) <> (OLD.person_account_id IS NULL) THEN
+  RAISE EXCEPTION 'a result cannot gain or lose a developer' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.check_review_item_scope(p_review uuid, p_practice bigint, p_item bigint) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE a public.review_item%ROWTYPE; v public.review%ROWTYPE; r public.result%ROWTYPE; pinned bigint; lvl varchar(8);
+BEGIN
+ SELECT * INTO a FROM public.review_item WHERE review_id=p_review AND practice_id=p_practice AND item_id=p_item;
+ IF NOT FOUND THEN RETURN; END IF;
+ SELECT * INTO v FROM public.review WHERE id=a.review_id AND workspace_id=a.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'assignment review is outside workspace' USING ERRCODE='23503'; END IF;
+ SELECT level INTO lvl FROM public.review_practice WHERE review_id=a.review_id AND practice_id=a.practice_id
+   AND workspace_id=a.workspace_id;
+ IF (lvl IS DISTINCT FROM 'MEMBER' AND a.item_id<>v.item_id) OR (lvl='MEMBER' AND v.kind<>'SCAN') THEN
+  RAISE EXCEPTION 'assignment is outside review scope' USING ERRCODE='23514'; END IF;
+ IF a.job_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.review_job j WHERE j.id=a.job_id
+   AND j.workspace_id=a.workspace_id AND j.review_id=a.review_id) THEN
+  RAISE EXCEPTION 'assignment job belongs to another review' USING ERRCODE='23514'; END IF;
+ IF a.result_id IS NOT NULL THEN
+  SELECT * INTO r FROM public.result WHERE id=a.result_id AND workspace_id=a.workspace_id;
+  SELECT practice_version_id INTO pinned FROM public.review_practice WHERE review_id=a.review_id
+    AND practice_id=a.practice_id AND workspace_id=a.workspace_id;
+  IF (r.item_version IS DISTINCT FROM a.item_version AND NOT (
+       a.state='REUSED' AND v.kind='ITEM' AND EXISTS(
+         SELECT 1 FROM public.review prior WHERE prior.id=r.review_id
+           AND prior.workspace_id=a.workspace_id AND prior.kind='ITEM')))
+    OR r.practice_version_id IS DISTINCT FROM pinned
+    OR (a.state='JUDGED' AND r.review_id<>a.review_id) THEN
+   RAISE EXCEPTION 'assignment result differs from frozen work/practice' USING ERRCODE='23514'; END IF;
+ END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.guard_result_insert() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE v public.review%ROWTYPE; lvl varchar(8);
+BEGIN
+ IF NEW.evidence_version<>1 THEN RAISE EXCEPTION 'new results require evidence version 1' USING ERRCODE='23514'; END IF;
+ SELECT * INTO v FROM public.review WHERE id=NEW.review_id AND workspace_id=NEW.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'result review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF v.kind='TRIAL' THEN RAISE EXCEPTION 'a trial review has no results' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_practice p WHERE p.review_id=NEW.review_id
+      AND p.practice_id=NEW.practice_id AND p.workspace_id=NEW.workspace_id
+      AND p.practice_version_id=NEW.practice_version_id) THEN
+  RAISE EXCEPTION 'result does not match pinned practice version' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_item a WHERE a.review_id=NEW.review_id AND a.practice_id=NEW.practice_id
+  AND a.item_id=NEW.item_id AND a.workspace_id=NEW.workspace_id AND a.item_version=NEW.item_version) THEN
+  RAISE EXCEPTION 'result has no frozen review assignment' USING ERRCODE='23514'; END IF;
+ SELECT level INTO lvl FROM public.review_practice WHERE review_id=NEW.review_id AND practice_id=NEW.practice_id
+   AND workspace_id=NEW.workspace_id;
+ IF lvl IS DISTINCT FROM 'MEMBER' AND (NEW.item_id<>v.item_id OR NEW.item_version IS DISTINCT FROM v.item_version) THEN
+  RAISE EXCEPTION 'item result differs from review scope/version' USING ERRCODE='23514'; END IF;
+ IF lvl='MEMBER' AND v.kind<>'SCAN' THEN
+  RAISE EXCEPTION 'scan result is outside pinned item scope' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.admit_team_result() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    PERFORM 1
+    FROM public.result r
+    JOIN public.review rv ON rv.id = r.review_id AND rv.workspace_id = r.workspace_id
+    WHERE r.id = NEW.result_id AND r.workspace_id = NEW.workspace_id
+        AND r.person_account_id IS NULL
+        AND rv.audience = 'TEAM' AND rv.audience_team_id = NEW.team_id AND rv.version_kind = 'SUBMITTED_VERSION';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team result link needs a team review of a version of that team''s item'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF (OLD.audience_team_id IS NOT NULL AND NEW.workspace_id IS DISTINCT FROM OLD.workspace_id)
+        OR NEW.audience IS DISTINCT FROM OLD.audience
+        OR NEW.audience_team_id IS DISTINCT FROM OLD.audience_team_id
+        OR NEW.version_kind IS DISTINCT FROM OLD.version_kind
+        OR (NEW.setup_id IS NOT NULL AND NEW.setup_id IS DISTINCT FROM OLD.setup_id)
+        OR NEW.lineage_setup_id IS DISTINCT FROM OLD.lineage_setup_id
+        OR (OLD.sealed_at IS NOT NULL AND NEW.sealed_at IS DISTINCT FROM OLD.sealed_at) THEN
+        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with, its lineage and its first seal' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER review_audience_fixed AFTER UPDATE OF workspace_id, audience, audience_team_id, version_kind, setup_id, lineage_setup_id, sealed_at ON public.review FOR EACH ROW EXECUTE FUNCTION public.refuse_review_audience_change();
+DROP TRIGGER review_audience_team_admit ON public.review;
+DROP TRIGGER review_audience_team_still_admitted ON public.review;
+DROP FUNCTION public.admit_review_audience_team();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF NEW.audience IS DISTINCT FROM OLD.audience
+        OR NEW.audience_team_id IS DISTINCT FROM OLD.audience_team_id
+        OR NEW.version_kind IS DISTINCT FROM OLD.version_kind
+        OR (NEW.setup_id IS NOT NULL AND NEW.setup_id IS DISTINCT FROM OLD.setup_id)
+        OR NEW.lineage_setup_id IS DISTINCT FROM OLD.lineage_setup_id
+        OR (OLD.sealed_at IS NOT NULL AND NEW.sealed_at IS DISTINCT FROM OLD.sealed_at) THEN
+        RAISE EXCEPTION 'a review keeps the audience, the kind of version, the setup it was created with, its lineage and its first seal' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE TRIGGER review_audience_fixed AFTER UPDATE OF audience, audience_team_id, version_kind, setup_id, lineage_setup_id, sealed_at ON public.review FOR EACH ROW EXECUTE FUNCTION public.refuse_review_audience_change();
+CREATE OR REPLACE FUNCTION public.admit_review_audience_team() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    PERFORM 1 FROM public.project_team t
+        WHERE t.id = NEW.audience_team_id AND t.workspace_id = NEW.workspace_id AND t.removed_at IS NULL;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team review names a standing team project of its workspace' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER review_audience_team_admit BEFORE INSERT ON public.review FOR EACH ROW WHEN ((new.audience_team_id IS NOT NULL)) EXECUTE FUNCTION public.admit_review_audience_team();
+CREATE TRIGGER review_audience_team_still_admitted AFTER UPDATE OF audience_team_id, workspace_id ON public.review FOR EACH ROW WHEN (((new.audience_team_id IS NOT NULL) AND ((new.audience_team_id IS DISTINCT FROM old.audience_team_id) OR (new.workspace_id IS DISTINCT FROM old.workspace_id)))) EXECUTE FUNCTION public.admit_review_audience_team();
+CREATE OR REPLACE FUNCTION public.admit_team_result() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    PERFORM 1
+    FROM public.result r
+    JOIN public.item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id
+    JOIN public.team_item t ON t.id = i.source_id AND t.workspace_id = r.workspace_id
+    JOIN public.review rv ON rv.id = r.review_id AND rv.workspace_id = r.workspace_id
+    JOIN public.team_item_version v
+        ON v.id::text = r.item_version AND v.item_id = t.id AND v.workspace_id = r.workspace_id
+    WHERE r.id = NEW.result_id AND r.workspace_id = NEW.workspace_id
+        AND r.person_account_id IS NULL
+        AND i.kind LIKE 'team.%' AND t.kind = i.kind AND t.team_id = NEW.team_id
+        AND rv.audience = 'TEAM' AND rv.audience_team_id = NEW.team_id AND rv.version_kind = 'SUBMITTED_VERSION';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'a team result link needs a team review of a version of that team''s item'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.guard_result_insert() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE v public.review%ROWTYPE; lvl varchar(8);
+BEGIN
+ IF NEW.evidence_version<>1 THEN RAISE EXCEPTION 'new results require evidence version 1' USING ERRCODE='23514'; END IF;
+ SELECT * INTO v FROM public.review WHERE id=NEW.review_id AND workspace_id=NEW.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'result review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF v.kind='TRIAL' THEN RAISE EXCEPTION 'a trial review has no results' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_practice p WHERE p.review_id=NEW.review_id
+      AND p.practice_id=NEW.practice_id AND p.workspace_id=NEW.workspace_id
+      AND p.practice_version_id=NEW.practice_version_id) THEN
+  RAISE EXCEPTION 'result does not match pinned practice version' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_item a WHERE a.review_id=NEW.review_id AND a.practice_id=NEW.practice_id
+  AND a.item_id=NEW.item_id AND a.workspace_id=NEW.workspace_id AND a.item_version=NEW.item_version) THEN
+  RAISE EXCEPTION 'result has no frozen review assignment' USING ERRCODE='23514'; END IF;
+ SELECT level INTO lvl FROM public.review_practice WHERE review_id=NEW.review_id AND practice_id=NEW.practice_id
+   AND workspace_id=NEW.workspace_id;
+ IF lvl IS DISTINCT FROM 'MEMBER' AND (NEW.item_id<>v.item_id OR NEW.item_version IS DISTINCT FROM v.item_version) THEN
+  RAISE EXCEPTION 'item result differs from review scope/version' USING ERRCODE='23514'; END IF;
+ IF lvl='MEMBER' AND (v.kind<>'SCAN' OR NOT EXISTS(SELECT 1 FROM public.item i WHERE i.id=NEW.item_id
+   AND i.workspace_id=NEW.workspace_id AND i.parent_id=v.item_id AND EXISTS(SELECT 1 FROM public.review_practice rp JOIN public.practice_version pv ON pv.id=rp.practice_version_id AND pv.practice_id=rp.practice_id AND pv.workspace_id=rp.workspace_id WHERE rp.review_id=NEW.review_id AND rp.practice_id=NEW.practice_id AND rp.workspace_id=NEW.workspace_id AND i.kind=pv.definition->'scan'->>'itemKind'))) THEN
+  RAISE EXCEPTION 'scan result is outside pinned item scope' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.check_review_item_scope(p_review uuid, p_practice bigint, p_item bigint) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE a public.review_item%ROWTYPE; v public.review%ROWTYPE; r public.result%ROWTYPE; pinned bigint; lvl varchar(8);
+BEGIN
+ SELECT * INTO a FROM public.review_item WHERE review_id=p_review AND practice_id=p_practice AND item_id=p_item;
+ IF NOT FOUND THEN RETURN; END IF;
+ SELECT * INTO v FROM public.review WHERE id=a.review_id AND workspace_id=a.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'assignment review is outside workspace' USING ERRCODE='23503'; END IF;
+ SELECT level INTO lvl FROM public.review_practice WHERE review_id=a.review_id AND practice_id=a.practice_id
+   AND workspace_id=a.workspace_id;
+ IF (lvl IS DISTINCT FROM 'MEMBER' AND a.item_id<>v.item_id) OR (lvl='MEMBER' AND (v.kind<>'SCAN' OR NOT EXISTS(
+   SELECT 1 FROM public.item i JOIN public.review_practice p
+     ON p.review_id=a.review_id AND p.practice_id=a.practice_id AND p.workspace_id=a.workspace_id
+     JOIN public.practice_version pv ON pv.id=p.practice_version_id AND pv.practice_id=p.practice_id AND pv.workspace_id=p.workspace_id
+     WHERE i.id=a.item_id AND i.workspace_id=a.workspace_id
+       AND i.kind=(pv.definition->'scan'->>'itemKind') AND i.parent_id=v.item_id))) THEN
+  RAISE EXCEPTION 'assignment is outside review scope' USING ERRCODE='23514'; END IF;
+ IF a.job_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.review_job j WHERE j.id=a.job_id
+   AND j.workspace_id=a.workspace_id AND j.review_id=a.review_id) THEN
+  RAISE EXCEPTION 'assignment job belongs to another review' USING ERRCODE='23514'; END IF;
+ IF a.result_id IS NOT NULL THEN
+  SELECT * INTO r FROM public.result WHERE id=a.result_id AND workspace_id=a.workspace_id;
+  SELECT practice_version_id INTO pinned FROM public.review_practice WHERE review_id=a.review_id
+    AND practice_id=a.practice_id AND workspace_id=a.workspace_id;
+  IF (r.item_version IS DISTINCT FROM a.item_version AND NOT (
+       a.state='REUSED' AND v.kind='ITEM' AND EXISTS(
+         SELECT 1 FROM public.review prior WHERE prior.id=r.review_id
+           AND prior.workspace_id=a.workspace_id AND prior.kind='ITEM')))
+    OR r.practice_version_id IS DISTINCT FROM pinned
+    OR (a.state='JUDGED' AND r.review_id<>a.review_id) THEN
+   RAISE EXCEPTION 'assignment result differs from frozen work/practice' USING ERRCODE='23514'; END IF;
+ END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.guard_result_facts() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ IF (to_jsonb(NEW)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds') IS DISTINCT FROM
+    (to_jsonb(OLD)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds')
+    AND (OLD.evidence_version<>0
+     OR (to_jsonb(NEW)-'summary'-'explanation'-'evidence'-'example'-'coverage') IS DISTINCT FROM
+        (to_jsonb(OLD)-'summary'-'explanation'-'evidence'-'example'-'coverage')
+     OR NEW.summary IS DISTINCT FROM (CASE WHEN OLD.summary IS NULL THEN NULL ELSE 'Erased text' END)
+     OR NEW.explanation IS NOT NULL OR NEW.example IS NOT NULL OR NEW.coverage IS NOT NULL
+     OR NEW.evidence IS DISTINCT FROM
+        (CASE WHEN OLD.source_kinds IS NULL THEN CAST('{"citations":[{}]}' AS jsonb) END)) THEN
+  RAISE EXCEPTION 'result facts are immutable' USING ERRCODE='55000'; END IF;
+ IF NEW.source_kinds IS DISTINCT FROM OLD.source_kinds AND (OLD.source_kinds IS NOT NULL
+    OR NOT pg_has_role(current_user, (SELECT relowner FROM pg_catalog.pg_class WHERE oid=TG_RELID), 'MEMBER')) THEN
+  RAISE EXCEPTION 'result source kinds are recorded once, at insert or by the upgrade' USING ERRCODE='55000'; END IF;
+ IF NEW.person_account_id IS DISTINCT FROM OLD.person_account_id AND NOT EXISTS(
+   SELECT 1 FROM public.account old_account,public.account target WHERE old_account.id=OLD.person_account_id
+    AND old_account.status='UNCLAIMED' AND target.id=NEW.person_account_id AND target.status IN ('ACTIVE','BLOCKED')) THEN
+  RAISE EXCEPTION 'result developer can move only from an unclaimed account to its claimed owner' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

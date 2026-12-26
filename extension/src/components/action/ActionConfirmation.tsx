@@ -102,7 +102,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
 				<HephaestusMark size={20} />
 				Hephaestus
 			</header>
-			<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+			<h1 className="type-display text-2xl">{title}</h1>
 			{children}
 		</main>
 	);
@@ -207,7 +207,7 @@ export function ActionConfirmation({ state, onConfirm, onClose }: ActionConfirma
 						<Button variant="ghost" disabled={state.status === "sending"} onClick={onClose}>
 							Cancel
 						</Button>
-						<Button variant="highlight" disabled={state.status === "sending"} onClick={onConfirm}>
+						<Button disabled={state.status === "sending"} onClick={onConfirm}>
 							{state.status === "sending" ? <Spinner /> : null}
 							{state.status === "sending" ? "Requesting review…" : "Request review"}
 						</Button>

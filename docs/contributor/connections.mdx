@@ -66,7 +66,10 @@ Some interfaces need more than their name:
 - **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app. The GitHub adapter also reports that an account installed our app, and whether the account may get a new workspace.
 - **Connection Events.** Connection publishes an event and the other modules listen. When GitHub, GitLab or Outline is connected, Work starts the first sync.
 - **Event Handling.** The inbox hands a pull request to Work. The event that our GitHub App was installed, suspended or removed goes to the adapter.
-- **Data Erasure.** Connection decides when the data of an ended connection goes, and each module deletes its own rows.
+- **Data Erasure.** Connection decides when to erase the data of an ended connection.
+  Each module implements `ConnectionDataErasure` and returns `ErasureProgress` after each batch.
+  Return `MORE` if you erased some rows and more remain. Return `DONE` if no rows remain, also on a retry.
+  If a batch fails, throw an exception. See the [lock order](./transactions.mdx#6-concurrent-writers).
 
 ## When a provider refuses or does not answer
 

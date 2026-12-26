@@ -95,6 +95,15 @@ public class ResultAdmissionWriter {
                     || !c.itemVersion().equals(assignment.version().value())
                     || !Objects.equals(c.developerId(), assignment.developerId()))
                 throw conflict("The candidate does not match its frozen assignment.");
+            if (assignment.practice().checksMembers()) {
+                var item = assignment.item();
+                if (review.getKind() != ReviewKind.SCAN
+                        || item.workspaceId() != ws
+                        || item.itemId() != c.itemId()
+                        || !Long.valueOf(review.getItemId()).equals(item.parentId())
+                        || !assignment.practice().scans(item.kind()))
+                    throw conflict("The file is outside the pinned scan.");
+            }
             var currentReason = assessment.reason(c.developerId());
             if (currentReason != null) {
                 if (member.getState() != ReviewItemState.LISTED && member.getState() != ReviewItemState.STAGED)
