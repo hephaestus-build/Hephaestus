@@ -122,6 +122,13 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.pull_request"), sourceId, null, null));
         assertThat(pull.itemId()).isNotEqualTo(sourceId);
         assertThat(writer.remove(workspace, pull.itemId(), Instant.now())).isTrue();
+        var source = new ItemIndexService.Source("scm.pull_request", sourceId);
+        assertThat(writer.idsOfSources(workspace, List.of(source)))
+                .containsOnlyKeys(source)
+                .containsEntry(source, pull.itemId());
+        assertThat(writer.idsOfSources(foreign, List.of(source)))
+                .containsOnlyKeys(source)
+                .containsEntry(source, other.itemId());
         assertThat(writer.findSource(workspace, "scm.pull_request", sourceId)).contains(pull);
         assertThat(writer.findSource(workspace, "scm.issue", sourceId)).contains(issue);
         assertThat(writer.findSource(foreign, "scm.pull_request", sourceId)).contains(other);

@@ -68,8 +68,6 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
 
     private static final String PERSON_WORKSPACES = """
             SELECT workspace_id FROM slack_thread WHERE id = ANY(:conversations)
-            UNION SELECT workspace_id FROM item
-                WHERE kind IN ('scm.issue', 'scm.pull_request') AND source_id = ANY(:items)
             UNION SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
             UNION SELECT workspace_id FROM basis_source_edge WHERE source_kind = 'PERSON' AND source_id = ANY(:users)
             """;
@@ -167,6 +165,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 SELECT person.workspace_id FROM (%s) person
                 WHERE person.workspace_id IS NOT NULL
                 """.formatted(PERSON_WORKSPACES), parameters(person, mapper), (rs, row) -> rs.getLong(1)));
+        if (!onlyOutline) broad.addAll(work.workspacesOf(person));
         broad.addAll(channelWorkspaces.find(person));
         List<OutlinePersonCopyScope.Source> identities = identitySources(person);
         Set<Long> legacy = legacySources(identities).keySet();

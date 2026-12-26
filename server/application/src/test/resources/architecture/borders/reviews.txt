@@ -57,7 +57,4 @@ Practices ScanDefinition x3
 Practices UncapturableReads x2
 Practices UnofferedItemCapabilities x2
 Practices practice reads x1
-Work commit_contributor reads x1
-Work git_commit reads x1
-Work item reads x1
 Work item_event reads x1

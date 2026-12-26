@@ -2,15 +2,18 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
@@ -42,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -76,6 +80,62 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
 
     @TempDir
     Path root;
+
+    @Test
+    void shouldEraseTheCopiesOfIndexedWorkAndThreadsEvenWithoutMembership() throws Exception {
+        var admin = persistUser("copy-custodian");
+        var issues = createWorkspace("copy-issues", "Issues", "copy-issues", AccountType.ORG, admin);
+        var changes = createWorkspace("copy-changes", "Changes", "copy-changes", AccountType.ORG, admin);
+        var threads = createWorkspace("copy-threads", "Threads", "copy-threads", AccountType.ORG, admin);
+        var other = createWorkspace("copy-other-kind", "Other", "copy-other-kind", AccountType.ORG, admin);
+        jdbc.update("""
+            INSERT INTO item(workspace_id,kind,source_id,removed_at) VALUES
+              (?,'scm.issue',818001,now()), (?,'scm.pull_request',818002,NULL), (?,'scm.repository',818001,NULL)
+            """, issues.getId(), changes.getId(), other.getId());
+        var thread = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts)
+            VALUES (?,'C-COPY','1700000000.000001') RETURNING id
+            """, Long.class, threads.getId()));
+        var person = new PersonScope(null, List.of(), List.of(), List.of(thread), List.of(), List.of(818001L, 818002L));
+        var claims = new PhysicalClaims(root);
+        var owner = SandboxOwnerFixtures.owner(
+                beans,
+                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
+                beans.getBean(AgentRuns.class),
+                claims);
+        var copies = SandboxOwnerFixtures.revocations(beans, owner);
+        var store = conversationCatalog(copies).contributors().getFirst();
+        var paths = new ArrayList<Path>();
+        for (var workspace : List.of(issues, changes, threads, other)) {
+            var sandbox =
+                    owner.ensure(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
+            paths.add(claims.copy(sandbox.claimName()));
+        }
+        var selection = store.select(person);
+        assertThat(selection.rows())
+                .allSatisfy(row -> assertThat(row.columns()).containsEntry("broad", "true"))
+                .extracting(row -> row.columns().get("workspace_id"))
+                .containsExactly(
+                        issues.getId().toString(),
+                        changes.getId().toString(),
+                        threads.getId().toString());
+        var outline = mock(OutlinePersonCopyScope.class);
+        when(outline.onlyOutline(person)).thenReturn(true);
+        when(outline.selectSources(person)).thenReturn(new OutlinePersonCopyScope.Selection(Map.of(), true));
+        assertThat(conversationCatalog(copies, Optional.of(outline))
+                        .contributors()
+                        .getFirst()
+                        .select(person)
+                        .rows())
+                .isEmpty();
+
+        store.prepareErasure(selection, person);
+
+        assertThat(paths.get(0)).doesNotExist();
+        assertThat(paths.get(1)).doesNotExist();
+        assertThat(paths.get(2)).doesNotExist();
+        assertThat(paths.get(3)).exists();
+    }
 
     @Test
     void shouldAcknowledgeOnlyAfterPhysicalCopiesAreGoneAndKeepOtherWorkspacesAndReviews() throws Exception {
@@ -458,6 +518,11 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ConversationToolResultCopyPersonDataCatalog conversationCatalog(ConversationSandboxCopies copies) {
+        return conversationCatalog(copies, Optional.empty());
+    }
+
+    private ConversationToolResultCopyPersonDataCatalog conversationCatalog(
+            ConversationSandboxCopies copies, Optional<OutlinePersonCopyScope> outline) {
         return new ConversationToolResultCopyPersonDataCatalog(
                 beans.getBean(NamedParameterJdbcTemplate.class),
                 mapper,
@@ -467,7 +532,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 copies,
                 beans.getBean(WorkspaceMemberships.class),
                 mock(PersonChannelWorkspaces.class),
-                Optional.empty(),
+                outline,
                 beans.getBean(ConversationBasis.class),
                 beans.getBean(RecordedScmWork.class),
                 beans.getBean(StoredResults.class));
