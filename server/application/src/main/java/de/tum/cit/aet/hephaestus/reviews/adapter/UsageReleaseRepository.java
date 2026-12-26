@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import java.time.LocalDateTime;
@@ -24,8 +25,7 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
      */
     @WorkspaceAgnostic("Instance totals over every workspace for the public usage page; only sanitized figures leave"
             + " the release (ADR 0153)")
-    @NativeQuery(
-            """
+    @NativeQuery("""
             WITH periods AS (
                 SELECT to_char(s, 'YYYY-MM') AS period,
                        s AT TIME ZONE 'UTC' AS starts,
@@ -36,7 +36,7 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
                 SELECT p.period, r.id, r.workspace_id
                 FROM review r
                 JOIN periods p ON r.created_at >= p.starts AND r.created_at < p.ends
-                WHERE r.origin <> 'TRIAL' AND\s""" + TeamAudience.REVIEW_R + "\n" + """
+                WHERE r.""" + ReviewRepository.REVIEWED_WORK + " AND " + TeamAudience.REVIEW_R + "\n" + """
             ),
             counts AS (
                 SELECT r.period, 'PRACTICE_REVIEWS' AS figure, r.workspace_id, count(*) AS n
@@ -55,15 +55,18 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
                 FROM result res
                 JOIN periods p ON res.recorded_at >= p.starts AND res.recorded_at < p.ends
                 JOIN review v ON v.id = res.review_id AND v.workspace_id = res.workspace_id
-                WHERE v.origin <> 'TRIAL' AND res.person_account_id IS NOT NULL AND\s""" + TeamAudience.REVIEW_V + "\n" + """
+                WHERE v."""
+            + ReviewRepository.REVIEWED_WORK + " AND res.person_account_id IS NOT NULL AND " + TeamAudience.REVIEW_V
+            + "\n" + """
                 GROUP BY p.period, res.workspace_id
                 UNION ALL
                 SELECT p.period, 'FEEDBACK_DELIVERED', f.workspace_id, count(*)
                 FROM feedback f
                 JOIN periods p ON f.delivered_at >= p.starts AND f.delivered_at < p.ends
                 JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
-                WHERE v.origin <> 'TRIAL' AND f.state = 'DELIVERED' AND\s""" + TeamAudience.REVIEW_V + "\n"
-                    + """
+                WHERE v.""" + ReviewRepository.REVIEWED_WORK + " AND f.state = 'DELIVERED' AND " + TeamAudience.REVIEW_V
+            + "\n"
+            + """
                 GROUP BY p.period, f.workspace_id
             )
             SELECT period, figure, count(*) AS workspaces, CAST(sum(n) AS bigint) AS total, max(n) AS largest
@@ -74,7 +77,8 @@ interface UsageReleaseRepository extends Repository<Review, UUID> {
             FROM result res
             JOIN periods p ON res.recorded_at >= p.starts AND res.recorded_at < p.ends
             JOIN review v ON v.id = res.review_id AND v.workspace_id = res.workspace_id
-            WHERE v.origin <> 'TRIAL' AND res.person_account_id IS NOT NULL AND\s""" + TeamAudience.REVIEW_V + "\n" + """
+            WHERE v.""" + ReviewRepository.REVIEWED_WORK + " AND res.person_account_id IS NOT NULL AND "
+            + TeamAudience.REVIEW_V + "\n" + """
             GROUP BY p.period
             """)
     List<UsageCount> count(@Param("from") LocalDateTime from, @Param("through") LocalDateTime through);

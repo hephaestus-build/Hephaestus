@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections.InstallationSnapshot;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.Lock;
@@ -24,16 +22,4 @@ interface InstallationConnectionRepository extends Repository<Connection, Long> 
         """)
     Optional<Connection> findActiveInstallationForUpdateAndIncrementVersion(
             @Param("workspaceId") Long workspaceId, @Param("installationId") long installationId);
-
-    /** The query repeats the state of the partial index on the installation. No credentials are read. */
-    @WorkspaceAgnostic(
-            "Installation reconciliation captures its current workspace and revalidates that exact connection before writes")
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections$InstallationSnapshot(
-            c.id, c.workspaceId, c.lifecycleGeneration, c.version)
-        FROM Connection c
-        WHERE c.config.installationId=:installationId
-          AND c.state=de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
-        """)
-    Optional<InstallationSnapshot> findActiveInstallationSnapshot(@Param("installationId") long installationId);
 }

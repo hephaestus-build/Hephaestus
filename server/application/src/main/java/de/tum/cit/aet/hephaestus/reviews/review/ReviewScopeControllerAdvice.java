@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewPreconditionRequiredException;
-import de.tum.cit.aet.hephaestus.workspaces.review.StalePracticeReviewSettingsException;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -21,17 +19,6 @@ public class ReviewScopeControllerAdvice {
     @ExceptionHandler(InvalidReviewScopeException.class)
     ProblemDetail handleInvalidReviewScope(InvalidReviewScopeException exception) {
         return problem(HttpStatus.BAD_REQUEST, "We could not save the review scope", exception.getMessage());
-    }
-
-    @ExceptionHandler(StalePracticeReviewSettingsException.class)
-    ProblemDetail handleStaleReviewSettings(StalePracticeReviewSettingsException exception) {
-        return problem(HttpStatus.CONFLICT, "Practice review settings changed", exception.getMessage());
-    }
-
-    @ExceptionHandler(PracticeReviewPreconditionRequiredException.class)
-    ProblemDetail handleReviewPreconditionRequired(PracticeReviewPreconditionRequiredException exception) {
-        return problem(
-                HttpStatus.PRECONDITION_REQUIRED, "Practice review settings version required", exception.getMessage());
     }
 
     private static ProblemDetail problem(HttpStatus status, String title, @Nullable String message) {

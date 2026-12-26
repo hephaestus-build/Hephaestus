@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.sync.push;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositoriesChangedEvent;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.event.StoppedRepositoriesChangedEvent;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
@@ -53,7 +53,7 @@ public class SyncPushService {
     private final ObjectMapper mapper;
     private final DataSourceProperties dataSource;
     private final SyncJobRepository syncJobs;
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final String listenerName = APPLICATION_NAME + "-" + UUID.randomUUID();
     private final Counter publishSuccess;
     private final Counter publishFailure;
@@ -68,7 +68,7 @@ public class SyncPushService {
             ObjectMapper mapper,
             DataSourceProperties dataSource,
             SyncJobRepository syncJobs,
-            SourceConnections connections,
+            ActiveConnections connections,
             MeterRegistry meters) {
         this.hub = hub;
         this.mapper = mapper;
@@ -104,20 +104,13 @@ public class SyncPushService {
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onConnectionActivated(ConnectionLifecycleEvent.Activated event) {
+    public void onConnectionActivated(ConnectionAccessRestoredEvent event) {
         publish(new Notification(event.workspaceId(), event.connectionId(), SyncStateChangedEvent.Scope.CONNECTION));
     }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onConnectionDeactivated(ConnectionLifecycleEvent.Deactivated event) {
-        publish(new Notification(event.workspaceId(), event.connectionId(), SyncStateChangedEvent.Scope.CONNECTION));
-    }
-
-    /** A reconnect of an active connection changes no state, but it can end a problem or grant a permission. */
-    @Async
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onCredentialsReplaced(ConnectionCredentialsReplacedEvent event) {
         publish(new Notification(event.workspaceId(), event.connectionId(), SyncStateChangedEvent.Scope.CONNECTION));
     }
 

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,7 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +50,12 @@ class ActionStore {
             boolean writeStarted,
             Seen seen,
             @Nullable String readbackRef,
-            @Nullable String nativeRecipient) {}
+            @Nullable String nativeRecipient) {
+
+        ActionRef ref() {
+            return new ActionRef(id, workspaceId, kind, idempotencyKey);
+        }
+    }
 
     /** The state an action moved to, with its reason once it ended. */
     record Settled(
@@ -97,6 +102,7 @@ class ActionStore {
 
     private final AgentActionRepository actions;
     private final ObjectMapper mapper;
+    private final MeterRegistry meters;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -123,12 +129,19 @@ class ActionStore {
         return actions.eraseWorkspace(workspaceId);
     }
 
-    /** Adds the action in the caller's transaction, or returns the one already enqueued under its key. */
+    /**
+     * Adds the action in the caller's transaction, or returns the one already enqueued under its key.
+     *
+     * @throws IllegalStateException when the action under the key was withdrawn and its attempt has not ended: it will
+     *     not send, so the caller must not take it for this request
+     */
     @Transactional
     public UUID enqueue(ActionRequest request) {
         return add(request, Duration.ZERO)
-                .or(() -> actions.findIdByIdempotencyKey(request.idempotencyKey()))
-                .orElseThrow(() -> new IllegalStateException("An action under this key is being enqueued"));
+                .or(() -> actions.findKeptByIdempotencyKey(request.idempotencyKey()))
+                .orElseThrow(
+                        () -> new IllegalStateException(
+                                "Nothing was enqueued: an action under this key is being enqueued, or was withdrawn and still runs"));
     }
 
     /** Adds the action, due after {@code delay}; empty when its key was already enqueued. */
@@ -168,6 +181,10 @@ class ActionStore {
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockByKeys(long workspaceId, Collection<String> keys) {
         actions.lockByKeys(workspaceId, keys);
+    }
+
+    void lockLiveByKeyPrefix(long workspaceId, String prefix) {
+        actions.lockKeyPrefixToWithdraw(workspaceId, prefix);
     }
 
     private Optional<UUID> add(ActionRequest request, Duration delay) {
@@ -267,16 +284,20 @@ class ActionStore {
 
     /**
      * Commits on its own, also inside a caller's transaction: the fence must be durable before the provider call. The
-     * proof's own writes, such as the fences of an effect's parts, commit with the action's start or not at all.
+     * domain answers first and keeps its rows locked, then the action is locked. The proof's own writes, such as the
+     * fences of an effect's parts, commit with the action's start or not at all. A refusal commits only while the
+     * attempt holds the action.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean beginWrite(
             Claim claim, Duration margin, BooleanSupplier sourceIsCurrent, BooleanSupplier additionalProof) {
-        if (actions.lockForWrite(claim.id(), claim.workspaceId(), claim.epoch(), margin.toSeconds())
-                .isEmpty()) return false;
-        if (!sourceIsCurrent.getAsBoolean()) throw new SourceWithdrawn();
-        if (!additionalProof.getAsBoolean()) return false;
-        if (actions.beginWrite(claim.id(), claim.epoch(), margin.toSeconds()) == 1) return true;
+        boolean current = sourceIsCurrent.getAsBoolean();
+        boolean admitted = current && additionalProof.getAsBoolean();
+        var wanted = actions.lockForWrite(claim.id(), claim.workspaceId(), claim.epoch(), margin.toSeconds());
+        boolean held = wanted.isPresent();
+        if (held && (!current || Wanted.valueOf(wanted.get()) == Wanted.NOT_SENT)) throw new SourceWithdrawn();
+        if (held && !admitted) return false;
+        if (held && actions.beginWrite(claim.id(), claim.epoch(), margin.toSeconds()) == 1) return true;
         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
         return false;
     }
@@ -288,10 +309,11 @@ class ActionStore {
 
     /**
      * Records the attempt's result; empty when another claim took the action or an erasure deleted it. When the action
-     * ends, {@code onEnd} runs in this transaction, so the domain row ends with it.
+     * ends, its owner's row ends with it, in this transaction.
      */
     @Transactional
-    public Optional<Settled> settle(Claim claim, ActionResult result, Consumer<ActionEnded> onEnd) {
+    public Optional<Settled> settle(Claim claim, ActionResult result, ActionOwners owners) {
+        owners.hold(claim.ref());
         var row = actions.lockHeld(claim.id(), claim.epoch()).orElse(null);
         var step = row == null ? null : MessageRule.after(message(row, claim.writeStarted(), claim.seen()), result);
         if (step == null) return Optional.empty();
@@ -299,7 +321,7 @@ class ActionStore {
         String decisionCode = result instanceof ActionResult.Cancelled cancelled && cancelled.decision() != null
                 ? cancelled.decision().name()
                 : null;
-        return record(claim.id(), claim.epoch(), step, ref, decisionCode, onEnd);
+        return record(claim.id(), claim.epoch(), step, ref, decisionCode, owners);
     }
 
     private static MessageRule.Message message(AgentActionRepository.LiveRow row, boolean startedEarlier, Seen seen) {
@@ -315,6 +337,7 @@ class ActionStore {
                 row.getExpiresAt(),
                 row.getCheckPending(),
                 row.getRestored(),
+                MessageRule.SlackRetry.valueOf(row.getSlackRetry()),
                 row.getNow());
     }
 
@@ -324,7 +347,7 @@ class ActionStore {
             MessageRule.Step step,
             @Nullable String readbackRef,
             @Nullable String decisionCode,
-            Consumer<ActionEnded> onEnd) {
+            ActionOwners owners) {
         Optional<Settled> settled = (switch (step) {
                     case MessageRule.Step.End end ->
                         actions.end(
@@ -343,7 +366,9 @@ class ActionStore {
                                         wait.keepsMark(),
                                         wait.counts(),
                                         wait.seen().name(),
-                                        false));
+                                        false,
+                                        wait.movesStartBefore(),
+                                        wait.repeatAnswer()));
                     case MessageRule.Step.Check check ->
                         actions.pause(
                                 id,
@@ -353,12 +378,14 @@ class ActionStore {
                                         check.keepsMark(),
                                         false,
                                         check.seen().name(),
-                                        true));
+                                        true,
+                                        false,
+                                        false));
                     case MessageRule.Step.Write _, MessageRule.Step.LookFirst _, MessageRule.Step.ReadFirst _ ->
                         Optional.<AgentActionRepository.SettledRow>empty();
                 })
                 .map(ActionStore::settled);
-        settled.flatMap(ended -> ended.ended(decisionCode)).ifPresent(onEnd);
+        settled.flatMap(ended -> ended.ended(decisionCode)).ifPresent(owners::ended);
         if (evaluation != null && settled.isPresent()) {
             Settled outcome = settled.get();
             if (outcome.state() == ActionState.CANCELLED && outcome.reason() != null)
@@ -421,16 +448,44 @@ class ActionStore {
                 row.getUpdatedAt(),
                 Wanted.valueOf(row.getWanted()),
                 row.getUnproven(),
+                row.getEarlierWrite(),
                 row.getReceipt());
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int cancelPending(long workspaceId, String laneKey) {
-        return actions.cancelPending(workspaceId, laneKey);
+    Withdrawal withdraw(long workspaceId, String laneKey) {
+        var live = actions.lockLaneToWithdraw(workspaceId, laneKey);
+        return withdraw(workspaceId, live, actions.laneMayHaveWritten(workspaceId, laneKey));
     }
 
-    int cancelPendingWithKeyPrefix(long workspaceId, String prefix) {
-        return actions.cancelPendingWithKeyPrefix(workspaceId, prefix);
+    Withdrawal withdrawWithKeyPrefix(long workspaceId, String prefix) {
+        var live = actions.lockKeyPrefixToWithdraw(workspaceId, prefix);
+        return withdraw(workspaceId, live, actions.keyPrefixMayHaveWritten(workspaceId, prefix));
+    }
+
+    /**
+     * Does not notify the owner of an uncertain end here. For Slack replies the caller withdraws only removals.
+     * {@link SlackAnswerDeletions} withdraws reserved posts and tells their owner about each end.
+     */
+    private Withdrawal withdraw(
+            long workspaceId, List<AgentActionRepository.WithdrawnRow> live, boolean mayHaveWritten) {
+        if (!live.isEmpty())
+            withdrawUnmarked(
+                    workspaceId,
+                    live.stream().map(AgentActionRepository.WithdrawnRow::getId).toList());
+        if (mayHaveWritten) return Withdrawal.MAY_HAVE_BEEN_SENT;
+        return live.stream().anyMatch(AgentActionRepository.WithdrawnRow::getExecuting)
+                ? Withdrawal.WILL_STOP
+                : Withdrawal.NOT_SENT;
+    }
+
+    /** A reserved answer can end uncertain here without an executor attempt to count it. */
+    List<Settled> withdrawUnmarked(long workspaceId, Collection<UUID> ids) {
+        var uncertain = actions.withdraw(workspaceId, ids).stream()
+                .map(ActionStore::settled)
+                .toList();
+        if (!uncertain.isEmpty())
+            TransactionCallbacks.afterCommit(() -> uncertain.forEach(end -> ActionExecutor.recordEnd(meters, end)));
+        return uncertain;
     }
 
     @Transactional(readOnly = true)
@@ -453,15 +508,16 @@ class ActionStore {
 
     /**
      * Ends one action that can no longer run: it expired before it started or before a lost lease wrote anything, or
-     * lost its lease for good. {@code onEnd} runs in this transaction, so a failing domain row holds back only its own
-     * action.
+     * lost its lease for good. Its owner's row ends in this transaction, so a failing domain row holds back only its
+     * own action.
      */
     @Transactional
-    public Optional<Settled> endStale(UUID id, ActionAdmission admission, Consumer<ActionEnded> onEnd) {
+    public Optional<Settled> endStale(UUID id, ActionAdmission admission, ActionOwners owners) {
+        actions.findRef(id).ifPresent(owners::hold);
         return actions.lockLive(id, admission.json())
                 .flatMap(row -> MessageRule.due(message(row, row.getWriteStarted(), Seen.valueOf(row.getSeen())))
                                 instanceof MessageRule.Step.End end
-                        ? record(id, row.getEpoch(), end, null, null, onEnd)
+                        ? record(id, row.getEpoch(), end, null, null, owners)
                         : Optional.empty());
     }
 

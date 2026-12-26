@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackSubmittedEvent;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackFilter;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackItemDTO;
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -42,9 +44,12 @@ class FeedbackService {
     private final ApplicationEventPublisher events;
     private final String appVersion;
     private final MyReportsService reports;
+    private final ReportIssues issues;
     private final DestinationSettings destinations;
     private final ProductFeedbackFilingRepository filings;
     private final SilentModeQuery silentMode;
+    private final WorkspaceLocks workspaceLocks;
+    private final Removals removals;
 
     FeedbackService(
             ProductFeedbackRepository feedback,
@@ -53,23 +58,37 @@ class FeedbackService {
             ApplicationEventPublisher events,
             @Value("${spring.application.version}") String appVersion,
             MyReportsService reports,
+            ReportIssues issues,
             DestinationSettings destinations,
             ProductFeedbackFilingRepository filings,
-            SilentModeQuery silentMode) {
+            SilentModeQuery silentMode,
+            WorkspaceLocks workspaceLocks,
+            Removals removals) {
         this.feedback = feedback;
         this.refs = refs;
         this.clock = clock;
         this.events = events;
         this.appVersion = appVersion;
         this.reports = reports;
+        this.issues = issues;
         this.destinations = destinations;
         this.filings = filings;
         this.silentMode = silentMode;
+        this.workspaceLocks = workspaceLocks;
+        this.removals = removals;
     }
 
+    /**
+     * Admits a report of an active account. A report from a workspace also needs that workspace active. Both stay held
+     * until the report commits: the workspace, if there is one, and then the account.
+     */
     @Transactional
     public FilingDTOs.FeedbackReceiptDTO add(
             FeedbackRequestDTO request, Long accountId, @Nullable Long workspaceId, boolean instanceAdmin) {
+        if (workspaceId != null && !workspaceLocks.holdActive(workspaceId))
+            throw new EntityNotFoundException("Workspace", workspaceId);
+        if (!removals.holdForAccount(accountId, Removals.AccountWrite.RECORD))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account cannot send a report now.");
         if (!instanceAdmin) {
             feedback.lockSubmission(accountId);
             if (feedback.countByAccountIdAndCreatedAtGreaterThanEqual(
@@ -147,8 +166,9 @@ class FeedbackService {
         Set<UUID> fileable = new HashSet<>();
         Set<UUID> undrafted = new HashSet<>();
         Map<UUID, ProductFeedbackFiling> byId = new HashMap<>();
-        for (ProductFeedbackFiling filing :
-                filings.findAllById(list.stream().map(ProductFeedback::getId).toList())) {
+        List<UUID> ids = list.stream().map(ProductFeedback::getId).toList();
+        Map<UUID, IssuePlace> places = issues.current(ids);
+        for (ProductFeedbackFiling filing : filings.findAllById(ids)) {
             byId.put(filing.getFeedbackId(), filing);
             if (filing.canFileAt(destination)) fileable.add(filing.getFeedbackId());
             if (!filing.isFileDisclosed()) undrafted.add(filing.getFeedbackId());
@@ -157,18 +177,19 @@ class FeedbackService {
                 accountIds, list.stream().map(ProductFeedback::getWorkspaceId).toList());
         boolean silent = silentMode.isSilentModeEngaged();
         return list.stream()
-                .map(f -> item(f, byId.get(f.getId()), resolved, fileable, undrafted, silent))
+                .map(f -> item(f, byId.get(f.getId()), places.get(f.getId()), resolved, fileable, undrafted, silent))
                 .toList();
     }
 
     private FeedbackItemDTO item(
             ProductFeedback f,
             @Nullable ProductFeedbackFiling filing,
+            @Nullable IssuePlace issue,
             FeedbackRefs.Resolved resolved,
             Set<UUID> fileable,
             Set<UUID> undrafted,
             boolean silent) {
-        var shown = reports.dto(f, filing, true, silent);
+        var shown = reports.dto(f, filing, issue, true, silent);
         return new FeedbackItemDTO(
                 f.getId(),
                 resolved.account(f.getAccountId()),

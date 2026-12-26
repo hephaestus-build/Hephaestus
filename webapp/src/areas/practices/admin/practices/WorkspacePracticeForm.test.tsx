@@ -10,7 +10,7 @@ import { renderWithRouter } from "@/test/router-harness";
 import { mockGroups, mockPractice } from "./fixtures";
 import { WorkspacePracticeForm } from "./WorkspacePracticeForm";
 
-type EditSubmit = (request: UpdatePracticeRequest, groupSlug: string | null) => void;
+type EditSubmit = (request: UpdatePracticeRequest, groupSlug?: string | null) => void;
 
 async function renderEdit(onSubmit: EditSubmit) {
 	return renderWithRouter(
@@ -44,7 +44,7 @@ describe("editing a workspace practice", () => {
 					expectedVersionId: mockPractice.currentVersion.id,
 					definition: { ...currentDefinition(mockPractice), name: "Describe the change" },
 				},
-				mockPractice.groupSlug,
+				undefined,
 			),
 		);
 	});

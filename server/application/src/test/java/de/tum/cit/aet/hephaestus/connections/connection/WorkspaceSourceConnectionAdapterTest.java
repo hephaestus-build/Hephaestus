@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,11 +17,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncPause;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -37,10 +37,8 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 5L;
     private static final String SELF_HOSTED_GITLAB = "https://gitlab.example.org";
 
-    private static final Health HEALTHY = new Health(false, false);
-
     @Mock
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     @Mock
     private IdentityProviderLookup identityProviders;
@@ -59,15 +57,15 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void onlyARefusedCredentialIsARefusal() {
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(true, false)));
-        assertThat(adapter.credentialRefused(WORKSPACE)).isTrue();
+    void theProblemsOfTheConnectionSayWhyASyncPauses() {
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, ConnectionProblemType.CREDENTIAL_REFUSED));
+        assertThat(adapter.syncPause(WORKSPACE)).contains(SyncPause.CREDENTIAL_REFUSED);
 
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(false, true)));
-        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, ConnectionProblemType.PROVIDER_SUSPENDED));
+        assertThat(adapter.syncPause(WORKSPACE)).contains(SyncPause.PROVIDER_SUSPENDED);
 
-        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, HEALTHY));
-        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB));
+        assertThat(adapter.syncPause(WORKSPACE)).isEmpty();
     }
 
     @Test
@@ -180,7 +178,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         assertThat(adapter.activeKind(WORKSPACE)).isEmpty();
         assertThat(adapter.activeInstance(WORKSPACE)).isEmpty();
         assertThat(adapter.activeIdentityProviderId(WORKSPACE)).isEmpty();
-        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
+        assertThat(adapter.syncPause(WORKSPACE)).isEmpty();
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
         verifyNoInteractions(identityProviders);
     }
@@ -203,7 +201,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         assertThat(adapter.syncsMembers(WORKSPACE)).isFalse();
     }
 
-    private void active(SourceConnection source) {
+    private void active(ActiveConnection source) {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(source));
     }
 

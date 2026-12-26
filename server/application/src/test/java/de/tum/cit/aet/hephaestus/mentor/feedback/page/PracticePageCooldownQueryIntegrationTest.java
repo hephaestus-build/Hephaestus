@@ -13,8 +13,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
+import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews.OpportunityRequest;
@@ -24,15 +25,16 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -46,16 +48,27 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
     @Autowired
     private FeedbackViews feedbackViews;
 
+    @Autowired
+    Practices practices;
+
+    @Autowired
+    PreviousPracticePageFeedback previous;
+
+    @Autowired
+    SqlStatementCounter statements;
+
     @Test
     void shouldKeepSeparateCardsForTheSamePracticeWithoutCollapsingTheirIds() {
         var a = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var b = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         var result = result();
+        var lookup = statements.measure(
+                () -> previous.find(workspace.getId(), developerId, result.getPracticeId(), null, AT, null));
+        assertThat(lookup.value()).isEmpty();
+        assertThat(lookup.statements()).isEqualTo(1);
         bind(a, result);
         bind(b, result);
-        String slug = jdbc.queryForObject("SELECT slug FROM practice WHERE id=?", String.class, result.getPracticeId());
-        assertThat(feedback.findLatestPracticePage(workspace.getId(), developerId, Objects.requireNonNull(slug)))
-                .hasSize(1);
+        assertThat(latest(result.getPracticeId())).hasSize(1);
         assertThat(feedback.findById(a.getId())).isPresent();
         assertThat(feedback.findById(b.getId())).isPresent();
     }
@@ -71,6 +84,7 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.PRACTICE_PAGE)
@@ -79,22 +93,22 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                 .createdAt(AT.plusSeconds(60))
                 .build());
         bind(waiting, result);
-        String slug = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT slug FROM practice WHERE id=?", String.class, result.getPracticeId()));
-        assertThat(feedback.findLatestPracticePage(workspace.getId(), developerId, slug))
-                .extracting(Feedback::getId)
-                .containsExactly(waiting.getId());
+        assertThat(latest(result.getPracticeId())).extracting(Feedback::getId).containsExactly(waiting.getId());
 
         stoppedAt(result.getPracticeId(), AT.plusSeconds(120));
-        assertThat(feedback.findLatestPracticePage(workspace.getId(), developerId, slug))
-                .extracting(Feedback::getId)
-                .containsExactly(read.getId());
+        assertThat(latest(result.getPracticeId())).extracting(Feedback::getId).containsExactly(read.getId());
 
         stoppedAt(result.getPracticeId(), AT.plusSeconds(30));
-        assertThat(feedback.findLatestPracticePage(workspace.getId(), developerId, slug))
+        assertThat(latest(result.getPracticeId()))
                 .as("a card from after the stop counts")
                 .extracting(Feedback::getId)
                 .containsExactly(waiting.getId());
+    }
+
+    private List<Feedback> latest(long practiceId) {
+        var practice = Objects.requireNonNull(
+                practices.facts(workspace.getId(), Set.of(practiceId)).get(practiceId));
+        return feedback.findLatestPracticePage(workspace.getId(), developerId, practice.id(), practice.stoppedAt());
     }
 
     private void stoppedAt(long practiceId, Instant at) {
@@ -170,10 +184,9 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                 mock(FeedbackBasisRepository.class),
                 mock(ResultFactsQuery.class),
                 pageResults,
-                mock(PracticeVersions.class),
+                mock(Practices.class),
                 visibility,
-                feedbackViews,
-                mock(WorkspaceReviewDefaultsProvider.class));
+                feedbackViews);
         var support = List.of(first.facts());
 
         var resolved = page.workResolutions(

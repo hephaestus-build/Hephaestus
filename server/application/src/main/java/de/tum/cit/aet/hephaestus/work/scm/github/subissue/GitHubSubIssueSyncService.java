@@ -172,9 +172,20 @@ public class GitHubSubIssueSyncService {
         var parent =
                 issueRepository.findById(issueId).map(Issue::getParentIssue).orElse(null);
         if (parent == null) return;
+        if (isStoredChildCount(parent, parent.getSubIssuesTotal(), parent.getSubIssuesCompleted())) return;
         parent.setSubIssuesCompleted(null);
         parent.setSubIssuesPercentCompleted(null);
         issueRepository.save(parent);
+    }
+
+    /**
+     * Whether these counts say the same as the stored children. The evidence of a review names where its counts come
+     * from, so a change of the source alone would end results that are still right.
+     */
+    private boolean isStoredChildCount(Issue parent, @Nullable Integer total, @Nullable Integer completed) {
+        return total != null
+                && completed != null
+                && issueRepository.storedChildrenCount(parent.getId(), total, completed);
     }
 
     private boolean updateParentSummary(Issue parent, @Nullable SubIssuesSummaryDTO summary) {
@@ -189,9 +200,10 @@ public class GitHubSubIssueSyncService {
         return changed;
     }
 
+    /** GitHub dates no link and no count. The parent's own update can be something else, such as a comment. */
     private void publishProgress(Issue parent, EventContext context) {
         events.publishEvent(new ScmDomainEvent.IssueUpdated(
-                ScmEventPayload.IssueData.from(parent), Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD), context));
+                ScmEventPayload.IssueData.from(parent), Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD), null, context));
     }
 
     private EventContext syncContext(Issue parent, Long scopeId) {
@@ -541,7 +553,9 @@ public class GitHubSubIssueSyncService {
             updateParentSummary(previous, null);
             publishProgress(previous, syncContext(previous, scopeId));
         }
-        updateParentSummary(parent, null);
+        if (!isStoredChildCount(parent, parent.getSubIssuesTotal(), parent.getSubIssuesCompleted())) {
+            updateParentSummary(parent, null);
+        }
         publishProgress(parent, syncContext(parent, scopeId));
 
         log.debug(
@@ -698,6 +712,14 @@ public class GitHubSubIssueSyncService {
         // Find or create the issue
         Issue issue = findOrCreateIssue(graphQlIssue, repository, scopeId);
         if (issue == null) {
+            return;
+        }
+
+        // While no completed count is stored, reviews count the stored children. If GitHub counts the same, keep that.
+        if (issue.getSubIssuesCompleted() == null
+                && isStoredChildCount(issue, summary.getTotal(), summary.getCompleted())) {
+            issue.setSubIssuesTotal(summary.getTotal());
+            issueRepository.save(issue);
             return;
         }
 

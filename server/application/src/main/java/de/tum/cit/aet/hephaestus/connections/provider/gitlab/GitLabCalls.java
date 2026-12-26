@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -24,6 +24,9 @@ import org.springframework.http.ResponseEntity;
  * ways, but leaves at most once.
  */
 public interface GitLabCalls {
+    /** The configured address for links and identity checks. It can be blank or end in a slash. */
+    String defaultServerUrl();
+
     /**
      * The access of the workspace's active connection. A renewed token goes on with it. After a disconnect or a
      * reconnect each call ends with {@link ConnectionEndedException} and sends nothing, so take it once for calls that
@@ -40,7 +43,7 @@ public interface GitLabCalls {
      * As {@link #ofWorkspace(long)}, for the check after a restore, on the connection that the caller has read already.
      * What GitLab says about the credential is not recorded on the connection.
      */
-    Access afterRestore(long workspaceId, SourceConnection connection);
+    Access afterRestore(long workspaceId, ActiveConnection connection);
 
     /** What the server at {@code serverUrl} shows to everyone. */
     Access withoutToken(String serverUrl);

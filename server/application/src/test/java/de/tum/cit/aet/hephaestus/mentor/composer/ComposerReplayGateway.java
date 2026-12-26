@@ -4,11 +4,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import de.tum.cit.aet.hephaestus.mentor.job.ReviewCompositionContinuation;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -107,7 +107,7 @@ final class ComposerReplayGateway implements AutoCloseable {
                 }
             }
             answer.put("deadline", deadline.toString());
-            answer.put("lastAttempt", closing.lastAttempt(job));
+            answer.put("lastAttempt", closing.lastAttempt(identity));
             send(exchange, 200, answer);
         } else if (route.startsWith("/tools/")) {
             var call = new CompositionSessions.ToolCall(

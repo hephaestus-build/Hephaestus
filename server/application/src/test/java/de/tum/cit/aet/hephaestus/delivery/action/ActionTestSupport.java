@@ -6,7 +6,9 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -131,6 +133,17 @@ public final class ActionTestSupport {
     }
 
     /**
+     * Claims one waiting action as the executor would, and returns what carries out its attempt with an adapter in
+     * place of the kind's own. Empty when nothing can be claimed.
+     */
+    public static Optional<Function<ActionAdapter, ActionResult>> claim(
+            ApplicationContext context, ActionExecutor executor, UUID id) {
+        return context.getBean(ActionStore.class)
+                .claim(id, ActionExecutor.LEASE, admission(context))
+                .map(claim -> adapter -> executor.run(claim, adapter));
+    }
+
+    /**
      * Claims the due head of one lane as the executor would, and returns the attempt without carrying it out, as if
      * the process that holds it stopped at any point. Its fence uses the store's write transaction.
      */
@@ -158,10 +171,12 @@ public final class ActionTestSupport {
 
     /**
      * Records an attempt's result as the executor would, for a test that drove the attempt itself. Each adapter of the
-     * kind learns of an end.
+     * kind holds its row before the action is locked, and learns of an end.
      */
     public static void record(ApplicationContext context, ActionAttempt attempt, ActionResult result) {
-        var adapters = context.getBeansOfType(ActionAdapter.class).values();
+        var adapters = context.getBeansOfType(ActionAdapter.class).values().stream()
+                .filter(adapter -> adapter.kind() == attempt.kind())
+                .toList();
         var claim = new ActionStore.Claim(
                 attempt.id(),
                 attempt.workspaceId(),
@@ -175,8 +190,16 @@ public final class ActionTestSupport {
                 attempt.writeStarted() || attempt.lookFirst() ? Seen.UNKNOWN : Seen.NOTHING,
                 attempt.readbackRef(),
                 null);
-        context.getBean(ActionStore.class).settle(claim, result, ended -> {
-            for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
+        context.getBean(ActionStore.class).settle(claim, result, new ActionOwners() {
+            @Override
+            public void hold(ActionRef action) {
+                adapters.forEach(adapter -> adapter.holdOwner(action));
+            }
+
+            @Override
+            public void ended(ActionEnded ended) {
+                adapters.forEach(adapter -> adapter.ended(ended));
+            }
         });
     }
 
@@ -195,8 +218,10 @@ public final class ActionTestSupport {
                 null,
                 check.barrierHeldSince(),
                 token,
-                1);
+                1,
+                check.mayHaveWritten());
         var result = adapter.check(check);
+        var owners = new AdapterOwners(Map.of(adapter.kind(), adapter));
         return () -> {
             switch (result) {
                 case CheckResult.WithFollowUp followed ->
@@ -207,8 +232,8 @@ public final class ActionTestSupport {
                                 beforeFollowUp.run();
                                 ((RestoreFollowUp) adapter).apply(check, followed.data());
                             },
-                            adapter::ended);
-                case CheckResult.Decision decision -> store.settle(claim, decision, () -> {}, adapter::ended);
+                            owners);
+                case CheckResult.Decision decision -> store.settle(claim, decision, () -> {}, owners);
             }
         };
     }
@@ -233,13 +258,21 @@ public final class ActionTestSupport {
                 null,
                 Instant.now(),
                 token,
-                1);
-        var adapters = context.getBeansOfType(ActionAdapter.class).values();
+                1,
+                false);
         return context.getBean(RestoreCheckStore.class)
-                .settle(claim, decision, () -> {}, ended -> {
-                    for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
-                })
+                .settle(claim, decision, () -> {}, owners(context))
                 .isPresent();
+    }
+
+    /** Ends one pending action as the barrier ends a kind that no provider can prove. */
+    public static void suppress(ApplicationContext context, UUID id) {
+        context.getBean(RestoreCheckStore.class).suppress(id, owners(context));
+    }
+
+    /** Ends one pending check as an instance admin who stops the checks of the barrier raised at {@code heldSince}. */
+    public static void stopCheck(ApplicationContext context, UUID id, Instant heldSince) {
+        context.getBean(RestoreCheckStore.class).stop(id, heldSince, owners(context));
     }
 
     /** A payload that names no variant. */
@@ -251,6 +284,17 @@ public final class ActionTestSupport {
             @Override
             public ActionKind kind() {
                 return kind;
+            }
+
+            @Override
+            public void holdOwner(ActionRef action) {}
+
+            @Override
+            public void ended(ActionEnded ended) {}
+
+            @Override
+            public CheckResult check(ActionCheck check) {
+                return new CheckResult.Unknown();
             }
 
             @Override
@@ -294,10 +338,14 @@ public final class ActionTestSupport {
 
     /** Ends one action that can no longer run, as the executor's reaper would; its kind's adapters learn of the end. */
     public static void endStale(ApplicationContext context, UUID id) {
-        var adapters = context.getBeansOfType(ActionAdapter.class).values();
-        context.getBean(ActionStore.class).endStale(id, admission(context), ended -> {
-            for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
-        });
+        context.getBean(ActionStore.class).endStale(id, admission(context), owners(context));
+    }
+
+    /** The domain rows of the context's adapters, as the executor asks for them. */
+    static ActionOwners owners(ApplicationContext context) {
+        var adapters = new EnumMap<ActionKind, ActionAdapter>(ActionKind.class);
+        context.getBeansOfType(ActionAdapter.class).values().forEach(adapter -> adapters.put(adapter.kind(), adapter));
+        return new AdapterOwners(adapters);
     }
 
     /** Ends the lease of a lane's running attempt, as if its process stopped. */

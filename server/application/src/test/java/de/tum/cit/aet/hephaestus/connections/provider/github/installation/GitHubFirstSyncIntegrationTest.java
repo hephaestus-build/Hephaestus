@@ -15,15 +15,14 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -47,7 +46,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActivationService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Duration;
 import java.time.Instant;
@@ -108,6 +107,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private GitLabInitializationService gitLabInitialization;
 
     @Autowired
+    private AccountWorkspaces accountWorkspaces;
+
+    @Autowired
     private StubInstallationRepositoryListing repositories;
 
     @Autowired
@@ -144,7 +146,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
+
+    @Autowired
+    private ActiveConnections sources;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -199,7 +204,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSyncOnceWhenAnInstanceAdminAdoptsTheInstallation() throws Exception {
         transactions.executeWithoutResult(status ->
-                installations.recordPending(installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION));
+                installations.recordPending(installationId, accountId, login, GitHubAccountType.ORGANIZATION));
         gitHubHasTheInstallation();
         Account admin = persistInstanceAdmin("Adopting admin");
 
@@ -222,7 +227,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         states.issue(attempting, IntegrationKind.GITHUB, accountId(admin));
         event("created", false);
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
         jdbc.update(
                 "UPDATE oauth_state_nonce SET issued_at = now() - make_interval(secs => ?) WHERE workspace_id = ?",
                 (double) stateProperties.ttl().plusMinutes(3).toSeconds(),
@@ -238,7 +244,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldConnectAndSyncOnceWhenAnInstallationThatWasCreatedSuspendedIsReleased() throws Exception {
         event("created", true);
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
 
         event("unsuspend", false);
 
@@ -272,7 +279,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(monitored()).containsExactly(login + "/website");
     }
 
-    /** The release finds the workspace paused by its admin and requests no sync, so the admin's resume starts it. */
+    /** The release finds the workspace paused by its admin and starts no sync, so the admin's resume starts it. */
     @Test
     void shouldMonitorTheRepositoriesOfTheInstallationWhenAnAdminResumesTheWorkspaceAfterGitHub() throws Exception {
         event("created", false);
@@ -291,12 +298,28 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(monitored()).containsExactly(login + "/website");
     }
 
+    /** The resume makes the workspace active, but its sync cannot start before GitHub ends the suspension. */
+    @Test
+    void shouldSyncOnlyWhenGitHubReleasesTheConnectionAfterAnAdminResumedTheWorkspace() throws Exception {
+        event("created", false);
+        assertJobs(connected(), INITIAL);
+        String slug = workspaces.findById(connected()).orElseThrow().getWorkspaceSlug();
+        event("suspend", true);
+        lifecycle.suspendWorkspace(slug);
+
+        lifecycle.resumeWorkspace(slug);
+        assertJobs(connected(), INITIAL);
+
+        event("unsuspend", false);
+        assertJobs(connected(), INITIAL, INITIAL);
+    }
+
     @Test
     void shouldSyncOnceWhenTheServerStartFindsANewInstallation() throws Exception {
         doReturn(true).when(appTokens).isAppConfigured();
         doReturn(false).when(appTokens).isInstallationSuspended(installationId);
 
-        startServer(mock(WorkspaceProvisioning.class), reconciler());
+        startServer(reconciler());
 
         assertJobs(connected(), INITIAL);
     }
@@ -306,7 +329,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         event("created", false);
         assertJobs(connected(), INITIAL);
 
-        startServer(mock(WorkspaceProvisioning.class));
+        startServer();
 
         assertJobs(connected(), INITIAL, "RECONCILIATION");
     }
@@ -320,7 +343,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         doReturn(true).when(appTokens).isAppConfigured();
         doReturn(false).when(appTokens).isInstallationSuspended(installationId);
 
-        startServer(mock(WorkspaceProvisioning.class), reconciler());
+        startServer(reconciler());
 
         assertJobs(connected(), INITIAL, INITIAL);
     }
@@ -336,7 +359,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
     }
 
-    /** The initialization records the job of GitLab. The start of the server adds none. */
+    /** The first read records the job of GitLab. The start of the server adds none. */
     @Test
     void shouldInitializeOnceWhenTheServerStartConnectsAWorkspaceWithAGitLabToken() throws Exception {
         Workspace workspace = workspace();
@@ -344,25 +367,28 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         startServer(new TokenBootstrap(() -> connect.withToken(
                 workspace.getId(), new GitLabConfig(GITLAB, accountId, null), login, "token", "bootstrap-" + login)));
 
-        assertJobs(workspace.getId());
-        verify(gitLabInitialization).initializeAsync(workspace.getId());
+        assertJobs(workspace.getId(), INITIAL);
+        verify(gitLabInitialization).syncNewConnection(eq(workspace.getId()), any());
         verify(dataSync, never()).syncAllRepositories(anyLong(), any());
     }
 
     /** The person's connection was checked at GitHub before the suspension, and it commits after the event. */
     @Test
-    void shouldPauseTheWorkspaceWhenGitHubSuspendsTheInstallationWhileAPersonConnectsIt() {
+    void shouldRecordTheSuspensionWhenGitHubSuspendsTheInstallationWhileAPersonConnectsIt() {
         doReturn(true).when(appTokens).isAppConfigured();
         Workspace workspace = workspace();
         event("suspend", true);
 
         connectedByAPerson(workspace);
 
-        awaitStatus(workspace, WorkspaceStatus.SUSPENDED);
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() ->
+                        assertThat(sources.providerSuspended(workspace.getId())).isTrue());
+        awaitStatus(workspace, WorkspaceStatus.ACTIVE);
     }
 
     @Test
-    void shouldKeepTheWorkspaceActiveWhenTheSuspensionEndsBeforeItsPause() {
+    void shouldRecordNoSuspensionWhenItEndsBeforeItsReport() {
         doReturn(true).when(appTokens).isAppConfigured();
         Workspace workspace = workspace();
         doReturn(true, false).when(appTokens).isInstallationSuspended(installationId);
@@ -371,7 +397,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> verify(appTokens, times(2)).isInstallationSuspended(installationId));
-        awaitStatus(workspace, WorkspaceStatus.ACTIVE);
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() ->
+                        assertThat(sources.providerSuspended(workspace.getId())).isFalse());
     }
 
     @Test
@@ -441,8 +469,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void connectedByAPerson(Workspace workspace) {
-        var installation = new InstallationData(
-                installationId, accountId, login, WorkspaceSetup.AccountType.ORGANIZATION, null, List.of());
+        var installation =
+                new InstallationData(installationId, accountId, login, GitHubAccountType.ORGANIZATION, null, List.of());
         callbacks.completeFirstConnection(
                 new ConnectAttempt(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
                 new VerifiedInstallation(installation, RepositorySelection.ALL).completed(appTokens.appId()));
@@ -456,16 +484,15 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connected() {
-        return installationConnections
-                .findWorkspaceId(installationId)
+        return recordedConnections
+                .findInstallationWorkspaceId(installationId)
                 .flatMap(workspaces::findById)
                 .orElseThrow()
                 .getId();
     }
 
-    private void startServer(WorkspaceProvisioning bootstrap, WorkspaceProvisioningHook... hooks) {
+    private void startServer(WorkspaceProvisioningHook... hooks) {
         new WorkspaceStartupListener(
-                        bootstrap,
                         activation,
                         workspaces,
                         mock(ApplicationEventPublisher.class),
@@ -488,7 +515,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 : "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                 .build());
         return new GitHubInstallationReconciler(
-                appTokens, binding, workspaceService, GitHubAppCallsFixture.over(github));
+                appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github));
     }
 
     /** Waits until the requested syncs ran, and then reads the workspace's jobs from the oldest. */
@@ -500,7 +527,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The bootstrap by a configured token, which connects the workspace in its own transaction. */
-    private final class TokenBootstrap implements WorkspaceProvisioning {
+    private final class TokenBootstrap implements WorkspaceProvisioningHook {
         private final Runnable connection;
 
         private TokenBootstrap(Runnable connection) {
@@ -508,11 +535,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Override
-        public void bootstrapDefaultPatWorkspace() {
+        public void reconcile() {
             transactions.executeWithoutResult(status -> connection.run());
         }
-
-        @Override
-        public void bootstrapDefaultGitLabPatWorkspace() {}
     }
 }

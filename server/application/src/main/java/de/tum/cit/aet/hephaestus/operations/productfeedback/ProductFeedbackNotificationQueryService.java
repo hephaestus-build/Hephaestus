@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.delivery.action.IssueRemovals;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackNotificationQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Instance administrators receive notifications for the instance-wide product-feedback inbox")
 class ProductFeedbackNotificationQueryService implements ProductFeedbackNotificationQuery {
     private final ProductFeedbackRepository feedback;
-    private final ProductFeedbackCleanupRepository cleanups;
+    private final IssueRemovals removals;
+    private final ReportIssues reports;
 
     @Override
     @Transactional(readOnly = true)
@@ -26,11 +30,23 @@ class ProductFeedbackNotificationQueryService implements ProductFeedbackNotifica
     @Override
     @Transactional(readOnly = true)
     public List<String> waitingCleanupIssues(List<UUID> cleanupIds) {
-        return cleanups.findAllByIdInAndManualSinceNotNullOrderByRepositoryAscIssueNumberAsc(cleanupIds).stream()
-                .map(row -> row.getIssueNumber() == null
-                        ? row.getRepository() + ": the issue whose body contains "
-                                + IssueRenderer.markerText(row.getMarker())
-                        : "https://github.com/" + row.getRepository() + "/issues/" + row.getIssueNumber())
+        return removals.stepsAmong(cleanupIds).stream()
+                .map(step -> new Step(
+                        Objects.requireNonNull(reports.place(step.place()), "A removal has a place"),
+                        ReportIssues.marker(step.key())))
+                .sorted(Comparator.comparing((Step step) -> step.issue().repository())
+                        .thenComparing(
+                                step -> step.issue().number(), Comparator.nullsLast(Comparator.<Long>naturalOrder())))
+                .map(Step::text)
                 .toList();
+    }
+
+    private record Step(IssuePlace issue, UUID marker) {
+        String text() {
+            String url = issue.url();
+            return url == null
+                    ? issue.repository() + ": the issue whose body contains " + IssueRenderer.markerText(marker)
+                    : url;
+        }
     }
 }

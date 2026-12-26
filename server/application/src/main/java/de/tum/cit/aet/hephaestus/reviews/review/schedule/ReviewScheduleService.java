@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -29,7 +29,7 @@ public class ReviewScheduleService {
     private final ReviewScheduleRepository schedules;
     private final ReviewBatchService batches;
     private final ProductReferenceQuery references;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final Clock clock;
     private final ReviewBatchRepository batchRows;
     private final ScanScopes scanScopes;

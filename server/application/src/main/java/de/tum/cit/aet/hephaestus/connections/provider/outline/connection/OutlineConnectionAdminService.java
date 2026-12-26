@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -48,7 +49,7 @@ public class OutlineConnectionAdminService {
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)))
                 .token();
         try {
-            grant.call(resolver, () -> apiClient.validateToken(serverUrl, token));
+            OutlineKeys.Attempt.call(resolver, grant, () -> apiClient.validateToken(serverUrl, token));
         } catch (OutlineApiException e) {
             if (!refusesToken(e)) {
                 throw e;
@@ -56,7 +57,7 @@ public class OutlineConnectionAdminService {
             log.debug("outline.admin: token probe rejected for workspaceId={}: {}", workspaceId, e.toString());
             return new OutlineApiKeyStatusDTO(false, null, null, null, null);
         }
-        return grant.call(resolver, () -> acceptedTokenStatus(workspaceId, serverUrl, token));
+        return OutlineKeys.Attempt.call(resolver, grant, () -> acceptedTokenStatus(workspaceId, serverUrl, token));
     }
 
     private static boolean refusesToken(OutlineApiException e) {

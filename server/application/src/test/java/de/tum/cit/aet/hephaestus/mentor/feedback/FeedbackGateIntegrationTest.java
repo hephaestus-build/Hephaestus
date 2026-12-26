@@ -30,27 +30,33 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsDTO;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsService;
-import de.tum.cit.aet.hephaestus.practices.settings.UpdatePracticeSettingsRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsService;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.UpdatePracticeSettingsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -66,8 +72,6 @@ import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -166,9 +170,11 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void admitPolicyRevision() {
         // A workspace that stored no default has no copy on the work, so the checks of a work copy store one.
         jdbc.update("""
-            UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?
+            UPDATE workspace SET practices_enabled=true WHERE id=?
             """, workspace.getId());
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         supportedItem = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
@@ -324,7 +330,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @AfterEach
     void restoreInstanceDeliveryBrake() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
+        jdbc.update("""
+            INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, TRUE)
+            ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = TRUE
+            """);
     }
 
     private FeedbackCheck check() {
@@ -366,10 +375,52 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(measured.sql()).anyMatch(sql -> inWorkspace.matcher(sql).find());
     }
 
-    @Test
-    void shouldRefuseAnEditedPracticeAfterReadingItsPersistedCurrentVersion() {
-        supportOnWorkFeedback();
+    @ParameterizedTest
+    @CsvSource({
+        "true,false,,PRACTICE_CHANGED",
+        "false,true,,WORK_CHANGED",
+        "true,true,,WORK_AND_PRACTICE_CHANGED",
+        "false,false,REPLACED,REVIEWED_VERSION_CHANGED",
+        "false,false,REMOVED,REVIEWED_VERSION_CHANGED",
+        "true,false,WORK_CHANGED,WORK_AND_PRACTICE_CHANGED"
+    })
+    void shouldStoreTheChangesThatStoppedDelivery(
+            boolean practice, boolean work, @Nullable ResultEndReason end, FeedbackStopReason expected) {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        var piece = Objects.requireNonNull(supportedFeedback);
+        summary(piece, FeedbackCopyState.PLANNED);
         assertThat(check().allowed()).isTrue();
+        if (practice) changePractice();
+        if (work) changeWork();
+        if (end != null) endResult(result, end);
+
+        assertThat(check().reason()).isEqualTo(expected);
+        prepare(piece);
+
+        assertThat(deliveryOf(piece)).isEqualTo("WITHHELD:" + expected);
+        assertThat(storedCompositionCheck(piece).reason()).isEqualTo(expected);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), piece.getId()))
+                .extracting(FeedbackCopy::getStopReason)
+                .containsExactly(expected);
+        assertThat(sendsOf(piece)).isEmpty();
+    }
+
+    private void endResult(Result result, ResultEndReason reason) {
+        jdbc.update(
+                "UPDATE result SET ended_at=recorded_at, end_reason=? WHERE workspace_id=? AND id=?",
+                reason.name(),
+                workspace.getId(),
+                result.getId());
+    }
+
+    private void changeWork() {
+        doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, "b".repeat(64)), null))
+                .when(productItems)
+                .read(eq(supportedItem), any(), any(), isNull());
+    }
+
+    private void changePractice() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             Long next = jdbc.queryForObject("""
                 SELECT nextval(pg_get_serial_sequence('practice_version','id'))
@@ -383,7 +434,54 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 """, next, supportedPracticeId);
             jdbc.update("UPDATE practice SET current_version_id=? WHERE id=?", next, supportedPracticeId);
         });
-        assertThat(check().reason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCombineChangesAcrossSupportingResultsInEitherOrder(boolean workFirst) {
+        var first = result();
+        var second = result();
+        supportOnWorkFeedback(workFirst ? second : first);
+        var piece = Objects.requireNonNull(supportedFeedback);
+        bind(piece, workFirst ? first : second);
+        changePractice();
+        endResult(workFirst ? first : second, ResultEndReason.WORK_CHANGED);
+
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.WORK_AND_PRACTICE_CHANGED);
+        assertThat(gate.evaluateAll(workspace.getId(), List.of(piece), FeedbackCheckStage.EGRESS)
+                        .get(piece.getId()))
+                .extracting(FeedbackCheck::reason)
+                .isEqualTo(FeedbackStopReason.WORK_AND_PRACTICE_CHANGED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,WORK_CHANGED", "true,false,WORK_AND_PRACTICE_CHANGED", "false,true,WORK_CHANGED"})
+    void shouldKeepAWorkChangeThatOnlyTheHoldSaw(
+            boolean changedPractice, boolean replaced, FeedbackStopReason expected) {
+        var result = result();
+        supportOnWorkFeedback(result);
+        var piece = Objects.requireNonNull(supportedFeedback);
+        summary(piece, FeedbackCopyState.PLANNED);
+        if (changedPractice) changePractice();
+        if (replaced) {
+            var other = result();
+            bind(piece, other);
+            endResult(other, ResultEndReason.REPLACED);
+        }
+
+        prepare(piece, new Results.Held.Ended(ResultEndReason.WORK_CHANGED));
+
+        assertThat(deliveryOf(piece)).isEqualTo("WITHHELD:" + expected);
+        assertThat(storedCompositionCheck(piece).facts().currentVersion()).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnIncorrectMarkAheadOfAChange() {
+        var result = result();
+        supportOnWorkFeedback(result);
+        changePractice();
+        markIncorrect(result.getId());
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.RESULT_MARKED_INCORRECT);
     }
 
     @Test
@@ -463,10 +561,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldRefuseChangedWorkAndClosedWorkAgainstThePersistedStateFilter() {
         supportOnWorkFeedback();
         when(source.pin(supportedItem, null)).thenReturn(snapshot(supportedItem, "open", "v2"));
-        doReturn(new ProductItemQuery.FingerprintRead(Map.of(CORE, "b".repeat(64)), null))
-                .when(productItems)
-                .read(eq(supportedItem), any(), any(), isNull());
-        assertThat(check().reason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+        changeWork();
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
         doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
                 .when(productItems)
                 .read(eq(supportedItem), any(), any(), isNull());
@@ -501,6 +597,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     })
     void shouldWithholdUnreadableWorkWithItsOwnReason(ItemCaptureCode code, FeedbackStopReason reason) {
         supportOnWorkFeedback(result());
+        changePractice();
         when(source.pin(supportedItem, null)).thenThrow(new ItemCaptureException(code, "Unavailable"));
         assertThat(check().reason()).isEqualTo(reason);
     }
@@ -524,7 +621,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldWithholdFeedbackOnMergedOrClosedWorkAndKeepPrivateDestinationsWhenTheWorkspaceDoesNotPostAfterMerge() {
+    void shouldWithholdFeedbackOnMergedOrClosedWorkAndKeepPrivateDestinations() {
         var result = result();
         supportOnWorkFeedback(result);
         var onWork = Objects.requireNonNull(supportedFeedback);
@@ -550,17 +647,16 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldPostFeedbackOnMergedWorkWhenTheWorkspacePostsAfterMerge() {
+    void shouldPostNoFeedbackOnMergedWork() {
         var result = result();
         supportOnWorkFeedback(result);
         var onWork = Objects.requireNonNull(supportedFeedback);
-        jdbc.update("UPDATE workspace SET practice_deliver_to_merged=true WHERE id=?", workspace.getId());
 
         workState(Map.of("state", "MERGED", "draftStatus", "NOT_DRAFT"));
         prepare(onWork);
 
-        assertThat(deliveryOf(onWork)).isEqualTo("READY:-");
-        assertThat(sendsOf(onWork)).containsExactly("POST:PENDING");
+        assertThat(deliveryOf(onWork)).isEqualTo("WITHHELD:ITEM_MERGED");
+        assertThat(sendsOf(onWork)).isEmpty();
     }
 
     @Test
@@ -715,12 +811,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var cancelledReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
-                        + "completed_at,stop_reason,version_kind,audience) VALUES (?,?,?,'ITEM','v1','REQUEST','CANCELLED',?,?,?,"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
+                        + "completed_at,stop_reason,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','CANCELLED',?,?,?,"
                         + "'CANCELLED_BY_ADMIN','ITEM_REVISION','PERSONAL')",
                 cancelledReview,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
@@ -743,11 +841,13 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var foreignReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 foreignReview,
                 elsewhere.getId(),
                 foreignItem,
+                foreignItem,
+                elsewhere.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
         var foreign = feedback.saveAndFlush(copyOf(
@@ -807,6 +907,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(review)
+                .itemKind(source.getItemKind())
                 .itemId(item)
                 .developerId(developer)
                 .destination(source.getDestination())
@@ -830,7 +931,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldRefuseFeedbackOfAReviewFromBeforeSendingWasPaused() {
-        jdbc.update("UPDATE workspace SET practice_rollout_revision=5 WHERE id=?", workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 5);
         var check = gate.evaluate(piece, FeedbackCheckStage.EGRESS);
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
         assertThat(check.facts().admittedRolloutRevision()).isEqualTo(4);
@@ -845,7 +947,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldRefuseUnselectedDeveloperWhenNativeMembershipLeavesSelectedScope() {
-        jdbc.update("UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?", workspace.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?",
+                        workspace.getId());
         jdbc.update(
                 "UPDATE membership SET review_selected=false WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
@@ -854,19 +959,15 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
     }
 
-    /**
-     * Each review setting stops only what it is about. Generated paths need a monitored repository, so
-     * {@code PracticeReviewSettingsServiceTest} covers them.
-     */
+    /** Each review setting stops only what it is about. */
     @ParameterizedTest
     @CsvSource(
             delimiter = '|',
             value = {
-                "/practices/review-settings | {\"deliverToMerged\":true} | - | -",
                 "/practice-settings | {\"defaultFeedbackMode\":\"ON_REQUEST\"} | - | FEEDBACK_ON_REQUEST",
                 "/practice-settings | {\"workCopyEnabled\":false} | - | WORK_COPY_OFF",
-                "/practices/review-settings | {\"deliveryStatus\":\"PAUSED\"} | - | WORKSPACE_DELIVERY_PAUSED",
-                "/practices/review-settings | {\"reviewScope\":{\"repositories\":\"SELECTED\",\"people\":\"ALL\",\"selectedRepositories\":[],\"accountIds\":[]}}"
+                "/feedback-settings | {\"deliveryStatus\":\"PAUSED\"} | - | WORKSPACE_DELIVERY_PAUSED",
+                "/admin/review-settings | {\"reviewScope\":{\"repositories\":\"SELECTED\",\"people\":\"ALL\",\"selectedRepositories\":[],\"accountIds\":[]}}"
                         + " | OUTSIDE_REVIEW_SCOPE | OUTSIDE_CURRENT_SCOPE"
             })
     void shouldStopOnlyWhatTheChangedReviewSettingIsAbout(
@@ -1280,7 +1381,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         Feedback beforePause = readyOnWorkAdmittedAt(4, permitted);
 
         setDeliveryStatus("PAUSED");
-        assertThat(workspaceRolloutRevision()).isEqualTo(5);
+        assertThat(FeedbackSettingsFixtures.pauseCount(workspace.getId())).isEqualTo(5);
         Feedback duringPause = readyOnWorkAdmittedAt(5, permitted);
         Feedback notAskedDuringPause = readyOnWorkAdmittedAt(4, permitted);
         Feedback endedAfterResume = readyOnWorkAdmittedAt(5, permitted);
@@ -1291,7 +1392,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(deliveryOf(duringPause)).isEqualTo("WITHHELD:WORKSPACE_DELIVERY_PAUSED");
 
         setDeliveryStatus("ACTIVE");
-        assertThat(workspaceRolloutRevision()).isEqualTo(5);
+        assertThat(FeedbackSettingsFixtures.pauseCount(workspace.getId())).isEqualTo(5);
         Feedback afterResume = readyOnWorkAdmittedAt(5, permitted);
 
         prepare(beforePause);
@@ -1314,12 +1415,14 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     private Feedback readyOnWorkAdmittedAt(long rolloutRevision, Set<UUID> permitted) {
         reviewId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,"
-                        + "rollout_revision,version_kind,audience) VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,?,"
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,"
+                        + "rollout_revision,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,?,"
                         + "'ITEM_REVISION','PERSONAL')",
                 reviewId,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT),
                 rolloutRevision);
@@ -1331,8 +1434,9 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     /** Preparation leaves an emptied result to the gate, which refuses a migrated result for its version. */
-    @Test
-    void shouldRefuseAMigratedResultWhetherOrNotItsTextWasCleared() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAMigratedResultWhetherOrNotItsTextWasCleared(boolean pinned) {
         Result result = result();
         supportOnWorkFeedback(result);
         workState(Map.of("state", "OPEN", "draftStatus", "NOT_DRAFT"));
@@ -1343,7 +1447,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", result.getId());
+            jdbc.update(
+                    "UPDATE result SET evidence_version=0, practice_version_id=CASE WHEN ? THEN practice_version_id END WHERE id=?",
+                    pinned,
+                    result.getId());
         });
         for (var held : List.of(new Results.Held.Stands(), new Results.Held.Emptied())) {
             Feedback migrated = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
@@ -1433,13 +1540,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .toList();
     }
 
-    private long workspaceRolloutRevision() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT practice_rollout_revision FROM workspace WHERE id=?", Long.class, workspace.getId()));
-    }
-
     private void setDeliveryStatus(String status) {
-        changeSettings("/practices/review-settings", Map.of("deliveryStatus", status));
+        changeSettings("/feedback-settings", Map.of("deliveryStatus", status));
     }
 
     private void changeSettings(String settings, Object change) {

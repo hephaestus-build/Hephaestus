@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class GitLabRepositoryFetch {
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final GitCredentials credentials;
     private final GitRepositoryManager git;
 
@@ -25,7 +25,7 @@ public class GitLabRepositoryFetch {
     public String fetch(RepositoryKey key, String projectPath) {
         long workspaceId = key.workspaceId();
         String serverUrl = sources.findActive(workspaceId, IntegrationKind.GITLAB)
-                .map(SourceConnection::serverUrl)
+                .map(ActiveConnection::serverUrl)
                 .orElseThrow(() -> noAccess(workspaceId));
         String cloneUrl = GitCloneUrl.require(serverUrl, projectPath);
         var credential = credentials

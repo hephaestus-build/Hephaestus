@@ -8,7 +8,7 @@ import java.util.function.LongPredicate;
 
 /**
  * A provider sync's hold on the people that it may write, on their accounts and on their workspace. Only
- * {@link ProviderSyncLocks} makes one, and every membership write of a provider sync in {@link MembershipService}
+ * {@link ProviderSyncLocks} makes one, and every membership write of a provider sync in {@link ProviderMembers}
  * takes one, so a sync cannot lock the workspace before its people's keys.
  */
 public final class ProviderSync {

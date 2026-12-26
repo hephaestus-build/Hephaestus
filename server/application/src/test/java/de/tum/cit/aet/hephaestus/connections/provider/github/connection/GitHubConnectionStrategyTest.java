@@ -21,9 +21,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReader;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.VerifiedInstallation;
@@ -95,7 +95,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldBindTheVerifiedInstallationWhenTheConnectionCompletes() {
         var verified = new VerifiedInstallation(
-                live(77L, "acme", AccountType.ORGANIZATION).data(), RepositorySelection.ALL);
+                live(77L, "acme", GitHubAccountType.ORGANIZATION).data(), RepositorySelection.ALL);
         Supplier<String> connection = () -> "stored";
         when(binding.connect(verified, 7L, connection)).thenReturn("bound");
 
@@ -230,7 +230,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     void shouldConnectAnOrganizationInstallationWhenTheAuthorizingPersonOwnsTheOrganization() {
         givenAccessible(organizationInstallation(4242L, "acme"));
         when(userAuthorization.ownsOrganization("user-token", "acme")).thenReturn(true);
-        var live = live(77L, "acme", AccountType.ORGANIZATION);
+        var live = live(77L, "acme", GitHubAccountType.ORGANIZATION);
         when(installations.read(4242L)).thenReturn(live);
 
         ConnectFinalization result = strategy().finalizeConnect(TARGET, installCallback("4242"));
@@ -248,7 +248,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     void shouldRefuseAnInstallationThatMovedToAnotherAccountAfterThePersonProvedTheirs() {
         givenAccessible(organizationInstallation(4242L, "acme"));
         when(userAuthorization.ownsOrganization("user-token", "acme")).thenReturn(true);
-        when(installations.read(4242L)).thenReturn(live(78L, "acme", AccountType.ORGANIZATION));
+        when(installations.read(4242L)).thenReturn(live(78L, "acme", GitHubAccountType.ORGANIZATION));
 
         assertThat(strategy().finalizeConnect(TARGET, installCallback("4242")))
                 .isEqualTo(new ConnectFinalization.Failed(
@@ -283,7 +283,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     void shouldConnectAPersonalInstallationWhenItIsTheAuthorizingPersonsAccount() {
         givenAccessible(new UserInstallation(4242L, "User", new UserInstallation.Account(31L, "octocat")));
         when(userAuthorization.userId("user-token")).thenReturn(31L);
-        when(installations.read(4242L)).thenReturn(live(31L, "octocat", AccountType.USER));
+        when(installations.read(4242L)).thenReturn(live(31L, "octocat", GitHubAccountType.USER));
 
         ConnectFinalization result = strategy().finalizeConnect(TARGET, installCallback("4242"));
 
@@ -400,7 +400,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 .thenReturn(Optional.of(installation));
     }
 
-    private static GitHubInstallationReader.Installation live(long accountId, String login, AccountType kind) {
+    private static GitHubInstallationReader.Installation live(long accountId, String login, GitHubAccountType kind) {
         return new GitHubInstallationReader.Installation(4242L, accountId, login, kind, null, RepositorySelection.ALL);
     }
 

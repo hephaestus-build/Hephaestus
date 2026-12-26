@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.util.List;
 import java.util.Objects;
@@ -24,7 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 class OnWorkFeedbackService implements OnWorkFeedback {
     private final FeedbackPreparationStore store;
     private final FeedbackRepair repairs;
-    private final FeedbackReviews reviews;
 
     @Override
     public boolean hold(long workspaceId, UUID reviewId) {
@@ -52,11 +50,6 @@ class OnWorkFeedbackService implements OnWorkFeedback {
         } catch (ResponseStatusException refused) {
             throw new Refused(Reason.NOT_PUBLISHABLE, detail(refused), refused);
         }
-    }
-
-    @Override
-    public void decided(long workspaceId, UUID reviewId) {
-        reviews.settledOnWork(workspaceId, reviewId);
     }
 
     private PreparedPackage editOwn(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {

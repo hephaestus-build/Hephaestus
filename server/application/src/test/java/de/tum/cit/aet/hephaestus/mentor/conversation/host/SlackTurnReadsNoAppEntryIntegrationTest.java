@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -58,7 +58,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -68,11 +67,6 @@ import tools.jackson.databind.ObjectMapper;
  * with a personal context grant (ADR 0123 decision 4 and ADR 0161 decision 4). This covers the full context,
  * archived and on-demand documents, and {@code search_conversation}.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
 class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
 

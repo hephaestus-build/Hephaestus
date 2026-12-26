@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
@@ -9,7 +8,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks.OrganizationHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Instant;
@@ -27,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProviderAccounts, ActiveWorkspaceIds {
     private final WorkspaceRepository workspaces;
-    private final RepositoryToMonitorRepository monitors;
     private final ReviewScopeRepositoryRepository targets;
     private final WorkspaceQueryService metadata;
 
@@ -75,13 +72,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ReviewWorkspace> findByIdForUpdate(long workspaceId) {
         return workspaces.findByIdForUpdate(workspaceId).map(WorkspaceQueriesAdapter::snapshot);
-    }
-
-    @Override
-    public List<RepositorySettings> repositorySettings(long workspaceId) {
-        return monitors.findByWorkspaceId(workspaceId).stream()
-                .map(row -> new RepositorySettings(row.getId(), row.getGeneratedPaths()))
-                .toList();
     }
 
     @Override
@@ -142,16 +132,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
-    public Optional<OrganizationHolder> findHolder(long organizationId) {
-        return workspaces
-                .findByOrganizationId(organizationId)
-                .map(workspace -> new OrganizationHolder(
-                        workspace.getId(),
-                        workspace.getStatus() == Workspace.WorkspaceStatus.PURGED,
-                        workspace.getDeletionRequestedAt() != null));
-    }
-
-    @Override
     public boolean bindsOrganization(long workspaceId, long organizationId) {
         return workspaces.existsByIdAndOrganizationId(workspaceId, organizationId);
     }
@@ -163,7 +143,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
 
     private static ReviewWorkspace snapshot(Workspace workspace) {
         var features = workspace.getFeatures();
-        var settings = workspace.getReviewSettings();
         return new ReviewWorkspace(
                 WorkspaceContext.fromWorkspace(workspace, Set.of(), null),
                 workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE,
@@ -171,7 +150,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
                         Boolean.TRUE.equals(features.getPracticesEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewEventEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewRequestEnabled()),
-                        Boolean.TRUE.equals(features.getTeamMentorEnabled())),
-                settings.snapshot());
+                        Boolean.TRUE.equals(features.getTeamMentorEnabled())));
     }
 }

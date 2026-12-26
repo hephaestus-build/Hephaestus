@@ -10,7 +10,11 @@ import {
 	text,
 } from "./lib/changelog-xml.ts";
 import { isRecord } from "./lib/json.ts";
-import { STOP_EVERY_ROLE_HEADING, stopEveryRoleEntries } from "./lib/migration-guide.ts";
+import {
+	STOP_EVERY_ROLE_HEADING,
+	stopEveryRoleAnnotation,
+	stopEveryRoleEntries,
+} from "./lib/migration-guide.ts";
 import { latestReleaseOf } from "./lib/previous-release.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { parseVersion } from "./lib/release-version.ts";
@@ -597,7 +601,7 @@ if (import.meta.main) {
 	);
 	if (stops.length > 0) {
 		// One loud line: the waiver covers the whole release, not named objects.
-		const line = `Mechanical N-on-N+1 coverage is off for this release, because it stops every role: ${stops.join("; ")}`;
+		const line = `Mechanical N-on-N+1 coverage is off for this release, because it stops every role: ${stopEveryRoleAnnotation(stops)}`;
 		console.log(`::warning::${line}`);
 		const summary = process.env.GITHUB_STEP_SUMMARY;
 		if (summary !== undefined && summary !== "") {

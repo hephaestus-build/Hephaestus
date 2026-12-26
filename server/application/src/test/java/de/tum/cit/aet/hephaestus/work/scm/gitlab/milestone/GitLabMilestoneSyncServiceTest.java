@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
@@ -83,7 +82,7 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
         lenient().when(milestones.findAllByRepository_Id(7L)).thenReturn(List.of(stored));
         service = new GitLabMilestoneSyncService(
                 clients,
-                new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(new SimpleMeterRegistry())),
+                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
                 processor,
                 milestones,
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),

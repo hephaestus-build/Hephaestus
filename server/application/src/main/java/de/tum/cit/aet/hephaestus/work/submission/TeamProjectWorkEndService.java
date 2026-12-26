@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.work.submission;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.submission.dto.TeamProjectWorkEndDTO;
+import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkShorteningDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -34,8 +34,7 @@ public class TeamProjectWorkEndService {
     private final TeamProjectWorkEndRepository ends;
     private final TeamWorkRetentionService retention;
     private final ProjectTeams teams;
-    private final ConfigAuditPort audit;
-    private final Clock clock;
+    private final AuditLog audit;
 
     @Transactional(readOnly = true)
     public TeamProjectWorkEndDTO read(long workspaceId, UUID teamId) {
@@ -46,18 +45,16 @@ public class TeamProjectWorkEndService {
 
     /**
      * Sets the project's end and moves every later stored end of its available versions to the keep-until. A change
-     * that would end any of them earlier than planned needs {@code confirmed}: it cannot be undone.
+     * that would end any of them earlier than planned needs {@code confirmed} with the current values: it cannot be
+     * undone.
      */
-    public TeamProjectWorkEndDTO set(long workspaceId, UUID teamId, LocalDate endsOn, boolean confirmed) {
+    public TeamProjectWorkEndDTO set(
+            long workspaceId, UUID teamId, LocalDate endsOn, @Nullable TeamWorkShorteningDTO confirmed) {
         holdForChange(workspaceId, teamId);
         retention.requireSupportedEnd(endsOn);
         @Nullable LocalDate before = ends.findEnd(workspaceId, teamId).orElse(null);
         Instant keepUntil = retention.keepUntil(endsOn);
-        long shortened = ends.countShortened(workspaceId, teamId, keepUntil);
-        if (shortened > 0 && !confirmed) {
-            long endedNow = keepUntil.isAfter(clock.instant()) ? 0 : shortened;
-            throw new TeamWorkRetentionShortensException(shortened, endedNow, keepUntil);
-        }
+        retention.requireConfirmed(ends.countShortened(workspaceId, teamId, keepUntil), keepUntil, confirmed);
         ends.save(workspaceId, teamId, endsOn);
         int moved = ends.shorten(workspaceId, teamId, keepUntil);
         if (!endsOn.equals(before)) {

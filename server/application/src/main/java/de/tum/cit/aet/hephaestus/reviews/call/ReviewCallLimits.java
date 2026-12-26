@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPasses;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
@@ -56,7 +57,8 @@ class ReviewCallLimits implements AttemptCallLimits {
         var job = jobs.findCall(attempt.id(), workspace).orElseThrow(ReviewCallLimits::refused);
         var review = reviews.find(workspace, job.reviewId()).orElseThrow(ReviewCallLimits::refused);
         if (review.kind() != ReviewKind.SCAN) {
-            requireWithinAttemptWork(job, attempt);
+            requireWithinAttemptWork(
+                    job, attempt, ReviewPasses.most(review.item().kind()));
             return Hold.NONE;
         }
         // The attempt's previous call holds the lease, on this replica or another; waiting for it counts against the
@@ -113,19 +115,20 @@ class ReviewCallLimits implements AttemptCallLimits {
     }
 
     /**
-     * An ordinary review's own calls take at most {@link #WORK_MARGIN} times the work that its loop may spend: the model
-     * calls, output tokens and input tokens of each assigned practice. The loop holds itself to its budget; this bound
-     * holds a caller that does not, so an attempt's cost never rests on its runner alone. Each call already in flight
-     * may pass it once.
+     * An ordinary review's own calls take at most {@link #WORK_MARGIN} times the work that its loop may spend: the
+     * model calls, output tokens and input tokens of each pass over each assigned practice. The loop holds itself to
+     * its budget; this bound holds a caller that does not, so an attempt's cost never rests on its runner alone. Each
+     * call already in flight may pass it once.
      */
-    private void requireWithinAttemptWork(ReviewJobCall job, CallAttempt attempt) {
-        // A row that moved to another attempt counts that attempt's calls; the lease refuses this one's.
-        if (job.attempt() != attempt.number()) return;
-        long practices = job.input().assignments().size();
+    private void requireWithinAttemptWork(ReviewJobCall job, CallAttempt attempt, int passes) {
+        // This attempt no longer holds the job: the lease refuses its call.
+        UUID runId = attempt.runId();
+        if (runId == null || !job.isHeldBy(runId, attempt.number())) return;
+        long budgets = (long) passes * job.input().assignments().size();
         var used = usage.reviewAttemptWork(job.workspaceId(), job.id(), attempt.number());
-        if (used.calls() >= WORK_MARGIN * practices * practiceReview.practiceModelCalls()
-                || used.outputTokens() >= WORK_MARGIN * practices * practiceReview.practiceOutputTokens()
-                || used.inputTokens() >= WORK_MARGIN * practices * practiceReview.practiceInputTokens())
+        if (used.calls() >= WORK_MARGIN * budgets * practiceReview.practiceModelCalls()
+                || used.outputTokens() >= WORK_MARGIN * budgets * practiceReview.practiceOutputTokens()
+                || used.inputTokens() >= WORK_MARGIN * budgets * practiceReview.practiceInputTokens())
             throw new Refused(Reason.WORK_SPENT);
     }
 

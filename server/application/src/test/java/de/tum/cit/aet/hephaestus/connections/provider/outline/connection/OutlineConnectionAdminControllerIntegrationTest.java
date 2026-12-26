@@ -17,9 +17,11 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -35,7 +37,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceT
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
@@ -60,10 +61,10 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceController;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -849,17 +850,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .containsExactly(ConnectionState.ACTIVE, ConnectionState.ACTIVE);
     }
 
-    /** While GitHub suspends the app, an admin cannot resume the workspace. An owner can still delete it. */
     @Test
     @WithAdminUser
     void shouldDeleteTheWorkspaceAndItsDataWhileGitHubSuspendsTheApp() {
         ensureOwnerMembership(workspace);
         mirrorOldDocument();
-        seedSourceConnection(workspace, IntegrationKind.GITHUB);
-        jdbc.update(
-                "UPDATE workspace SET status = 'SUSPENDED', suspended_by_provider_at = now() WHERE id = ?",
-                workspace.getId());
-        statusRequest("ACTIVE").expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody(Void.class);
+        var github = seedSourceConnection(workspace, IntegrationKind.GITHUB);
+        ConnectionFixtures.report(github, ConnectionProblemType.PROVIDER_SUSPENDED, Instant.now());
+        connectionRepository.saveAndFlush(github);
 
         webTestClient
                 .delete()
@@ -1021,7 +1019,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     /** The client reads the key of the grant itself, so the address tells the connections apart. */
-    private static Grant at(String serverUrl) {
+    private static DocumentGrant at(String serverUrl) {
         return argThat(grant -> grant != null && serverUrl.equals(grant.serverUrl()));
     }
 

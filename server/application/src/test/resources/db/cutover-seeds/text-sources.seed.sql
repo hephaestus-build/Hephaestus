@@ -1,6 +1,7 @@
 -- One result citation, an entry and two deliveries of the same document. The document need not still exist.
 DO $$
 DECLARE
+    has_kind boolean;
     basis uuid := '00000000-0000-0000-0000-000000976860';
     source uuid := '00000000-0000-0000-0000-000000976852';
     turn_key uuid := '00000000-0000-0000-0000-000000976853';
@@ -21,21 +22,41 @@ VALUES(976805,976801,976804,1,
    "reads":{"contract":"3.0.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,"scan":null,
    "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}');
-INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
+has_kind := EXISTS (SELECT FROM information_schema.columns
+                    WHERE table_schema='public' AND table_name='review' AND column_name='item_kind');
+EXECUTE format($seed$
+INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience%s)
 VALUES('00000000-0000-0000-0000-000000976811',976801,976806,'ITEM','native-v1','REQUEST','QUEUED',now(),
-       'ITEM_REVISION','PERSONAL');
+       'ITEM_REVISION','PERSONAL'%s)
+$seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
+        CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
 INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
 VALUES('00000000-0000-0000-0000-000000976811',976801,976804,976805,'READY','ITEM');
-INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
-VALUES('00000000-0000-0000-0000-000000976811',976801,976804,976806,'native-v1');
+has_kind := EXISTS (SELECT FROM information_schema.columns
+                    WHERE table_schema='public' AND table_name='review_item' AND column_name='item_kind');
+EXECUTE format($seed$
+INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version%s)
+VALUES('00000000-0000-0000-0000-000000976811',976801,976804,976806,'native-v1'%s)
+$seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
+        CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
 UPDATE practice_version SET identity_key='local/976801/976804', comparability_class=review_digest WHERE id=976805;
-INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at)
+has_kind := EXISTS (SELECT FROM information_schema.columns
+                    WHERE table_schema='public' AND table_name='result' AND column_name='item_kind');
+EXECUTE format($seed$
+INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,coverage,recorded_at%s)
 VALUES('00000000-0000-0000-0000-000000976821',976801,'00000000-0000-0000-0000-000000976811',976804,976805,976806,
  'native-v1',976803,'MET','The change explains its purpose.',
- '{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}',now());
-INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
+ '{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}',now()%s)
+$seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
+        CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
+has_kind := EXISTS (SELECT FROM information_schema.columns
+                    WHERE table_schema='public' AND table_name='feedback' AND column_name='item_kind');
+EXECUTE format($seed$
+INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at%s)
 VALUES('00000000-0000-0000-0000-000000976841',976801,'00000000-0000-0000-0000-000000976811',976806,976803,
- 'ON_WORK','DELIVERED','Explain the purpose.',now(),now());
+ 'ON_WORK','DELIVERED','Explain the purpose.',now(),now()%s)
+$seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
+        CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
 INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at)
 VALUES('00000000-0000-0000-0000-000000976851',976801,976803,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z');
 INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,lease_epoch,leased_until,available_at,

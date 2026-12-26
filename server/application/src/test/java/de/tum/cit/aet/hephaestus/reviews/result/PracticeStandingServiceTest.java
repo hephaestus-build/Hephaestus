@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -116,12 +116,29 @@ class PracticeStandingServiceTest {
     void shouldQuoteTheNextCurrentProblemWhenTheFirstOneReadsStale() {
         for (long day = 1; day <= 6; day++) add(day, ResultOutcome.NOT_MET);
         var first = card().toWorkOn().getFirst().resultId();
-        withFreshness(first, Freshness.stale(null));
+        withFreshness(first, Freshness.ended(ResultEndReason.WORK_CHANGED, null));
 
         var quoted = card().toWorkOn().stream()
                 .map(PracticeStandingResultDTO::resultId)
                 .toList();
         assertThat(quoted).hasSize(5).doesNotContain(first);
+    }
+
+    @Test
+    void shouldKeepTheSameStandingForTheSameStaleRowsWhateverChanged() {
+        for (long day = 1; day <= 6; day++) add(day, ResultOutcome.NOT_MET);
+        var initial = card();
+        var id = initial.toWorkOn().getFirst().resultId();
+        var work = Freshness.ended(ResultEndReason.WORK_CHANGED, null);
+        withFreshness(id, work);
+        var expected = card();
+        assertThat(expected.toWorkOn())
+                .extracting(PracticeStandingResultDTO::resultId)
+                .doesNotContain(id);
+        withFreshness(id, Freshness.current(null).checked(null, "before", "after"));
+        assertThat(card()).isEqualTo(expected);
+        withFreshness(id, work.checked(null, "before", "after"));
+        assertThat(card()).isEqualTo(expected);
     }
 
     @Test
@@ -141,7 +158,7 @@ class PracticeStandingServiceTest {
         add(1, ResultOutcome.NOT_MET);
         add(2, ResultOutcome.MET);
         var stale = data.getFirst().result().id();
-        withFreshness(stale, Freshness.stale(null));
+        withFreshness(stale, Freshness.ended(ResultEndReason.WORK_CHANGED, null));
 
         var standing = only(
                 service.getProcessingStandingSnapshots(1L, 7L, List.of(now)).getFirst());

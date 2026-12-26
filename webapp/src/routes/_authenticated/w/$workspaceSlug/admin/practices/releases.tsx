@@ -18,6 +18,7 @@ import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/releases")({
+	remountDeps: ({ params }) => params.workspaceSlug,
 	head: workspaceAdminHead("Catalog updates"),
 	component: CatalogUpdatesRoute,
 });

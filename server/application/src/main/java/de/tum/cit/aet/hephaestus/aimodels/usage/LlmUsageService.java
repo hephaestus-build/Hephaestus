@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -31,7 +31,7 @@ public class LlmUsageService {
     private final WorkspaceCommands workspaceCommands;
     private final LlmBudgetService llmBudgetService;
 
-    private final ConfigAuditPort configAudit;
+    private final AuditLog configAudit;
     private final AgentRuns runs;
 
     /** Display-only; no number it produces is ever compared against a budget. */
@@ -42,7 +42,7 @@ public class LlmUsageService {
             WorkspaceQueries workspaceQueries,
             WorkspaceCommands workspaceCommands,
             LlmBudgetService llmBudgetService,
-            ConfigAuditPort configAudit,
+            AuditLog configAudit,
             AgentRuns runs,
             FxRateLookup fxRateLookup) {
         this.usageRepository = usageRepository;

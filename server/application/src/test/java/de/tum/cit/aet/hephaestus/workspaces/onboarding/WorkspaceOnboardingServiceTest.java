@@ -10,11 +10,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -22,9 +23,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -50,6 +49,9 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     private MembershipRepository members;
 
     @Mock
+    private People people;
+
+    @Mock
     private AccountDirectory choices;
 
     @Mock
@@ -65,13 +67,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     private MemberAiReadiness aiReadiness;
 
     @Mock
-    private ConfigAuditPort audit;
-
-    @Mock
-    private WorkspaceSourceConnection connections;
-
-    @Mock
-    private ReviewRepositoryScope reviewRepositories;
+    private AuditLog audit;
 
     private static final Instant NOW = Instant.parse("2026-09-01T12:00:00Z");
     private final Map<Long, Account> savedChoices = new HashMap<>();
@@ -87,22 +83,12 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         service = new WorkspaceOnboardingService(
-                workspaces,
-                settings,
-                members,
-                choices,
-                memberships,
-                links,
-                availability,
-                aiReadiness,
-                audit,
-                connections,
-                reviewRepositories);
-        lenient().when(choices.find(anyLong())).thenAnswer(invocation -> {
+                workspaces, settings, members, people, choices, memberships, links, availability, aiReadiness, audit);
+        lenient().when(people.find(anyLong())).thenAnswer(invocation -> {
             var row = savedChoices.get(invocation.<Long>getArgument(0));
             return row == null
                     ? Optional.empty()
-                    : Optional.of(new AccountDirectory.AccountView(
+                    : Optional.of(new People.AccountView(
                             Objects.requireNonNull(row.getId()),
                             row.getStatus(),
                             row.getDisplayName(),
@@ -191,7 +177,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(settings, members, choices, links, availability);
+        verifyNoInteractions(settings, members, people, choices, links, availability);
     }
 
     @Test
@@ -203,17 +189,6 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         assertThat(result.aiChoice()).isNull();
         verify(members, never()).save(any());
         verify(choices, never()).setAiChoice(anyLong(), any(), any());
-    }
-
-    @Test
-    void shouldRunNoWorkspaceSetupQueryForAMember() {
-        member();
-        enabledPolicy();
-        var memberContext = new WorkspaceContext(
-                1L, "engineering", "Engineering", null, null, Set.of(Membership.WorkspaceRole.MEMBER));
-
-        assertThat(service.state(memberContext, 10L).workspaceSetupOpen()).isNull();
-        verifyNoInteractions(connections, reviewRepositories);
     }
 
     @Test

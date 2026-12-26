@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 class WorkspaceMirrorSources {
     private final RepositoryMonitorSources monitors;
     private final RepositoryRepository repositories;
-    private final SourceConnections connections;
+    private final RecordedConnections connections;
     private final IdentityProviderLookup providers;
 
     /** What the workspace uses through any of its connections, also through one that ended before its purge. */
@@ -38,7 +38,7 @@ class WorkspaceMirrorSources {
         return usedThrough(ref.workspaceId(), connections.find(ref.workspaceId(), ref.connectionId()).stream());
     }
 
-    private List<Long> usedThrough(long workspaceId, Stream<SourceConnection> sources) {
+    private List<Long> usedThrough(long workspaceId, Stream<RecordedConnection> sources) {
         Set<Long> nativeIds = monitors.monitoredNativeIds(workspaceId);
         Set<Long> used = new LinkedHashSet<>();
         sources.map(this::providerOf)
@@ -49,7 +49,7 @@ class WorkspaceMirrorSources {
         return List.copyOf(used);
     }
 
-    private Optional<Long> providerOf(SourceConnection source) {
+    private Optional<Long> providerOf(RecordedConnection source) {
         return providers.findId(IdentityProviderType.valueOf(source.kind().name()), source.serverUrl());
     }
 }

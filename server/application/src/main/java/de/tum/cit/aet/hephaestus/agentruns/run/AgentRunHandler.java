@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import java.time.Duration;
-import java.util.OptionalLong;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -29,18 +28,13 @@ public interface AgentRunHandler {
     void lock(AgentRunRef run);
 
     /**
-     * The account whose generation an account-stamped run carries ({@link RunScope.Account}). The run does not store
-     * the account, so a recheck asks its owner. Empty for a workspace run.
-     */
-    default OptionalLong account(AgentRunRef run) {
-        return OptionalLong.empty();
-    }
-
-    /**
      * Throws when the caller's transaction does not hold the owner lock of a server run: the lock that {@link #lock}
-     * takes. Agent Runs calls it before it ends, cancels, limits, holds or deletes a server run, so a writer that
+     * takes. Agent Runs calls it before a domain writer ends, cancels, limits, holds or deletes a server run, so a writer that
      * skipped the owner lock is refused, and Agent Runs never takes an owner lock while it holds a run lock. A kind
      * without server runs keeps the default, which refuses every call.
+     *
+     * <p>After the removal fence closes admission, {@link AgentRuns#cancelPersonalAnswers} takes only the runs
+     * and their calls in its own transaction. It releases both before erasure deletes the Mentor attempts.
      *
      * @throws IllegalStateException when this transaction does not hold the owner lock
      */

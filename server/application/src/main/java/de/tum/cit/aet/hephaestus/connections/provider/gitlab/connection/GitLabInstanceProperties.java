@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
@@ -16,7 +15,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.integration.gitlab")
 public record GitLabInstanceProperties(
-        @NotNull @DefaultValue("https://gitlab.com") String defaultServerUrl) implements GitLabInstance {
+        @NotNull @DefaultValue("https://gitlab.com") String defaultServerUrl) {
 
     /** Server URLs are compared by origin, and every request to GitLab refuses a path, so a path stops the start. */
     @AssertTrue(

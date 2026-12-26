@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -17,9 +18,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -51,6 +52,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     @Autowired
+    private ExportRunner exportRunner;
+
+    @Autowired
     private ConnectionRepository connections;
 
     @Autowired
@@ -69,7 +73,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private OutlineSources outlineSources;
+    private DocumentServers outlineSources;
 
     @Autowired
     private PersonIdentityResolver resolver;
@@ -304,7 +308,11 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
         var preview = persons.preview(adminId, null, List.of(exact));
         // A document that the person created is their own work: the export carries its title and body.
-        assertThat(PersonDataBundles.of(persons, transactions, preview.request().getId())
+        assertThat(PersonDataBundles.of(
+                                exportRunner,
+                                persons,
+                                transactions,
+                                preview.request().getId())
                         .path("stores")
                         .path("outline_document"))
                 .singleElement()

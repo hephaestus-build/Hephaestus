@@ -13,10 +13,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -59,7 +60,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     private AuthProperties authProperties;
 
     @Autowired
-    private InstallationConnections installationConnections;
+    private RecordedConnections recordedConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -285,7 +286,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountLogin("support");
         workspace.setAccountType(AccountType.USER);
         workspace.setRepositorySelection(RepositorySelection.ALL);
-        workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
 
         webTestClient
                 .get()
@@ -705,7 +706,8 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                         String.class,
                         installationId))
                 .isEqualTo("PENDING");
-        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
+        assertThat(recordedConnections.findInstallationWorkspaceId(installationId))
+                .isEmpty();
     }
 
     /** Who runs the server is a promise to everyone who uses it, so a stale session cannot change it. */
@@ -743,7 +745,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         long adminId = persistedId(admin.getId());
         String token = tokenFor(admin, staleSignIn());
         var before = jdbc.queryForList(
-                "SELECT public_address, provider_changes_held, version FROM instance_settings WHERE id = 1");
+                "SELECT public_address, provider_changes_held, version FROM connection_public_address WHERE id = 1");
 
         for (var request : List.of(
                 webTestClient
@@ -761,8 +763,9 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                     .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
         }
 
-        assertThat(jdbc.queryForList(
-                        "SELECT public_address, provider_changes_held, version FROM instance_settings WHERE id = 1"))
+        assertThat(
+                        jdbc.queryForList(
+                                "SELECT public_address, provider_changes_held, version FROM connection_public_address WHERE id = 1"))
                 .isEqualTo(before);
         assertThat(authEventRepository.findByAccountSince(adminId, Instant.now().minusSeconds(60)))
                 .filteredOn(event -> event.getEventType() == AuthEvent.EventType.PUBLIC_ADDRESS_CONFIRMED
@@ -814,7 +817,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountLogin(slug);
         workspace.setAccountType(AccountType.ORG);
         workspace.setRepositorySelection(RepositorySelection.ALL);
-        return workspaceRepository.save(workspace);
+        return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
     }
 
     private void join(Workspace workspace, Account account, Membership.WorkspaceRole role) {

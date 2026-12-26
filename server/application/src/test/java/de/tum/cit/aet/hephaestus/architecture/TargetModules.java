@@ -20,11 +20,17 @@ import java.util.TreeSet;
  *
  * @param order the modules from low to high. A module may use the modules before it
  * @param closed the modules that others use only through a contract
+ * @param tablesClosed the modules whose tables no other module reads anew: each closed one, and those that close their
+ *     tables first
  * @param packages the module of each listed package or class, or {@link #PLATFORM}
  */
-record TargetModules(List<String> order, Set<String> closed, Map<String, String> packages) {
+record TargetModules(List<String> order, Set<String> closed, Set<String> tablesClosed, Map<String, String> packages) {
     /** Technical means that every module can use. */
     private static final String PLATFORM = "platform";
+
+    private static final String OPEN = "open";
+    private static final String CLOSED = "closed";
+    private static final Set<String> STATES = Set.of(OPEN, "tables-closed", CLOSED);
 
     private static final Path FILE = Path.of("src/test/resources/architecture/target-modules.tsv");
 
@@ -39,21 +45,23 @@ record TargetModules(List<String> order, Set<String> closed, Map<String, String>
     static TargetModules parse(List<String> lines) {
         var order = new ArrayList<String>();
         var closed = new TreeSet<String>();
+        var tablesClosed = new TreeSet<String>();
         var packages = new TreeMap<String, String>();
         for (String line : lines) {
             if (line.isBlank() || line.startsWith("#")) continue;
             String[] cells = line.split("\t", -1);
             if (cells.length != 2) throw new IllegalStateException("Write a name, a tab and a value: " + line);
-            if (cells[1].equals("open") || cells[1].equals("closed")) {
+            if (STATES.contains(cells[1])) {
                 order.add(cells[0]);
-                if (cells[1].equals("closed")) closed.add(cells[0]);
+                if (cells[1].equals(CLOSED)) closed.add(cells[0]);
+                if (!cells[1].equals(OPEN)) tablesClosed.add(cells[0]);
             } else if (!order.contains(cells[1]) && !cells[1].equals(PLATFORM)) {
                 throw new IllegalStateException("No such module: " + line);
             } else if (packages.put(cells[0], cells[1]) != null) {
                 throw new IllegalStateException("Two lines for " + cells[0]);
             }
         }
-        return new TargetModules(order, closed, packages);
+        return new TargetModules(order, closed, tablesClosed, packages);
     }
 
     /** The line that decides for a top-level class: its own, or the one of the nearest package around it. */

@@ -2,21 +2,22 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionField;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinitionMerge;
-import de.tum.cit.aet.hephaestus.practices.PracticeReleaseChoice;
-import de.tum.cit.aet.hephaestus.practices.SourceContractPins;
-import de.tum.cit.aet.hephaestus.practices.dto.CatalogGroupInputDTO;
-import de.tum.cit.aet.hephaestus.practices.dto.CatalogGroupUpdateDTO;
-import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeInputDTO;
-import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupInputDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogGroupUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeInputDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
+import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -41,7 +42,7 @@ public class CatalogCustomizationService {
     private final SourceContractPins pins;
     private final CatalogLock lock;
     private final JsonMapper mapper;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
 
     @Transactional
     public CatalogOffer<CatalogPracticeDocument> createPractice(CatalogPracticeInputDTO input) {

@@ -13,7 +13,7 @@ import {
 } from "./practice-svg";
 
 const guidanceRules = readFileSync(
-	"../server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/PracticeGuidanceRules.java",
+	"../server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/version/PracticeGuidanceRules.java",
 	"utf8",
 );
 

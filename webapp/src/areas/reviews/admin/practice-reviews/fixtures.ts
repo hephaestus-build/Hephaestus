@@ -298,6 +298,7 @@ type GroupSlug = keyof typeof groupNames;
 export const practiceGroups: PracticeGroup[] = Object.entries(groupNames).map(
 	([slug, name], position) => ({
 		id: String(position + 1),
+		etag: `"${slug}"`,
 		slug,
 		name,
 		description: null,
@@ -2460,6 +2461,7 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		origin: originOf(review),
 		status: review.status,
 		progress: null,
+		feedbackAfterReview: null,
 		stopReason: review.stopReason ?? null,
 		startedBy: startedByOf(review),
 		batchId: review.batchId ?? null,
@@ -2574,6 +2576,7 @@ export function reviewRefOf(review: ReviewSummary): ReviewRef {
 		kind: review.kind,
 		item: review.item,
 		itemVersion: review.itemVersion ?? undefined,
+		feedbackAfterReview: review.feedbackAfterReview ?? undefined,
 		origin: review.origin,
 		status: review.status,
 		createdAt: review.createdAt,
@@ -2708,6 +2711,7 @@ export function reviewTraceOf(review: ReviewDetail): ReviewTrace {
 		audience: review.audience.kind,
 		day: utcDayOf(review.createdAt),
 		content: {
+			feedbackAfterReview: review.feedbackAfterReview,
 			completedAt: review.completedAt,
 			createdAt: review.createdAt,
 			item: review.item,

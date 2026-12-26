@@ -85,7 +85,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld
           FROM review_item m WHERE m.workspace_id=:ws AND m.review_id IN (:ids)
           GROUP BY m.review_id,m.practice_id) p ON p.review_id=q.id
-        WHERE q.workspace_id=:ws AND q.id IN (:ids) AND q.kind='ITEM'
+        WHERE q.workspace_id=:ws AND q.id IN (:ids) AND q.kind IN ('ITEM','TRIAL')
         GROUP BY q.id
         """, nativeQuery = true)
     List<ReviewProgressCounts> progress(long ws, Collection<UUID> ids);
@@ -193,15 +193,14 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
 
     /** The review's listed assignments without a running job, those without a current result of its lineage first. */
     @Query(value = """
-        SELECT m.practice_id AS practiceId,m.item_id AS itemId FROM review_item m JOIN item i ON i.id=m.item_id
-        AND i.workspace_id=m.workspace_id
+        SELECT m.practice_id AS practiceId,m.item_id AS itemId FROM review_item m
         JOIN review v ON v.id=m.review_id AND v.workspace_id=m.workspace_id
         LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.item_id=m.item_id
           AND r.practice_id=m.practice_id AND r.person_account_id IS NULL AND r.ended_at IS NULL
           AND r.lineage_setup_id IS NOT DISTINCT FROM v.lineage_setup_id
         WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
         AND m.state='LISTED' AND (m.job_id IS NULL OR m.job_id<>ALL(CAST(:active AS uuid[])))
-        ORDER BY r.recorded_at ASC NULLS FIRST,i.path,m.item_id,m.practice_id
+        ORDER BY r.recorded_at ASC NULLS FIRST,m.item_path,m.item_id,m.practice_id
         """, nativeQuery = true)
     List<PendingAssignment> pending(long workspaceId, UUID reviewId, UUID[] active, Pageable page);
 
@@ -264,7 +263,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         SELECT m.practice_id AS practiceId, r.id AS reviewId, r.status AS status, r.origin AS origin,
         CAST(r.checks->>'startedAt' AS timestamptz) AS startedAt FROM review_item m
         JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id WHERE m.workspace_id=:workspaceId
-        AND m.item_id=:itemId AND m.state IN ('LISTED','STAGED') AND r.kind='ITEM' AND r.origin<>'TRIAL'
+        AND m.item_id=:itemId AND m.state IN ('LISTED','STAGED') AND r.kind='ITEM'
         AND r.status IN ('QUEUED','RUNNING')
         """, nativeQuery = true)
     List<ListedPractice> listedPractices(long workspaceId, long itemId);
@@ -303,7 +302,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
                  row_number() OVER newest AS newest_rank,
                  lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
           FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
-          WHERE m.workspace_id=:workspaceId AND m.item_id=:itemId AND r.kind='ITEM' AND r.origin<>'TRIAL'
+          WHERE m.workspace_id=:workspaceId AND m.item_id=:itemId AND r.kind='ITEM'
             AND m.reason IS DISTINCT FROM 'CANCELLED'
           WINDOW newest AS (PARTITION BY m.practice_id ORDER BY r.created_at DESC, r.id DESC)
         ) ranked WHERE ranked.newest_rank=1 AND ranked.state='WITHHELD'
@@ -332,7 +331,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
                  row_number() OVER newest AS newest_rank,
                  lead(m.state) OVER newest AS before_state, lead(m.reason) OVER newest AS before_reason
           FROM review_item m JOIN review r ON r.id=m.review_id AND r.workspace_id=m.workspace_id
-          WHERE m.workspace_id=:workspaceId AND m.item_id=:itemId AND r.kind='ITEM' AND r.origin<>'TRIAL'
+          WHERE m.workspace_id=:workspaceId AND m.item_id=:itemId AND r.kind='ITEM'
             AND m.reason IS DISTINCT FROM 'CANCELLED'
           WINDOW newest AS (PARTITION BY m.practice_id ORDER BY r.created_at DESC, r.id DESC)
         ) ranked WHERE ranked.newest_rank=1 AND ranked.state='WITHHELD' AND ranked.item_version=:version

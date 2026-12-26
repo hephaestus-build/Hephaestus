@@ -3,23 +3,24 @@ package de.tum.cit.aet.hephaestus.practices.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeCatalogInstallationManager;
-import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.dto.CatalogPracticeUpdateDTO;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.CatalogPracticeUpdateDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -137,6 +138,12 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
         assertThat(PracticeSettingsFixtures.catalogInstallations(space))
                 .singleElement()
                 .isNotNull();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT version, review_scope_repositories, review_scope_people FROM review_settings WHERE workspace_id = ?",
+                                space))
+                .containsExactly(
+                        Map.of("version", 0L, "review_scope_repositories", "ALL", "review_scope_people", "ALL"));
     }
 
     @Test

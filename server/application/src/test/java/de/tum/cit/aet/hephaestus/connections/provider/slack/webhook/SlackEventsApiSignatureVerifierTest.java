@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import javax.crypto.Mac;
@@ -133,7 +134,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
                         new Team("https://slack.com", "T1"),
                         false,
                         true,
-                        Map.of()));
+                        List.of()));
     }
 
     /** Slack signs a repeated request again, so only the content tells that it is the same click. */

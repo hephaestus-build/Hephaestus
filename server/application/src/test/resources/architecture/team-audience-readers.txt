@@ -44,6 +44,7 @@ FeedbackCopyRepository#incorrectCopyIdsOf CHECKED_IN_JAVA callers pass pieces th
 FeedbackCopyRepository#lockByFeedbackId ALL_ROWS NEVER_SERVED writers lock a piece's copies before they change them
 FeedbackCopyRepository#lockCopiesAndFindHeld ALL_ROWS NEVER_SERVED retention locks the copies it deletes and finds the feedback whose copy another transaction holds; ids only
 FeedbackCopyRepository#lockThreadsAndFindHeld ALL_ROWS NEVER_SERVED retention locks the threads it deletes and finds the feedback whose thread another transaction holds; ids only
+FeedbackCopyRepository#otherFeedbackRecords ALL_ROWS NEVER_SERVED the end of a send asks whether a found comment belongs to other feedback on the same work; a boolean
 FeedbackCopyRepository#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
 FeedbackCopyRepository#removalAskedCopyIds ALL_ROWS NEVER_SERVED the send transaction and the posted-copy corrector find the copies of their piece that the developer asked to remove; ids only
 FeedbackCopyRepository#removalAskedOfComment ALL_ROWS NEVER_SERVED an edit asks whether its comment is to be removed; a boolean
@@ -82,7 +83,6 @@ FeedbackRepository#lineageStartedBy ALL_ROWS NEVER_SERVED repair and send admiss
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them
 FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it
 FeedbackRepository#lockCorrectionFamily ALL_ROWS NEVER_SERVED the send transaction locks a correction's family of pieces
-FeedbackRepository#lockIfFree ALL_ROWS NEVER_SERVED restore adoption locks the piece it replaces without waiting; it serves no row
 FeedbackRepository#lockIds ALL_ROWS NEVER_SERVED retention and erasure lock the feedback that deletion changes
 FeedbackRepository#namedOrCitingResults ALL_ROWS NEVER_SERVED erasure selects the pieces that cite erased results or copied the person
 FeedbackRepository#oldestWaitingOnWorkSeconds ALL_ROWS AGGREGATE_NO_TEXT a delivery freshness metric; a number, no text and no outcome
@@ -210,7 +210,6 @@ ReviewRepository#problems ONE_REVIEW ScanReportItemsService.problemRows reads on
 ReviewRepository#proofIds CHECKED_IN_JAVA ScanReportService counts open proofs of scans whose summaries show counts only for a SHOWN content state, and reads one scan's proofs after requireShown or while it writes its report
 ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
 ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.forStaff or that the guard admitted; the text_source trigger keeps their feedback on their side
-ReviewFeedbackRepository#holdsFeedbackOnWork ONE_REVIEW the review whose record is being written: whether it has feedback on the work, a yes or no that only decides what is counted
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
 ReviewStagedPayloadRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED the staging job reads the payload it staged for the review being run
@@ -224,6 +223,7 @@ TeamAdviceSourceRepository#findObserved ALL_ROWS NEVER_SERVED TeamGuidanceWriter
 TeamAdviceSourceRepository#findReviewSeals CHECKED_IN_JAVA TeamGuidanceReader reads the seal times of a revision's sources only after ContentAudienceGuard.mayReadTeam admitted the reader to the team; times only
 TeamDecisionReferencesRepository#findOfProblem CHECKED_IN_JAVA TeamDecisionReferencesAdapter keeps only candidates that ContentAudienceGuard lets the account read (readableObservations, mayReadReview)
 TeamDecisionReferencesRepository#findOnVersions CHECKED_IN_JAVA TeamDecisionReferencesAdapter keeps only candidates that ContentAudienceGuard lets the account read (readableObservations, mayReadReview)
+TeamResultRepository#candidates ALL_ROWS NEVER_SERVED the writer checks the submitted version and indexed item before linking a result to the team that owns the review. No content leaves the writer.
 TeamReviewOutputRepository#findAfter ONE_REVIEW the member routes' observations page, after ContentAudienceGuard admitted the reader to the review
 TeamReviewOutputRepository#findChanges ONE_REVIEW the member comparison, after the guard admitted the reader to the review and its baseline
 TeamReviewOutputRepository#findFirst ONE_REVIEW the member routes' first observations page, after ContentAudienceGuard admitted the reader to the review

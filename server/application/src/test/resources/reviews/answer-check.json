@@ -1,0 +1,14 @@
+{
+  "question": "clear-names",
+  "file": "Names.java",
+  "text": "open();\nvalidateName();\nopen();\n",
+  "examples": [
+    { "question": "clear-names", "file": "Names.java", "line": 2, "quote": "validateName();", "expected": "accepted" },
+    { "question": "clear-names", "file": "Names.java", "line": 2, "quote": "saveName();", "expected": "quote_unverified" },
+    { "question": "clear-names", "file": "Absent.java", "line": 2, "quote": "validateName();", "expected": "source_unavailable" },
+    { "question": "clear-names", "file": "Names.java", "line": 2, "quote": "open();", "expected": "quote_unverified" },
+    { "question": "clear-names", "file": "Names.java", "line": 3, "quote": "open();", "expected": "accepted" },
+    { "question": "clear-names", "file": "Names.java", "line": 1, "quote": "validateName();", "expected": "accepted" },
+    { "question": "other", "file": "Names.java", "line": 2, "quote": "validateName();", "expected": "practice_not_admitted" }
+  ]
+}

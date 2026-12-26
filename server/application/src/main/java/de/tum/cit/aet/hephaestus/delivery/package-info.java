@@ -6,6 +6,7 @@
             "accounts::audited",
             "accounts::auth-ratelimit",
             "accounts::auth-spi",
+            "accounts::people",
             "accounts::current-account",
             "accounts::event",
             "accounts::identity",

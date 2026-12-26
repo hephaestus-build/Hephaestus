@@ -34,11 +34,15 @@ class EndedRunInputsAdapterTest extends BaseUnitTest {
                 () -> new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null));
         when(runs.facts(new AgentRunRef(attempt.runId(), 7)))
                 .thenReturn(Optional.of(new AgentRunFacts(
+                        attempt.runId(),
                         AgentRunKind.REVIEW,
                         AgentRunBand.BATCH,
                         "review:1",
                         AgentRunState.ENDED,
                         1,
+                        0,
+                        Instant.EPOCH,
+                        null,
                         null,
                         Instant.EPOCH,
                         Instant.EPOCH)));

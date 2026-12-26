@@ -16,19 +16,20 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -57,7 +58,7 @@ public class FeedbackPreparationService {
     private final FeedbackBasisRepository basis;
     private final ItemDescriptorRegistry catalog;
     private final Clock clock;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final RepeatedSummaryCheck repeated;
     private final FeedbackSupersession replacements;
     private final PracticePageSupportReader pageSupport;
@@ -178,7 +179,7 @@ public class FeedbackPreparationService {
                 if (!fallen.isEmpty() && lacksSupport(decision.decision(), support))
                     reason = fallen.contains(FeedbackStopReason.RESULT_MARKED_INCORRECT)
                             ? FeedbackStopReason.RESULT_MARKED_INCORRECT
-                            : FeedbackStopReason.REVIEWED_VERSION_CHANGED;
+                            : FeedbackStopReason.versionChange(fallen.contains(FeedbackStopReason.WORK_CHANGED), false);
                 else if (decision.stopReason() != null) reason = decision.stopReason();
                 else if (!leftOut.isEmpty()) reason = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
                 if (prior.isPresent() && !prior.get().id().equals(draft.id())) {
@@ -310,7 +311,8 @@ public class FeedbackPreparationService {
     private static @Nullable FeedbackStopReason fall(Results.@Nullable Held held) {
         return switch (held) {
             case Results.Held.MarkedIncorrect _ -> FeedbackStopReason.RESULT_MARKED_INCORRECT;
-            case Results.Held.Ended _ -> FeedbackStopReason.REVIEWED_VERSION_CHANGED;
+            case Results.Held.Ended end ->
+                FeedbackStopReason.versionChange(end.reason() == ResultEndReason.WORK_CHANGED, false);
             case null, default -> null;
         };
     }

@@ -5,21 +5,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction.Days;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit.Days;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -27,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.nio.charset.StandardCharsets;
@@ -109,7 +112,10 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     List<ResearchDatasetSource> sources;
 
     @Autowired
-    ResearchPractices practices;
+    Practices practices;
+
+    @Autowired
+    WorkItems workItems;
 
     @Autowired
     PlatformTransactionManager transactions;
@@ -127,7 +133,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ResearchDisclosureSubjectRepository subjects;
 
     @Autowired
-    ResearchDisclosureAudit audit;
+    AuditLog audit;
 
     @Autowired
     RecoveredResearchPeriods periods;
@@ -150,7 +156,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetReader(datasetRows, consent, sources, practices);
+        source = new ResearchDatasetReader(datasetRows, consent, sources, practices, workItems);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR, periods);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
@@ -204,7 +210,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 read.cutoff(),
                 read.question(),
                 read.grants(),
-                read.rows().withBundled(Map.of()));
+                read.rows()
+                        .withBundle(new BundleMatch(
+                                read.rows().bundle().practices(),
+                                read.rows().bundle().versions(),
+                                Map.of())));
         UUID id = UUID.randomUUID();
         var assembled = ResearchDatasetAssembler.assemble(
                 snapshot,
@@ -610,7 +620,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         LocalDate day = LocalDate.ofInstant(at, ZoneOffset.UTC);
         Days reserved = new Days(day, day);
         var unaudited = new ResearchDisclosureRecorder(
-                disclosures, subjects, consent, mock(ResearchDisclosureAudit.class), journal, ANY_FLOOR, periods);
+                disclosures, subjects, consent, mock(AuditLog.class), journal, ANY_FLOOR, periods);
 
         assertThatThrownBy(() -> reserve(unaudited, workspace, reserved, administrator))
                 .isInstanceOf(ResponseStatusException.class)
@@ -695,12 +705,16 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         copyPracticeAssignment(own, prior.getPracticeId(), Objects.requireNonNull(prior.getPracticeVersionId()));
         jdbc.update(
                 "INSERT INTO"
-                        + " review_item(workspace_id,review_id,practice_id,item_id,item_version,state,result_id,detail)"
-                        + " VALUES (?,?,?,?,?,'REUSED',?,jsonb_build_object('developerId',CAST(? AS bigint)))",
+                        + " review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,result_id,detail)"
+                        + " VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'REUSED',?,jsonb_build_object('developerId',CAST(? AS bigint)))",
                 own.getWorkspaceId(),
                 own.getReviewId(),
                 prior.getPracticeId(),
                 prior.getItemId(),
+                prior.getItemId(),
+                own.getWorkspaceId(),
+                prior.getItemId(),
+                own.getWorkspaceId(),
                 prior.getItemVersion(),
                 prior.getId(),
                 prior.getDeveloperId());
@@ -881,7 +895,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var scope = new PersonScope(participant, List.of(), List.of());
         var preview = journalStore.select(scope);
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .contains(dataset.toString());
 
@@ -889,13 +903,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             recorder.close(dataset, ResearchDisclosure.Closure.DESTROYED, participant, Instant.now());
             status.setRollbackOnly();
         });
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .contains(dataset.toString());
 
         committed(() -> recorder.close(dataset, ResearchDisclosure.Closure.DESTROYED, participant, Instant.now()));
 
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .doesNotContain(dataset.toString());
         assertThat(jdbc.queryForObject(

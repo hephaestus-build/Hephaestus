@@ -1792,8 +1792,8 @@
 			"to": "owner:practices"
 		},
 		{
-			"path": "java:practices/mcp/SetFeedbackDeliveryTool.java",
-			"to": "owner:reviews"
+			"path": "java:mentor/mcp/SetFeedbackDeliveryTool.java",
+			"to": "owner:mentor"
 		},
 		{
 			"path": "java:practices/mcp/SetReviewScopeTool.java",

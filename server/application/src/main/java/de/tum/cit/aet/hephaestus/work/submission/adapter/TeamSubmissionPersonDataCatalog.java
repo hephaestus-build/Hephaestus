@@ -37,7 +37,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"team_item_version", "team_context", "team_snapshot", "team_element"})
-public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog {
+public class TeamSubmissionPersonDataCatalog implements PersonDataCatalog.WorkStores {
 
     private static final String OF_A_SUBMITTED_VERSION = "EXISTS (SELECT 1 FROM team_item_version v"
             + " WHERE v.id=t.version_id AND v.workspace_id=t.workspace_id AND v.submitted_by=:account)";

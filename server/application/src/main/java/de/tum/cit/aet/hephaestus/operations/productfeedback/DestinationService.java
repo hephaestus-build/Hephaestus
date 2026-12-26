@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.RepositoryCheck;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -38,10 +40,10 @@ class DestinationService {
     private final ProductFeedbackDestinationRepository repository;
     private final DestinationSettings settings;
     private final ProductFeedbackFilingRepository filings;
-    private final ProductFeedbackCleanupRepository cleanups;
+    private final ReportIssues reports;
     private final ProductFeedbackIssues issues;
     private final TransactionTemplate transactions;
-    private final ProductFeedbackAudit audit;
+    private final AuditLog audit;
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final ProductFeedbackMeters meters;
@@ -51,10 +53,10 @@ class DestinationService {
             ProductFeedbackDestinationRepository repository,
             DestinationSettings settings,
             ProductFeedbackFilingRepository filings,
-            ProductFeedbackCleanupRepository cleanups,
+            ReportIssues reports,
             ProductFeedbackIssues issues,
             TransactionTemplate transactions,
-            ProductFeedbackAudit audit,
+            AuditLog audit,
             Clock clock,
             ApplicationEventPublisher events,
             ProductFeedbackMeters meters,
@@ -65,7 +67,7 @@ class DestinationService {
         this.repository = repository;
         this.settings = settings;
         this.filings = filings;
-        this.cleanups = cleanups;
+        this.reports = reports;
         this.issues = issues;
         this.transactions = transactions;
         this.audit = audit;
@@ -77,6 +79,9 @@ class DestinationService {
         Optional<ProductFeedbackIssues.Repository> publicRepository = lookup(destination.getPublicRepository());
         Optional<ProductFeedbackIssues.Repository> privateRepository = lookup(destination.getPrivateRepository());
         Instant now = clock.instant();
+        List<UUID> reportIds = destination.getPrivateRepository() == null || destination.isPaused()
+                ? List.of()
+                : filings.savedForAdmins(FilingService.MOVE_BATCH);
         return new ProductFeedbackDestinationsDTO(
                 destination.getPublicRepository(),
                 destination.getPrivateRepository(),
@@ -91,10 +96,9 @@ class DestinationService {
                         .orElseGet(() ->
                                 check(destination.getPrivateRepository(), privateRepository, true, publicRepository)),
                 filings.countDraftedSince(now.truncatedTo(ChronoUnit.DAYS)),
-                destination.getPrivateRepository() == null || destination.isPaused()
-                        ? 0
-                        : filings.countSavedForAdmins(),
-                filings.countByState(FilingState.STOPPED) + cleanups.countByManualSinceNotNull(),
+                reportIds.size() < FilingService.MOVE_BATCH ? reportIds.size() : filings.countSavedForAdmins(),
+                reportIds,
+                filings.countByState(FilingState.STOPPED) + reports.countSteps(),
                 filings.lastFiledAt().orElse(null),
                 filings.oldestWaiting(true)
                         .map(ProductFeedbackFiling::getCreatedAt)
@@ -148,8 +152,13 @@ class DestinationService {
             destination.setUpdatedAt(clock.instant());
             destination.setUpdatedByAccountId(accountId);
             repository.save(destination);
-            if (!audit.recordDestinationsChanged(
-                    accountId, publicName, privateName, keptNativeId, request.paused(), destination.getNoticeVersion()))
+            if (!audit.adminAction(new AdminAction.DestinationsChanged(
+                    accountId,
+                    publicName,
+                    privateName,
+                    keptNativeId,
+                    request.paused(),
+                    destination.getNoticeVersion())))
                 throw new IllegalStateException("The destination change could not be audited");
         });
         // After the save commits: a failure here must not lose the setting, and the repair run tries again.
@@ -295,12 +304,12 @@ class DestinationService {
      */
     private void refuseRemovingPrivate() {
         long publicIssues = filings.countByStateAndRoute(FilingState.FILED, FilingRoute.PUBLIC);
-        long erased = cleanups.countByManualSinceIsNullAndPublicIssueTrue();
+        long erased = reports.countPublicRemovals();
         List<String> needs = new ArrayList<>();
         if (publicIssues > 0)
             needs.add(count(publicIssues, "public issue", "public issues") + " can still be made private");
         if (erased > 0)
-            // A record can also name a publication that may not exist; only its scrub can tell.
+            // A removal can also name a publication that may not exist; only its scrub can tell.
             needs.add(count(erased, "erasure cleanup", "erasure cleanups")
                     + " can still find a public issue to move there");
         if (!needs.isEmpty())

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -402,7 +403,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
                 String.class));
         stored.removeAll(List.of("account_id", "route_fingerprint"));
 
-        var records = as(() -> owners.ofJob(member), () -> store.export(store.select(scope(member)), scope(member)));
+        var records = as(
+                () -> owners.ofJob(member),
+                () -> PersonDataBundles.records(store, store.select(scope(member)), scope(member)));
 
         assertThat(records).hasSize(3);
         for (var record : records) {
@@ -426,7 +429,9 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
         teamEffect(workspace, team, colleague);
         var store = effectStore();
 
-        var records = as(() -> owners.ofJob(member), () -> store.export(store.select(scope(member)), scope(member)));
+        var records = as(
+                () -> owners.ofJob(member),
+                () -> PersonDataBundles.records(store, store.select(scope(member)), scope(member)));
 
         assertThat(records.stream().map(record -> record.path("id").asString()))
                 .containsExactlyInAnyOrder(notice.toString(), asked.toString());

@@ -35,6 +35,7 @@ class ReviewOutcomeMeters {
         this.registry = registry;
         this.memberships = memberships;
         for (ReviewKind kind : ReviewKind.values()) {
+            if (kind == ReviewKind.TRIAL) continue;
             ended(kind, ReviewStatus.COMPLETE, null);
             for (ReviewStatus status : ReviewStatus.values()) {
                 if (!status.isTerminal() || status == ReviewStatus.COMPLETE) continue;

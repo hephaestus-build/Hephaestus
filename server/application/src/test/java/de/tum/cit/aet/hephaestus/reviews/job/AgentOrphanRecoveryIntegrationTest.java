@@ -74,12 +74,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
@@ -125,16 +127,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -338,8 +338,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         workspace = TestEntities.activeWorkspace("orphan-recovery-ws");
         workspace.getFeatures().setPracticesEnabled(true);
-        workspace = workspaceRepository.save(workspace);
-        PracticeSettingsFixtures.row(jdbc, workspace.getId());
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
 
         LlmConnection connection = connectionRepository.save(LlmCatalogTestFixtures.connection("orphan-recovery"));
         instanceModel =
@@ -387,8 +386,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         ReviewJob requeued = jobRepository.findById(jobId).orElseThrow();
         assertThat(requeued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(RuntimeJobTestData.runState(jdbc, requeued)).isEqualTo("QUEUED");
-        assertThat(requeued.getAttempt()).isEqualTo(1);
-        assertThat(requeued.spentAttempts()).isEqualTo(1);
+        assertThat(requeued.getAttempt())
+                .as("a job that waits keeps the number of its last attempt")
+                .isZero();
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, requeued)).isEqualTo(1);
+        assertThat(RuntimeJobTestData.spent(jdbc, requeued)).isEqualTo(1);
 
         fastForwardAvailableAt(jobId);
 
@@ -405,7 +407,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob requeued = jobRepository.findById(jobId).orElseThrow();
         assertThat(requeued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(requeued.getAvailableAt())
+        assertThat(RuntimeJobTestData.availableAt(jdbc, requeued))
                 .as("the backoff-computed available_at is still in the future")
                 .isAfter(Instant.now());
 
@@ -425,7 +427,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         // The requeue's backoff puts available_at far enough out that this is not a race with the clock.
         ReviewJob requeued = jobRepository.findById(jobId).orElseThrow();
         assertThat(requeued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(requeued.getAvailableAt()).isAfter(Instant.now());
+        assertThat(RuntimeJobTestData.availableAt(jdbc, requeued)).isAfter(Instant.now());
 
         assertThat(eligibleForClaim(jobId))
                 .as("a not-yet-eligible QUEUED job must not be offered to a claim")
@@ -507,8 +509,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         // The next attempt measures nothing: it withholds each destination still open, so no retry fails the review.
         ReviewJob failed = jobRepository.findById(jobId).orElseThrow();
         assertThat(failed.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(failed.getAttempt()).isEqualTo(1);
-        assertThat(ResultAdmissionService.isContinuation(failed)).isTrue();
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, failed)).isEqualTo(1);
+        assertThat(ResultAdmissionService.isAdmitted(failed)).isTrue();
         assertThat(failed.getInput()).isEqualTo(before.getInput());
         assertThat(failed.getCapture()).isEqualTo(before.getCapture());
         Result kept = practiceResultRepository.findById(observed.getId()).orElseThrow();
@@ -548,11 +550,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob continuing = jobRepository.findById(jobId).orElseThrow();
         assertThat(continuing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(continuing.getAttempt()).isEqualTo(1);
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, continuing)).isEqualTo(1);
         // The admission and the evidence it was verified against are the original attempt's, untouched.
         assertThat(continuing.getInput()).isEqualTo(before.getInput());
         assertThat(continuing.getCapture()).isEqualTo(before.getCapture());
-        assertThat(ResultAdmissionService.isContinuation(continuing)).isTrue();
+        assertThat(ResultAdmissionService.isAdmitted(continuing)).isTrue();
         assertThat(ResultAdmissionService.citationAttempt(continuing)).isZero();
         assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
         // The lost claim's open calls are settled as its own; the new attempt starts from nothing.
@@ -612,8 +614,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob handedOn = jobRepository.findById(jobId).orElseThrow();
         assertThat(handedOn.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(handedOn.getAttempt()).isEqualTo(1);
-        assertThat(ResultAdmissionService.isContinuation(handedOn)).isTrue();
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, handedOn)).isEqualTo(1);
+        assertThat(ResultAdmissionService.isAdmitted(handedOn)).isTrue();
         assertThat(usageCalls(jobId)).containsExactly("SETTLED:UNVERIFIABLE", "SETTLED:UNVERIFIABLE");
     }
 
@@ -628,8 +630,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob closing = jobRepository.findById(jobId).orElseThrow();
         assertThat(closing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(closing.getAttempt()).isEqualTo(6);
-        assertThat(ResultAdmissionService.isContinuation(closing)).isTrue();
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, closing)).isEqualTo(6);
+        assertThat(ResultAdmissionService.isAdmitted(closing)).isTrue();
     }
 
     @ParameterizedTest
@@ -644,7 +646,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob closing = jobRepository.findById(jobId).orElseThrow();
         assertThat(closing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(closing.getAttempt()).isEqualTo(attempt + 1);
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, closing)).isEqualTo(attempt + 1);
     }
 
     @Test
@@ -750,6 +752,25 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         EndsAReview(String change) {
             this.change = change;
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = EndsAReview.class,
+            names = {"LEFT", "CHOSE_NO_AI"})
+    void shouldRecheckTheDeveloperOfATrialWhileItRuns(EndsAReview cause) {
+        UUID jobId = jobWithRun("trial-owner", Instant.now(), 0, null, ReviewJobStatus.RUNNING, ReviewOrigin.TRIAL);
+        var job = jobRepository.findById(jobId).orElseThrow();
+        jdbc.update("UPDATE review_item SET job_id = ? WHERE review_id = ?", jobId, job.getReviewId());
+        long person = reviewedPerson(jobId);
+        var fence = RuntimeJobTestData.fence(jdbc, job);
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        jdbc.update(cause.change.formatted(workspace.getId(), person));
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
     }
 
     @ParameterizedTest
@@ -1252,12 +1273,16 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     sibling.getId(),
                     sibling.getCurrentVersion().getId());
             jdbc.update(
-                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)"
-                            + " SELECT ?,?,?,?,item_version FROM review WHERE workspace_id=? AND id=?",
+                    "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)"
+                            + " SELECT ?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),item_version FROM review WHERE workspace_id=? AND id=?",
                     job.getReviewId(),
                     workspace.getId(),
                     sibling.getId(),
                     itemId,
+                    itemId,
+                    workspace.getId(),
+                    itemId,
+                    workspace.getId(),
                     workspace.getId(),
                     job.getReviewId());
             job.setInput(new ReviewJobInput(
@@ -1279,6 +1304,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     String.class,
                     workspace.getId(),
                     job.getReviewId()));
+            var workItem = privateItems
+                    .findByIdAndWorkspaceId(job.getInput().itemId(), job.getWorkspaceId())
+                    .orElseThrow();
             var row = practiceResultRepository.saveAndFlush(Result.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(job.getWorkspaceId())
@@ -1286,6 +1314,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .practiceId(about.getId())
                     .practiceVersionId(about.getCurrentVersion().getId())
                     .itemId(job.getInput().itemId())
+                    .itemKind(workItem.getKind().value())
+                    .itemPath(workItem.getPath())
                     .itemVersion(version)
                     .developerId(accountId)
                     .outcome(ResultOutcome.NOT_MET)
@@ -1353,7 +1383,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         // The new attempt's admission answer says which practices the prepared pieces decide; it composes the rest.
         ReviewJob continuing = jobRepository.findById(jobId).orElseThrow();
         assertThat(continuing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(continuing.getAttempt()).isEqualTo(1);
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, continuing)).isEqualTo(1);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
                                 "SELECT public_review_digest FROM composition_record WHERE job_id = ?",
@@ -1677,11 +1707,75 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob requeued = jobRepository.findById(jobId).orElseThrow();
         assertThat(requeued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(requeued.getAttempt())
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, requeued))
                 .as("the drained attempt ran, so the next one has its own number")
                 .isEqualTo(3);
-        assertThat(requeued.spentAttempts()).as("a drain spends no retry").isEqualTo(2);
+        assertThat(RuntimeJobTestData.spent(jdbc, requeued))
+                .as("a drain spends no retry")
+                .isEqualTo(2);
         assertThat(RuntimeJobTestData.runState(jdbc, requeued)).isEqualTo("QUEUED");
+
+        claimForReal(jobId);
+        ReviewJob claimed = jobRepository.findById(jobId).orElseThrow();
+        assertThat(claimed.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
+        assertThat(claimed.getAttempt()).isEqualTo(3);
+        assertThat(RuntimeJobTestData.spent(jdbc, claimed)).isEqualTo(2);
+    }
+
+    /** The job is as the previous release leaves it when its servers stop: that release writes no number on it. */
+    @ParameterizedTest(name = "its attempt is lost: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldGoOnWithTheReviewThatRanWhenTheServersStoppedForTheUpgrade(boolean lost) throws Exception {
+        UUID jobId = runningJobOwnedBy("stopped-server", Instant.now(), 2);
+        jdbc.update("UPDATE review_job SET attempt=-1 WHERE id=?", jobId);
+        PostgreSQLTestContainer.ownerJdbc()
+                .execute(PracticeMigrationFixture.statement("-feat-review-job-attempt.xml", 2));
+        AgentRunFence attempt = ownFence(jobId);
+
+        if (lost) {
+            expireLeasesOf("stopped-server");
+            reaper.reap();
+            ReviewJob queued = jobRepository.findById(jobId).orElseThrow();
+            assertThat(queued.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+            assertThat(RuntimeJobTestData.nextAttempt(jdbc, queued)).isEqualTo(3);
+
+            fastForwardAvailableAt(jobId);
+            claimForReal(jobId);
+            ReviewJob claimed = jobRepository.findById(jobId).orElseThrow();
+            assertThat(claimed.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
+            assertThat(claimed.getAttempt()).isEqualTo(3);
+            assertThat(claimed.isHeldBy(attempt)).isFalse();
+        } else {
+            // The sandbox outlived the stop. Its attempt comes back to a new server and ends the review.
+            assertThat(jobRepository.findById(jobId).orElseThrow().isHeldBy(attempt))
+                    .isTrue();
+            var terminal = SandboxReviewClaims.terminal(context);
+            assertThat(transactionTemplate.<Integer>execute(status -> terminal.transition(
+                            jobId, attempt, ReviewJobStatus.FAILED, Instant.now(), "the attempt's own end")))
+                    .isEqualTo(1);
+            assertThat(jobRepository.findById(jobId).orElseThrow().getAttempt()).isEqualTo(2);
+        }
+    }
+
+    /** The holder ends the job that it runs. Only the reaper, which no attempt holds the job against, ends a waiting one. */
+    @Test
+    void shouldLetOnlyTheReaperEndAnAdmittedReviewThatWaits() {
+        UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), 0);
+        admitWithResult(jobId);
+        AgentRunFence attempt = ownFence(jobId);
+        assertThat(drain(jobId)).isTrue();
+
+        assertThat(transactionTemplate.<Boolean>execute(status -> reviewRuns.endProviderUnavailable(jobId, attempt)))
+                .isFalse();
+        ReviewJob waiting = jobRepository.findById(jobId).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(waiting.getOutcome()).isNull();
+
+        jdbc.update("UPDATE agent_run SET deadline=now()-interval '1 second' WHERE id=?", waiting.getRunId());
+        reaper.reap();
+        ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
+        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.COMPOSITION_UNCONFIRMED);
     }
 
     @Test
@@ -1727,7 +1821,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .as("the worker was lost: 5 retries spent of 5, so the review fails")
                 .isEqualTo(ReviewJobStatus.FAILED);
         assertThat(failed.getAttempt()).isEqualTo(6);
-        assertThat(failed.spentAttempts()).isEqualTo(6);
+        assertThat(RuntimeJobTestData.spent(jdbc, failed)).isEqualTo(6);
     }
 
     @Test
@@ -1737,7 +1831,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         // An eviction before the sandbox ran: no model call to bill, as for a workspace that overfills its volume.
         assertThat(retryUnadmitted(jobId)).isTrue();
-        assertThat(jobRepository.findById(jobId).orElseThrow().getAttempt()).isEqualTo(5);
+        assertThat(RuntimeJobTestData.nextAttempt(
+                        jdbc, jobRepository.findById(jobId).orElseThrow()))
+                .isEqualTo(5);
         claimAgain(jobId, "live-owner");
 
         assertThat(retryUnadmitted(jobId))
@@ -1757,9 +1853,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(continued).isTrue();
         ReviewJob next = jobRepository.findById(jobId).orElseThrow();
         assertThat(next.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(next.getAttempt()).isEqualTo(6);
-        assertThat(next.spentAttempts()).isEqualTo(5);
-        assertThat(next.getAvailableAt()).isBeforeOrEqualTo(Instant.now());
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, next)).isEqualTo(6);
+        assertThat(RuntimeJobTestData.spent(jdbc, next)).isEqualTo(5);
+        assertThat(RuntimeJobTestData.availableAt(jdbc, next)).isBeforeOrEqualTo(Instant.now());
         claimAgain(jobId, "live-owner");
 
         assertThat(retryUnadmitted(jobId))
@@ -1779,9 +1875,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob handedOn = jobRepository.findById(jobId).orElseThrow();
         assertThat(handedOn.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(handedOn.getAttempt()).isEqualTo(1);
-        assertThat(handedOn.spentAttempts()).isZero();
-        assertThat(ResultAdmissionService.isContinuation(handedOn)).isTrue();
+        assertThat(RuntimeJobTestData.nextAttempt(jdbc, handedOn)).isEqualTo(1);
+        assertThat(RuntimeJobTestData.spent(jdbc, handedOn)).isZero();
+        assertThat(ResultAdmissionService.isAdmitted(handedOn)).isTrue();
     }
 
     @Test
@@ -1792,7 +1888,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         heldBy(room, AgentRunHold.SANDBOX_ROOM);
         heldBy(budget, AgentRunHold.BUDGET);
 
-        ReviewRuntimeRepository.QueueCounts counts = runtimeRepository.queueCounts(workspace.getId(), Instant.now());
+        var held = agentRuns.queuedHeld(workspace.getId(), AgentRunHold.BUDGET);
+        ReviewRuntimeRepository.QueueCounts counts =
+                runtimeRepository.queueCounts(workspace.getId(), Instant.now(), held);
 
         assertThat(counts.waiting())
                 .as("this test's workspace holds only its own two reviews")
@@ -1835,6 +1933,17 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     /** The fences of the lost holders, by job, as their leases were when they expired. */
     private final Map<UUID, AgentRunFence> lostFence = new HashMap<>();
 
+    /** The next claim of the queued job, as a sandbox's pull takes it. */
+    private void claimForReal(UUID jobId) {
+        String subject = requireNonNull(
+                jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, runOf(jobId)));
+        var claims = reviewClaims();
+        transactionTemplate.executeWithoutResult(status -> {
+            var lease = agentRuns.claimSubject(workspace.getId(), subject, Set.of(AgentRunKind.REVIEW));
+            assertThat(claims.claimLeased(lease.orElseThrow().fence())).isPresent();
+        });
+    }
+
     /** The lost holder's lease expired, and a later claim leased the job again. */
     private void claimAgainAfterLoss(UUID jobId) {
         transactionTemplate.executeWithoutResult(status -> {
@@ -1870,11 +1979,11 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         if (committed) {
             // Admitted without retained inputs: handed on as a composition-only attempt.
             assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(after.getAttempt()).isEqualTo(1);
-            assertThat(ResultAdmissionService.isContinuation(after)).isTrue();
+            assertThat(RuntimeJobTestData.nextAttempt(jdbc, after)).isEqualTo(1);
+            assertThat(ResultAdmissionService.isAdmitted(after)).isTrue();
         } else {
             assertThat(after.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-            assertThat(after.getAttempt()).isEqualTo(1);
+            assertThat(RuntimeJobTestData.nextAttempt(jdbc, after)).isEqualTo(1);
             assertThat(ResultAdmissionService.isAdmitted(after)).isFalse();
         }
     }
@@ -1988,6 +2097,9 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             ReviewJob job = jobRepository.findById(jobId).orElseThrow();
             UUID id = UUID.randomUUID();
+            var workItem = privateItems
+                    .findByIdAndWorkspaceId(job.getInput().itemId(), job.getWorkspaceId())
+                    .orElseThrow();
             var row = Result.builder()
                     .id(id)
                     .workspaceId(job.getWorkspaceId())
@@ -1995,6 +2107,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .practiceId(practice.getId())
                     .practiceVersionId(practice.getCurrentVersion().getId())
                     .itemId(job.getInput().itemId())
+                    .itemKind(workItem.getKind().value())
+                    .itemPath(workItem.getPath())
                     .itemVersion("fixture:one")
                     .developerId(null)
                     .outcome(ResultOutcome.MET)
@@ -2131,8 +2245,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         UsageFundingSource.INSTANCE, UsagePricingState.NO_CHARGE, null, null, null, null, null, null))
                 .toJson(objectMapper));
         job.setStartedAt(startedAt);
-        // Each earlier attempt of the job was lost, so each spent a retry.
-        RuntimeJobTestData.spent(RuntimeJobTestData.attempt(job, attempt), attempt);
+        if (status != ReviewJobStatus.QUEUED) RuntimeJobTestData.attempt(job, attempt);
         long itemId;
         String itemVersion;
         if (preparedWork == null) {
@@ -2150,11 +2263,14 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             itemVersion = privateItemSource.pin(preparedWork, null).version().value();
         }
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
-                        + " (?,?,?,'ITEM',?,?,now(),'ITEM_REVISION',?)",
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience) VALUES"
+                        + " (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,?,?,now(),'ITEM_REVISION',?)",
                 job.getReviewId(),
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
+                origin == ReviewOrigin.TRIAL ? "TRIAL" : "ITEM",
                 itemVersion,
                 origin.name(),
                 origin == ReviewOrigin.TRIAL ? "OPERATIONAL" : "PERSONAL");
@@ -2166,16 +2282,21 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 practice.getId(),
                 practice.getCurrentVersion().getId());
         jdbc.update(
-                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version) VALUES"
-                        + " (?,?,?,?,?)",
+                "INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version) VALUES"
+                        + " (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?)",
                 job.getReviewId(),
                 workspace.getId(),
                 practice.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
+                itemId,
+                workspace.getId(),
                 itemVersion);
         job.setInput(new ReviewJobInput(
                 itemId, List.of(new ReviewAssignmentId(job.getReviewId(), practice.getId(), itemId))));
-        RuntimeJobTestData.persistRun(jdbc, job);
+        // Each earlier attempt of the job was lost, so each spent a retry.
+        RuntimeJobTestData.persistRun(jdbc, job, attempt);
         owned.computeIfAbsent(workerId, ignored -> new ArrayList<>()).add(job.getId());
         return jobRepository.saveAndFlush(job).getId();
     }

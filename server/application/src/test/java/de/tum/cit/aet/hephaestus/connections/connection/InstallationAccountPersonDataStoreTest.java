@@ -27,7 +27,7 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
         var people = mock(ProviderPersonLookup.class);
         var providers = mock(IdentityProviderLookup.class);
         var workspaces = mock(WorkspaceNamespaceErasure.class);
-        var sources = mock(SourceConnections.class);
+        var sources = mock(RecordedConnections.class);
         var person = new PersonScope(1L, List.of(), List.of(5L));
         when(people.logins(person.userIds())).thenReturn(List.of(new ProviderLogin(7L, 583L, "octocat")));
         when(providers.findById(7L))
@@ -35,12 +35,12 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
         when(workspaces.findPersonal("octocat")).thenReturn(List.of(3L, 20L));
         when(sources.findAll(3))
                 .thenReturn(List.of(
-                        SourceConnectionFixtures.gitHubToken(9, GITHUB),
-                        SourceConnectionFixtures.gitHubToken(11, GITHUB),
+                        active(ActiveConnectionFixtures.gitHubToken(9, GITHUB)),
+                        active(ActiveConnectionFixtures.gitHubToken(11, GITHUB)),
                         // The same login at another provider or at another server can be another person.
-                        SourceConnectionFixtures.gitLab(12, 41, GITHUB),
-                        SourceConnectionFixtures.gitHubToken(13, "https://github.example.org")));
-        when(sources.findAll(20)).thenReturn(List.of(SourceConnectionFixtures.gitHubToken(10, GITHUB)));
+                        active(ActiveConnectionFixtures.gitLab(12, 41, GITHUB)),
+                        active(ActiveConnectionFixtures.gitHubToken(13, "https://github.example.org"))));
+        when(sources.findAll(20)).thenReturn(List.of(active(ActiveConnectionFixtures.gitHubToken(10, GITHUB))));
         var store = new InstallationAccountPersonDataStore(
                 JsonMapper.builder().build(),
                 List.of(people),
@@ -54,6 +54,10 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
         var selection = store.select(person);
 
         assertThat(selection.rows()).containsExactly(row("10", "20"), row("11", "3"), row("9", "3"));
+    }
+
+    private static RecordedConnection active(ActiveConnection connection) {
+        return ActiveConnectionFixtures.recorded(connection, ConnectionState.ACTIVE);
     }
 
     private static RowKey row(String id, String workspaceId) {

@@ -32,6 +32,7 @@ jobs:
       extension_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
       application_server_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
       tooling_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      tooling_tests_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
       alert_rules_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
       windows_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
       clean_install_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]

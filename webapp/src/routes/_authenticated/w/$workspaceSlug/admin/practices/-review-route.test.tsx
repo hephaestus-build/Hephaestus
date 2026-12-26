@@ -1,17 +1,19 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
+	FeedbackSettings,
 	PracticeGroup,
-	PracticeReviewSettings,
+	ReviewSettings,
 	PracticeSettings,
 	ReviewSchedule,
 	SetFeedbackModeRequest,
 	SetReviewScheduleEnabledRequest,
-	UpdatePracticeReviewSettingsRequest,
+	UpdateFeedbackSettingsRequest,
+	UpdateReviewSettingsRequest,
 	UpdatePracticeSettingsRequest,
 	UpdateWorkspaceFeaturesRequest,
 	WorkspaceMembership,
@@ -20,6 +22,7 @@ import type {
 import { buildFeedbackModeFixture } from "@/areas/practices/admin/practices/practice-feedback-mode/fixtures";
 import {
 	adaAccount,
+	feedbackSettings,
 	practiceSettings,
 	reviewBatch,
 	reviewSchedule,
@@ -117,8 +120,11 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 		http.get("*/workspaces/:workspaceSlug/practices/review-batches", () =>
 			HttpResponse.json({ content: [] }),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
-			HttpResponse.json(fixture.reviewSettings),
+		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
+			HttpResponse.json(reviewSettings()),
+		),
+		http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
+			HttpResponse.json(fixture.feedbackSettings),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
 			HttpResponse.json(fixture.practiceSettings),
@@ -133,16 +139,16 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 	);
 }
 
-function stubSettings(initial: PracticeReviewSettings) {
+function stubSettings(initial: ReviewSettings) {
 	let settings = initial;
 	const previews: WorkspaceReviewScope[] = [];
-	const patches: { body: UpdatePracticeReviewSettingsRequest; etag: string | null }[] = [];
+	const patches: { body: UpdateReviewSettingsRequest; etag: string | null }[] = [];
 	const handlers = (widens: boolean) => [
-		http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+		http.get("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 			HttpResponse.json(settings),
 		),
 		http.post<PathParams, WorkspaceReviewScope>(
-			"*/workspaces/:workspaceSlug/practices/review-settings/scope-preview",
+			"*/workspaces/:workspaceSlug/admin/review-settings/scope-preview",
 			async ({ request }) => {
 				previews.push(await request.json());
 				return HttpResponse.json({
@@ -152,8 +158,8 @@ function stubSettings(initial: PracticeReviewSettings) {
 				});
 			},
 		),
-		http.patch<PathParams, UpdatePracticeReviewSettingsRequest>(
-			"*/workspaces/:workspaceSlug/practices/review-settings",
+		http.patch<PathParams, UpdateReviewSettingsRequest>(
+			"*/workspaces/:workspaceSlug/admin/review-settings",
 			async ({ request }) => {
 				const body = await request.json();
 				patches.push({ body, etag: request.headers.get("If-Match") });
@@ -161,7 +167,6 @@ function stubSettings(initial: PracticeReviewSettings) {
 					...settings,
 					etag: `"${patches.length}"`,
 					reviewScope: body.reviewScope ?? settings.reviewScope,
-					deliveryStatus: body.deliveryStatus ?? settings.deliveryStatus,
 					generatedPaths: { ...settings.generatedPaths, ...body.generatedPaths },
 				};
 				return HttpResponse.json(settings);
@@ -169,6 +174,27 @@ function stubSettings(initial: PracticeReviewSettings) {
 		),
 	];
 	return { previews, patches, handlers };
+}
+
+function stubSending(initial: FeedbackSettings) {
+	let settings = initial;
+	const patches: { body: UpdateFeedbackSettingsRequest; etag: string | null }[] = [];
+	const handlers = [
+		http.get("*/workspaces/:workspaceSlug/feedback-settings", () => HttpResponse.json(settings)),
+		http.patch<PathParams, UpdateFeedbackSettingsRequest>(
+			"*/workspaces/:workspaceSlug/feedback-settings",
+			async ({ request }) => {
+				const body = await request.json();
+				patches.push({ body, etag: request.headers.get("If-Match") });
+				settings = {
+					etag: `"${patches.length}"`,
+					deliveryStatus: body.deliveryStatus ?? settings.deliveryStatus,
+				};
+				return HttpResponse.json(settings);
+			},
+		),
+	];
+	return { patches, handlers };
 }
 
 async function openPractice(name: string): Promise<HTMLElement> {
@@ -366,25 +392,16 @@ describe("review route", () => {
 	});
 
 	it("opens sending feedback in the Feedback mode section that a link names, and saves it there", async () => {
-		const settings = stubSettings(reviewSettings({ deliverToMergedOverride: true }));
-		stubWorkspace(settings.handlers(false));
+		const sending = stubSending(feedbackSettings());
+		stubWorkspace(sending.handlers);
 
 		renderRouteAt("/w/acme/admin/practices/review?section=feedback-mode#feedback-delivery-heading");
 
 		const panel = await screen.findByRole("tabpanel", { name: "Feedback mode" }, ROUTE_RENDER_WAIT);
 		await within(panel).findByRole("heading", { name: "Sending feedback" }, ROUTE_RENDER_WAIT);
 		await userEvent.click(within(panel).getByRole("switch", { name: "Send feedback" }));
-		const useDefault = within(panel).getByRole("button", {
-			name: "Use default for Post feedback after merge",
-		});
-		// Every control waits while the first save is in flight.
-		await waitFor(() => expect(useDefault).toHaveProperty("disabled", false));
-		await userEvent.click(useDefault);
 		await waitFor(() =>
-			expect(settings.patches.map((patch) => patch.body)).toStrictEqual([
-				{ deliveryStatus: "PAUSED" },
-				{ reset: ["DELIVER_TO_MERGED"] },
-			]),
+			expect(sending.patches).toStrictEqual([{ body: { deliveryStatus: "PAUSED" }, etag: '"0"' }]),
 		);
 	});
 
@@ -453,14 +470,14 @@ describe("review route", () => {
 	] as const)(
 		"keeps sending feedback on until the pause is saved ($status)",
 		async ({ status, deliveryStatus, notice }) => {
-			let settings = reviewSettings({ deliveryStatus: "ACTIVE" });
+			let settings = feedbackSettings();
 			const response = deferred();
 			const save = vi.fn();
 			stubWorkspace([
-				http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+				http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
 					HttpResponse.json(settings),
 				),
-				http.patch("*/workspaces/:workspaceSlug/practices/review-settings", async ({ request }) => {
+				http.patch("*/workspaces/:workspaceSlug/feedback-settings", async ({ request }) => {
 					save(await request.json());
 					await response.promise;
 					settings = { ...settings, deliveryStatus };
@@ -491,9 +508,9 @@ describe("review route", () => {
 		["fails", () => HttpResponse.json({ status: 500 }, { status: 500 })],
 		["is still loading", async () => deferred<Response>().promise],
 	])("pauses and resumes sending while the practice list %s", async (_, rollup) => {
-		const settings = stubSettings(reviewSettings());
+		const sending = stubSending(feedbackSettings());
 		stubWorkspace([
-			...settings.handlers(false),
+			...sending.handlers,
 			http.get("*/workspaces/:workspaceSlug/practices/feedback-modes", rollup),
 		]);
 
@@ -505,9 +522,9 @@ describe("review route", () => {
 		await waitFor(() => expect(send.getAttribute("aria-disabled")).not.toBe("true"));
 		await userEvent.click(send);
 		await waitFor(() =>
-			expect(settings.patches.map((patch) => patch.body)).toStrictEqual([
-				{ deliveryStatus: "PAUSED" },
-				{ deliveryStatus: "ACTIVE" },
+			expect(sending.patches).toStrictEqual([
+				{ body: { deliveryStatus: "PAUSED" }, etag: '"0"' },
+				{ body: { deliveryStatus: "ACTIVE" }, etag: '"1"' },
 			]),
 		);
 		expect(screen.queryByRole("radiogroup", { name: "Feedback mode for Hygiene" })).toBeNull();
@@ -525,7 +542,7 @@ describe("review route", () => {
 		});
 		onTestFinished(() => scroll.mockRestore());
 		stubWorkspace([
-			http.get("*/workspaces/:workspaceSlug/practices/review-settings", async () => {
+			http.get("*/workspaces/:workspaceSlug/admin/review-settings", async () => {
 				asked = true;
 				await settingsArrive.promise;
 				return HttpResponse.json(reviewSettings());
@@ -550,12 +567,11 @@ describe("review route", () => {
 		expect(screen.queryByRole("switch", { name: "Send feedback" })).toBeNull();
 	});
 
-	it("says that the review settings did not load when the workspace default fails", async () => {
-		stubWorkspace([
-			http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
-				HttpResponse.json({ status: 500 }, { status: 500 }),
-			),
-		]);
+	it.each([
+		["the workspace default", "*/workspaces/:workspaceSlug/practice-settings"],
+		["the setting for sending", "*/workspaces/:workspaceSlug/feedback-settings"],
+	])("says that the review settings did not load when %s fails", async (_, path) => {
+		stubWorkspace([http.get(path, () => HttpResponse.json({ status: 500 }, { status: 500 }))]);
 
 		renderRouteAt("/w/acme/admin/practices/review");
 
@@ -708,15 +724,15 @@ describe("review route", () => {
 		"says that only $refused was refused, and keeps the other save",
 		async ({ modeStatus, storedMode, mode, sendingStatus, storedStatus, sending, notice }) => {
 			let practice = practiceSettings();
-			let review = reviewSettings();
+			let feedback = feedbackSettings();
 			const modeSent = deferred();
 			const sendingSent = deferred();
 			stubWorkspace([
 				http.get("*/workspaces/:workspaceSlug/practice-settings", () =>
 					HttpResponse.json(practice),
 				),
-				http.get("*/workspaces/:workspaceSlug/practices/review-settings", () =>
-					HttpResponse.json(review),
+				http.get("*/workspaces/:workspaceSlug/feedback-settings", () =>
+					HttpResponse.json(feedback),
 				),
 				// Neither save is answered before the other one is sent.
 				http.patch("*/workspaces/:workspaceSlug/practice-settings", async () => {
@@ -729,11 +745,14 @@ describe("review route", () => {
 					});
 					return HttpResponse.json({ ...practice, status: modeStatus }, { status: modeStatus });
 				}),
-				http.patch("*/workspaces/:workspaceSlug/practices/review-settings", async () => {
+				http.patch("*/workspaces/:workspaceSlug/feedback-settings", async () => {
 					sendingSent.resolve();
 					await modeSent.promise;
-					review = reviewSettings({ deliveryStatus: storedStatus });
-					return HttpResponse.json({ ...review, status: sendingStatus }, { status: sendingStatus });
+					feedback = feedbackSettings({ deliveryStatus: storedStatus });
+					return HttpResponse.json(
+						{ ...feedback, status: sendingStatus },
+						{ status: sendingStatus },
+					);
 				}),
 			]);
 			renderRouteAt("/w/acme/admin/practices/review");
@@ -1139,7 +1158,7 @@ describe("review route", () => {
 		expect(first).toHaveProperty("value", "");
 		expect(second).toHaveProperty("value", "second/**");
 		server.use(
-			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+			http.patch("*/workspaces/:workspaceSlug/admin/review-settings", () =>
 				HttpResponse.json(
 					{ status: 400, detail: "Select a repository this workspace monitors." },
 					{ status: 400 },
@@ -1235,3 +1254,29 @@ function secondMemberPageFails(page: string) {
 function pageOf(request: Request): string {
 	return new URL(request.url).searchParams.get("page") ?? "0";
 }
+
+it("starts with fresh choices when switching between cached workspaces", async () => {
+	stubWorkspace([]);
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
+		),
+	);
+	const { router } = renderRouteAtWithRouter("/w/other/admin/practices/review");
+	const change = async (workspaceSlug: string) => {
+		await act(async () => {
+			await router.navigate({
+				to: "/w/$workspaceSlug/admin/practices/review",
+				params: { workspaceSlug },
+			});
+		});
+	};
+	await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+	await change("acme");
+	await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+	await openPractice("States the motivation");
+	await userEvent.click(screen.getByRole("checkbox", { name: "Select States the motivation" }));
+	await screen.findByText("1 practice selected");
+	await change("other");
+	expect(screen.queryByText("1 practice selected")).toBeNull();
+});

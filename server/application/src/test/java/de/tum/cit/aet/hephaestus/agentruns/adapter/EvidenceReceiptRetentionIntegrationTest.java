@@ -18,8 +18,10 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -147,10 +149,76 @@ class EvidenceReceiptRetentionIntegrationTest extends AbstractWorkspaceIntegrati
                 .hasEntrySatisfying(erased, held -> assertThat(held.refused()).isTrue());
     }
 
+    @Test
+    void shouldRefuseOnlyACopyThatNamesAnErasedPerson() {
+        Workspace workspace = createWorkspace(
+                "receipt-erased",
+                "Receipt erased",
+                "receipt-erased-org",
+                AccountType.ORG,
+                persistUser("receipt-erased-owner"));
+        long gitHub = Objects.requireNonNull(ensureGitHubProvider().getId());
+        jdbc.execute("""
+                INSERT INTO identity_provider(id,type,server_url,outline_origin) VALUES
+                    (973301,'GITHUB','https://github-973301.test',NULL),
+                    (973302,'OUTLINE','https://outline-973302.test','https://outline-973302.test');
+                INSERT INTO account(id,display_name) VALUES (973303,'Linked Person');
+                """);
+        jdbc.update("""
+                INSERT INTO identity(id,account_id,provider_id,provider_user_key,linked_via)
+                VALUES (973304,973303,?,'only-linked','SIGN_IN')
+                """, gitHub);
+        restrict(gitHub, "erased", "ERASED");
+        restrict(gitHub, "hidden", "HIDE_PUBLIC");
+        restrict(973302, "outline-erased", "ERASED");
+        UUID erased = vouched(workspace, "GITHUB", "https://github.com", "erased", null);
+        UUID hidden = vouched(workspace, "GITHUB", "https://github.com", "hidden", null);
+        UUID linked = vouched(workspace, "GITHUB", "https://github.com", "only-linked", null);
+        UUID elsewhere = vouched(workspace, "GITHUB", "https://github-973301.test", "erased", null);
+        UUID firstTeam = vouched(workspace, "OUTLINE", "https://outline-973302.test", "outline-erased", "team-1");
+        UUID secondTeam = vouched(workspace, "OUTLINE", "https://outline-973302.test", "outline-erased", "team-2");
+
+        var refused = custody
+                .custodyOfEach(workspace.getId(), List.of(erased, hidden, linked, elsewhere, firstTeam, secondTeam))
+                .entrySet()
+                .stream()
+                .filter(job -> job.getValue().refused())
+                .map(Map.Entry::getKey);
+
+        assertThat(refused)
+                .as("another restriction, a link, or the same key at another server refuses nothing;"
+                        + " an Outline erasure without a team refuses each team")
+                .containsExactlyInAnyOrder(erased, firstTeam, secondTeam);
+    }
+
+    private void restrict(long providerId, String key, String kind) {
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,'',?)",
+                UUID.randomUUID(),
+                providerId,
+                key,
+                kind);
+    }
+
+    /** A job whose complete copy names one person. */
+    private UUID vouched(Workspace workspace, String type, String origin, String subject, @Nullable String teamId) {
+        UUID job = job(workspace).getId();
+        receipt(workspace, job, "READY", vouching(type, origin, subject, teamId));
+        return job;
+    }
+
     private static String vouching(String subject) {
-        return "{\"dependencies\":\"COMPLETE\",\"repositories\":[],\"copiedJobs\":[],\"identities\":"
-                + "[{\"providerType\":\"GITHUB\",\"providerOrigin\":\"https://github.com\",\"subject\":\""
-                + subject + "\"}]}";
+        return vouching("GITHUB", "https://github.com", subject, null);
+    }
+
+    private static String vouching(String type, String origin, String subject, @Nullable String teamId) {
+        var person = new ObjectMapper()
+                .createObjectNode()
+                .put("providerType", type)
+                .put("providerOrigin", origin)
+                .put("subject", subject)
+                .put("teamId", teamId);
+        return "{\"dependencies\":\"COMPLETE\",\"repositories\":[],\"copiedJobs\":[],\"identities\":[" + person + "]}";
     }
 
     @Test

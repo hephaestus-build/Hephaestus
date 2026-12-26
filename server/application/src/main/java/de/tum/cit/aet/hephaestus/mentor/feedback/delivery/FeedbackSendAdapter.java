@@ -1,16 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.delivery.action.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRestoreCheck;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import java.util.Arrays;
@@ -26,8 +29,10 @@ public record FeedbackSendAdapter(
         ActionKind kind,
         FeedbackSendService sender,
         FeedbackSendTransactions transactions,
+        FeedbackRepository feedback,
+        ActiveConnections sources,
         @Nullable FeedbackRestoreCheck restore)
-        implements ActionAdapter, RestoreFollowUp {
+        implements ToolActionAdapter, RestoreFollowUp {
 
     /** The send actions of this kind: the key of an action names its send, and the service decodes it by name. */
     @Override
@@ -56,6 +61,11 @@ public record FeedbackSendAdapter(
     }
 
     @Override
+    public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
+        return sources.providerSuspended(Objects.requireNonNull(workspaceId));
+    }
+
+    @Override
     public ActionResult execute(ActionAttempt attempt) {
         return sender.send(attempt);
     }
@@ -63,12 +73,19 @@ public record FeedbackSendAdapter(
     @Override
     public CheckResult check(ActionCheck check) {
         var reader = restore;
-        return reader == null ? ActionAdapter.super.check(check) : reader.check(check);
+        return reader == null ? new CheckResult.Unknown() : reader.check(check);
     }
 
     @Override
     public void apply(ActionCheck check, Data data) {
         Objects.requireNonNull(restore).apply(check, data);
+    }
+
+    /** The feedback of the send, and the feedback that it edits. */
+    @Override
+    public void holdOwner(ActionRef action) {
+        feedback.lockCorrectionFamily(
+                Objects.requireNonNull(action.workspaceId()), FeedbackSendQueue.feedbackOf(action.idempotencyKey()));
     }
 
     @Override

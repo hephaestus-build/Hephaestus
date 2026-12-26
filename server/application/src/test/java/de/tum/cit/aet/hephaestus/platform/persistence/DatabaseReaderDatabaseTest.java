@@ -141,6 +141,11 @@ class DatabaseReaderDatabaseTest {
                                     "inputs/practices/small-commits.md": "eA==", "inputs/history/a.json": "eQ==",
                                     "repos/reviewed/HEAD": "eg==", "LEARNER-other": "eg=="}}')
                     """.formatted(JOB_ID, ITEM_ID));
+            statement.execute(
+                    "INSERT INTO public.review_settings (workspace_id, version) VALUES (" + ITEM_ID + ", 42)");
+            statement.execute(
+                    "INSERT INTO public.feedback_settings (workspace_id, version, delivery_status, pause_count)"
+                            + " VALUES (" + ITEM_ID + ", 0, 'PAUSED', 3)");
             // The user information of a URL can hold a credential: the host projection drops it.
             statement.execute("""
                     INSERT INTO public.llm_connection (id, slug, display_name, base_url, api_protocol, auth_mode,
@@ -255,6 +260,24 @@ class DatabaseReaderDatabaseTest {
         }
     }
 
+    /** The table has row-level security, so a grant on it would show the reader no row. */
+    @Test
+    void shouldReturnTheReviewVersionAndThePauseOfSending() throws SQLException {
+        try (Connection connection = connect(asReader())) {
+            assertThat(jdbc(connection)
+                            .queryForMap(
+                                    "SELECT delivery_status, pause_count FROM diagnosis.feedback_sending()"
+                                            + " WHERE workspace_id = ?",
+                                    ITEM_ID))
+                    .containsEntry("delivery_status", "PAUSED")
+                    .containsEntry("pause_count", 3L);
+            assertThat(jdbc(connection)
+                            .queryForMap("SELECT * FROM diagnosis.review_settings() WHERE workspace_id = ?", ITEM_ID))
+                    .hasSize(2)
+                    .containsEntry("version", 42L);
+        }
+    }
+
     /** A composition basis: its sizes by class of file pass, and no path or byte of its content. */
     @Test
     void shouldReturnOnlyTheSizesOfACompositionBasis() throws SQLException {
@@ -356,6 +379,8 @@ class DatabaseReaderDatabaseTest {
                 "SELECT * FROM diagnosis.review_composition_basis_sizes()",
                 "SELECT * FROM diagnosis.review_composition_times()",
                 "SELECT * FROM diagnosis.model_connection_hosts()",
+                "SELECT * FROM diagnosis.feedback_sending()",
+                "SELECT * FROM diagnosis.review_settings()",
             })
     void shouldRefuseAnotherLoginWhenItCallsADiagnosisFunction(String statement) throws SQLException {
         try (Connection connection = connect(PostgreSQLTestContainer.asApplication(INSTALLED))) {
@@ -379,13 +404,15 @@ class DatabaseReaderDatabaseTest {
                             ORDER BY p.proname
                             """, String.class))
                     .containsExactly(
+                            "feedback_sending",
                             "model_connection_hosts",
                             "review_composition_basis_sizes",
                             "review_composition_times",
                             "review_job_limits",
                             "review_job_llm_calls",
                             "review_job_runner_timing",
-                            "review_job_script_run_calls");
+                            "review_job_script_run_calls",
+                            "review_settings");
             assertThat(asSuperuser.queryForList("""
                             SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                             WHERE n.nspname = 'diagnosis'

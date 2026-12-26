@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -19,6 +20,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -28,6 +30,7 @@ import org.apache.commons.io.FileUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.spi.LoggingEventBuilder;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -54,6 +57,7 @@ public class EvidenceCaptures {
     private final PersonDataCopyRecorder recorder;
     private final PersonDataCopyFence fence;
     private final EvidenceReceipts receipts;
+    private final ObjectProvider<AgentSandboxes> sandboxes;
     private static final ThreadLocal<ActiveCapture> ACTIVE = new ThreadLocal<>();
     /** Who an attempt staged from an earlier attempt's retained inputs copies: that receipt's people, carried over. */
     private static final String INHERITED_IDENTITIES = "inheritedIdentities";
@@ -70,13 +74,15 @@ public class EvidenceCaptures {
             ObjectMapper mapper,
             PersonDataCopyRecorder recorder,
             PersonDataCopyFence fence,
-            EvidenceReceipts receipts) {
+            EvidenceReceipts receipts,
+            ObjectProvider<AgentSandboxes> sandboxes) {
         this.layout = layout;
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.recorder = recorder;
         this.fence = fence;
         this.receipts = receipts;
+        this.sandboxes = sandboxes;
     }
 
     public void beginCapture(ReviewJob job) {
@@ -93,24 +99,25 @@ public class EvidenceCaptures {
             provenance = recorder.begin();
             ObjectNode receipt = mapper.createObjectNode();
             receipt.put("attempt", job.getAttempt());
-            jdbc
-                    .queryForList(
-                            "SELECT id FROM agent_sandbox WHERE workspace_id=? AND subject_key=? AND state='READY'",
-                            UUID.class,
-                            workspace,
-                            ReviewRunKind.subject(job.getReviewId()))
-                    .stream()
-                    .findFirst()
+            // A server without the agent runtime starts no sandbox.
+            Optional.ofNullable(sandboxes.getIfAvailable())
+                    .flatMap(owner -> owner.ready(workspace, ReviewRunKind.subject(job.getReviewId())))
                     .ifPresent(id -> receipt.put("sandboxId", id.toString()));
             receipt.putArray("identities");
             receipt.putArray(EvidenceReceipts.WRITERS);
             receipt.putArray("repositories");
-            int changed =
-                    jdbc.update("""
+            int changed = jdbc.update(
+                    """
                     INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
                     SELECT CAST(? AS uuid),workspace_id,id,'CAPTURING',CAST(? AS jsonb) FROM review_job
-                    WHERE id=? AND workspace_id=? AND status='RUNNING'
-                    """, copyId.toString(), mapper.writeValueAsString(receipt), job.getId(), workspace);
+                    WHERE id=? AND workspace_id=? AND status='RUNNING' AND run_id=? AND attempt=?
+                    """,
+                    copyId.toString(),
+                    mapper.writeValueAsString(receipt),
+                    job.getId(),
+                    workspace,
+                    job.getRunId(),
+                    job.getAttempt());
             if (changed != 1) throw new IllegalStateException("This review attempt is no longer admitted");
             var capture = new ActiveCapture(job.getId(), workspace, copyId, receipt, provenance, lease, admission);
             ACTIVE.set(capture);

@@ -85,20 +85,18 @@ public final class ConnectionLife {
          * @param removeAtProvider whether what the connection installed at the provider is removed
          * @param keepCredential   whether the credential stays until that removal, which needs it
          * @param eraseAfter       when the data may go, recorded for a restore; null if none waits
-         * @param notices          who hears of it, in this order
+         * @param removedAtProvider whether the provider ended the connection
          */
         record Finish(
                 boolean removeAtProvider,
                 boolean keepCredential,
                 @Nullable Instant eraseAfter,
-                List<Notice> notices) implements End {}
-    }
-
-    public enum Notice {
-        DATA_WAITS,
-        REMOVAL_AT_PROVIDER_DUE,
-        REMOVED_AT_PROVIDER,
-        ENDED
+                boolean removedAtProvider)
+                implements End {
+            public boolean accessEnded() {
+                return eraseAfter != null || removedAtProvider;
+            }
+        }
     }
 
     /** A tool that a workspace connects, such as GitHub. The tools of one family share the rows that an erasure takes. */
@@ -149,19 +147,15 @@ public final class ConnectionLife {
         return switch (ending) {
             case Ending.Disconnected(Instant now) -> removeWithTheCredential(now);
             case Ending.DisconnectedBeforeRestore(Instant eraseAfter) -> removeWithTheCredential(eraseAfter);
-            case Ending.CredentialRefused(Instant eraseAfter) ->
-                new End.Finish(false, false, eraseAfter, List.of(Notice.DATA_WAITS, Notice.ENDED));
-            case Ending.RemovedAtProvider _ ->
-                new End.Finish(true, false, null, List.of(Notice.REMOVED_AT_PROVIDER, Notice.ENDED));
-            case Ending.Erased _ -> new End.Finish(true, false, null, List.of(Notice.ENDED));
-            case Ending.ReaderDisconnected _, Ending.Replaced _ ->
-                new End.Finish(false, false, null, List.of(Notice.ENDED));
+            case Ending.CredentialRefused(Instant eraseAfter) -> new End.Finish(false, false, eraseAfter, false);
+            case Ending.RemovedAtProvider _ -> new End.Finish(true, false, null, true);
+            case Ending.Erased _ -> new End.Finish(true, false, null, false);
+            case Ending.ReaderDisconnected _, Ending.Replaced _ -> new End.Finish(false, false, null, false);
         };
     }
 
     private static End removeWithTheCredential(Instant eraseAfter) {
-        return new End.Finish(
-                true, true, eraseAfter, List.of(Notice.DATA_WAITS, Notice.REMOVAL_AT_PROVIDER_DUE, Notice.ENDED));
+        return new End.Finish(true, true, eraseAfter, false);
     }
 
     /** An admin does not wait for the date of a connection that its provider removed. */

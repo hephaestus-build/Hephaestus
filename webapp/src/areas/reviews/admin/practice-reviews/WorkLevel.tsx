@@ -17,7 +17,10 @@ import {
 	ITEM_EVENT_STATE_DEFS,
 } from "@/components/practice-vocabulary/item-event-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
-import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
+import {
+	shownReviewStatusDef,
+	REVIEW_STATUS_DEFS,
+} from "@/components/practice-vocabulary/review-status-defs";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { itemKindLabel, itemName } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
@@ -94,7 +97,16 @@ export function WorkLevel({
 				<div className="flex flex-col gap-2">
 					{state.status === "ready" && latestReview !== undefined && (
 						<SheetStatusLine
-							status={<StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, latestReview.status)} />}
+							status={
+								<StatusBadge
+									def={shownReviewStatusDef(
+										REVIEW_STATUS_DEFS,
+										latestReview.status,
+										null,
+										latestReview.feedbackAfterReview,
+									)}
+								/>
+							}
 							flag={<StatusBadge def={definitionFor(REVIEW_ORIGIN_DEFS, latestReview.origin)} />}
 							figure={
 								<InlineLink
@@ -333,7 +345,15 @@ function reviewEvent(review: ReviewRef): SheetEvent {
 		),
 		detail: (
 			<>
-				Current status: <StatusBadge def={definitionFor(REVIEW_STATUS_DEFS, review.status)} />
+				Current status:{" "}
+				<StatusBadge
+					def={shownReviewStatusDef(
+						REVIEW_STATUS_DEFS,
+						review.status,
+						null,
+						review.feedbackAfterReview,
+					)}
+				/>
 			</>
 		),
 	};

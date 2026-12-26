@@ -90,7 +90,7 @@ export function TeamProjectJoinPage({ state }: TeamProjectJoinPageProps) {
 				aria-busy={state.status === "loading"}
 				className="space-y-4"
 			>
-				<h1 id={`${id}-heading`} ref={heading} tabIndex={-1} className="text-2xl font-semibold">
+				<h1 id={`${id}-heading`} ref={heading} tabIndex={-1} className="type-display text-3xl">
 					{state.status === "joined" ? "You joined the team" : "Join a team project"}
 				</h1>
 				<Body state={state} />

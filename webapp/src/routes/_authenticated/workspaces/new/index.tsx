@@ -46,7 +46,7 @@ function ProviderSelectionPage() {
 				Back to app
 			</Link>
 			<div className="mb-8 space-y-1.5">
-				<h1 className="text-2xl font-semibold tracking-tight">Create workspace</h1>
+				<h1 className="type-display text-3xl">Create workspace</h1>
 				<p className="text-muted-foreground">Choose your Git provider to get started.</p>
 			</div>
 			<WorkspaceProviderChoice

@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,7 +17,10 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -26,6 +29,24 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
 
     @Autowired
     private PracticePageSupportReader support;
+
+    @ParameterizedTest
+    @CsvSource({"NO_AI, true, true", "CLOUD, false, false", ", true, false"})
+    void shouldReadWhatTheDeveloperChoseForTheirFeedback(
+            @Nullable String aiChoice, boolean deliveryEnabled, boolean refusesAi) {
+        jdbc.update(
+                "UPDATE account SET ai_choice = ?, ai_choice_at = CASE WHEN ? THEN now() END,"
+                        + " feedback_delivery_enabled = ? WHERE id = ?",
+                aiChoice,
+                aiChoice != null,
+                deliveryEnabled,
+                developerId);
+
+        assertThat(basis.policy(workspace.getId(), developerId)).hasValueSatisfying(policy -> {
+            assertThat(policy.getRefusesAi()).isEqualTo(refusesAi);
+            assertThat(policy.getDeliveryEnabled()).isEqualTo(deliveryEnabled);
+        });
+    }
 
     @Test
     void shouldReadOnlyThisWorkspacesBasisInItsStoredOrder() {
@@ -56,9 +77,9 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var backfill = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
                         + " SELECT"
-                        + " ?,workspace_id,item_id,kind,item_version,'BACKFILL',status,ordered_at,created_at,version_kind,audience"
+                        + " ?,workspace_id,item_id,item_kind,kind,item_version,'BACKFILL',status,ordered_at,created_at,version_kind,audience"
                         + " FROM review WHERE workspace_id=? AND id=?",
                 backfill,
                 workspace.getId(),
@@ -162,12 +183,14 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var nextReview = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
                         + " SELECT"
-                        + " ?,workspace_id,?,'ITEM',item_version,origin,status,ordered_at,created_at,version_kind,audience"
+                        + " ?,workspace_id,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM',item_version,origin,status,ordered_at,created_at,version_kind,audience"
                         + " FROM review WHERE workspace_id=? AND id=?",
                 nextReview,
                 nextItem,
+                nextItem,
+                workspace.getId(),
                 workspace.getId(),
                 template.getReviewId());
         jdbc.update(
@@ -181,11 +204,15 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 template.getPracticeId());
         jdbc.update(
                 "INSERT INTO"
-                        + " review_item(review_id,practice_id,item_id,workspace_id,item_version,state)"
-                        + " VALUES (?,?,?,?,'v1','LISTED')",
+                        + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                 nextReview,
                 template.getPracticeId(),
                 nextItem,
+                nextItem,
+                workspace.getId(),
+                nextItem,
+                workspace.getId(),
                 workspace.getId());
         results.saveAndFlush(resultBuilder(template)
                 .id(UUID.randomUUID())

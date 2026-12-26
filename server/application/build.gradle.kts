@@ -345,25 +345,28 @@ fun inReviewShard(className: String) = reviewShardTests.any { pattern ->
 /** Each class's numbered shard, from a longest-first greedy fit; a class without seconds hashes. */
 class IntegrationShards(val count: Int, private val assignment: Map<String, Int>) :
     java.io.Serializable {
-    fun of(className: String) =
-        assignment[className] ?: (Math.floorMod(className.hashCode(), count) + 1)
+    fun of(className: String, stride: Int = 1) =
+        assignment[className]
+            ?: (Math.floorMod(Math.floorDiv(className.hashCode(), stride), count) + 1)
 }
 
 /**
  * The classes of one test context share it in a JVM, so a unit of the fit is one context's classes:
- * their seconds plus one boot. A context larger than half a shard's fair share is split by class
- * into pieces below that size, and a shard that holds pieces of it pays its boot once. A class
- * without a context, or one that closes its context, is a unit of its own.
+ * their seconds plus one boot. Split large groups by class. A shard that holds pieces of a group
+ * pays its boot once. A class without a context, or one that closes its context, is a unit of its
+ * own.
  */
-fun integrationShards(durations: String): IntegrationShards {
-    val document = groovy.json.JsonSlurper().parseText(durations) as Map<*, *>
-    val count = (document["shards"] as Number).toInt()
+fun integrationShards(
+    document: Map<*, *>,
+    count: Int,
+    selected: (String) -> Boolean,
+): IntegrationShards {
     require(count > 0) { "The integration test durations need at least one shard" }
     fun <T> entries(field: String, value: (Any?) -> T): Map<String, T> =
         (document[field] as Map<*, *>? ?: emptyMap<String, Any>()).entries.associate {
             it.key as String to value(it.value)
         }
-    val seconds = entries("seconds") { (it as Number).toDouble() }.filterKeys { !inReviewShard(it) }
+    val seconds = entries("seconds") { (it as Number).toDouble() }.filterKeys(selected)
     val contexts = entries("contexts") { it as String }
     val boots = entries("boots") { (it as Number).toDouble() }
     val dirties = (document["dirties"] as List<*>? ?: emptyList<String>()).map { it as String }
@@ -382,10 +385,11 @@ fun integrationShards(durations: String): IntegrationShards {
     val fairShare =
         (seconds.values.sum() + groups.sumOf { (_, classes) -> boot(classes.first()) }) / count
     val pieces = groups.flatMap { (context, classes) ->
+        val work = classes.sumOf { seconds.getValue(it) }
+        // With two JVMs, keep a context that fits on one of them to avoid a second boot.
         val parts =
-            Math.ceil(classes.sumOf { seconds.getValue(it) } / (fairShare / 2))
-                .toInt()
-                .coerceIn(1, classes.size)
+            if (count == 2 && work + boot(classes.first()) <= fairShare) 1
+            else Math.ceil(work / (fairShare / 2)).toInt().coerceIn(1, classes.size)
         val partSeconds = DoubleArray(parts)
         val partClasses = List(parts) { mutableListOf<String>() }
         for (name in classes.sortedByDescending { seconds.getValue(it) }) {
@@ -412,29 +416,46 @@ fun integrationShards(durations: String): IntegrationShards {
     return IntegrationShards(count, assignment)
 }
 
-/** Selects the class files, nested classes with their top-level class, of one numbered shard. */
-class IntegrationShardSpec(private val shard: Int, private val shards: IntegrationShards) :
-    Spec<FileTreeElement>, java.io.Serializable {
-    override fun isSatisfiedBy(element: FileTreeElement) =
-        element.isDirectory ||
-            shards.of(
-                element.relativePath.pathString
-                    .removeSuffix(".class")
-                    .substringBefore('$')
-                    .replace('/', '.')
-            ) == shard
+/** The part filter must narrow a shard. Gradle combines two include specs with OR. */
+class OutsideShard(
+    private val shard: Int,
+    private val shards: IntegrationShards,
+    private val stride: Int = 1,
+) : Spec<FileTreeElement>, java.io.Serializable {
+    override fun isSatisfiedBy(element: FileTreeElement): Boolean {
+        if (element.isDirectory) return false
+        val name =
+            element.relativePath.pathString
+                .removeSuffix(".class")
+                .substringBefore('$')
+                .replace('/', '.')
+        return shards.of(name, stride) != shard
+    }
 }
 
+val integrationDurations =
+    groovy.json
+        .JsonSlurper()
+        .parseText(
+            providers
+                .fileContents(layout.projectDirectory.file("integration-test-durations.json"))
+                .asText
+                .get()
+        ) as Map<*, *>
 val integrationPartition =
-    integrationShards(
-        providers
-            .fileContents(layout.projectDirectory.file("integration-test-durations.json"))
-            .asText
-            .get()
-    )
+    integrationShards(integrationDurations, (integrationDurations["shards"] as Number).toInt()) {
+        !inReviewShard(it)
+    }
+val integrationParts = mapOf("integrationTestPart1" to 1, "integrationTestPart2" to 2)
 val integrationInventories =
-    mapOf("integrationReviewInventory" to "review") +
-        (1..integrationPartition.count).associate { "integrationShard${it}Inventory" to "$it" }
+    (mapOf("Review" to "review") +
+            (1..integrationPartition.count).associate { "Shard$it" to "$it" })
+        .flatMap { (label, shard) ->
+            integrationParts.values.map { part ->
+                "integration${label}Part${part}Inventory" to (shard to part)
+            }
+        }
+        .toMap()
 
 // The limit of one test task. The integration tier sets its own.
 val testTaskTimeout: Duration = Duration.ofMinutes(20)
@@ -523,7 +544,7 @@ tasks.test {
     finalizedBy("jacocoTestReport")
 }
 
-fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards) {
+fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards, part: Int? = null) {
     when (shard) {
         "" -> Unit
         "review" -> filter { reviewShardTests.forEach(::includeTestsMatching) }
@@ -541,12 +562,27 @@ fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards) {
                         "Unknown integration shard: $shard (review, affected or 1 to ${shards.count})"
                     )
             filter { reviewShardTests.forEach(::excludeTestsMatching) }
-            include(IntegrationShardSpec(index, shards))
+            exclude(OutsideShard(index, shards))
         }
+    }
+    if (part != null) {
+        require(shard != "" && shard != "affected") { "A part needs review or a numbered shard" }
+        val parts =
+            integrationShards(integrationDurations, integrationParts.size) { name ->
+                if (shard == "review") inReviewShard(name)
+                else !inReviewShard(name) && shards.of(name) == shard.toInt()
+            }
+        // A numbered shard already used the remainder of the hash of each unrecorded class.
+        val stride = if (shard == "review") 1 else shards.count
+        exclude(OutsideShard(part, parts, stride))
     }
 }
 
-for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
+val splitTasks =
+    if (integrationShard.get() in setOf("", "affected")) emptyMap()
+    else integrationParts.mapValues { "integration" }
+
+for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
     tasks.register<Test>(taskName) {
         description = "Runs the $tag test tier."
         group = "verification"
@@ -683,7 +719,17 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
             require(!criteriaCases.isPresent || integrationShard.get().isEmpty()) {
                 "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
             }
-            selectIntegrationShard(integrationShard.get(), integrationPartition)
+            val part = integrationParts[taskName]
+            selectIntegrationShard(integrationShard.get(), integrationPartition, part)
+            if (part != null) {
+                reports.junitXml.outputLocation.set(
+                    layout.buildDirectory.dir("test-results/integrationTest/part$part")
+                )
+                maxHeapSize = "4g"
+                val scratch = temporaryDir
+                systemProperty("java.io.tmpdir", scratch.absolutePath)
+                environment("TMPDIR", scratch.absolutePath)
+            }
             // The slowest shard on a slow runner needs more than another test task.
             // Its CI job stops after 30 minutes.
             // An unsharded run holds every shard, so it gets a limit for each.
@@ -1042,13 +1088,14 @@ for ((taskName, command) in
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.
+                // review_history keeps from when a review is context. It has no entity.
                 // workspace_source_provider is the view that Connections offers to the SQL of
                 // other modules.
                 // workspace_standing is the view that Workspaces offers to the SQL of other
                 // modules.
                 // person_view, account_view, identity_provider_view and standing_link_view are the
                 // views that Accounts offers to the SQL of other modules.
-                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,view:person_view,view:account_view,view:identity_provider_view,view:standing_link_view,table:shedlock,table:restore_barrier,table:review_history,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:card_command,table:workspace_practice_repository,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }
@@ -1079,7 +1126,8 @@ if (packagedServer.get()) {
 // Mockito's inline maker rewrites the mocked class and each class above it, java.lang.Object
 // included, and each rewrite stops all threads. So the mocks of this tier are subclasses
 // (src/integrationTest). Without an agent, a test that selects the inline maker fails.
-tasks.named<Test>("integrationTest") {
+tasks.withType<Test>().configureEach {
+    if (name != "integrationTest" && name !in integrationParts) return@configureEach
     classpath += files("src/integrationTest/resources")
     jvmArgs("-XX:-EnableDynamicAgentLoading")
 }
@@ -1091,6 +1139,8 @@ for ((taskName, tag) in testInventories) {
         group = "verification"
         description = "Discovers ${tag.ifEmpty { "all non-live" }} tests without executing them."
         selectTestTier(tag)
-        integrationInventories[taskName]?.let { selectIntegrationShard(it, integrationPartition) }
+        integrationInventories[taskName]?.let { (shard, part) ->
+            selectIntegrationShard(shard, integrationPartition, part)
+        }
     }
 }

@@ -34,11 +34,16 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "agent_run",
-        uniqueConstraints =
-                @UniqueConstraint(
-                        name = "uk_agent_run_workspace",
-                        columnNames = {"id", "workspace_id"}),
+        uniqueConstraints = {
+            @UniqueConstraint(
+                    name = "uk_agent_run_workspace",
+                    columnNames = {"id", "workspace_id"}),
+            @UniqueConstraint(
+                    name = "uk_agent_run_account",
+                    columnNames = {"id", "account_id"})
+        },
         indexes = {
+            @Index(name = "idx_agent_run_account", columnList = "account_id"),
             @Index(name = "idx_agent_run_queued", columnList = "available_at"),
             @Index(name = "idx_agent_run_leased_until", columnList = "leased_until"),
             @Index(name = "idx_agent_run_subject", columnList = "workspace_id, concurrency_key, created_at")
@@ -56,6 +61,9 @@ public class AgentRun {
 
     @Column(name = "workspace_id", updatable = false)
     private @Nullable Long workspaceId;
+
+    @Column(name = "account_id", updatable = false)
+    private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'SANDBOX'")
@@ -85,6 +93,17 @@ public class AgentRun {
     @ColumnDefault("0")
     @Column(name = "lease_epoch", nullable = false)
     private int leaseEpoch;
+
+    /** Retries of the handoff to the domain do not spend a claim attempt. */
+    @ColumnDefault("0")
+    @Column(name = "reap_failures", nullable = false)
+    private int reapFailures;
+
+    @Column(name = "reap_failed_at")
+    private @Nullable Instant reapFailedAt;
+
+    @Column(name = "reap_retry_at")
+    private @Nullable Instant reapRetryAt;
 
     @Column(name = "leased_until")
     private @Nullable Instant leasedUntil;
@@ -186,6 +205,7 @@ public class AgentRun {
     AgentRun(
             UUID id,
             long workspaceId,
+            @Nullable Long accountId,
             AgentRunKind kind,
             AgentRunBand band,
             String concurrencyKey,
@@ -196,6 +216,8 @@ public class AgentRun {
             throw new IllegalArgumentException("The server cannot run " + kind);
         if (workspaceId < 0 || (workspaceId == AgentRunRef.INSTANCE_SCOPE && kind != AgentRunKind.ANSWER))
             throw new IllegalArgumentException("Only a personal answer runs without a workspace");
+        if ((workspaceId == AgentRunRef.INSTANCE_SCOPE) != (accountId != null))
+            throw new IllegalArgumentException("A server run names either a workspace or an account");
         if ((workspaceId == AgentRunRef.INSTANCE_SCOPE) != (authorizationStamp.account() != null))
             throw new IllegalArgumentException("A run without a workspace carries the account generation");
         if (concurrencyKey.isBlank() || concurrencyKey.length() > 96)
@@ -203,6 +225,7 @@ public class AgentRun {
         if (!deadline.isAfter(now)) throw new IllegalArgumentException("A server run's deadline is still ahead");
         this.id = id;
         this.workspaceId = workspaceId == AgentRunRef.INSTANCE_SCOPE ? null : workspaceId;
+        this.accountId = accountId;
         this.holder = AgentRunHolder.SERVER;
         this.kind = kind;
         this.band = band;

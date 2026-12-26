@@ -84,6 +84,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 2,
         "activeJobCount": 0,
         "model": "review-model",
@@ -209,6 +210,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 2,
         "activeJobCount": 0,
         "model": "review-model",
@@ -347,6 +349,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 2,
         "activeJobCount": 0,
         "model": "review-model",
@@ -476,6 +479,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 2,
         "activeJobCount": 0,
         "model": "review-model",
@@ -595,6 +599,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -692,6 +697,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -802,6 +808,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -903,6 +910,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1008,6 +1016,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1089,6 +1098,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1162,6 +1172,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1225,6 +1236,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1301,6 +1313,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1353,6 +1366,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1448,6 +1462,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1549,6 +1564,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": "review-model",
@@ -1663,6 +1679,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": null,
@@ -1760,6 +1777,7 @@
           "replaced": 0,
           "failed": 0
         },
+        "feedbackAfterReview": null,
         "jobCount": 1,
         "activeJobCount": 0,
         "model": null,

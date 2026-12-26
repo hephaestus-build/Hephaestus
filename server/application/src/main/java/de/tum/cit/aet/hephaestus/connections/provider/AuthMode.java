@@ -50,8 +50,6 @@ public enum AuthMode {
      * </ul>
      * <p>
      * <b>Not recommended for production.</b> Use {@link #INSTALLATION_APP} instead.
-     *
-     * @see de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties
      */
     ACCESS_TOKEN,
 }

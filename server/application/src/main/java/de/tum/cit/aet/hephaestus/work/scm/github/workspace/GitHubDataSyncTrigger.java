@@ -1,11 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -17,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
 import java.time.Duration;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -52,7 +54,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
 
     private final ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider;
     private final ObjectProvider<SyncTargetProvider> syncTargetProvider;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final ObjectProvider<SyncJobService> syncJobServiceProvider;
     private final ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider;
     private final AsyncTaskExecutor monitoringExecutor;
@@ -62,7 +64,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     public GitHubDataSyncTrigger(
             ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider,
             ObjectProvider<SyncTargetProvider> syncTargetProvider,
-            SourceConnections sources,
+            ActiveConnections sources,
             ObjectProvider<SyncJobService> syncJobServiceProvider,
             ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
@@ -79,7 +81,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     GitHubDataSyncTrigger(
             ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider,
             ObjectProvider<SyncTargetProvider> syncTargetProvider,
-            SourceConnections sources,
+            ActiveConnections sources,
             ObjectProvider<SyncJobService> syncJobServiceProvider,
             ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider,
             AsyncTaskExecutor monitoringExecutor,
@@ -107,28 +109,23 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     @Override
     public void syncAllRepositories(long workspaceId) {
         // A live row still needs a tracked job even if its settings cannot identify an installation.
-        Optional<Long> connectionId = sources.findActive(workspaceId, kind()).map(SourceConnection::connectionId);
-        if (connectionId.isEmpty()) {
+        var source = sources.findActive(workspaceId, kind());
+        if (source.isEmpty()) {
             dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId);
             return;
         }
         runLifecycleJob(
                 workspaceId,
-                connectionId.get(),
+                source.get(),
                 SyncJobType.INITIAL,
                 handle -> dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle));
     }
 
-    /**
-     * Runs the first sync of a connection, or of one that GitHub released from a suspension, as one {@code INITIAL} job.
-     * The repositories of an App installation come from GitHub, because no event names all of them.
-     */
-    public void syncNewConnection(long workspaceId) {
-        sources.findActive(workspaceId, kind())
-                .filter(source -> source.installationId() != null)
-                .ifPresentOrElse(
-                        source -> syncInstallation(workspaceId, source, SyncJobType.INITIAL, true),
-                        () -> syncAllRepositories(workspaceId));
+    /** A first read must discover the installation's monitors before it syncs them. */
+    public void syncNewConnection(long workspaceId, SyncExecutionHandle handle) {
+        var installation = sources.findActive(workspaceId, kind()).flatMap(InstallationFacts::installationOf);
+        if (installation.isPresent()) syncInstallation(workspaceId, installation.get(), true, handle);
+        else dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle);
     }
 
     /**
@@ -139,9 +136,17 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     @Override
     public void syncOnStartup(long workspaceId, boolean fullSync) {
         sources.findActive(workspaceId, kind())
-                .filter(source -> source.installationId() != null)
+                .filter(source -> InstallationFacts.installationOf(source).isPresent())
                 .ifPresentOrElse(
-                        source -> syncInstallation(workspaceId, source, SyncJobType.RECONCILIATION, fullSync),
+                        source -> runLifecycleJob(
+                                workspaceId,
+                                source,
+                                SyncJobType.RECONCILIATION,
+                                handle -> syncInstallation(
+                                        workspaceId,
+                                        InstallationFacts.installationOf(source).orElseThrow(),
+                                        fullSync,
+                                        handle)),
                         () -> WorkspaceDataSyncTrigger.super.syncOnStartup(workspaceId, fullSync));
     }
 
@@ -150,22 +155,23 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
      * the installation no longer covers. The monitor transaction commits before the sync starts, so the sync and the
      * scope consumer see the reconciled monitors.
      */
-    private void syncInstallation(long workspaceId, SourceConnection source, SyncJobType type, boolean fullSync) {
-        long installationId = Objects.requireNonNull(source.installationId());
-        runLifecycleJob(workspaceId, source.connectionId(), type, handle -> {
-            if (!repositoryMonitorServiceProvider
-                    .getObject()
-                    .ensureAllInstallationRepositoriesCovered(installationId, null, true)) {
-                handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
-                return;
-            }
-            if (fullSync) {
-                dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle);
-            }
-        });
+    private void syncInstallation(long workspaceId, long installationId, boolean fullSync, SyncExecutionHandle handle) {
+        if (!repositoryMonitorServiceProvider
+                .getObject()
+                .ensureAllInstallationRepositoriesCovered(installationId, null, true)) {
+            handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
+            return;
+        }
+        if (fullSync) dataSyncServiceProvider.getObject().syncAllRepositories(workspaceId, handle);
     }
 
-    private void runLifecycleJob(long workspaceId, long connectionId, SyncJobType type, Consumer<SyncJobHandle> body) {
+    /** GitHub answers no request of a suspended installation. The end of the suspension starts a sync of its own. */
+    private void runLifecycleJob(
+            long workspaceId, ActiveConnection source, SyncJobType type, Consumer<SyncJobHandle> body) {
+        if (source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) {
+            log.info("Skipped lifecycle sync: reason=providerSuspended, workspaceId={}", workspaceId);
+            return;
+        }
         SyncJobService syncJobService = syncJobServiceProvider.getIfAvailable();
         if (syncJobService == null) {
             log.warn("Skipped lifecycle sync: reason=syncJobServiceUnavailable, workspaceId={}", workspaceId);
@@ -174,7 +180,12 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
         try {
             syncJobService.run(
                     new SyncJobRequest(
-                            workspaceId, connectionId, IntegrationKind.GITHUB, type, SyncJobTrigger.LIFECYCLE, null),
+                            workspaceId,
+                            source.connectionId(),
+                            IntegrationKind.GITHUB,
+                            type,
+                            SyncJobTrigger.LIFECYCLE,
+                            null),
                     body);
         } catch (SyncJobConflictException e) {
             log.info(
@@ -226,6 +237,14 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
         if (connection.isEmpty()) {
             log.debug(
                     "Skipped single-target sync: reason=noActiveConnection, workspaceId={}, syncTargetId={}",
+                    target.scopeId(),
+                    target.id());
+            return true;
+        }
+        if (connection.get().has(ConnectionProblemType.PROVIDER_SUSPENDED)) {
+            // The sync at the end of the suspension reads every monitored repository.
+            log.debug(
+                    "Skipped single-target sync: reason=providerSuspended, workspaceId={}, syncTargetId={}",
                     target.scopeId(),
                     target.id());
             return true;

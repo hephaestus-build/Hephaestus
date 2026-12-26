@@ -173,6 +173,23 @@ export const ProviderSuspended = meta.story({
 	},
 });
 
+/** GitHub gives the app no token, although nobody suspended it. */
+export const ProviderRefused = meta.story({
+	args: {
+		displayName: "GitHub",
+		kind: "GITHUB",
+		problem: { type: "PROVIDER_REFUSED", action: "ASK_OPERATOR", since: daysBefore(1) },
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("GitHub refuses the Hephaestus app")).toBeVisible();
+		await expect(
+			canvas.getByText(/check that the organization or account allows the app/iu),
+		).toBeVisible();
+		await expect(canvas.getByText(/ask your instance operator/iu)).toBeVisible();
+	},
+});
+
 export const CredentialRefused = meta.story({
 	args: {
 		...GITLAB,

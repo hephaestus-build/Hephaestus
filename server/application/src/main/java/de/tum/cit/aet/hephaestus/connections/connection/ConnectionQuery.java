@@ -3,14 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
@@ -44,21 +41,6 @@ public class ConnectionQuery
     }
 
     @Override
-    public List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind) {
-        return connections.findSettingsRows(workspaceId, List.of(kind)).stream()
-                .filter(row -> actsForAnInstallation(row.config()))
-                .map(ConnectionRepository.SettingsRow::providerAccountId)
-                .filter(Objects::nonNull)
-                .toList();
-    }
-
-    private static boolean actsForAnInstallation(ConnectionConfig config) {
-        return config.sourceAccess()
-                .filter(access -> access.mode() == AuthMode.INSTALLATION_APP)
-                .isPresent();
-    }
-
-    @Override
     @WorkspaceAgnostic("Enumerates subscribed workspaces; each subscriber check binds its workspace")
     public List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, ConnectionState state) {
         return connections.findWorkspaceIdsByKindAndState(kind, state);
@@ -67,6 +49,12 @@ public class ConnectionQuery
     @Override
     public List<ConnectionView> findAwaitingErasure(long workspaceId, IntegrationKind kind) {
         return connections.findViewsAwaitingErasure(workspaceId, kind);
+    }
+
+    @Override
+    public boolean isCurrent(ConnectionLifecycleEvent.Deactivated event) {
+        return connections.existsByIdAndWorkspaceIdAndStateAndLifecycleGeneration(
+                event.connectionId(), event.workspaceId(), ConnectionState.DISCONNECTED, event.generation());
     }
 
     @Override
@@ -94,6 +82,13 @@ public class ConnectionQuery
                 .findSummaryRow(workspaceId, connectionId)
                 .filter(row -> row.problem() != null)
                 .isPresent();
+    }
+
+    @Override
+    public boolean providerSuspended(long workspaceId, long connectionId) {
+        return connections.findActiveOrNamed(workspaceId, connectionId).stream()
+                .anyMatch(row -> row.id() == connectionId
+                        && row.reported().containsKey(ConnectionProblemType.PROVIDER_SUSPENDED));
     }
 
     @Override
@@ -146,11 +141,5 @@ public class ConnectionQuery
     @Override
     public Optional<ConnectionView> findReferenced(WorkspaceConnectionRef ref) {
         return connections.findView(ref.workspaceId(), ref.kind(), ref.connectionId());
-    }
-
-    @Override
-    public Optional<ConnectionView> findByProviderAccountId(
-            long workspaceId, IntegrationKind kind, String providerAccountId) {
-        return connections.findViewByProviderAccountId(workspaceId, kind, providerAccountId);
     }
 }

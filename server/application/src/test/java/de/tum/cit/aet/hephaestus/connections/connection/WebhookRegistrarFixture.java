@@ -11,12 +11,12 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
@@ -90,7 +90,7 @@ public final class WebhookRegistrarFixture {
 
     private final WorkspaceConnectionRef ref;
     private final HeldResources resources;
-    private final ProviderChangesQuery providerChanges;
+    private final InstanceWebhooks providerChanges;
     private final ConnectionService connections = mock();
     private final ConnectionResources named = mock();
     private final WorkspaceProviderAccounts accounts = mock();
@@ -106,7 +106,7 @@ public final class WebhookRegistrarFixture {
             WorkspaceConnectionRef ref,
             ConnectionConfig config,
             HeldResources resources,
-            ProviderChangesQuery providerChanges) {
+            InstanceWebhooks providerChanges) {
         this.ref = ref;
         this.config = config;
         this.resources = resources;
@@ -130,9 +130,13 @@ public final class WebhookRegistrarFixture {
         return registrar().check(ref.workspaceId(), setup, false, Duration.ZERO);
     }
 
+    public Outcome checkAfterNewCredential(WebhookSetup setup) {
+        return registrar().checkAfterNewCredential(ref.workspaceId(), setup, false, Duration.ZERO, false);
+    }
+
     /** The check after a new credential, before the sync that this credential starts. */
     public Outcome checkBeforeASync(WebhookSetup setup) {
-        return registrar().check(ref.workspaceId(), setup, false, Duration.ZERO, true);
+        return registrar().checkAfterNewCredential(ref.workspaceId(), setup, false, Duration.ZERO, true);
     }
 
     /** The check every 6 hours. */
@@ -314,10 +318,7 @@ public final class WebhookRegistrarFixture {
                 })
                 .when(recorder)
                 .reportUnconfirmedWebhooks(any(), eq(ref.workspaceId()), any(), anyBoolean());
-        lenient()
-                .doAnswer(call -> restored++)
-                .when(recorder)
-                .reportRestoredWebhooks(ref.connectionId(), ref.workspaceId());
+        lenient().doAnswer(call -> restored++).when(recorder).reportRestoredAccess(any(), eq(ref.workspaceId()));
         lenient()
                 .doAnswer(call -> {
                     if (!held.equals(call.getArgument(2))) return null;

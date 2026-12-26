@@ -76,7 +76,10 @@ class FeedbackThreadSteps {
         return copyPlan(row, owner, copy);
     }
 
-    /** Reads a check's work and note without changing the ask. */
+    /**
+     * Reads a check's work and note without changing the ask. Null when the ask has nothing left to write: it stopped,
+     * another replaced it, or its note is gone.
+     */
     @Transactional(readOnly = true)
     public @Nullable Plan checkPlan(long workspaceId, FeedbackThreadResolver.Payload ask) {
         var row = resolutions
@@ -94,6 +97,12 @@ class FeedbackThreadSteps {
     @Transactional(propagation = Propagation.MANDATORY)
     public void confirmed(long workspaceId, FeedbackThreadResolver.Payload ask) {
         resolutions.lockById(ask.resolutionId(), workspaceId).ifPresent(row -> confirm(row, ask));
+    }
+
+    /** Locks the thread's row, before the outbox locks its action to end it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(long workspaceId, UUID resolutionId) {
+        resolutions.lockById(resolutionId, workspaceId);
     }
 
     private @Nullable FeedbackCopy boundCopy(FeedbackThreadResolution row) {
@@ -204,6 +213,14 @@ class FeedbackThreadSteps {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void stop(long workspaceId, FeedbackThreadResolver.Payload ask, FeedbackThreadStopReason reason) {
         resolutions.lockById(ask.resolutionId(), workspaceId).ifPresent(row -> stopped(row, ask, reason));
+    }
+
+    /** Records the failure in the transaction that ended the action, which already holds the row. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void failed(long workspaceId, FeedbackThreadResolver.Payload ask) {
+        resolutions
+                .lockById(ask.resolutionId(), workspaceId)
+                .ifPresent(row -> stopped(row, ask, FeedbackThreadStopReason.FAILED));
     }
 
     private void confirm(FeedbackThreadResolution row, FeedbackThreadResolver.Payload ask) {

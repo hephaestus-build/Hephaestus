@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaField;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import jakarta.persistence.Entity;
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -66,7 +66,6 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
             "reads practices through results, and a draft has none: a trial records no result";
 
     private static final Map<String, String> EXEMPT = Map.ofEntries(
-            Map.entry("FeedbackRepository.java", THROUGH_RESULTS),
             Map.entry("ResearchPracticeRepository.java", THROUGH_RESULTS),
             Map.entry(
                     "ReviewPracticeFilterRepository.java",

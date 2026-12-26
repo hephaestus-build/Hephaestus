@@ -225,7 +225,10 @@ public class ReviewAttemptMeasurements {
             SandboxRun run, ReviewJob job, PreparationFailure.Stage stage, RuntimeException failure) {
         Optional<Boolean> published;
         try {
-            published = preparation.published(job.getId(), run.fence());
+            published = preparation
+                    .published(job.getId(), run.fence())
+                    .filter(found ->
+                            runs.isCurrent(run.fence().run(), run.fence().epoch()));
         } catch (RuntimeException unreadable) {
             if (!unreadable.equals(failure)) unreadable.addSuppressed(failure);
             return preparationUnavailable(unreadable);
@@ -272,8 +275,7 @@ public class ReviewAttemptMeasurements {
     /** The job that the run measures, while the run's claim still holds it. */
     static Optional<ReviewJob> job(ReviewJobRepository jobs, SandboxRun run) {
         return jobs.findByRunIdAndWorkspaceId(run.fence().runId(), run.fence().workspaceId())
-                .filter(job ->
-                        job.getAttempt() == ReviewRunKind.attempt(run.fence().epoch()));
+                .filter(job -> job.isHeldBy(run.fence()));
     }
 
     static AdmissionIdentity identity(SandboxRun run, ReviewJob job) {

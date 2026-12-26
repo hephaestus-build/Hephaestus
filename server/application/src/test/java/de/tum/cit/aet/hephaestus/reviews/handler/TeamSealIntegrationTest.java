@@ -2,17 +2,26 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection.Choice;
 import de.tum.cit.aet.hephaestus.reviews.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
@@ -42,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The seal of a team's review (RV1-DESIGN.md T2 to T19, with the 11-30 amendment: the workspace's team AI rule decides,
@@ -73,6 +83,12 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobRepository jobs;
+
+    @Autowired
+    private ResultAdmissionService admission;
+
+    @Autowired
+    private JsonMapper json;
 
     @Autowired
     private ReviewRepository reviewRows;
@@ -222,7 +238,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         assertWithheld(review(ReviewOrigin.REQUEST, another), FeedbackProducerReason.NO_CURRENT_TEAM); // T7
         var empty = team();
         assertWithheld(review(ReviewOrigin.REQUEST, empty), FeedbackProducerReason.NO_CURRENT_TEAM); // T7
-        // A team of another workspace never reaches a seal: admit_review_audience_team refuses the review.
+        // A team of another workspace never reaches a seal: ReviewRecorder refuses the review.
     }
 
     @Test
@@ -468,6 +484,73 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         assertThat(events(sealing))
                 .as("T12: the review's deletion deletes its event")
                 .isZero();
+    }
+
+    /**
+     * Two checks that meet at the last correction of a practice: the second waits at the locks that a check and a seal
+     * share, reads the grant of the first, and gets none.
+     */
+    @Test
+    void shouldGrantTheLastCorrectionOnceWhenTwoChecksMeet() throws Exception {
+        var pending = admissions.pending(
+                course,
+                version.toString(),
+                ReviewOrigin.REQUEST,
+                ReviewVersionKind.SUBMITTED_VERSION,
+                ReviewAudience.TEAM,
+                team);
+        admissions.running(pending, 0);
+        var staging = mock(PracticeResultStaging.class);
+        when(staging.check(any(), any()))
+                .thenReturn(List.of(new ReviewOutputService.Refused(
+                        CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "they cross [12:8] lines 8-9")));
+        var corrections = new ResultCorrections(
+                admission,
+                staging,
+                jobs,
+                mock(AttemptCopyReceipts.class),
+                snapshots,
+                json,
+                Objects.requireNonNull(transactions.getTransactionManager()));
+        assertThat(correctable(corrections, pending, "first")).isTrue();
+        assertThat(correctable(corrections, pending, "second")).isTrue();
+
+        var last = new AtomicReference<Boolean>();
+        var holding =
+                HeldTransaction.holdIn(transactions, jdbc, () -> last.set(correctable(corrections, pending, "third")));
+        var meeting = CompletableFuture.supplyAsync(() -> correctable(corrections, pending, "fourth"));
+        holding.commitAfter(meeting, () -> assertThat(meeting).isNotDone());
+
+        assertThat(last.get()).isTrue();
+        assertThat(meeting.get(20, TimeUnit.SECONDS)).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT jsonb_array_length(capture -> 'corrections') FROM review_job WHERE id = ?",
+                        Integer.class,
+                        pending.jobId()))
+                .isEqualTo(3);
+    }
+
+    private boolean correctable(ResultCorrections corrections, ReviewAdmissionData.Pending pending, String summary) {
+        UUID review = pending.review().getId();
+        UUID run = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT run_id FROM review_job WHERE id = ?", UUID.class, pending.jobId()));
+        return corrections
+                .check(
+                        new ResultAdmissionService.AdmissionIdentity(pending.jobId(), workspaceId, 0, run),
+                        new AdmissionRequestDTO(
+                                SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                                review,
+                                pending.jobId(),
+                                0,
+                                List.of(new SubmittedResultDTO(
+                                        course.practice().getSlug(),
+                                        String.valueOf(board),
+                                        version.toString(),
+                                        json.createObjectNode().put("summary", summary),
+                                        List.of())),
+                                List.of(),
+                                null))
+                .correctable();
     }
 
     /** T17: a team removal and a seal of its review, in both orders, never deadlock. */

@@ -14,14 +14,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -73,6 +74,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ExportRunner exportRunner;
+
     private static final String COPIED_WORDS = "Outline collaborator canary";
     private static final String ARCHIVE = "outline_docs.json";
 
@@ -104,7 +108,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private OutlineSources outlineSources;
+    private DocumentServers activeServers;
+
+    @Autowired
+    private DocumentHistory outlineSources;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -145,7 +152,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     private ConversationTurnContextStore context;
 
     @Autowired
-    private OutlineAccess outlineAccess;
+    private DocumentRequests outlineAccess;
 
     @Autowired
     private OutlineMirrorRetentionService retention;
@@ -641,10 +648,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private OutlineSource source(OutlineDocument document) {
+    private DocumentServer source(OutlineDocument document) {
         return outlineSources
                 .find(document.getWorkspaceId(), document.getConnectionId())
-                .filter(OutlineSource::active)
+                .filter(DocumentServer::active)
                 .orElseThrow();
     }
 
@@ -944,7 +951,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         var preview = service.preview(
                 adminId, null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), target, null)));
         var export = PersonDataBundles.of(
-                        service, transactionManager, preview.request().getId())
+                        exportRunner,
+                        service,
+                        transactionManager,
+                        preview.request().getId())
                 .path("stores");
         // A document that the person only edited or collaborated on is named without its title or body.
         assertThat(export.path("outline_document_editor").size()).isEqualTo(1);
@@ -974,7 +984,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT body_markdown FROM outline_document WHERE id=995705", String.class))
                 .isEqualTo("Unrelated body canary");
         // The documents are the team's: Hephaestus still reads all three, now without the person.
-        var source = outlineSources.findActive(995701L).getFirst();
+        var source = activeServers.findActive(995701L).getFirst();
         assertThat(documents.findForProjection(995701L, source, Pageable.unpaged()))
                 .extracting(OutlineDocument::getId)
                 .containsExactlyInAnyOrder(995703L, 995704L, 995705L);

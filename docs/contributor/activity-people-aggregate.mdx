@@ -9,6 +9,18 @@ The people response has one row per contributor with activity in the selected ra
 The browser sorts these rows.
 The server does not rank or page them.
 
+## Shown kinds
+
+`ActivityKind` is the one list of the kinds that Activity shows.
+The server records an event of these kinds only.
+An earlier release also recorded other kinds, such as commits and labels, and those rows stay in `activity_event`.
+The shared filter selects the ten kinds that Activity shows.
+Thus, a stored event of another kind gives no count, no date, no repository filter and no access to a page.
+The public queries read the six kinds in `PublicActivityPersonDetailDTO.SUPPORTED_KINDS`.
+This list excludes comments on issues and code, and closes of issues and pull requests.
+A kind that you add there changes who has a public page, and also the public counts and dates.
+The export and the erasure of a person read every kind.
+
 ## Scope and access
 
 The table includes all contributors, not only workspace members.
@@ -33,6 +45,15 @@ An empty repository scope returns no repository activity.
 A future public reader can supply only public repository identifiers without changing these queries.
 First-contribution highlights require complete selected-repository coverage and a range start after its known start.
 Their lifetime lookup uses the same team and repository filters as the range counts.
+
+A person page opens for other readers only if the person has a shown event in a repository that the reader may see.
+
+An admin can classify a person, or record their objection to public activity, if one of these conditions is true:
+
+- The person has a shown event in the workspace.
+- The person has a membership of the workspace.
+- The person is already marked as automation in the workspace, so that an admin can undo the mark.
+- Hephaestus stores work of the person from a repository that the workspace monitors: a commit, a pull request, an issue, a review, a comment or a resolved review thread.
 
 An automation classification grants no membership or permission.
 An admin can set or reset it.
@@ -96,10 +117,14 @@ It includes actor, event type, target type, target identifier and repository ide
 The workspace-and-actor index serves first-contribution reads.
 The workspace-and-target index serves ledger repair.
 The global actor and target indexes serve other ledger operations.
-Only the baseline index with the same workspace-and-time keys is redundant.
+`idx_activity_event_repository_first` has the keys `(repository_id, workspace_id, event_type, occurred_at)`.
+It serves the search for the first date of each repository and kind.
+The earliest of these dates starts all time. For the coverage, only the complete repositories count.
+Two baseline indexes are redundant and dropped.
+The covering index has the keys of the workspace-and-time index, and `idx_activity_event_repository_first` starts with the column of `idx_activity_event_repository_id`.
 Liquibase's Hibernate comparison does not retain `INCLUDE` columns.
 The covering index is excluded from that comparison by its exact name.
-The production schema contract verifies its keys, included columns and removal of the baseline index.
+The production schema contract verifies its keys, included columns and removal of the workspace-and-time index.
 
 ## Sources
 

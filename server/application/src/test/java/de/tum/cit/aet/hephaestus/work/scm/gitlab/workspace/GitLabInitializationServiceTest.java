@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,20 +14,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Collections;
 import java.util.List;
@@ -43,7 +43,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
 import org.mockito.Mock;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
@@ -73,13 +72,13 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     private GitLabDataSyncTrigger dataSyncTrigger;
 
     @Mock
-    private AsyncTaskExecutor monitoringExecutor;
+    private SyncExecutionHandle handle;
 
     @Mock
     private GitLabGroupSyncService gitLabGroupSyncService;
 
     @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     private static final long CONNECTED_PROVIDER_ID = 100L;
 
@@ -125,19 +124,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                         monitors,
                         sources,
                         mock()),
-                repositoryMonitors,
-                monitoringExecutor);
-    }
-
-    /** Configures the executor mock to run submitted tasks synchronously. */
-    private void executeSubmittedTasksSynchronously() {
-        doAnswer(invocation -> {
-                    Runnable task = invocation.getArgument(0);
-                    task.run();
-                    return null;
-                })
-                .when(monitoringExecutor)
-                .execute(any(Runnable.class));
+                repositoryMonitors);
     }
 
     private Repository createRepo(String nameWithOwner) {
@@ -191,7 +178,8 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         @Test
         void shouldNotDiscoverProjectsWhileTheCredentialIsRefused() {
             when(sources.findActive(1L))
-                    .thenReturn(Optional.of(gitLab(11L, 42L, "https://gitlab.com", new Health(true, false))));
+                    .thenReturn(Optional.of(
+                            gitLab(11L, 42L, "https://gitlab.com", ConnectionProblemType.CREDENTIAL_REFUSED)));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
@@ -302,31 +290,21 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     }
 
     @Nested
-    class InitializeAsync {
-
-        @Test
-        void shouldSubmitToExecutor() {
-            initService().initializeAsync(1L);
-
-            verify(monitoringExecutor).execute(any(Runnable.class));
-        }
-
+    class FirstRead {
         @Test
         void shouldRunSync() {
-            executeSubmittedTasksSynchronously();
             when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
 
-            initService().initializeAsync(1L);
+            initService().syncNewConnection(1L, handle);
 
-            verify(dataSyncTrigger).syncAllRepositories(1L);
+            verify(dataSyncTrigger).syncInitial(1L, handle);
         }
 
         @Test
         void shouldSkipWhenNotFound() {
-            executeSubmittedTasksSynchronously();
             when(workspaceLookup.find(99L)).thenReturn(Optional.empty());
 
-            initService().initializeAsync(99L);
+            initService().syncNewConnection(99L, handle);
 
             verifyNoInteractions(dataSyncTrigger);
         }

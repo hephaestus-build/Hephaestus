@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpResultSize;
-import de.tum.cit.aet.hephaestus.practices.mcp.ListCatalogPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticeProposalsTool;
-import de.tum.cit.aet.hephaestus.practices.mcp.ListPracticesTool;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.catalog.mcp.ListCatalogPracticesTool;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticeProposalsTool;
+import de.tum.cit.aet.hephaestus.practices.practice.mcp.ListPracticesTool;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewAudienceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimeSharesDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.Collections;
@@ -128,7 +128,7 @@ class McpListToolSizeTest {
                         Code.DELIVERY_PAUSED,
                         Severity.WARNING,
                         new DeliveryEvidenceDTO(PracticeDeliveryStatus.PAUSED),
-                        "get_review_settings"),
+                        "get_feedback_settings"),
                 new Problem(
                         Code.FEEDBACK_OFF,
                         Severity.WARNING,
@@ -233,6 +233,7 @@ class McpListToolSizeTest {
         var rows = IntStream.range(0, ListPracticeProposalsTool.PAGE_SIZE + 3)
                 .mapToObj(index -> new ListPracticeProposalsTool.Proposal(
                         SLUG + index,
+                        "\"" + "a".repeat(64) + "\"",
                         "A practice name that is as long as the longest catalog name gets",
                         "scm.pull_request_review",
                         "a-group-slug-of-some-length",
@@ -321,6 +322,7 @@ class McpListToolSizeTest {
                 practices,
                 null,
                 ReviewFeedbackCountsDTO.NONE,
+                null,
                 1,
                 0,
                 null,

@@ -41,7 +41,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -306,10 +306,11 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                                 parent.getId())
                         .count())
                 .isEqualTo(1);
+        // The changed progress has no provider time, so it starts no review and only ends outdated results, once.
         assertThat(publications.stream(ItemSourceObserved.class, ItemSourceObserved::itemId, item.itemId())
                         .filter(event -> event.workspaceId() == item.workspaceId())
                         .count())
-                .isZero();
+                .isOne();
         assertThat(occasionRows
                         .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                                 item.workspaceId(),

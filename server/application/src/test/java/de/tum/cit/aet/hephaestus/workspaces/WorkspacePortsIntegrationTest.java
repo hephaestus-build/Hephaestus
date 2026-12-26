@@ -10,12 +10,14 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.math.BigDecimal;
 import java.util.NoSuchElementException;
@@ -64,44 +66,6 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PlatformTransactionManager transactions;
-
-    @Test
-    void shouldPersistThePolicyOnlyThroughItsWorkspaceCommand() {
-        var own = data.scenario().workspace().getId();
-        var other = data.scenario().workspace().getId();
-        long beforeVersion = version(own);
-        long beforeRevision = revision(own);
-        long otherVersion = version(other);
-        var transaction = new TransactionTemplate(transactions);
-        transaction.executeWithoutResult(status -> {
-            var snapshot = queries.findByIdForUpdate(own).orElseThrow();
-            var changed = snapshot.reviewSettings().applyPatch(null, 27);
-            assertThat(version(own)).isEqualTo(beforeVersion);
-            assertThat(queries.findById(own).orElseThrow().reviewSettings()).isEqualTo(snapshot.reviewSettings());
-            var saved = commands.saveReviewPolicy(own, changed, false);
-            assertThat(saved.configVersion()).isEqualTo(beforeVersion + 1);
-            assertThat(saved.rolloutRevision()).isEqualTo(beforeRevision);
-        });
-        assertThat(queries.findById(own).orElseThrow().reviewSettings().cooldownMinutes())
-                .isEqualTo(27);
-        assertThat(version(own)).isEqualTo(beforeVersion + 1);
-        assertThat(revision(own)).isEqualTo(beforeRevision);
-        assertThat(version(other)).isEqualTo(otherVersion);
-    }
-
-    @Test
-    void shouldRollBackThePolicyAndBothCountersWithTheCaller() {
-        var own = data.scenario().workspace().getId();
-        var before = queries.findById(own).orElseThrow().reviewSettings();
-        new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var snapshot = queries.findByIdForUpdate(own).orElseThrow();
-            commands.saveReviewPolicy(own, snapshot.reviewSettings().applyPatch(true, 37), true);
-            status.setRollbackOnly();
-        });
-        assertThat(queries.findById(own).orElseThrow().reviewSettings()).isEqualTo(before);
-        assertThat(version(own)).isEqualTo(before.configVersion());
-        assertThat(revision(own)).isEqualTo(before.rolloutRevision());
-    }
 
     @Test
     void shouldKeepBothBudgetCapsScopedAndRollThemBackWithTheCaller() {
@@ -198,22 +162,20 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     void shouldChangeTheTenantRootOnlyInsideTheCallersTransaction() {
         var own = data.scenario().workspace().getId();
         var other = data.scenario().workspace().getId();
-        assertThatThrownBy(() -> roots.suspend(own)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> roots.renameAccount(own, "renamed-account"))
+                .isInstanceOf(IllegalTransactionStateException.class);
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(roots.suspend(own)).isTrue();
-            assertThat(roots.suspend(own)).isFalse();
             roots.renameAccount(own, "renamed-account");
             roots.selectRepositories(own, RepositorySelection.ALL);
         });
-        assertThat(column(own, "status")).isEqualTo("SUSPENDED");
         assertThat(column(own, "account_login")).isEqualTo("renamed-account");
         assertThat(column(own, "repository_selection")).isEqualTo("ALL");
-        assertThat(column(other, "status")).isEqualTo("ACTIVE");
+        assertThat(column(other, "account_login")).isNotEqualTo("renamed-account");
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThat(roots.resume(own)).isTrue();
+            roots.renameAccount(own, "rolled-back");
             status.setRollbackOnly();
         });
-        assertThat(column(own, "status")).isEqualTo("SUSPENDED");
+        assertThat(column(own, "account_login")).isEqualTo("renamed-account");
     }
 
     @Test
@@ -290,20 +252,6 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         return jdbc.sql("SELECT " + column + " FROM workspace WHERE id = :workspace")
                 .param("workspace", workspaceId)
                 .query(String.class)
-                .single();
-    }
-
-    private long version(long workspaceId) {
-        return jdbc.sql("SELECT practice_config_version FROM workspace WHERE id = :workspace")
-                .param("workspace", workspaceId)
-                .query(Long.class)
-                .single();
-    }
-
-    private long revision(long workspaceId) {
-        return jdbc.sql("SELECT practice_rollout_revision FROM workspace WHERE id = :workspace")
-                .param("workspace", workspaceId)
-                .query(Long.class)
                 .single();
     }
 }

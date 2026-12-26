@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
@@ -156,11 +155,11 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
     private void seedDirectMessages(long workspaceId, long person) {
         jdbc.update("""
                 INSERT INTO provider_event (
-                    workspace_id, provider, subject, scope_key, delivery_key, headers, payload,
+                    workspace_id, provider, subject, scope_key, delivery_key, producer, payload,
                     state, attempt, failures, lease_epoch, available_at, ended_at)
                 VALUES (?, 'slack', 'slack.TEFFECTS.DEFFECTS.message_im', 'effects', 'effects-receipt',
-                    jsonb_build_object(CAST(? AS text), 'MENTOR'), ''::bytea, 'DONE', 0, 0, 0, now(), now())
-                """, workspaceId, ProviderEvent.PRODUCER);
+                    'MENTOR', ''::bytea, 'DONE', 0, 0, 0, now(), now())
+                """, workspaceId);
         UUID action = UUID.randomUUID();
         String key = "effects:" + action;
         jdbc.update("""

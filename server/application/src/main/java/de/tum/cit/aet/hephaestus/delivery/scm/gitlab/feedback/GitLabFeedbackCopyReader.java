@@ -296,7 +296,9 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                             id);
                     return answer.getBody();
                 })
-                .onErrorComplete(WebClientResponseException.NotFound.class)
+                .onErrorComplete(failure -> failure instanceof WebClientResponseException refusal
+                        && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                                instanceof ProviderReply.NotFound)
                 .subscribeOn(Schedulers.boundedElastic());
     }
 

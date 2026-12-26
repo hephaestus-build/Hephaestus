@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.LlmSettingsAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettings;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
@@ -36,7 +37,7 @@ public class PersonalAiSettingsService {
     private final PersonalModelAssignmentRepository assignments;
     private final LlmModelRepository models;
     private final LlmModelPriceRepository prices;
-    private final LlmSettingsAudit audit;
+    private final AuditLog audit;
 
     @Transactional(readOnly = true)
     public PersonalAiSettingsDTO get() {
@@ -56,11 +57,13 @@ public class PersonalAiSettingsService {
         assign(DataHandlingTier.IN_HOUSE, request.inHouseModelId());
         assign(DataHandlingTier.CLOUD, request.cloudModelId());
         assignments.flush();
-        audit.personalAiChanged(
+        if (!audit.adminAction(new AdminAction.PersonalAiChanged(
                 request.inHouseModelId(),
                 request.cloudModelId(),
                 request.monthlyBudgetUsd(),
-                request.personMonthlyBudgetUsd());
+                request.personMonthlyBudgetUsd()))) {
+            throw new IllegalStateException("The audit event of a personal AI change could not be recorded");
+        }
         return view(saved);
     }
 

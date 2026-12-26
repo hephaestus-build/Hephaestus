@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -72,7 +73,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
         assertThat(selected.rows())
                 .singleElement()
                 .satisfies(row -> assertThat(row.columns().get("id")).isEqualTo(Long.toString(firstId)));
-        assertThat(store.export(selected, person)).hasSize(1);
+        assertThat(PersonDataBundles.records(store, selected, person)).hasSize(1);
         assertThat(store.erase(selected, person)).isEqualTo(1L);
         entities.clear();
         var untouched = documents.findById(secondId).orElseThrow();

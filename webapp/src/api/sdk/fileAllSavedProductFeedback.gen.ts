@@ -10,16 +10,16 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Send every report that is saved for admins to GitHub as private issues
+ * Send the listed saved reports to GitHub as private issues
  */
 export const fileAllSavedProductFeedback = <ThrowOnError extends boolean = false>(
-	options?: Options<FileAllSavedProductFeedbackData, ThrowOnError>,
+	options: Options<FileAllSavedProductFeedbackData, ThrowOnError>,
 ): RequestResult<
 	FileAllSavedProductFeedbackResponses,
 	FileAllSavedProductFeedbackErrors,
 	ThrowOnError
 > =>
-	(options?.client ?? client).post<
+	(options.client ?? client).post<
 		FileAllSavedProductFeedbackResponses,
 		FileAllSavedProductFeedbackErrors,
 		ThrowOnError
@@ -33,4 +33,8 @@ export const fileAllSavedProductFeedback = <ThrowOnError extends boolean = false
 		],
 		url: "/admin/product-feedback/file-saved",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});

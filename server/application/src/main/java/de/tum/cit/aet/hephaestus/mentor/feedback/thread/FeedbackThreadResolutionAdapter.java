@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.ToolActionAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import java.util.UUID;
@@ -25,8 +27,9 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class FeedbackThreadResolutionAdapter implements ActionAdapter {
+class FeedbackThreadResolutionAdapter implements ToolActionAdapter {
     private final FeedbackThreadResolutionService service;
+    private final ActiveConnections sources;
     private final ObjectMapper mapper;
 
     @Override
@@ -51,6 +54,11 @@ class FeedbackThreadResolutionAdapter implements ActionAdapter {
     }
 
     @Override
+    public boolean toolPaused(@Nullable Long workspaceId, JsonNode payload) {
+        return sources.providerSuspended(Objects.requireNonNull(workspaceId));
+    }
+
+    @Override
     public ActionResult execute(ActionAttempt attempt) {
         return service.execute(attempt, mapper.treeToValue(attempt.payload(), FeedbackThreadResolver.Payload.class));
     }
@@ -62,17 +70,24 @@ class FeedbackThreadResolutionAdapter implements ActionAdapter {
                 mapper.treeToValue(check.payload(), FeedbackThreadResolver.Payload.class));
     }
 
-    /** The key is {@code feedback-thread:<resolution>:<generation>:<direction>}; an ended row keeps no payload. */
+    @Override
+    public void holdOwner(ActionRef action) {
+        service.hold(
+                Objects.requireNonNull(action.workspaceId()),
+                ask(action.idempotencyKey()).resolutionId());
+    }
+
     @Override
     public void ended(ActionEnded ended) {
-        String key = ended.idempotencyKey();
+        service.ended(Objects.requireNonNull(ended.workspaceId()), ask(ended.idempotencyKey()), ended.state());
+    }
+
+    /** The key is {@code feedback-thread:<resolution>:<generation>:<direction>}; an ended row keeps no payload. */
+    private static FeedbackThreadResolver.Payload ask(String key) {
         int resolution = key.indexOf(':') + 1;
         int generation = resolution + 37;
-        service.ended(
-                Objects.requireNonNull(ended.workspaceId()),
-                new FeedbackThreadResolver.Payload(
-                        UUID.fromString(key.substring(resolution, generation - 1)),
-                        Integer.parseInt(key.substring(generation, key.indexOf(':', generation)))),
-                ended.state());
+        return new FeedbackThreadResolver.Payload(
+                UUID.fromString(key.substring(resolution, generation - 1)),
+                Integer.parseInt(key.substring(generation, key.indexOf(':', generation))));
     }
 }

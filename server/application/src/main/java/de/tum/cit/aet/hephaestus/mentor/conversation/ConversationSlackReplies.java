@@ -38,9 +38,6 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 public class ConversationSlackReplies {
 
-    /** How long a reply whose post may have reached Slack waits before the history is read. */
-    public static final Duration REREAD = Duration.ofMinutes(1);
-
     /** Covers sends and the history reads that resolve unknown outcomes. */
     static final int MAX_ATTEMPTS = 3;
 
@@ -213,6 +210,7 @@ public class ConversationSlackReplies {
      */
     private void forget(long workspaceId, Collection<UUID> ids) {
         if (ids.isEmpty()) return;
+        messages.holdConversations(workspaceId, ids);
         var kept = entries.findUnredactedIds(workspaceId, ids);
         var takenBack = entries.findQuestionsWithEveryAnswerRedacted(workspaceId, ids.toArray(UUID[]::new));
         var keys = Stream.concat(

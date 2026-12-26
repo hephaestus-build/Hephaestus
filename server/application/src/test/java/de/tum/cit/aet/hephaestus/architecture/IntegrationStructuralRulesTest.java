@@ -29,13 +29,17 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvisioningService;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import java.util.ArrayDeque;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -68,22 +72,39 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
      */
     @Test
     void shouldStartAWorkspaceFromATokenInOnePlace() {
-        List<JavaClass> firstSources = classes.stream()
-                .filter(type -> type.isAssignableTo(FirstSource.class) && !type.isInterface())
-                .toList();
-        assertThat(firstSources)
-                .extracting(JavaClass::getPackageName)
-                .containsExactly(ConnectionProvisioning.class.getPackageName());
-
         ArchRule rule = noClasses()
                 .that()
-                .doNotBelongToAnyOf(
-                        firstSources.stream().map(JavaClass::reflect).toArray(Class<?>[]::new))
+                .doNotHaveFullyQualifiedName(
+                        ConnectionProvisioning.class.getPackageName() + ".WorkspaceTokens$ConfirmedToken")
                 .should()
                 .callMethodWhere(target(owner(assignableTo(ConnectionProvisioning.class)))
                         .and(target(name("withToken"))))
                 .because("the token is confirmed before the connection becomes active.");
         rule.check(classes);
+    }
+
+    @Test
+    void workDoesNotCreateWorkspaces() {
+        assertThat(classes.stream()
+                        .filter(type -> type.getPackageName().equals(BASE_PACKAGE + ".work")
+                                || type.getPackageName().startsWith(BASE_PACKAGE + ".work."))
+                        .flatMap(type -> type.getAccessesFromSelf().stream())
+                        .filter(IntegrationStructuralRulesTest::createsWorkspace)
+                        .map(JavaAccess::getDescription))
+                .as("Connections starts the workspace. Work supplies its people and repositories.")
+                .isEmpty();
+    }
+
+    private static boolean createsWorkspace(JavaAccess<?> access) {
+        JavaClass target = access.getTargetOwner();
+        String name = access.getName();
+        if (target.isEquivalentTo(Workspace.class)) return name.equals("<init>") || name.equals("create");
+        if (target.isAssignableTo(WorkspaceProvisioningService.class)) return name.startsWith("start");
+        return name.startsWith("create")
+                && (target.isAssignableTo(NewWorkspaces.class)
+                        || target.isAssignableTo(WorkspaceCreationService.class)
+                        || target.isAssignableTo(AccountWorkspaces.class)
+                        || target.isAssignableTo(WorkspaceService.class));
     }
 
     /** Connect, replacement and a new workspace differ in what they ask, never in who answers. */

@@ -15,8 +15,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The hold of a member event that stores what GitHub reported. The membership listener then changes the members of the
- * workspace in the same transaction, so {@link SourceWrites#write}, which shares the workspace, cannot serve it.
+ * A member event stores what GitHub reported and updates workspace membership in the same transaction.
+ * It needs the workspace row for update, so the shared lock of {@link SourceWrites#write} does not suffice.
  */
 @Component
 @RequiredArgsConstructor

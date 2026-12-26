@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxSpec;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
@@ -54,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Assertions;
@@ -92,9 +94,11 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         var results = mock(ReviewAttemptResults.class);
         var mapper = new JsonMapper();
         var fence = new AgentRunFence(UUID.randomUUID(), 7, 1);
-        var job = new ReviewJob();
+        var job = RuntimeJobTestData.attempt(new ReviewJob(), 0);
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(7);
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
+        job.setRunId(fence.runId());
         job.setCapture(mapper.createObjectNode().put("inputsErased", true));
         when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
         var sandbox = new AgentSandboxes.LiveSandbox(
@@ -358,9 +362,10 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         var mapper = new JsonMapper();
         var jobs = mock(ReviewJobRepository.class);
         var fence = new AgentRunFence(UUID.randomUUID(), 7, 1);
-        var job = new ReviewJob();
+        var job = RuntimeJobTestData.attempt(new ReviewJob(), 0);
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(7);
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setRunId(fence.runId());
         job.setReviewId(UUID.randomUUID());
         job.setConfigSnapshot(new ConfigSnapshot(
@@ -438,9 +443,10 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         var jobs = mock(ReviewJobRepository.class);
         var reviewRuns = mock(ReviewRunKind.class);
         var fence = new AgentRunFence(UUID.randomUUID(), 7, 1);
-        var job = new ReviewJob();
+        var job = RuntimeJobTestData.attempt(new ReviewJob(), 0);
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(7);
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setRunId(fence.runId());
         job.setReviewId(UUID.randomUUID());
         when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
@@ -497,13 +503,14 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         var runs = mock(AgentRuns.class);
         var fence = new AgentRunFence(UUID.randomUUID(), 7, 1);
         UUID jobId = UUID.randomUUID();
-        var job = new ReviewJob();
+        var job = RuntimeJobTestData.attempt(new ReviewJob(), 0);
         job.setId(jobId);
         job.setWorkspaceId(7);
         job.setRunId(fence.runId());
         job.setReviewId(UUID.randomUUID());
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
+        when(runs.requireFacts(fence.run())).thenReturn(RuntimeJobTestData.facts(job, 0));
         when(reviewRuns.requeue(eq(jobId), eq(fence), eq(AgentRuns.Charge.SPEND), any(), isNull()))
                 .thenReturn(true);
         var runtime = new ReviewSandboxRuns(
@@ -542,5 +549,55 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         eq(RunnerEnd.PROGRAM_FAILURE_KEY),
                         contains("init:TypeError"));
         order.verify(reviewRuns).requeue(eq(jobId), eq(fence), eq(AgentRuns.Charge.SPEND), any(), isNull());
+    }
+
+    /** The result is refused and the job stays as it ended, but what this server holds for the attempt goes. */
+    @Test
+    void shouldReleaseTheInputsOfACancelledAttemptWhoseResultArrivesLate() {
+        var jobs = mock(ReviewJobRepository.class);
+        var runs = mock(AgentRuns.class);
+        var results = mock(ReviewAttemptResults.class);
+        var reviewRuns = mock(ReviewRunKind.class);
+        var custody = new ReviewAttemptCustody(runs);
+        var fence = new AgentRunFence(UUID.randomUUID(), 7, 1);
+        var job = RuntimeJobTestData.attempt(new ReviewJob(), 0);
+        job.setId(UUID.randomUUID());
+        job.setWorkspaceId(7);
+        job.setRunId(fence.runId());
+        job.setReviewId(UUID.randomUUID());
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
+        when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
+        var closed = new AtomicInteger();
+        custody.hold(
+                new ResultAdmissionService.AdmissionIdentity(job.getId(), 7, 0, fence.runId()),
+                () -> new PreparedJobInputs(Map.of(), List.of(), List.of(closed::incrementAndGet), null, null));
+        var runtime = new ReviewSandboxRuns(
+                mock(ReviewJobClaimService.class),
+                custody,
+                jobs,
+                new SandboxGatewaySessions(),
+                new JsonMapper(),
+                results,
+                reviewRuns,
+                runs,
+                mock(AttemptCopyReceipts.class),
+                mock(ReviewAttemptMeasurements.class),
+                mock(AgentRunAuthority.class),
+                RunModelPortFixtures.frozenModels(new JsonMapper()));
+        var run = new SandboxRun(
+                new AgentSandboxes.LiveSandbox(
+                        UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW),
+                fence,
+                AgentRunKind.REVIEW,
+                0);
+
+        assertThatThrownBy(() ->
+                        runtime.measured(run, new SandboxResult(0, Map.of(), "", false, Duration.ZERO), Instant.now()))
+                .isInstanceOf(StaleRunException.class);
+        verifyNoInteractions(results);
+        assertThat(closed).hasValue(0);
+
+        runtime.end(run, SandboxRunKind.Outcome.COMPLETED);
+        assertThat(closed).hasValue(1);
     }
 }

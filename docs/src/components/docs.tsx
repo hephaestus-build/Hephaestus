@@ -46,7 +46,7 @@ export function Docs({
 		<Provider {...props}>
 			<DocsLayout {...baseOptions({ guides: false })} tree={data.tree}>
 				<DocsPage toc={toc} tableOfContent={{ style: "clerk" }} data-pagefind-body="">
-					<DocsTitle>{title}</DocsTitle>
+					<DocsTitle className="type-display">{title}</DocsTitle>
 					<DocsDescription>{description}</DocsDescription>
 					<div className="border-fd-border -mt-4 flex flex-row items-center gap-2 border-b pb-6">
 						<MarkdownCopyButton markdownUrl={markdownUrl} />

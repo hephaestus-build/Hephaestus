@@ -5,8 +5,10 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -35,8 +37,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener.TeamsSyncedEvent;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter.TeamsSyncedEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -59,7 +61,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Network calls must hold no database connection; use explicit transactions because Spring ignores self-invocation.
- * Incomplete listings retain memberships; {@link TeamMembershipListener} must know whether reconciliation is complete.
+ * Incomplete listings retain memberships; {@link WorkspaceTeamMembershipAdapter} must know whether reconciliation is complete.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -91,7 +93,7 @@ public class GitLabTeamSyncService {
     private final GitLabSyncProperties gitLabProperties;
     private final RepositoryCollaboratorRepository collaboratorRepository;
     private final SourceWrites sourceWrites;
-    private final @Nullable TeamMembershipListener teamMembershipListener;
+    private final @Nullable WorkspaceTeamMembershipAdapter teamMembershipListener;
 
     public GitLabTeamSyncService(
             TeamRepository teamRepository,
@@ -105,7 +107,7 @@ public class GitLabTeamSyncService {
             GitLabSyncProperties gitLabProperties,
             RepositoryCollaboratorRepository collaboratorRepository,
             SourceWrites sourceWrites,
-            @Nullable TeamMembershipListener teamMembershipListener) {
+            @Nullable WorkspaceTeamMembershipAdapter teamMembershipListener) {
         this.teamRepository = teamRepository;
         this.teamMembershipRepository = teamMembershipRepository;
         this.repositoryRepository = repositoryRepository;
@@ -261,7 +263,7 @@ public class GitLabTeamSyncService {
                         scopeId, Objects.requireNonNull(organization.getId()), groupFullPath, providerId, complete));
             } catch (Exception e) {
                 log.warn(
-                        "Team membership listener failed for groupPath={}: error={}",
+                        "Failed to sync workspace members after team sync: groupPath={}, error={}",
                         groupFullPath,
                         e.getClass().getSimpleName());
             }
@@ -918,10 +920,11 @@ public class GitLabTeamSyncService {
      * @return whether another path was stored before
      */
     public boolean refreshGroupPath(long scopeId) {
-        SourceConnection source =
+        ActiveConnection source =
                 organizationLinkService.connectedGroup(scopeId).orElse(null);
-        if (source == null || source.groupId() == null || source.health().credentialRefused()) return false;
-        return fetchGroup(scopeId, source.groupId())
+        if (source == null || source.has(ConnectionProblemType.CREDENTIAL_REFUSED)) return false;
+        return GroupFacts.groupOf(source)
+                .flatMap(groupId -> fetchGroup(scopeId, groupId))
                 .map(GitLabDescendantGroupResponse::fullPath)
                 .map(path -> organizationLinkService.storeGroupPath(scopeId, source.fencingToken(), path))
                 .orElse(false);

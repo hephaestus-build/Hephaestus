@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PracticePageSupportDTO;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -64,10 +65,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
@@ -81,6 +84,7 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
@@ -108,14 +112,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -131,6 +134,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.assertj.core.api.SoftAssertions;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -999,6 +1003,37 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldAnswerWhenWorkCopiesAreOffAndThePageCallFails() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            seal(earlier);
+            close(earlier);
+            try (var review = anotherPullRequest(earlier)) {
+                PracticeSettingsFixtures.workCopyOff(review.workspaceId());
+                sealedWithAFinding(review);
+                var seeds = new MentorReviewFixture(owner, review.developerId(), review.workspaceId());
+                seeds.requestedByComment(review.reviewId());
+                assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+                pageModel = prompt -> new ReviewModelCalls.Answer.Refused("STATUS_413", true);
+                assertThat(runner.run(review.developerId())).isOne();
+
+                assertThat(asked)
+                        .singleElement()
+                        .extracting(ReviewModelCalls.Call::prompt)
+                        .isInstanceOf(PracticePageCompositions.Prompt.class);
+                assertThat(records(review)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK");
+                Awaitility.await().atMost(Duration.ofSeconds(30)).until(() -> seeds.commentAnswers() == 1);
+                assertThat(owner.queryForList("""
+                        SELECT payload->>'text' FROM agent_action
+                        WHERE workspace_id = ? AND kind = 'REVIEW_COMMAND_REPLY'
+                        """, String.class, review.workspaceId()))
+                        .containsExactly("Hephaestus reviewed this pull request and has no comment to post here.");
+            }
+        }
+    }
+
     /**
      * A workspace that keeps the copy on the work off seals no work-place handoff, so the work stays silent. The author's
      * practice page is still decided from the author's own results, and only the page's call is made. An earlier piece
@@ -1305,9 +1340,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(runner.run(review.developerId())).isOne();
             assertThat(requests(review)).containsExactly("ANSWERED REVIEWED SUBMITTED");
 
-            if (change.equals("paused"))
-                jdbc.update(
-                        "UPDATE workspace SET practice_delivery_status = 'PAUSED' WHERE id = ?", review.workspaceId());
+            if (change.equals("paused")) FeedbackSettingsFixtures.pause(review.workspaceId());
             else revoke(review, change);
             drain();
 
@@ -1328,7 +1361,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     /**
      * Case 5, a pull request closed after the Mentor responded: the send withholds the feedback, and nothing reaches
      * the work. The cited pull request record holds the state, so closing makes that source stale. The gate checks
-     * sources before the work state, so today it records REVIEWED_VERSION_CHANGED. The reason this case owes is
+     * sources before the work state, so today it records WORK_CHANGED. The reason this case owes is
      * ITEM_CLOSED.
      */
     @Test
@@ -1347,7 +1380,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
             assertThat(feedback(review)).singleElement().satisfies(row -> {
                 assertThat(row.state()).isEqualTo("WITHHELD");
-                assertThat(row.stopReason()).isIn("ITEM_CLOSED", "REVIEWED_VERSION_CHANGED");
+                assertThat(row.stopReason()).isIn("ITEM_CLOSED", "WORK_CHANGED");
             });
             assertThat(posts(review)).isEmpty();
         }
@@ -2120,6 +2153,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         var workspace = scenario.workspace();
         // A practice override cannot turn on a copy on the work that the workspace keeps off.
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 0);
         jdbc.update(
                 "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?",
                 mode.name(),

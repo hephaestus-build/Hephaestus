@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -26,10 +25,7 @@ public final class WorkspacePortFixtures {
 
     public static WorkspaceQueries queries(WorkspaceRepository repository) {
         return new WorkspaceQueriesAdapter(
-                repository,
-                mock(RepositoryToMonitorRepository.class),
-                mock(ReviewScopeRepositoryRepository.class),
-                mock(WorkspaceQueryService.class));
+                repository, mock(ReviewScopeRepositoryRepository.class), mock(WorkspaceQueryService.class));
     }
 
     public static WorkspaceMemberships memberships(MembershipRepository memberships) {
@@ -38,12 +34,11 @@ public final class WorkspacePortFixtures {
                 mock(WorkspaceRepository.class),
                 mock(MembershipService.class),
                 mock(MembershipByLink.class),
-                mock(ConfigAuditPort.class));
+                mock(AuditLog.class));
     }
 
     public static WorkspaceCommands commands(WorkspaceRepository repository) {
-        return new WorkspaceCommandsAdapter(
-                repository, mock(RepositoryToMonitorRepository.class), mock(ReviewScopeRepositoryRepository.class));
+        return new WorkspaceCommandsAdapter(repository, mock(ReviewScopeRepositoryRepository.class));
     }
 
     public static WorkspaceQueries.ReviewWorkspace reviewWorkspace(Workspace workspace) {

@@ -34,17 +34,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ScmRangeAuthors {
-    /**
-     * The addresses that coding tools of no provider write. A tool has no choice that a review could ignore. The tools of
-     * a provider are in its {@link CommitAddressRules}.
-     */
-    private static final Set<String> TOOLS = Set.of(
-            "noreply@anthropic.com",
-            "noreply@openai.com",
-            "codex@openai.com",
-            "cursoragent@cursor.com",
-            "noreply@coderabbit.ai");
-
     /** GitHub and GitLab read this trailer on any line of the message, in any case. */
     private static final Pattern CO_AUTHOR =
             Pattern.compile("(?im)^[ \\t]*co-authored-by:[^<\\r\\n]*<\\s*([^<>\\s]+)\\s*>");
@@ -147,8 +136,9 @@ class ScmRangeAuthors {
         return addresses;
     }
 
+    /** A tool has no choice that a review could ignore. */
     private boolean isTool(String address) {
-        return TOOLS.contains(address) || rules.stream().anyMatch(rule -> rule.isTool(address));
+        return rules.stream().anyMatch(rule -> rule.isTool(address));
     }
 
     private static String normalized(String address) {

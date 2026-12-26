@@ -80,8 +80,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
@@ -2304,8 +2304,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 job.getReviewId(),
                 practice);
         jdbc.update(
-                "INSERT INTO review_item(review_id, workspace_id, practice_id, item_id, item_version, detail)"
-                        + " SELECT id, workspace_id, ?, item_id, item_version, jsonb_build_object('developerId', ?::bigint)"
+                "INSERT INTO review_item(review_id, workspace_id, practice_id, item_id,item_kind,item_path, item_version, detail)"
+                        + " SELECT id, workspace_id, ?, item_id,item_kind,NULL, item_version, jsonb_build_object('developerId', ?::bigint)"
                         + " FROM review WHERE id = ?",
                 practice,
                 person,

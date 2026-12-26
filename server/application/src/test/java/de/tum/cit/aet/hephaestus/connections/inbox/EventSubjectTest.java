@@ -13,21 +13,21 @@ class EventSubjectTest extends BaseUnitTest {
     @Test
     void shouldReadEveryKindFromTheFirstTokenOfItsSubjects() {
         for (var kind : IntegrationKind.values()) {
-            assertThat(EventSubject.kindFromSubjectPrefix(kind.name().toLowerCase(Locale.ROOT) + ".a.b"))
+            assertThat(ProviderEvent.toolOf(kind.name().toLowerCase(Locale.ROOT) + ".a.b"))
                     .contains(kind);
         }
     }
 
     @Test
     void recognisesKnownKindsCaseInsensitively() {
-        assertThat(EventSubject.kindFromSubjectPrefix("github.acme.foo.issues")).contains(IntegrationKind.GITHUB);
-        assertThat(EventSubject.kindFromSubjectPrefix("GitLab.x.y.z")).contains(IntegrationKind.GITLAB);
-        assertThat(EventSubject.kindFromSubjectPrefix("SLACK.t.c.message")).contains(IntegrationKind.SLACK);
+        assertThat(ProviderEvent.toolOf("github.acme.foo.issues")).contains(IntegrationKind.GITHUB);
+        assertThat(ProviderEvent.toolOf("GitLab.x.y.z")).contains(IntegrationKind.GITLAB);
+        assertThat(ProviderEvent.toolOf("SLACK.t.c.message")).contains(IntegrationKind.SLACK);
     }
 
     @Test
     void unknownPrefixReturnsEmpty() {
-        assertThat(EventSubject.kindFromSubjectPrefix("bitbucket.repo.event")).isEmpty();
+        assertThat(ProviderEvent.toolOf("bitbucket.repo.event")).isEmpty();
     }
 
     @Test
@@ -35,14 +35,14 @@ class EventSubjectTest extends BaseUnitTest {
         // No dot means we can't isolate a prefix; this is a malformed subject, not a
         // missing-handler case. Returning empty rather than guessing is the safer
         // behaviour at the consumer's edge.
-        assertThat(EventSubject.kindFromSubjectPrefix("github")).isEmpty();
+        assertThat(ProviderEvent.toolOf("github")).isEmpty();
     }
 
     @Test
     void nullBlankAndLeadingDotAllReturnEmpty() {
-        assertThat(EventSubject.kindFromSubjectPrefix(null)).isEmpty();
-        assertThat(EventSubject.kindFromSubjectPrefix("")).isEmpty();
-        assertThat(EventSubject.kindFromSubjectPrefix("   ")).isEmpty();
-        assertThat(EventSubject.kindFromSubjectPrefix(".github.x")).isEmpty();
+        assertThat(ProviderEvent.toolOf(null)).isEmpty();
+        assertThat(ProviderEvent.toolOf("")).isEmpty();
+        assertThat(ProviderEvent.toolOf("   ")).isEmpty();
+        assertThat(ProviderEvent.toolOf(".github.x")).isEmpty();
     }
 }

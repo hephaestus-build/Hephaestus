@@ -111,7 +111,7 @@ class PersonDataRegistryTest extends BaseUnitTest {
         }
     }
 
-    private record SelectedStore(String store, int order) implements PersonDataContributor {
+    private record SelectedStore(String store, int order) implements PersonDataCatalog.Store {
         private SelectedStore(String store) {
             this(store, 0);
         }

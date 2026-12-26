@@ -12,9 +12,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -195,7 +195,7 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
         when(request.execute()).thenReturn(Mono.error(unreachable));
         GitLabMergeRequestReadinessReader reader = new GitLabMergeRequestReadinessReader(
                 provider,
-                new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
+                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 mock(GitLabApprovalClient.class));
 

@@ -147,8 +147,8 @@ class StoredTransitionQualificationTest {
                     INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                         VALUES(997103,'w997103','W997103','w997103','ORG','ACTIVE');
                     INSERT INTO item(id,workspace_id,kind,source_id) VALUES(997103,997103,'test.item',997103);
-                    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience)
-                        VALUES('00000000-0000-4000-8000-000000997103',997103,997103,'ITEM','test:1','REQUEST',now(),
+                    INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,ordered_at,version_kind,audience)
+                        VALUES('00000000-0000-4000-8000-000000997103',997103,997103,'test.item','ITEM','test:1','REQUEST',now(),
                         'ITEM_REVISION','PERSONAL')""", """
                     UPDATE review SET status = 'CANCELLED', stop_reason = 'AUTHORITY_CHANGED', completed_at = now()
                     WHERE id = '00000000-0000-4000-8000-000000997103'""", """
@@ -324,20 +324,20 @@ class StoredTransitionQualificationTest {
                     INSERT INTO review_setup(id,workspace_id,name,item_kind,audience,evidence_slots,enabled,created_at)
                         VALUES('00000000-0000-0000-0000-000000978031',978001,'Weekly review','scm.pull_request','PERSONAL',
                             '[]',true,now());
-                    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,
+                    INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,
                             audience,setup_id,lineage_setup_id)
-                        SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,kind,item_version,origin,status,
+                        SELECT '00000000-0000-0000-0000-000000978012',workspace_id,item_id,item_kind,kind,item_version,origin,status,
                             ordered_at,version_kind,audience,'00000000-0000-0000-0000-000000978031',
                             '00000000-0000-0000-0000-000000978031'
                         FROM review WHERE id = '00000000-0000-0000-0000-000000978011';
                     INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
                         VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978005,'READY','ITEM');
-                    INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
-                        VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'native-v1');
-                    INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,
+                    INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_path,item_version)
+                        VALUES('00000000-0000-0000-0000-000000978012',978001,978004,978006,'scm.pull_request',NULL,'native-v1');
+                    INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
                             person_account_id,lineage_setup_id,outcome,summary,coverage,recorded_at)
                         SELECT '00000000-0000-0000-0000-000000978022',workspace_id,
-                            '00000000-0000-0000-0000-000000978012',practice_id,practice_version_id,item_id,item_version,
+                            '00000000-0000-0000-0000-000000978012',practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
                             person_account_id,'00000000-0000-0000-0000-000000978031',outcome,summary,coverage,recorded_at
                         FROM result WHERE id = '00000000-0000-0000-0000-000000978021'""",
                     "DELETE FROM review_setup WHERE id = '00000000-0000-0000-0000-000000978031'",
@@ -380,6 +380,23 @@ class StoredTransitionQualificationTest {
                     """
                     SELECT state = 'UNCERTAIN' AND uncertainty_resolution = 'FOUND'
                     FROM agent_action WHERE workspace_id = 978001"""),
+            new StoredTransition("agent_action EXECUTING PRESENT -> EXECUTING NOT_SENT", """
+                    INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,attempts,
+                            max_attempts,lease_epoch,leased_until,created_at,updated_at,next_attempt_at,wanted,seen)
+                        VALUES(gen_random_uuid(),978001,'MENTOR_EFFECT','stops','stops','v0:stops','EXECUTING','{}',1,3,1,
+                            now() + interval '1 minute',now(),now(),now(),'PRESENT','NOTHING')""", """
+                    UPDATE agent_action SET wanted='NOT_SENT',updated_at=now() WHERE workspace_id = 978001""", """
+                    SELECT state = 'EXECUTING' AND wanted = 'NOT_SENT'
+                    FROM agent_action WHERE workspace_id = 978001"""),
+            new StoredTransition("agent_action EXECUTING NOT_SENT -> CANCELLED WITHDRAWN", """
+                    INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,attempts,
+                            max_attempts,lease_epoch,leased_until,created_at,updated_at,next_attempt_at,wanted,seen)
+                        VALUES(gen_random_uuid(),978001,'MENTOR_EFFECT','stopped','stopped','v0:stopped','EXECUTING','{}',1,3,
+                            1,now() + interval '1 minute',now(),now(),now(),'NOT_SENT','NOTHING')""", """
+                    UPDATE agent_action SET state='CANCELLED',stop_reason='WITHDRAWN',payload=NULL,leased_until=NULL,
+                        ended_at=clock_timestamp(),updated_at=clock_timestamp() WHERE workspace_id = 978001""", """
+                    SELECT state = 'CANCELLED' AND wanted = 'NOT_SENT'
+                    FROM agent_action WHERE workspace_id = 978001"""),
             new StoredTransition("agent_action UNCERTAIN -> ADMITTED as a new revision", """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
                             max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen)
@@ -389,6 +406,26 @@ class StoredTransitionQualificationTest {
                         write_started_at=NULL,stop_reason=NULL,ended_at=NULL WHERE workspace_id = 978001""", """
                     SELECT state = 'ADMITTED' AND wanted_revision = 2 AND seen = 'UNKNOWN'
                     FROM agent_action WHERE workspace_id = 978001"""),
+            new StoredTransition(
+                    "agent_action of a report's issue DONE and wanted -> ADMITTED as its removal", """
+                    INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,attempts,max_attempts,
+                            stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen,readback_ref)
+                        VALUES(gen_random_uuid(),'FILE_ISSUE','file_issue:978071','issue:978071','v0:issue:978071','DONE',
+                            1,5,'COMPLETED',now(),now(),now(),now(),'PRESENT','PRESENT','{}')""", """
+                    UPDATE agent_action SET state='ADMITTED',wanted='GONE',wanted_revision=wanted_revision+1,
+                        lane_key='file_issue:978071:978071',payload='{}',attempts=0,stop_reason=NULL,ended_at=NULL,
+                        expires_at=now() + interval '30 days'
+                    WHERE idempotency_key = 'issue:978071'""", """
+                    SELECT state = 'ADMITTED' AND wanted = 'GONE' AND seen = 'PRESENT'
+                    FROM agent_action WHERE idempotency_key = 'issue:978071'"""),
+            new StoredTransition("the step of an ended removal is announced once", """
+                    INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,attempts,max_attempts,
+                            stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen)
+                        VALUES(gen_random_uuid(),'FILE_ISSUE','file_issue:978072:978072','issue:978072','v0:issue:978072',
+                            'FAILED',5,5,'ATTEMPTS_EXHAUSTED',now(),now(),now(),now(),'GONE','UNKNOWN')""", """
+                    UPDATE agent_action SET announced_at = now() WHERE idempotency_key = 'issue:978072'""", """
+                    SELECT announced_at IS NOT NULL
+                    FROM agent_action WHERE idempotency_key = 'issue:978072'"""),
             new StoredTransition(
                     "a review thread stays with its replies when its root comment is deleted",
                     """

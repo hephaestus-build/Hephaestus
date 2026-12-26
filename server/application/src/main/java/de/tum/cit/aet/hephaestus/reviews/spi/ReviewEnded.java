@@ -7,12 +7,18 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Learns that a review of one item ended, in the transaction that ends it, which holds the review. It is called last:
- * an implementation may take a person's write fence after the item's lock, and it calls no provider. A failure rolls the
- * end of the review back. No scan and no trial is told, because neither gives anybody feedback.
+ * Learns that a review of one item ended, or that a comment asked for one and started none. Both are told in a
+ * transaction of this module, may be told late or twice, and call no provider. A failure rolls that transaction back.
  */
 public interface ReviewEnded {
+    /**
+     * The transaction ends the review and holds it. This is its last call: an implementation may take a person's write
+     * fence after the item's lock. No scan and no trial is told, because neither gives anybody feedback.
+     */
     void reviewEnded(End end);
+
+    /** No review exists for this comment. The answer to a comment whose review ran follows from {@link #reviewEnded}. */
+    void notStarted(long workspaceId, long itemId, ReviewRequest.CommentAnswer command, NotStarted reason);
 
     /**
      * How the review ended.
@@ -31,4 +37,30 @@ public interface ReviewEnded {
             @Nullable ReviewStopReason stopReason,
             SortedSet<Long> people,
             Set<Long> notMet) {}
+
+    /**
+     * Why no review started, as everybody who can read the work may learn it. The choice of a person is private, so it
+     * reads as {@link #AI_UNAVAILABLE}, and an unexpected cause as {@link #OTHER}.
+     */
+    enum NotStarted {
+        NOT_ALLOWED,
+        WORK_UNREADABLE,
+        REQUESTED_RECENTLY,
+        REQUESTER_LIMIT,
+        ALREADY_RUNNING,
+        AI_UNAVAILABLE,
+        BUDGET_USED,
+        WORKSPACE_INACTIVE,
+        WORKSPACE_BUSY,
+        BOT_WORK,
+        OUT_OF_SCOPE,
+        NO_PRACTICE,
+        REVIEWS_OFF,
+        REQUESTS_OFF,
+        COMMIT_AUTHOR_UNKNOWN,
+        COMMITS_UNREADABLE,
+        PRACTICES_CHANGED,
+        WORK_CHANGED,
+        OTHER
+    }
 }

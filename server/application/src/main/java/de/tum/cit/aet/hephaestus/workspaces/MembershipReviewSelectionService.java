@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -20,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MembershipReviewSelectionService implements MembershipReviewSelection {
     private final MembershipRepository memberships;
-    private final WorkspaceRepository workspaces;
+    private final ReviewScopeModes scope;
     private final WorkspaceActorSelector actors;
     private final Removals removals;
 
@@ -64,8 +65,8 @@ public class MembershipReviewSelectionService implements MembershipReviewSelecti
     @Transactional(readOnly = true)
     public Set<Long> peopleScopeAdmits(long workspaceId, Set<Long> accountIds) {
         if (accountIds.isEmpty()) return Set.of();
-        var people = workspaces
-                .findReviewScopePeople(workspaceId)
+        var people = scope.modes(workspaceId)
+                .map(ReviewScopeModes.Modes::people)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
         var selected = people == ReviewScopeMode.ALL
                 ? Set.<Long>of()

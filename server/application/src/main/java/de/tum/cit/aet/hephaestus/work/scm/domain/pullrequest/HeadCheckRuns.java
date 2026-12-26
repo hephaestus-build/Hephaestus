@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -87,6 +88,15 @@ public record HeadCheckRuns(
     /** Every run of the commit was read and has ended. A commit with no runs has none to finish. */
     public boolean finished() {
         return complete && !runs.isEmpty() && runs.stream().allMatch(Run::finished);
+    }
+
+    /** When the last run ended, or null if the provider dates no run. */
+    public @Nullable Instant finishedAt() {
+        return runs.stream()
+                .map(Run::finishedAt)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
     }
 
     /**

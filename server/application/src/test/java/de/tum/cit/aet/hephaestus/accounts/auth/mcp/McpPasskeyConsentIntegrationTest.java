@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -103,7 +104,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountType(AccountType.ORG);
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspace.setAdminPasskeyRequired(true);
-        workspace = workspaceRepository.save(workspace);
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));
@@ -161,7 +162,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
                         after.plus(IDLE_LAPSE).plusSeconds(1));
         assertThat(grantColumn(grant, "last_used_at")).isNotNull();
 
-        JsonNode settings = structured(call(tokens.accessToken(), GET_REVIEW_SETTINGS));
+        JsonNode settings = structured(call(tokens.accessToken(), tool("get_feedback_settings", Map.of())));
         structured(call(
                 tokens.accessToken(),
                 tool(
@@ -468,7 +469,7 @@ class McpPasskeyConsentIntegrationTest extends RealAuthIntegrationTest {
         McpAuthorizationFlow.Tokens tokens = connect(passkeyCookie(Instant.now()));
         UUID grant = grantOf(tokens);
 
-        JsonNode settings = structured(call(tokens.accessToken(), GET_REVIEW_SETTINGS));
+        JsonNode settings = structured(call(tokens.accessToken(), tool("get_feedback_settings", Map.of())));
         structured(call(
                 tokens.accessToken(),
                 tool(

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -145,11 +145,13 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
         reviewId = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                        + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
                 reviewId,
                 workspace.getId(),
                 itemId,
+                itemId,
+                workspace.getId(),
                 Timestamp.from(AT),
                 Timestamp.from(AT));
     }
@@ -174,6 +176,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind(itemKind)
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(destination)
@@ -288,11 +291,15 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     mapper.writeValueAsString(Map.of("sourceFingerprints", Map.of(CORE.value(), "a".repeat(64)))));
             jdbc.update(
                     "INSERT INTO"
-                            + " review_item(review_id,practice_id,item_id,workspace_id,item_version,state)"
-                            + " VALUES (?,?,?,?,'v1','LISTED')",
+                            + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
+                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                     reviewId,
                     practiceId,
                     itemId,
+                    itemId,
+                    workspace.getId(),
+                    itemId,
+                    workspace.getId(),
                     workspace.getId());
         });
         return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, AT);
@@ -325,11 +332,15 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     sibling.getPracticeId());
             jdbc.update(
                     "INSERT INTO"
-                            + " review_item(review_id,practice_id,item_id,workspace_id,item_version,state)"
-                            + " VALUES (?,?,?,?,'v1','LISTED')",
+                            + " review_item(review_id,practice_id,item_id,item_kind,item_path,workspace_id,item_version,state)"
+                            + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),?,'v1','LISTED')",
                     reviewId,
                     sibling.getPracticeId(),
                     itemId,
+                    itemId,
+                    workspace.getId(),
+                    itemId,
+                    workspace.getId(),
                     workspace.getId());
         });
         return resultRow(sibling.getPracticeId(), sibling.getPracticeVersionId(), outcome, recordedAt);
@@ -345,6 +356,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     .practiceId(practiceId)
                     .practiceVersionId(versionId)
                     .itemId(itemId)
+                    .itemKind(itemKind)
                     .itemVersion("v1")
                     .developerId(developerId)
                     .outcome(outcome)

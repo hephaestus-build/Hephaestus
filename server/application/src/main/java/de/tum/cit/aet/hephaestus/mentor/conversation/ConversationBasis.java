@@ -118,8 +118,8 @@ public class ConversationBasis {
                 .orElse(null);
         if (team != null) {
             var turn = turns.findByIdAndWorkspaceId(turnId, workspaceId).orElseThrow();
-            holdTeamEvidence(turn);
-            if (!teamEvidence.getObject().stillAvailable(turn, Long.parseLong(team.id()), team.revision()))
+            if (!holdTeamEvidence(turn)
+                    || !teamEvidence.getObject().stillAvailable(turn, Long.parseLong(team.id()), team.revision()))
                 return false;
         }
         Set<Long> read = sources.stream()
@@ -284,8 +284,8 @@ public class ConversationBasis {
         return lostSource(workspaceId, basisId, false);
     }
 
-    void holdTeamEvidence(ConversationTurn turn) {
-        if (!turn.getAnchors().isEmpty()) teamEvidence.getObject().hold(turn);
+    boolean holdTeamEvidence(ConversationTurn turn) {
+        return turn.getAnchors().isEmpty() || teamEvidence.getObject().hold(turn);
     }
 
     /** A question with attachments also fails if the build could not supply all of them. */

@@ -1,18 +1,19 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ProjectTeamMembership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Clock;
@@ -40,6 +41,9 @@ class ReviewRecorder {
     private final ReviewClosure closure;
     private final ApplicationEventPublisher events;
     private final ReviewSourceReads sourceReads;
+    private final FeedbackSending sending;
+
+    private final ProjectTeamMembership teams;
 
     UUID record(
             ReviewRequest request,
@@ -47,6 +51,10 @@ class ReviewRecorder {
             ItemSnapshot pinned,
             ReviewPlanner.Plan plan,
             ReviewSourceReads.UnlockedRead unlocked) {
+        // The request holds the workspace for update. Removing a team needs a share lock on the same row.
+        var team = request.audienceTeamId();
+        if (team != null && !teams.isStandingTeam(request.workspaceId(), team))
+            throw new IllegalStateException("The team is not available in this workspace.");
         // A team's item is reviewed only for its team, through a setup that names it (ADR 0167 decision 1): without
         // an audience it would be recorded as a person's review.
         if (pinned.item().kind().isTeamWork() && request.audience() != ReviewAudience.TEAM)
@@ -59,7 +67,7 @@ class ReviewRecorder {
         var ordered = plan.occurredAt() != null ? plan.occurredAt() : now;
         var planned = plan.planned();
         JsonNode queuedSources = null;
-        if (request.kind() == ReviewKind.ITEM) {
+        if (request.kind().checksOneItem()) {
             var kinds = sourceReads.queuedKinds(pinned, planned);
             queuedSources = sourceReads.queuedSources(kinds, ReviewSourceReads.fingerprints(kinds, unlocked));
         }
@@ -67,6 +75,7 @@ class ReviewRecorder {
                 .id(UUID.randomUUID())
                 .workspaceId(request.workspaceId())
                 .itemId(request.itemId())
+                .itemKind(pinned.item().kind().value())
                 .kind(request.kind())
                 .itemVersion(pinned.version().value())
                 .baseVersion(pinned.version().baseVersion())
@@ -78,10 +87,7 @@ class ReviewRecorder {
                         pinned.item().kind().isSubmittedWork()
                                 ? ReviewVersionKind.SUBMITTED_VERSION
                                 : ReviewVersionKind.of(request.kind()))
-                .audience(
-                        request.audience() != null
-                                ? request.audience()
-                                : NoSetupAudience.of(request.kind(), request.origin()))
+                .audience(request.audience() != null ? request.audience() : NoSetupAudience.of(request.kind()))
                 .audienceTeamId(request.audienceTeamId())
                 .eventId(request.eventId())
                 .batchId(request.batchId())
@@ -89,7 +95,7 @@ class ReviewRecorder {
                 .budgetUsd(request.budgetUsd())
                 .requestKey(request.requestKey())
                 .requestDigest(request.requestDigest())
-                .rolloutRevision(workspace.reviewSettings().rolloutRevision())
+                .rolloutRevision(sending.of(request.workspaceId()).pauses())
                 .orderedAt(ordered)
                 .createdAt(now)
                 .checks(plan.checks())
@@ -118,6 +124,8 @@ class ReviewRecorder {
                         .reviewId(review.getId())
                         .practiceId(practice.id())
                         .itemId(request.itemId())
+                        .itemKind(pinned.item().kind().value())
+                        .itemPath(pinned.item().path())
                         .itemVersion(pinned.version().value())
                         .state(reason == null ? ReviewItemState.LISTED : ReviewItemState.WITHHELD)
                         .reason(reason)
@@ -128,7 +136,7 @@ class ReviewRecorder {
                 if (reason != null) assignment.withhold(reason);
             }
         }
-        if (request.kind() == ReviewKind.ITEM
+        if (request.kind().checksOneItem()
                 && memberships
                         .findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(
                                 request.workspaceId(), review.getId())

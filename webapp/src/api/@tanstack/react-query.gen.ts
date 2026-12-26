@@ -427,6 +427,10 @@ export {
 	getFeedbackModeRollupQueryKey,
 } from "./react-query/getFeedbackModeRollup.gen.js";
 export {
+	getFeedbackSettingsOptions,
+	getFeedbackSettingsQueryKey,
+} from "./react-query/getFeedbackSettings.gen.js";
+export {
 	getFirstAgreementOptions,
 	getFirstAgreementQueryKey,
 } from "./react-query/getFirstAgreement.gen.js";
@@ -594,10 +598,6 @@ export {
 	getPracticeReleaseQueryKey,
 } from "./react-query/getPracticeRelease.gen.js";
 export {
-	getPracticeReviewSettingsOptions,
-	getPracticeReviewSettingsQueryKey,
-} from "./react-query/getPracticeReviewSettings.gen.js";
-export {
 	getPracticeSettingsOptions,
 	getPracticeSettingsQueryKey,
 } from "./react-query/getPracticeSettings.gen.js";
@@ -704,6 +704,10 @@ export {
 	getReviewResultQueryKey,
 } from "./react-query/getReviewResult.gen.js";
 export {
+	getReviewSettingsOptions,
+	getReviewSettingsQueryKey,
+} from "./react-query/getReviewSettings.gen.js";
+export {
 	getReviewTabCountsOptions,
 	getReviewTabCountsQueryKey,
 } from "./react-query/getReviewTabCounts.gen.js";
@@ -767,6 +771,10 @@ export {
 	getWorkspacePublicActivitySettingsOptions,
 	getWorkspacePublicActivitySettingsQueryKey,
 } from "./react-query/getWorkspacePublicActivitySettings.gen.js";
+export {
+	getWorkspaceSetupOptions,
+	getWorkspaceSetupQueryKey,
+} from "./react-query/getWorkspaceSetup.gen.js";
 export {
 	getWorkspaceSupportResourcesOptions,
 	getWorkspaceSupportResourcesQueryKey,
@@ -1193,6 +1201,7 @@ export { updateCheckInMutation } from "./react-query/updateCheckIn.gen.js";
 export { updateConnectionSyncJobMutation } from "./react-query/updateConnectionSyncJob.gen.js";
 export { updateConversationTurnStatusMutation } from "./react-query/updateConversationTurnStatus.gen.js";
 export { updateFeaturesMutation } from "./react-query/updateFeatures.gen.js";
+export { updateFeedbackSettingsMutation } from "./react-query/updateFeedbackSettings.gen.js";
 export { updateGetStartedMutation } from "./react-query/updateGetStarted.gen.js";
 export { updateGitLabRepositorySelectionMutation } from "./react-query/updateGitLabRepositorySelection.gen.js";
 export { updateMemberOnboardingSettingsMutation } from "./react-query/updateMemberOnboardingSettings.gen.js";
@@ -1201,7 +1210,6 @@ export { updateOutlineCollectionStateMutation } from "./react-query/updateOutlin
 export { updatePasskeyProtectionMutation } from "./react-query/updatePasskeyProtection.gen.js";
 export { updatePracticeMutation } from "./react-query/updatePractice.gen.js";
 export { updatePracticeGroupMutation } from "./react-query/updatePracticeGroup.gen.js";
-export { updatePracticeReviewSettingsMutation } from "./react-query/updatePracticeReviewSettings.gen.js";
 export { updatePracticeSettingsMutation } from "./react-query/updatePracticeSettings.gen.js";
 export { updateProductFeedbackDestinationsMutation } from "./react-query/updateProductFeedbackDestinations.gen.js";
 export { updateProductFeedbackSharingMutation } from "./react-query/updateProductFeedbackSharing.gen.js";
@@ -1214,6 +1222,7 @@ export { updateRepositoryVisibilityMutation } from "./react-query/updateReposito
 export { updateResearchConsentMutation } from "./react-query/updateResearchConsent.gen.js";
 export { updateReviewBatchStatusMutation } from "./react-query/updateReviewBatchStatus.gen.js";
 export { updateReviewScheduleMutation } from "./react-query/updateReviewSchedule.gen.js";
+export { updateReviewSettingsMutation } from "./react-query/updateReviewSettings.gen.js";
 export { updateSlackChannelConsentMutation } from "./react-query/updateSlackChannelConsent.gen.js";
 export { updateSlackUserPreferencesMutation } from "./react-query/updateSlackUserPreferences.gen.js";
 export { updateStatusMutation } from "./react-query/updateStatus.gen.js";

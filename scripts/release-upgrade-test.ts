@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { type CutoverSeed, readCutoverSeeds } from "./lib/cutover-seeds.ts";
 import { applyDatabaseRoles, databaseRolePasswords } from "./lib/database-roles.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
-import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
+import { stopEveryRoleAnnotation, stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { waitForFinalServer } from "./lib/postgres-container.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 import { retryRegistryRead } from "./lib/registry.ts";
@@ -1205,7 +1205,7 @@ try {
 		await assertPreviousReleaseRuns("hephaestus", "the candidate's schema");
 	} else {
 		summarize(
-			`Previous application/schema boot coverage is off for this release, because it stops every role: ${stopEveryRole.join("; ")}`,
+			`Previous application/schema boot coverage is off for this release, because it stops every role: ${stopEveryRoleAnnotation(stopEveryRole)}`,
 		);
 	}
 	await assertPartialMigration(

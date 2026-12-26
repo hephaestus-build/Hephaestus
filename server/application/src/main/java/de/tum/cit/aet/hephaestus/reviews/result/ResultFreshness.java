@@ -6,9 +6,10 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -64,6 +65,13 @@ public class ResultFreshness implements FreshnessRead {
         }
     }
 
+    /** The delivery check needs the cause of an old result, including when its item is gone. */
+    public Map<UUID, ResultValidity> sourceValidity(long workspaceId, Collection<Result> rows) {
+        return freshnessFor(workspaceId, claims(rows)).entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        Map.Entry::getKey, entry -> entry.getValue().validity()));
+    }
+
     public Map<UUID, Currentness> states(long workspaceId, Collection<Result> rows) {
         return currentness(freshnessFor(workspaceId, claims(rows)));
     }
@@ -85,7 +93,9 @@ public class ResultFreshness implements FreshnessRead {
                         result.getReviewId(),
                         result.getPracticeId(),
                         result.getItemId(),
-                        result.getEndedAt()))
+                        result.getEndReason() == null
+                                ? null
+                                : result.getEndReason().name()))
                 .toList();
     }
 
@@ -96,7 +106,7 @@ public class ResultFreshness implements FreshnessRead {
             UUID reviewId,
             long practiceId,
             long itemId,
-            @Nullable Instant endedAt) {
+            @Nullable String endReason) {
         static Claim of(ResultFacts result) {
             return new Claim(
                     result.id(),
@@ -104,7 +114,7 @@ public class ResultFreshness implements FreshnessRead {
                     result.reviewId(),
                     result.practiceId(),
                     result.itemId(),
-                    result.endedAt());
+                    result.endReason() == null ? null : result.endReason().name());
         }
     }
 
@@ -168,7 +178,7 @@ public class ResultFreshness implements FreshnessRead {
         // result's kinds so a source failure affects only the results that compare it.
         var kindsByRead = new LinkedHashMap<WorkRead, Set<SourceKind>>();
         for (var result : rows)
-            if (result.endedAt() == null && refs.containsKey(result.itemId()) && !frozen.contains(result.id()))
+            if (result.endReason() == null && refs.containsKey(result.itemId()) && !frozen.contains(result.id()))
                 kindsByRead
                         .computeIfAbsent(Objects.requireNonNull(workByResult.get(result.id())), read -> new HashSet<>())
                         .addAll(Objects.requireNonNull(expected.get(result.id()))
@@ -179,8 +189,11 @@ public class ResultFreshness implements FreshnessRead {
         var states = new HashMap<UUID, Freshness>();
         for (var result : rows) {
             var readAt = capturedAt.get(result.id());
-            if (result.endedAt() != null || !refs.containsKey(result.itemId())) {
-                states.put(result.id(), Freshness.stale(readAt));
+            if (result.endReason() != null || !refs.containsKey(result.itemId())) {
+                var reason = result.endReason() == null
+                        ? ResultEndReason.REMOVED
+                        : ResultEndReason.valueOf(result.endReason());
+                states.put(result.id(), Freshness.ended(reason, readAt));
                 continue;
             }
             if (frozen.contains(result.id())) {
@@ -381,11 +394,7 @@ public class ResultFreshness implements FreshnessRead {
     static Freshness freshness(
             Map<SourceKind, String> captured, Map<SourceKind, String> current, @Nullable Instant capturedAt) {
         if (captured.isEmpty()) return Freshness.recordMissing();
-        var currentness = compare(captured, current);
-        return new Freshness(
-                currentness,
-                currentness == Currentness.UNVERIFIABLE ? UnverifiableReason.WORK_UNREADABLE : null,
-                capturedAt);
+        return Freshness.compared(compare(captured, current), capturedAt);
     }
 
     /** When the capture read its sources, as its readiness decision recorded it. */

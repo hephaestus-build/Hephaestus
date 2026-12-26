@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -556,6 +556,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .id(UUID.randomUUID())
                     .workspaceId(workspace.getId())
                     .reviewId(reviewId)
+                    .itemKind("scm.pull_request")
                     .itemId(itemId)
                     .developerId(developerId)
                     .destination(FeedbackDestination.PRACTICE_PAGE)
@@ -583,6 +584,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
@@ -598,6 +600,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind("scm.pull_request")
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)

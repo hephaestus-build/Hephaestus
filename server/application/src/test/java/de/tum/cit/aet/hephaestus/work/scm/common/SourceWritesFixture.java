@@ -6,10 +6,10 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -50,12 +50,12 @@ public final class SourceWritesFixture {
             TransactionTemplate transactions,
             Supplier<ConnectionFencingToken> now,
             Predicate<ConnectionFencingToken> holds) {
-        var sources = mock(SourceConnections.class);
+        var sources = mock(ActiveConnections.class);
         lenient().when(sources.findActive(anyLong(), any())).thenAnswer(call -> {
             var connection = now.get();
-            var source = SourceConnectionFixtures.token(
+            var source = ActiveConnectionFixtures.token(
                     connection.kind(), connection.connectionId(), "https://scm.example.test");
-            return Optional.of(SourceConnectionFixtures.withGrant(source, connection));
+            return Optional.of(ActiveConnectionFixtures.withGrant(source, connection));
         });
         var workspaces = mock(WorkspaceSummaryQuery.class);
         lenient()

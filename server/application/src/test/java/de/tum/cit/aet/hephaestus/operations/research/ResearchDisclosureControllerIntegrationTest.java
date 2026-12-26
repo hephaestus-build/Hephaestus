@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureControlle
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ResearchDaysDTO;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureController.ReserveResearchDaysDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;

@@ -6,12 +6,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ScanFiles;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ItemIndexService writer;
+
+    @Autowired
+    private WorkItems reads;
+
+    @Autowired
+    private ScanFiles files;
 
     @Autowired
     private ItemRepository items;
@@ -64,6 +73,19 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRequireTheInventoryTransactionBeforeLockingFiles() {
+        long workspace = workspace();
+        var repo = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.repository"), 1L, null, null));
+        var file = writer.upsert(new ItemRegistration(workspace, new ItemKind("scm.file"), null, repo.itemId(), "f"));
+        Instant before = Instant.now().plusSeconds(1);
+        assertThatThrownBy(() -> files.lockPreviousFiles(workspace, repo.itemId(), before))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        transactions.executeWithoutResult(
+                status -> assertThat(files.lockPreviousFiles(workspace, repo.itemId(), before))
+                        .containsExactly(file.itemId()));
+    }
+
+    @Test
     void shouldReadItemsOnlyInTheirWorkspaceAndReportARemovedOne() {
         long workspace = workspace();
         long foreign = workspace();
@@ -72,6 +94,14 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
         var other = writer.upsert(new ItemRegistration(foreign, new ItemKind("scm.issue"), 900000103L, null, null));
         assertThat(writer.remove(workspace, removed.itemId(), Instant.now())).isTrue();
 
+        assertThat(reads.items(workspace, Set.of(kept.itemId(), removed.itemId(), other.itemId())))
+                .extracting(WorkItems.Stored::id)
+                .containsExactlyInAnyOrder(kept.itemId(), removed.itemId());
+        assertThat(reads.directory(workspace, "scm.issue", 0, 1))
+                .isEqualTo(new WorkItems.Directory(List.of(removed.itemId()), 2));
+        assertThat(reads.directory(workspace, "scm.issue", 1, 1))
+                .isEqualTo(new WorkItems.Directory(List.of(kept.itemId()), 2));
+        assertThat(reads.scopeItems(workspace, "scm.issue", null, null, 2)).containsExactly(kept.itemId());
         assertThat(writer.findAll(workspace, List.of(kept.itemId(), removed.itemId(), other.itemId())))
                 .containsOnlyKeys(kept.itemId(), removed.itemId())
                 .containsEntry(kept.itemId(), kept);

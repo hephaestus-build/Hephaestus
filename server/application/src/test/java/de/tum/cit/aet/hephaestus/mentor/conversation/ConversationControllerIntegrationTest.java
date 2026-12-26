@@ -601,7 +601,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId(),
                 main().getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.APP, text, requestId.toString(), null, null, anchors));
+                        ConversationTurn.Surface.APP, text, requestId.toString(), null, null, anchors, false));
     }
 
     @Test

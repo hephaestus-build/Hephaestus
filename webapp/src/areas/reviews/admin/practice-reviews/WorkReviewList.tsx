@@ -117,7 +117,12 @@ function WorkReview({ review }: { review: ReviewSummary }) {
 					{name}
 				</InlineLink>
 				<ReviewStatusBadge
-					def={shownReviewStatusDef(REVIEW_STATUS_DEFS, review.status, review.progress)}
+					def={shownReviewStatusDef(
+						REVIEW_STATUS_DEFS,
+						review.status,
+						review.progress,
+						review.feedbackAfterReview,
+					)}
 				/>
 				<span className="text-muted-foreground tabular-nums">
 					<span title={origin.description}>{origin.label}</span>

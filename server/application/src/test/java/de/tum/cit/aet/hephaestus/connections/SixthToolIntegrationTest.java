@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
@@ -157,7 +158,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(consumer.claimAndHandle()).isFalse();
         assertThat(received.events()).singleElement().satisfies(event -> {
             assertThat(event.subject()).isEqualTo("figma.team-a.changed");
-            assertThat(event.header(ProviderEvent.SOURCE_SERVER_URL)).isEqualTo(TestTool.SERVER);
+            assertThat(event.details().sourceServerUrl()).isEqualTo(TestTool.SERVER);
         });
     }
 
@@ -486,8 +487,9 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 }
 
                 @Override
-                public void erase(WorkspaceConnectionRef ref) {
+                public ErasureProgress erase(WorkspaceConnectionRef ref) {
                     erase.accept(ref);
+                    return ErasureProgress.DONE;
                 }
             };
         }
@@ -509,7 +511,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     return new VerificationResult.Verified(() -> "sixth-1", payload -> {
                         String team = payload.path("team").asString();
                         return new VerifiedEvent(
-                                "figma." + team + ".changed", new Team(TestTool.SERVER, team), false, Map.of());
+                                "figma." + team + ".changed", new Team(TestTool.SERVER, team), false, List.of());
                     });
                 }
             };

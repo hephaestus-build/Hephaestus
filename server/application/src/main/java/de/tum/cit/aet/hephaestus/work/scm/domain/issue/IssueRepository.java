@@ -145,6 +145,12 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     ChildRollup countChildrenByParentIssueId(
             @Param("parentIssueId") long parentIssueId, @Param("closed") Issue.State closed);
 
+    /** Whether the stored children of the issue give these counts. Without stored children, nothing is known. */
+    default boolean storedChildrenCount(long parentIssueId, int total, int completed) {
+        var children = countChildrenByParentIssueId(parentIssueId, Issue.State.CLOSED);
+        return children.getTotal() > 0 && children.getTotal() == total && children.getCompleted() == completed;
+    }
+
     interface ChildRollup {
         long getTotal();
 

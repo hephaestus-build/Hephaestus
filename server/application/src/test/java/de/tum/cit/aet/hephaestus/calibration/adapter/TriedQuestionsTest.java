@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.calibration.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrialState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials.Tried;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialRun;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;

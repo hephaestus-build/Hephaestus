@@ -50,10 +50,9 @@ public class ResultQueriesImpl implements ResultQueries {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private static final String JOIN =
-            " FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id ";
+    private static final String RESULT_FROM = " FROM result r ";
     private static final String PROBLEM_JOIN =
-            JOIN + " JOIN problem child ON child.result_id=r.id AND child.workspace_id=r.workspace_id ";
+            RESULT_FROM + " JOIN problem child ON child.result_id=r.id AND child.workspace_id=r.workspace_id ";
 
     private static final String INCORRECT =
             "EXISTS(SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id AND"
@@ -77,10 +76,11 @@ public class ResultQueriesImpl implements ResultQueries {
             case OLDEST -> "r.recorded_at ASC,r.id::text ASC";
             case NEWEST -> "r.recorded_at DESC,r.id::text DESC";
         };
-        long total = count(JOIN, selection);
+        long total = count(RESULT_FROM, selection);
         var rows = session()
                 .createNativeQuery(
-                        "SELECT r.*" + JOIN + selection.where() + " ORDER BY " + order + " LIMIT :limit OFFSET :offset",
+                        "SELECT r.*" + RESULT_FROM + selection.where() + " ORDER BY " + order
+                                + " LIMIT :limit OFFSET :offset",
                         Result.class)
                 .setProperties(selection.params())
                 .setParameter("limit", page.getPageSize())
@@ -91,7 +91,7 @@ public class ResultQueriesImpl implements ResultQueries {
 
     @Override
     public long countMatching(long workspaceId, ResultQueryFilter filter, boolean displayableOnly) {
-        return count(JOIN, resultSelection(workspaceId, filter, displayableOnly));
+        return count(RESULT_FROM, resultSelection(workspaceId, filter, displayableOnly));
     }
 
     private Selection resultSelection(long workspaceId, ResultQueryFilter filter, boolean displayableOnly) {
@@ -99,7 +99,7 @@ public class ResultQueriesImpl implements ResultQueries {
         var where = new StringBuilder(selection.where());
         if (displayableOnly) where.append(" AND r.outcome <> 'DOES_NOT_APPLY'");
         if (filter.currentness() != null)
-            sourceCurrentness(workspaceId, JOIN, where, selection.params(), filter.currentness());
+            sourceCurrentness(workspaceId, RESULT_FROM, where, selection.params(), filter.currentness());
         return new Selection(where.toString(), selection.params());
     }
 
@@ -178,7 +178,7 @@ public class ResultQueriesImpl implements ResultQueries {
         params.put("since", since);
         if (currentOnly) {
             where.append(" AND r.ended_at IS NULL AND NOT ").append(INCORRECT);
-            sourceCurrentness(workspaceId, JOIN, where, params, Currentness.CURRENT);
+            sourceCurrentness(workspaceId, RESULT_FROM, where, params, Currentness.CURRENT);
         }
         // Only the facts a history needs, with coverage, explanation and evidence as presence flags and the source
         // kinds that the result recorded: a recorded row loads no evidence. UUIDs compare as their text does, so the
@@ -190,7 +190,7 @@ public class ResultQueriesImpl implements ResultQueries {
                                 + "r.summary,r.evidence_version,r.recorded_at,r.ended_at,r.end_reason,"
                                 + "r.explanation IS NOT NULL,r.evidence IS NOT NULL,r.coverage IS NOT NULL,"
                                 + "r.source_kinds"
-                                + JOIN + where + " ORDER BY r.recorded_at DESC,r.id DESC",
+                                + RESULT_FROM + where + " ORDER BY r.recorded_at DESC,r.id DESC",
                         Object[].class)
                 .setProperties(params)
                 .getResultList();
@@ -262,7 +262,7 @@ public class ResultQueriesImpl implements ResultQueries {
                                 + " WHERE rv.workspace_id=:ws AND " + TeamAudience.REVIEW_RV
                                 + " AND rv.item_id IN (SELECT listed.item_id FROM review"
                                 + " listed WHERE listed.workspace_id=:ws AND listed.id IN (:reviews)) AND EXISTS(SELECT 1"
-                                + JOIN
+                                + RESULT_FROM
                                 + "WHERE r.workspace_id=:ws AND r.review_id=rv.id AND r.person_account_id=:developer))"
                                 + " placed WHERE placed.id IN (:reviews)",
                         Object[].class)
@@ -307,7 +307,7 @@ public class ResultQueriesImpl implements ResultQueries {
         practices.bindCurrentPins(workspaceId, joined, where, params);
         var candidates = session()
                 .createNativeQuery(
-                        "SELECT DISTINCT r.id,r.workspace_id,r.review_id,r.practice_id,r.item_id,r.ended_at" + joined
+                        "SELECT DISTINCT r.id,r.workspace_id,r.review_id,r.practice_id,r.item_id,r.end_reason" + joined
                                 + where + " AND (" + CURRENTNESS + ")='CURRENT'",
                         ResultFreshness.Claim.class)
                 .setProperties(params)
@@ -341,7 +341,7 @@ public class ResultQueriesImpl implements ResultQueries {
         add(where, params, "r.review_id=:reviewId", "reviewId", f.reviewId());
         if (f.reviewId() == null) where.append(" AND r.lineage_setup_id IS NULL");
         add(where, params, "r.item_id=:itemId", "itemId", f.itemId());
-        add(where, params, "i.kind=:itemKind", "itemKind", f.itemKind());
+        add(where, params, "r.item_kind=:itemKind", "itemKind", f.itemKind());
         practices.bySlug(ws, f.practiceSlug(), f.groupSlug(), "r.practice_id", where, params);
         add(where, params, "r.person_account_id=:developerId", "developerId", f.developerId());
         add(where, params, "r.recorded_at>=:from", "from", f.from());

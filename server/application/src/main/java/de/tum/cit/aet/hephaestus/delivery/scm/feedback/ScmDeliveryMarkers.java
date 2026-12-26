@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @RequiredArgsConstructor
 class ScmDeliveryMarkers implements DeliveryMarkers {
     private static final Pattern TARGET = Pattern.compile("(github|gitlab):([1-9][0-9]*)([#!])([1-9][0-9]*)");
-    private final SourceConnections connections;
+    private final ActiveConnections connections;
     private final List<WorkMarkerReader> readers;
 
     @Override

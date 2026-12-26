@@ -8,11 +8,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -21,7 +23,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -34,6 +36,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** A disconnect is never refused because a sync runs, and the sync stores nothing after it. */
 class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
@@ -41,6 +45,12 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SyncJobService jobs;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     @Autowired
     private SyncJobRepository jobRows;
@@ -120,9 +130,21 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(connectedWorkspace(kind, server).getId());
         var before = jobs.beginJob(request(workspaceId, kind));
 
-        ConnectionFixtures.end(connectionLifecycle, connection(workspaceId));
+        var active = connection(workspaceId);
+        var stale = new ConnectionAccessRestoredEvent(
+                active.getId(), workspaceId, kind, active.getLifecycleGeneration(), false, Instant.now());
+        var ended = new ConnectionLifecycleEvent.Deactivated(
+                active.getId(), workspaceId, kind, active.getLifecycleGeneration() + 1, false);
+        transactions.executeWithoutResult(tx -> {
+            ConnectionFixtures.end(connectionLifecycle, active);
+            assertThat(jobRows.findById(before.job().getId()).orElseThrow().getStatus())
+                    .isEqualTo(SyncJobStatus.CANCELLED);
+            events.publishEvent(ended);
+        });
         ConnectionFixtures.connect(connectionLifecycle, connection(workspaceId));
+        assertThat(jobs.beginJob(request(workspaceId, kind), stale)).isEmpty();
         var after = jobs.beginJob(request(workspaceId, kind));
+        transactions.executeWithoutResult(tx -> events.publishEvent(ended));
 
         assertThat(jobRows.findById(before.job().getId()).orElseThrow().getStatus())
                 .isEqualTo(SyncJobStatus.CANCELLED);

@@ -5,9 +5,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDisplayEvidence;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
-import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -44,14 +43,13 @@ public class PracticePageFeedbackBasis {
     private final FeedbackBasisRepository basis;
     private final ResultFactsQuery results;
     private final PageResults pageResults;
-    private final PracticeVersions practices;
+    private final Practices practices;
     private final ResultVisibilityPolicy visibility;
     private final FeedbackViews views;
-    private final WorkspaceReviewDefaultsProvider defaults;
 
     /** The feedback mode of a practice that sets none of its own. */
     public FeedbackMode workspaceFeedbackMode(long workspaceId) {
-        return defaults.forWorkspace(workspaceId).defaultFeedbackMode();
+        return practices.workspaceFeedbackMode(workspaceId);
     }
 
     public Map<UUID, List<ResultFacts>> visibleEvidence(long workspaceId, Collection<UUID> feedbackIds) {
@@ -107,7 +105,7 @@ public class PracticePageFeedbackBasis {
 
     /** The practices with these IDs that are in use, as they are now. */
     public Map<Long, PresentPractice> practicesById(long workspaceId, Set<Long> practiceIds) {
-        return practices.practices(workspaceId, practiceIds).values().stream()
+        return practices.facts(workspaceId, practiceIds).values().stream()
                 .filter(PresentPractice::inUse)
                 .collect(Collectors.toMap(PresentPractice::id, Function.identity()));
     }

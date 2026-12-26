@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
@@ -206,7 +206,7 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow();
         var subject = new PersonScope(ownerId, List.of(), List.of());
 
-        assertThat(memberships.export(memberships.select(subject), subject))
+        assertThat(PersonDataBundles.records(memberships, memberships.select(subject), subject))
                 .singleElement()
                 .satisfies(row -> assertThat(row.get("workspace_id").asLong()).isEqualTo(teamId));
         // The conversation copy store deletes the sandboxes of both, the personal space's too.
@@ -220,10 +220,12 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(selected.rows())
                 .singleElement()
                 .satisfies(row -> assertThat(row.columns()).containsEntry("id", Long.toString(spaceId)));
-        assertThat(spaces.export(selected, subject)).singleElement().satisfies(row -> {
-            assertThat(row.get("slug").asString()).isEqualTo(slug);
-            assertThat(row.propertyNames()).containsExactlyInAnyOrder("slug", "created_at");
-        });
+        assertThat(PersonDataBundles.records(spaces, selected, subject))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.get("slug").asString()).isEqualTo(slug);
+                    assertThat(row.propertyNames()).containsExactlyInAnyOrder("slug", "created_at");
+                });
     }
 
     /**
@@ -233,14 +235,14 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldEndThePersonalSpaceAndKeepOnlyATokenOfItsAddressWhenTheAccountIsErased() {
         UUID conversation = PersonalSpaceFixtures.insertFinishedTurn(jdbc, spaceId, ownerId);
-        var team = workspaces.save(WorkspaceTestFixtures.activeWorkspace("team-beside-the-space"));
+        var team = WorkspaceTestFixtures.saveWithSettings(
+                workspaces, jdbc, WorkspaceTestFixtures.activeWorkspace("team-beside-the-space"));
         String teamSlug = team.getWorkspaceSlug();
         assertThat(reserved(slug)).isTrue();
         // An audit row holds its workspace: its key has no delete action, so the teardown must remove it.
         long spaceTrail = auditRow(spaceId);
         long teamTrail = auditRow(team.getId());
         var databaseOwner = PostgreSQLTestContainer.ownerJdbc();
-        PracticeSettingsFixtures.row(jdbc, team.getId());
 
         personDataService.eraseForAccount(ownerId);
 
@@ -253,9 +255,11 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM conversation WHERE id = ?", Long.class, conversation))
                 .isZero();
-        assertThat(databaseOwner.queryForList("SELECT workspace_id FROM practice_settings", Long.class))
-                .contains(team.getId())
-                .doesNotContain(spaceId);
+        for (String settings : List.of("practice_settings", "feedback_settings", "review_settings"))
+            assertThat(databaseOwner.queryForList("SELECT workspace_id FROM " + settings, Long.class))
+                    .as(settings)
+                    .contains(team.getId())
+                    .doesNotContain(spaceId);
         assertThat(reserved(slug)).isFalse();
         assertThat(reserved(namespaceReservation.slugToken(slug))).isTrue();
         assertThat(slugs.isReserved(slug))

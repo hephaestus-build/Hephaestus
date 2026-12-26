@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.util.List;

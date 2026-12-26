@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
@@ -37,7 +38,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private WorkspaceScopeFilter workspaceScopeFilter;
+    private OrganizationFilter organizations;
 
     @Mock
     private WorkspaceSourceConnection sourceConnection;
@@ -54,9 +55,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     void setUp() {
         when(gitHubTrigger.kind()).thenReturn(IntegrationKind.GITHUB);
         when(gitLabTrigger.kind()).thenReturn(IntegrationKind.GITLAB);
-        lenient()
-                .when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class)))
-                .thenReturn(true);
+        lenient().when(organizations.allows(any())).thenReturn(true);
         // Runs each activation on the calling thread, so the assertions see its effects.
         service = activationService(true, new TaskExecutorAdapter(Runnable::run));
     }
@@ -72,7 +71,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         return new WorkspaceActivationService(
                 syncProps,
                 workspaceRepository,
-                workspaceScopeFilter,
+                organizations,
                 sourceConnection,
                 List.of(gitHubTrigger, gitLabTrigger),
                 executor);
@@ -193,7 +192,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     @Test
     void shouldLeaveOutAWorkspaceThatIsPausedBeforeTheProvisioning() {
         var paused = workspace(9);
-        paused.suspendByProvider();
+        paused.suspend();
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(paused, workspace(12)));
         when(sourceConnection.activeKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
 

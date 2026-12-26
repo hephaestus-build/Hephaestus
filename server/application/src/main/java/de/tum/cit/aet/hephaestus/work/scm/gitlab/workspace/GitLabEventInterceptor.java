@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventInterceptor;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -61,11 +61,6 @@ import tools.jackson.databind.ObjectMapper;
 public class GitLabEventInterceptor implements ProviderEventInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabEventInterceptor.class);
-    private static final List<String> PROOF_HEADERS = List.of(
-            ProviderEvent.ROUTE_REGISTRATION,
-            ProviderEvent.ROUTE_HOOK,
-            ProviderEvent.ROUTE_PROJECT_ID,
-            ProviderEvent.ROUTE_LIFECYCLE);
     private static final ThreadLocal<@Nullable Delivery> CURRENT = new ThreadLocal<>();
 
     /**
@@ -109,7 +104,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     private final RepositoryRepository repositoryRepository;
     private final GitLabTeamSyncService teamSyncService;
     private final GitLabUserService userService;
-    private final GitLabInstance gitLabInstance;
+    private final GitLabCalls gitLabInstance;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
@@ -122,7 +117,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             RepositoryRepository repositoryRepository,
             GitLabTeamSyncService teamSyncService,
             GitLabUserService userService,
-            GitLabInstance gitLabInstance,
+            GitLabCalls gitLabInstance,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
@@ -182,21 +177,20 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     @Override
     public boolean admit(@Nullable Long scopeId, EventAttempt attempt, Runnable handling) {
         ProviderEvent event = attempt.stored();
-        if (PROOF_HEADERS.stream().allMatch(name -> event.header(name) == null)) {
+        if (!(event.details().sender() instanceof ProviderEvent.Webhook webhook)) {
             // An earlier version stored it without naming its registration. It can be from before a reconnect, so the
             // inbox holds it instead of handling or dropping it.
             throw new UnprovenDeliveryException();
         }
-        GitLabWebhookRoute claims;
-        Proof proof;
-        try {
-            // From the subject that the receiver published on and the headers that it wrote.
-            claims = GitLabWebhookRoute.of(event);
-            proof = new Proof(claims.registration(), lifecycle(event));
-        } catch (RuntimeException malformed) {
-            log.warn("Skipped GitLab delivery: reason=malformedRoute");
-            return false;
-        }
+        var claims = new GitLabWebhookRoute(
+                webhook.connectionId(),
+                webhook.workspaceId(),
+                webhook.serverUrl(),
+                webhook.groupId(),
+                webhook.registration(),
+                webhook.hook(),
+                webhook.projectId());
+        var proof = new Proof(claims.registration(), webhook.lifecycle());
         AdmittedRoute known = transaction.execute(status -> resolve(claims, proof, scopeId));
         if (known == null) {
             return false;
@@ -385,9 +379,5 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     static @Nullable Long number(JsonNode node, String field) {
         JsonNode value = node.path(field);
         return value.isIntegralNumber() && value.canConvertToLong() ? value.asLong() : null;
-    }
-
-    private static long lifecycle(ProviderEvent event) {
-        return Long.parseLong(Objects.requireNonNull(event.header(ProviderEvent.ROUTE_LIFECYCLE)));
     }
 }

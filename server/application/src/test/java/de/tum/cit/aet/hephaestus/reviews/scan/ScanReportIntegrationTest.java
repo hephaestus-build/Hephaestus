@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -28,14 +29,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
@@ -107,7 +109,7 @@ import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemExclusionReason;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -255,6 +257,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
     AccountRepository accounts;
 
     @Autowired
+    private AgentRuns agentRuns;
+
+    @Autowired
     ReviewRuntimeRepository runtimeRows;
 
     @Autowired
@@ -345,7 +350,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         for (var ofTeam : List.of(baseline.getId(), scan.getId(), running.getId()))
             rows.audience(ofTeam, "REPOSITORY_COMMIT", ReviewAudience.TEAM, team);
         data.result(scenario, scan);
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
+        var adapter = new ReviewRuntimeQueryAdapter(
+                jobs, runtimeRows, agentRuns, modelUsage, mock(ReviewTimingFactsQuery.class));
         when(runtime.usage(anyLong(), any()))
                 .thenAnswer(call -> adapter.usage(call.getArgument(0), call.getArgument(1)));
         String root = "/workspaces/" + scenario.owner().workspace().getWorkspaceSlug() + "/practices/reviews/";
@@ -605,7 +611,17 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 scan.getId(),
                 null,
                 20,
-                new ScanMembershipQueries.ItemFilter(null, null, null, null, null));
+                new ScanMembershipQueries.ItemFilter(
+                        null, null, null, null, scenario.file().getPath()));
+        assertThat(reportItems
+                        .items(
+                                scan.getWorkspaceId(),
+                                scan.getId(),
+                                null,
+                                20,
+                                new ScanMembershipQueries.ItemFilter(null, null, null, null, "absent-file.java"))
+                        .content())
+                .isEmpty();
         assertThat(removed.content())
                 .singleElement()
                 .isInstanceOfSatisfying(
@@ -629,7 +645,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .param("ws", scan.getWorkspaceId())
                 .param("review", scan.getId())
                 .update();
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
+        var adapter = new ReviewRuntimeQueryAdapter(
+                jobs, runtimeRows, agentRuns, modelUsage, mock(ReviewTimingFactsQuery.class));
         when(runtime.jobCounts(scan.getWorkspaceId(), List.of(scan.getId())))
                 .thenAnswer(call -> adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId())));
         when(runtime.usage(scan.getWorkspaceId(), scan.getId()))
@@ -786,8 +803,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         var run = RuntimeJobTestData.insertRun(jdbc, workspaceId, reviewId, status.name(), 0);
         jdbc.sql("INSERT INTO"
-                        + " review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)"
-                        + " VALUES(:id,:review,:ws,:status,:run,'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,CASE WHEN"
+                        + " review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)"
+                        + " VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,CASE WHEN"
                         + " :status='QUEUED' THEN NULL ELSE CAST(:at AS timestamptz) END,CASE WHEN :status='FAILED' THEN CAST(:at"
                         + " AS timestamptz) ELSE NULL END)")
                 .param("id", id)
@@ -822,7 +839,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 scenario.owner().practice().getId(),
                 scenario.file().getId());
         assignments.bind(running.getWorkspaceId(), running.getId(), job, List.of(file));
-        var recorded = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, modelUsage, mock(ReviewTimingFactsQuery.class));
+        var recorded = new ReviewRuntimeQueryAdapter(
+                jobs, runtimeRows, agentRuns, modelUsage, mock(ReviewTimingFactsQuery.class));
         when(runtime.activeJobIds(anyLong(), any()))
                 .thenAnswer(call -> recorded.activeJobIds(call.getArgument(0), call.getArgument(1)));
         when(runtime.unsettledJobIds(anyLong(), any()))
@@ -970,6 +988,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .reviewId(scan.getId())
                     .practiceId(scenario.owner().practice().getId())
                     .itemId(created.getId())
+                    .itemKind(created.getKind().value())
+                    .itemPath(created.getPath())
                     .itemVersion("file-version-two")
                     .build());
             jdbc.sql("UPDATE review_practice SET items_listed=2 WHERE workspace_id=:ws AND review_id=:review AND"
@@ -1301,6 +1321,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                     .reviewId(current.getId())
                     .practiceId(practice)
                     .itemId(file.getId())
+                    .itemKind(file.getKind().value())
+                    .itemPath(file.getPath())
                     .itemVersion(ScanReportTestData.version())
                     .build());
         }
@@ -1795,7 +1817,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
         var selection = copies.select(person);
 
-        assertThat(copies.export(selection, person))
+        assertThat(PersonDataBundles.records(copies, selection, person))
                 .singleElement()
                 .satisfies(row ->
                         assertThat(row.toString()).contains("outline-person", "team-1", "\"made_change\":false"));
@@ -1981,6 +2003,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
 
     /** The scan's member for {@code itemId}, created when the scan has none yet. */
     private ReviewItem member(Review scan, long itemId) {
+        var workItem =
+                items.findByIdAndWorkspaceId(itemId, scan.getWorkspaceId()).orElseThrow();
         return membership
                 .findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId(
                         scan.getWorkspaceId(),
@@ -1992,6 +2016,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .reviewId(scan.getId())
                         .practiceId(scenario.owner().practice().getId())
                         .itemId(itemId)
+                        .itemKind(workItem.getKind().value())
+                        .itemPath(workItem.getPath())
                         .itemVersion(ScanReportTestData.version())
                         .detail(json.createObjectNode().putNull("developerId"))
                         .build()));

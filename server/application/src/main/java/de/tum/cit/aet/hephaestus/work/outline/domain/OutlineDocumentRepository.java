@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAccess;
 import java.time.Instant;
 import java.util.Collection;
@@ -24,8 +24,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     /**
      * AI readers exclude the documents that a person with No AI created, edited or worked on. Mirror writes do not. The
      * choice counts at each address of the person's team. Without a team ID, it counts only at the linked address. The
-     * caller asks {@code OutlineSources} for the active connection first and passes it as {@code source}. Without one,
-     * nothing may be read.
+     * caller asks {@code ActiveConnections.DocumentServers} for the active connection first and passes it as
+     * {@code source}. Without one, nothing may be read.
      */
     String PERSON_PROJECTION_GUARD = """
             AND d.connection_id=:#{#source.connectionId()}
@@ -127,7 +127,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             + PERSON_PROJECTION_GUARD
             + "ORDER BY d.deleted_at ASC NULLS FIRST, d.outline_updated_at DESC NULLS LAST, d.id ASC")
     List<OutlineDocument> findForProjection(
-            @Param("workspaceId") long workspaceId, @Param("source") OutlineSource source, Pageable pageable);
+            @Param("workspaceId") long workspaceId, @Param("source") DocumentServer source, Pageable pageable);
 
     /**
      * The linked-document lookup: matches reference tokens against either the document id or the slug, so a raw id
@@ -138,14 +138,14 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                     + PERSON_PROJECTION_GUARD)
     List<OutlineDocument> findByWorkspaceIdAndReferenceIn(
             @Param("workspaceId") long workspaceId,
-            @Param("source") OutlineSource source,
+            @Param("source") DocumentServer source,
             @Param("refs") Collection<String> refs);
 
     @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:documentId "
             + PERSON_PROJECTION_GUARD)
     Optional<OutlineDocument> findByWorkspaceIdAndIdForProjection(
             @Param("workspaceId") long workspaceId,
-            @Param("source") OutlineSource source,
+            @Param("source") DocumentServer source,
             @Param("documentId") long documentId);
 
     @Query(
@@ -183,7 +183,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             nativeQuery = true)
     List<OutlineDocument> searchByRelevance(
             @Param("workspaceId") long workspaceId,
-            @Param("source") OutlineSource source,
+            @Param("source") DocumentServer source,
             @Param("query") String query,
             @Param("limit") int limit);
 

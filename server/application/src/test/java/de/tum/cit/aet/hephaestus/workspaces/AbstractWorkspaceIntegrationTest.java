@@ -15,13 +15,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -29,7 +31,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
-import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import java.time.Instant;
 import java.util.List;
@@ -109,10 +110,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
             long installationId,
             long accountId,
             String login,
-            WorkspaceSetup.AccountType accountType,
+            GitHubAccountType accountType,
             @Nullable String avatarUrl) {
-        var installation = new WorkspaceSetup.InstallationData(
-                installationId, accountId, login, accountType, avatarUrl, List.of());
+        var installation = new InstallationData(installationId, accountId, login, accountType, avatarUrl, List.of());
         var reported = installations.report(installation, RepositorySelection.ALL);
         return installedWorkspaces
                 .findById(Objects.requireNonNull(reported.workspaceId()))
@@ -185,9 +185,11 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        Workspace workspace = fixtureWorkspaces.saveAndFlush(WorkspaceTestFixtures.withBudgetsChosen(
-                Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
-        PracticeSettingsFixtures.row(fixtureJdbc, workspace.getId());
+        Workspace workspace = WorkspaceTestFixtures.saveWithSettings(
+                fixtureWorkspaces,
+                fixtureJdbc,
+                WorkspaceTestFixtures.withBudgetsChosen(
+                        Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }
@@ -217,8 +219,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return fixtureWorkspaces.save(
-                    WorkspaceTestFixtures.withBudgetsChosen(workspaceCreation.create(request, false)));
+            return fixtureWorkspaces.save(WorkspaceTestFixtures.withBudgetsChosen(fixtureWorkspaces
+                    .findById(workspaceCreation.create(request))
+                    .orElseThrow()));
         } finally {
             SecurityContextHolder.setContext(previous);
         }

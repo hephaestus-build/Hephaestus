@@ -31,8 +31,8 @@ public interface ResultHistoryQuery {
 
     /**
      * Which of these reviews' results and feedback the review {@code readerId} may read as context: its own, and those
-     * of the reviews created at {@code ReviewHistoryStart} or later. A caller reads its newest rows first and then drops
-     * the rows of the others.
+     * of the reviews created at the stored start of the review history or later. A caller reads its newest rows first
+     * and then drops the rows of the others.
      */
     Set<UUID> reviewsReadAsContext(long workspaceId, UUID readerId, Collection<UUID> reviewIds);
 }

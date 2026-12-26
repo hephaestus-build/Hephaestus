@@ -39,6 +39,7 @@ type Source = Choices[string];
 
 export interface PracticeReleaseReviewProps {
 	proposal: PracticeReleaseProposal;
+	disabled?: boolean;
 	pending: "accept" | "decline" | null;
 	/**
 	 * What declining leaves in place and how to undo it. The instance catalog and a workspace both
@@ -51,6 +52,7 @@ export interface PracticeReleaseReviewProps {
 
 export function PracticeReleaseReview({
 	proposal,
+	disabled = false,
 	pending,
 	declineNote,
 	onAccept,
@@ -151,7 +153,7 @@ export function PracticeReleaseReview({
 									<RadioGroup
 										aria-label={`Use a version for ${PRACTICE_DEFINITION_FIELDS[field].label}`}
 										value={choices.get(field) ?? ""}
-										disabled={pending !== null}
+										disabled={disabled || pending !== null}
 										onValueChange={(choice) => {
 											if (choice === "CURRENT" || choice === "OFFERED") {
 												setChoices((previous) => new Map(previous).set(field, choice));
@@ -177,7 +179,7 @@ export function PracticeReleaseReview({
 				<Button
 					pending={pending === "accept"}
 					type="button"
-					disabled={!ready || pending !== null}
+					disabled={disabled || !ready || pending !== null}
 					onClick={submit}
 				>
 					{pending === "accept" ? "Accepting selected fields…" : "Accept selected fields"}
@@ -186,14 +188,18 @@ export function PracticeReleaseReview({
 					pending={pending === "decline"}
 					type="button"
 					variant="outline"
-					disabled={pending !== null}
+					disabled={disabled || pending !== null}
 					onClick={onDecline}
 				>
 					{pending === "decline" ? "Declining update…" : "Decline this update"}
 				</Button>
 			</div>
 			<p className="text-xs text-muted-foreground">{declineNote}</p>
-			<AlertDialog open={confirmingAccept} onOpenChange={setConfirmingAccept}>
+			<AlertDialog
+				container={document.body}
+				open={confirmingAccept}
+				onOpenChange={setConfirmingAccept}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Accept selected fields?</AlertDialogTitle>

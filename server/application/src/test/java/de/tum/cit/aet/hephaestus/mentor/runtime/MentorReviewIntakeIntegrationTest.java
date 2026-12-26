@@ -9,20 +9,26 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewFixture.Sealed;
+import de.tum.cit.aet.hephaestus.reviews.handler.FeedbackProducerSelection;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.function.IntSupplier;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,6 +69,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorWorkPlaceAttempts placeAttempts;
+
+    @Autowired
+    private ReviewEnded reviewEnded;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -223,7 +232,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(records(review))
                 .containsExactlyElementsOf(
                         why.equals("expired")
-                                ? List.of("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN")
+                                ? List.of("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK")
                                 : List.of("WORK SILENT NO_FEEDBACK"));
     }
 
@@ -250,9 +259,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         Sealed review = seeds.sealed("MENTOR");
         seeds.event(review, "now() - interval '25 hours'");
         owner.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, status, completed_at, sealed_at)"
-                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id,r.item_kind, 'ITEM', 'v2', 'REQUEST',"
                         + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
                         + " FROM review r WHERE r.id = ?",
                 review.review());
@@ -276,31 +285,34 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(requests(review)).isEmpty();
     }
 
-    /**
-     * A refused event waits while its review runs: the end of the review would find no decision and leave the comment
-     * that requested it without an answer. Once the review ended, the event is recorded and the comment is answered.
-     */
+    /** An event can be refused while its review runs. The comment that requested the review is answered at its end. */
     @ParameterizedTest
     @ValueSource(strings = {"MENTOR", "WORK_PLACE"})
-    void shouldRecordARefusedEventOnlyOnceItsReviewEndedAndThenAnswerTheRequestingComment(String producer) {
+    void shouldAnswerTheRequestingCommentAtTheEndOfTheReviewWhenItsEventWasRefusedBefore(String producer) {
         Sealed review = seeds.running(producer);
         seeds.requestedByComment(review.review());
         owner.update("UPDATE review_job SET admission_digest = ? WHERE id = ?", "b".repeat(64), review.job());
-        IntSupplier admit;
         if (producer.equals("MENTOR")) {
             var _ = seeds.event(review, "now()");
-            admit = () -> intake.admit(account, LIMIT);
+            assertThat(intake.admit(account, LIMIT)).isOne();
         } else {
-            var place = seeds.placeEvent(review);
-            admit = () -> placeAttempts.admit(place, LIMIT);
+            assertThat(placeAttempts.admit(seeds.placeEvent(review), LIMIT)).isOne();
         }
-
-        assertThat(admit.getAsInt()).isZero();
-        assertThat(disposition(review)).isEqualTo("PENDING");
+        assertThat(disposition(review)).isEqualTo("RECORDED");
+        assertThat(seeds.commentAnswers()).isZero();
 
         owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", review.review());
-        assertThat(admit.getAsInt()).isOne();
-        assertThat(disposition(review)).isEqualTo("RECORDED");
+        var end = new ReviewEnded.End(
+                workspace,
+                review.review(),
+                false,
+                FeedbackProducerSelection.PULL_REQUEST,
+                ReviewStatus.COMPLETE,
+                null,
+                new TreeSet<>(Set.of(account)),
+                Set.of());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> reviewEnded.reviewEnded(end));
+
         Awaitility.await().atMost(Duration.ofSeconds(30)).until(() -> seeds.commentAnswers() == 1);
     }
 
@@ -346,7 +358,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
-    /** An author who made no AI choice gets the mentor's feedback: only No AI refuses it. */
+    /** In a team workspace the workspace can choose the model for an author who made no AI choice. */
     @Test
     void shouldOpenARequestForAnAuthorWithoutAnAiChoice() {
         Sealed review = seeds.sealed("MENTOR");
@@ -359,6 +371,83 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("disposition", "OPENED")
                 .containsEntry("reason", null);
         assertThat(requests(review)).hasSize(1);
+    }
+
+    @Test
+    void shouldRequireAnAiChoiceInAPersonalSpace() {
+        long space = PersonalSpaceFixtures.insert(owner, account);
+        owner.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", space);
+        var personal = new MentorReviewFixture(owner, account, space);
+        Sealed review = personal.sealed("MENTOR");
+        UUID event = personal.event(review, "now()");
+        owner.update("UPDATE account SET ai_choice = NULL, ai_choice_at = NULL WHERE id = ?", account);
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event)).containsEntry("reason", "AUTHOR_NOT_CONSENTING");
+        assertThat(requests(review)).isEmpty();
+    }
+
+    @Test
+    void shouldRecordTheEventWithoutARequestWhenPracticesAreOff() {
+        Sealed review = seeds.sealed("MENTOR");
+        UUID event = seeds.event(review, "now()");
+        owner.update("UPDATE workspace SET practices_enabled = false WHERE id = ?", workspace);
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event)).containsEntry("reason", "FEATURE_OFF");
+        assertThat(requests(review)).isEmpty();
+        assertThat(records(review)).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+    }
+
+    @Test
+    void shouldKeepTheAuthorEligibleWhenTheRequestExpiresDuringAPause() {
+        UUID request = opened();
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
+        overdue(request);
+
+        assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+
+        assertThat(recordsOf(request)).contains("PERSON SILENT NOT_WRITTEN");
+    }
+
+    @Test
+    void shouldOpenOnlyTheReviewRequestedAfterTheAuthorRejoined() {
+        var requested = owner.queryForObject("SELECT clock_timestamp()", Timestamp.class);
+        rejoin();
+        // Both reviews sealed after the return. Only the first request predates it.
+        Sealed before = seeds.sealed("MENTOR");
+        owner.update("UPDATE review SET created_at = ? WHERE id = ?", requested, before.review());
+        UUID earlier = seeds.event(before, "now()");
+        Sealed after = seeds.sealed("MENTOR");
+        seeds.event(after, "now()");
+
+        assertThat(intake.admit(account, LIMIT)).isEqualTo(2);
+
+        assertThat(row("mentor_event", earlier)).containsEntry("reason", "AUTHOR_NOT_MEMBER");
+        assertThat(requests(before)).isEmpty();
+        assertThat(attemptCount(before)).isZero();
+        assertThat(requests(after)).hasSize(1);
+        assertThat(attemptCount(after)).isOne();
+    }
+
+    @Test
+    void shouldRecordTheAuthorAsIneligibleWhenTheyRejoinedBeforeTheRequestExpired() {
+        UUID request = opened();
+        rejoin();
+        overdue(request);
+
+        assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+
+        assertThat(recordsOf(request)).contains("PERSON SILENT PERSON_NOT_ELIGIBLE");
+    }
+
+    private void rejoin() {
+        owner.update(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?", workspace, account);
+        owner.update(
+                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?", workspace, account);
     }
 
     /** V8: an author who chose No AI before intake, or whose account has not signed in, gets no request. */
@@ -507,7 +596,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("contact_outcome", "NOT_RUN")
                 .containsEntry("post_outcome", null);
         assertThat(attemptEnds(request)).containsExactly("ENDED REQUEST_EXPIRED");
-        assertThat(recordsOf(request)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN");
+        assertThat(recordsOf(request)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK");
     }
 
     /** No attempt asked the person after the change, so the end of the request asks: a private cause is no failure. */
@@ -516,6 +605,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
             strings = {
                 "UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?",
                 "UPDATE account SET status = 'BLOCKED' WHERE id = ?",
+                "UPDATE membership SET hidden = true WHERE account_id = ?",
                 "UPDATE membership SET left_at = now() WHERE account_id = ?"
             })
     void shouldNotCallItAFailureWhenTheRequestOfAPersonWhoMayNotReceiveRunsOut(String change) {
@@ -545,8 +635,8 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "ATTEMPTS_EXHAUSTED")
                 .containsEntry("work_outcome", "NOT_RUN");
         assertThat(attemptEnds(exhausted)).containsExactly("ENDED ATTEMPTS_EXHAUSTED");
-        assertThat(recordsOf(exhausted)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN");
-        assertThat(notWritten("on_work")).isEqualTo(work + 1);
+        assertThat(recordsOf(exhausted)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NO_FEEDBACK");
+        assertThat(notWritten("on_work")).isEqualTo(work);
         assertThat(notWritten("practice_page")).isEqualTo(page + 1);
 
         UUID reclaimable = opened();

@@ -218,12 +218,10 @@ export const PRACTICE_REVIEW_ROUTES = {
 			"Feedback mode for Code quality",
 			"Feedback mode for Decisions are written down",
 			"Send feedback",
-			"Post feedback after merge",
 			// Behind the closed "Automated review" tab.
 			"Start practice reviews",
 			"Start from work activity",
 			"Start requested reviews",
-			"Time between reviews (minutes)",
 		],
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;

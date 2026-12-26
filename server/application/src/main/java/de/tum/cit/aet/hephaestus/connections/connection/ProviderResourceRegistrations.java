@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations.Registration;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -38,7 +38,7 @@ public class ProviderResourceRegistrations {
     private final ProviderResourceAdoption adoption;
     private final ProviderResourceOperations operations;
     private final ConnectionCleanupRequests cleanups;
-    private final ProviderChangesQuery providerChanges;
+    private final InstanceWebhooks providerChanges;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;

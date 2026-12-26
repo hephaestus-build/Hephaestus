@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -44,10 +46,13 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -56,11 +61,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +87,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private static final String TARGET = "github:123#31";
 
     @Autowired
+    private ConnectionProblemRecorder connectionProblems;
+
+    @Autowired
     private ConversationContextLocks contextLocks;
 
     @Autowired
@@ -95,6 +103,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
@@ -638,12 +649,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
             case RESTORE_CHECK_UNPROVABLE -> {
                 expireClaim();
                 UUID token = UUID.randomUUID();
-                jdbc.update("""
-                    UPDATE agent_action
-                       SET restore_barrier_at = clock_timestamp(), restore_outcome = 'PENDING',
-                           check_token = ?, check_leased_until = clock_timestamp() + interval '1 minute'
-                     WHERE id = ?
-                    """, token, owner.id());
+                holdForRestoreCheck(owner, token);
                 assertThat(ActionTestSupport.recordRestoreDecision(
                                 context, owner, token, new CheckResult.Unprovable("TARGET_UNREADABLE")))
                         .isTrue();
@@ -652,6 +658,16 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", owner.id()))
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("stop_reason", end.reason.name());
+    }
+
+    /** A restore check with this token runs for the send. */
+    private void holdForRestoreCheck(ActionAttempt owner, UUID token) {
+        jdbc.update("""
+            UPDATE agent_action
+               SET restore_barrier_at = clock_timestamp(), restore_outcome = 'PENDING',
+                   check_token = ?, check_leased_until = clock_timestamp() + interval '1 minute'
+             WHERE id = ?
+            """, token, owner.id());
     }
 
     /** The send's process stops on its last attempt, and the reaper ends the send. */
@@ -1001,6 +1017,140 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         workspaceStatus("ACTIVE");
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).as("a resume does not send it").isZero();
+    }
+
+    @Test
+    void shouldKeepTheFeedbackWhileGitHubSuspendsTheAppAndWriteItOnceAfterwards() {
+        prepare(true);
+        long github = suspendedByGitHub();
+
+        sender.send(workspace.getId(), feedbackId);
+
+        verify(gate, never()).syncSources(anyLong(), any());
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThat(current().getStopReason()).isNull();
+
+        connectionProblems.report(github, workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    @Test
+    void shouldWithholdTheFeedbackWhenAnAdminSuspendsTheWorkspaceDuringTheSuspensionByGitHub() {
+        prepare(true);
+        suspendedByGitHub();
+        sender.send(workspace.getId(), feedbackId);
+        workspaceStatus("SUSPENDED");
+        due();
+
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+    }
+
+    /** Only the head of a lane is claimed, so the send behind it does not learn of the suspension itself. */
+    @Test
+    void shouldPostEachSendOfALaneOnceAfterASuspensionThatOutlastsTheirDeadlines() {
+        prepare(false);
+        UUID first = feedbackId;
+        UUID second = prepareForAnotherAuthor();
+        assertThat(executionLane(second)).isEqualTo(executionLane(first)).isEqualTo(workLane());
+        expiresIn(first, Duration.ofMinutes(8));
+        expiresIn(second, Duration.ofMinutes(8));
+        long github = suspendedByGitHub();
+
+        for (int round = 0; round < 10; round++) {
+            sender.send(workspace.getId(), first);
+            // The next claim comes a minute after the wait of five minutes.
+            pass(Duration.ofMinutes(6));
+            ActionTestSupport.endStale(context, sendOf(first));
+            ActionTestSupport.endStale(context, sendOf(second));
+        }
+
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(sends.findById(first).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThat(sends.findById(second).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+
+        connectionProblems.report(github, workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, true);
+        newSender().send(workspace.getId(), first);
+        assertThat(stateOf(first)).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(stateOf(second)).isEqualTo(FeedbackState.READY);
+        newSender().send(workspace.getId(), second);
+        assertThat(stateOf(second)).isEqualTo(FeedbackState.DELIVERED);
+        newSender().send(workspace.getId(), second);
+        assertThat(provider.summaryCreates).isEqualTo(2);
+    }
+
+    @Test
+    void shouldNotReviveASendOfTheLaneThatExpiredBeforeTheSuspension() {
+        prepare(false);
+        UUID first = feedbackId;
+        UUID second = prepareForAnotherAuthor();
+        expiresIn(second, Duration.ofSeconds(-1));
+        suspendedByGitHub();
+
+        sender.send(workspace.getId(), first);
+        ActionTestSupport.endStale(context, sendOf(second));
+
+        assertThat(sends.findById(first).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThat(stateOf(second)).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+    }
+
+    /** Prepares the feedback of another review of the same work for another author, and makes it the current one. */
+    private UUID prepareForAnotherAuthor() {
+        createReviewOn(itemId);
+        developerId = anotherMember("Another author");
+        supportingResult = negativeResult();
+        feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
+        prepare(false);
+        return feedbackId;
+    }
+
+    private FeedbackState stateOf(UUID id) {
+        return feedback.findById(id).orElseThrow().getState();
+    }
+
+    private UUID sendOf(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)",
+                UUID.class,
+                workspace.getId(),
+                "feedback:" + id + ":"));
+    }
+
+    private void expiresIn(UUID id, Duration remaining) {
+        jdbc.update(
+                "UPDATE agent_action SET expires_at = clock_timestamp() + make_interval(secs => ?) WHERE id = ?",
+                remaining.toSeconds(),
+                sendOf(id));
+    }
+
+    /** Lets this time pass for the sends that wait in the lane of the work. */
+    private void pass(Duration time) {
+        jdbc.update(
+                "UPDATE agent_action SET next_attempt_at = next_attempt_at - make_interval(secs => ?),"
+                        + " expires_at = expires_at - make_interval(secs => ?)"
+                        + " WHERE lane_key = ? AND state = 'ADMITTED'",
+                time.toSeconds(),
+                time.toSeconds(),
+                workLane());
+    }
+
+    private long suspendedByGitHub() {
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(workspace.getId(), null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        connectionProblems.report(id, workspace.getId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+        return id;
     }
 
     @Test
@@ -1658,11 +1808,79 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         long before = sendsOfFeedback();
 
-        assertThatThrownBy(() -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+        assertThatThrownBy(() -> lifecycle.purgeWorkspace(
+                        WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace)))
                 .isInstanceOf(PersonDataCopyUnresolved.class);
 
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(sendsOfFeedback()).as("the purge asked for the check").isEqualTo(before + 1);
+    }
+
+    private enum EndOfASend {
+        RESULT,
+        LOST_LEASE,
+        RESTORE_CHECK,
+        RESTORE_SUPPRESSED,
+        RESTORE_STOPPED
+    }
+
+    /** Each end of a send holds its feedback before its action, and a purge deletes actions last. */
+    @ParameterizedTest(name = "{0}, purge first: {1}")
+    @CsvSource({
+        "RESULT,true",
+        "RESULT,false",
+        "LOST_LEASE,true",
+        "LOST_LEASE,false",
+        "RESTORE_CHECK,true",
+        "RESTORE_CHECK,false",
+        "RESTORE_SUPPRESSED,true",
+        "RESTORE_SUPPRESSED,false",
+        "RESTORE_STOPPED,true",
+        "RESTORE_STOPPED,false"
+    })
+    void shouldFinishAPurgeThatMeetsTheEndOfASend(EndOfASend how, boolean purgeFirst) {
+        prepare(true);
+        var send = claimSend(feedbackId);
+        UUID token = UUID.randomUUID();
+        if (how != EndOfASend.RESULT) {
+            jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", send.id());
+            expireClaim();
+        }
+        if (how != EndOfASend.RESULT && how != EndOfASend.LOST_LEASE) holdForRestoreCheck(send, token);
+        Instant heldSince = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (how == EndOfASend.RESTORE_STOPPED)
+            jdbc.update("INSERT INTO restore_barrier (id, held_since) VALUES (1, ?)", Timestamp.from(heldSince));
+        long owner = ownerOf(workspace);
+        // The purge stops between the feedback and the actions, so an end that held its action would stop it.
+        Tx<Boolean> purge = Tx.stopping(
+                () -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), owner),
+                "DELETE FROM feedback WHERE workspace_id");
+        Tx<Boolean> end = Tx.stopping(
+                () -> {
+                    switch (how) {
+                        case RESULT ->
+                            ActionTestSupport.record(
+                                    context, send, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+                        case LOST_LEASE -> ActionTestSupport.endStale(context, send.id());
+                        case RESTORE_CHECK ->
+                            ActionTestSupport.recordRestoreDecision(
+                                    context, send, token, new CheckResult.Unprovable("TARGET_UNREADABLE"));
+                        case RESTORE_SUPPRESSED -> ActionTestSupport.suppress(context, send.id());
+                        case RESTORE_STOPPED -> ActionTestSupport.stopCheck(context, send.id(), heldSince);
+                    }
+                    return true;
+                },
+                "WITH RECURSIVE family");
+
+        try {
+            meetings.meet(purgeFirst ? purge : end, purgeFirst ? end : purge);
+        } finally {
+            jdbc.update("DELETE FROM restore_barrier WHERE held_since = ?", Timestamp.from(heldSince));
+        }
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Long.class, workspace.getId()))
+                .isZero();
     }
 
     private long recheckAudits() {

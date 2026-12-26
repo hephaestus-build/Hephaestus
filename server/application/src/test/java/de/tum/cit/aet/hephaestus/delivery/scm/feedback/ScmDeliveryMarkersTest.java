@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,7 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
@@ -35,7 +35,7 @@ class ScmDeliveryMarkersTest {
 
     @Test
     void readsOnlyWorkItems() {
-        var reader = new ScmDeliveryMarkers(mock(SourceConnections.class), List.of());
+        var reader = new ScmDeliveryMarkers(mock(ActiveConnections.class), List.of());
         assertThat(reader.reads(DeliveryMarkers.WorkItem.class)).isTrue();
         assertThat(reader.reads(DeliveryMarkers.SlackConversation.class)).isFalse();
     }
@@ -100,7 +100,7 @@ class ScmDeliveryMarkersTest {
     void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
         String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
         var connection = kind == IntegrationKind.GITHUB ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin);
-        var connections = mock(SourceConnections.class);
+        var connections = mock(ActiveConnections.class);
         when(connections.findForRequests(42L)).thenReturn(Optional.of(connection));
         when(connections.isCurrent(42L, connection.fencingToken())).thenReturn(true);
         var adapter = mock(WorkMarkerReader.class);

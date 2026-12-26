@@ -41,6 +41,15 @@ class TableUsesTest {
     void shouldTellAReadFromAWrite() {
         assertThat(tables("INSERT INTO account (id) SELECT id FROM practice p, feedback f"))
                 .containsExactlyInAnyOrder(written("account"), read("practice"), read("feedback"));
+        assertThat(tables("SELECT f FROM feedback f JOIN f.practice p"))
+                .as("a field with the name of a table")
+                .containsExactly(read("feedback"));
+        assertThat(tables("SELECT 1 FROM practice account JOIN account.author a"))
+                .as("an alias with the name of a table")
+                .containsExactly(read("practice"));
+        assertThat(tables("SELECT 1 FROM pg_catalog.pg_class c, account a"))
+                .as("a table after one of another schema")
+                .containsExactly(read("account"));
         assertThat(tables("DELETE FROM \"public\".\"account\" USING practice"))
                 .containsExactlyInAnyOrder(written("account"), read("practice"));
         assertThat(Stream.of(
@@ -130,6 +139,33 @@ class TableUsesTest {
                 .as("a closed module")
                 .isEqualTo(Map.of("Mentor", Map.of("Practices practice reads", 1)));
         assertThat(source("mentor.A", "SELECT * FROM feedback, shedlock")).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseOnlyTheReadsOfAModuleThatClosedItsTables() {
+        var modules = TargetModules.parse(
+                List.of("Accounts\ttables-closed", "Mentor\topen", "accounts\tAccounts", "mentor\tMentor"));
+        var reader = new Borders.Use(name("mentor.A"), "account");
+        assertThat(sizes(TableUses.refused(Map.of(TableUses.READS, List.of(reader)), modules, SCHEMA)))
+                .isEqualTo(Map.of("Mentor", Map.of("Accounts account reads", 1)));
+        assertThat(sizes(TableUses.refused(
+                        TableUses.inFunctions(
+                                Map.of("feedback", Set.of("owner")),
+                                Map.of("owner", "SELECT 1 FROM account", "status", "SELECT 2 FROM account"),
+                                Map.of(name("mentor.A"), List.of("SELECT status(?)")),
+                                SCHEMA),
+                        modules,
+                        SCHEMA)))
+                .as("through a trigger and through a called function")
+                .isEqualTo(Map.of("Mentor", Map.of("Accounts account database-reads", 2)));
+        assertThat(TableUses.refused(
+                        Map.of(TableUses.KEY, List.of(new Borders.Use("feedback", "account"))), modules, SCHEMA))
+                .as("a key in the order")
+                .isEmpty();
+        assertThat(Borders.refused(
+                        List.of(new Borders.Use(name("mentor.A"), name("accounts.Account"))), modules, Set.of()))
+                .as("a class")
+                .isEmpty();
     }
 
     @Test

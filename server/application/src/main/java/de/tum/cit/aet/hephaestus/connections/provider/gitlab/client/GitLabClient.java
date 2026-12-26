@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabInstanceProperties;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -40,6 +41,7 @@ public class GitLabClient implements GitLabCalls {
     /** A page of 100 notes, or one item with a long description, can exceed the default limit of 256 KB. */
     private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
+    private final GitLabInstanceProperties instance;
     private final StoredCredentials connections;
     private final ConnectionProblemRecorder problems;
     private final ScmServerEndpointPolicy endpoints;
@@ -49,6 +51,7 @@ public class GitLabClient implements GitLabCalls {
     private final GitLabGraphQl graphQl;
 
     GitLabClient(
+            GitLabInstanceProperties instance,
             StoredCredentials connections,
             ConnectionProblemRecorder problems,
             ScmServerEndpointPolicy endpoints,
@@ -58,6 +61,7 @@ public class GitLabClient implements GitLabCalls {
             GitLabGraphQlModel model,
             MeterRegistry meters,
             GitLabWebClients webClients) {
+        this.instance = instance;
         this.connections = connections;
         this.problems = problems;
         this.endpoints = endpoints;
@@ -78,6 +82,11 @@ public class GitLabClient implements GitLabCalls {
     }
 
     @Override
+    public String defaultServerUrl() {
+        return instance.defaultServerUrl();
+    }
+
+    @Override
     public Access ofWorkspace(long workspaceId) {
         return ofWorkspace(workspaceId, ConnectionPurpose.WORK);
     }
@@ -94,7 +103,7 @@ public class GitLabClient implements GitLabCalls {
     }
 
     @Override
-    public Access afterRestore(long workspaceId, SourceConnection connection) {
+    public Access afterRestore(long workspaceId, ActiveConnection connection) {
         return follow(
                 workspaceId,
                 connection.fencingToken(),

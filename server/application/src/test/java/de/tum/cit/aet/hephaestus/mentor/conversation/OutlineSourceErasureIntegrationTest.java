@@ -6,13 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -110,7 +110,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private OutlineMirrorWriter mirror;
 
     @Autowired
-    private OutlineAccess outlineAccess;
+    private DocumentRequests outlineAccess;
 
     @Autowired
     private OutlineMirrorRetentionService retention;
@@ -391,7 +391,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldRefuseAKindOfItemWhoseReadersTheMentorCannotFind() {
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> modules.forEach(module ->
-                        module.erase(ws, new ItemKind("chat.thread"), List.of(1L), ItemErasure.Reason.REMOVED_HERE))))
+                        module.erase(ws, new ItemKind("other.item"), List.of(1L), ItemErasure.Reason.REMOVED_HERE))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

@@ -1,18 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -29,14 +29,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitLabManualRepositoryMonitor {
     private final ManualMonitorGrants grants;
     private final WorkspaceRepositoryMonitors monitors;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final ActiveGitLabStops stops;
     private final GitLabRepositorySelectionService selection;
     private final TransactionTemplate transactionTemplate;
 
     public RepositoryToMonitor add(Workspace workspace, String nameWithOwner) {
         Long workspaceId = workspace.getId();
-        SourceConnection source = sources.findActive(workspaceId, IntegrationKind.GITLAB)
+        ActiveConnection source = sources.findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug()));
         var stoppedBefore = stops.find(workspaceId);
         boolean selected = selection.storedSelection(workspaceId) == RepositorySelection.SELECTED;

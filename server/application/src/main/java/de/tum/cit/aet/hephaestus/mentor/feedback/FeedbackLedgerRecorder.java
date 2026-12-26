@@ -6,8 +6,9 @@ import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -35,6 +36,15 @@ public class FeedbackLedgerRecorder {
     private final FeedbackOutcomes outcomes;
     private final FeedbackCopiedIdentities copiedIdentities;
     private final ReviewFeedbackRecords records;
+    private final ItemOrigins origins;
+
+    /** Read once before the composer locks the results. A practice page has no item. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ItemOrigins.@Nullable Origin originForPackage(long workspaceId, long itemId, List<FeedbackDraft> drafts) {
+        return drafts.stream().anyMatch(draft -> draft.destination() != FeedbackDestination.PRACTICE_PAGE)
+                ? origins.origin(workspaceId, itemId)
+                : null;
+    }
 
     /** Read custody before any piece holds the recipient's identity. All pieces of a private call share one read. */
     List<FeedbackCopiedIdentities.CopiedPeople> copiedPeople(

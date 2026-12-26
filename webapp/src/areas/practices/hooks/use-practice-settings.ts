@@ -1,15 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-	getFeedbackModeRollupQueryKey,
-	getPracticeSettingsQueryKey,
-	listPracticeGroupsQueryKey,
-	listPracticesQueryKey,
-	updatePracticeSettingsMutation,
-} from "@/api/@tanstack/react-query.gen";
-import type { PracticeSettings } from "@/api/types.gen";
+import { getPracticeSettingsQueryKey } from "@/api/@tanstack/react-query.gen";
+import { updatePracticeSettings } from "@/api/sdk.gen";
+import type { PracticeSettings, UpdatePracticeSettingsData } from "@/api/types.gen";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
+
+import { refreshPracticeCatalog } from "./refresh-practice-catalog";
 
 export function usePracticeSettingsMutation(workspaceSlug: string) {
 	const queryClient = useQueryClient();
@@ -17,15 +14,22 @@ export function usePracticeSettingsMutation(workspaceSlug: string) {
 	const mutationKey = ["workspace", workspaceSlug, "practice-settings"] as const;
 
 	return useMutation({
-		...updatePracticeSettingsMutation(),
 		mutationKey,
 		scope: { id: `workspace:${workspaceSlug}:practice-settings` },
-		onMutate: async (variables) => {
+		onMutate: async () => {
 			await queryClient.cancelQueries({ queryKey: settingsQueryKey });
+		},
+		// The scope queues requests after onMutate. Read the tag when this write starts.
+		mutationFn: async (change: Pick<UpdatePracticeSettingsData, "body" | "path" | "headers">) => {
 			const saved = queryClient.getQueryData<PracticeSettings>(settingsQueryKey);
-			if (saved && !hasText(variables.headers?.["If-Match"])) {
-				variables.headers = { "If-Match": saved.etag };
-			}
+			const { data } = await updatePracticeSettings({
+				...change,
+				...(saved && !hasText(change.headers?.["If-Match"])
+					? { headers: { "If-Match": saved.etag } }
+					: {}),
+				throwOnError: true,
+			});
+			return data;
 		},
 		onSuccess: (updated) => {
 			queryClient.setQueryData(settingsQueryKey, updated);
@@ -47,15 +51,7 @@ export function usePracticeSettingsMutation(workspaceSlug: string) {
 				return;
 			}
 			void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
-			void queryClient.invalidateQueries({
-				queryKey: getFeedbackModeRollupQueryKey({ path: { workspaceSlug } }),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-			});
-			void queryClient.invalidateQueries({
-				queryKey: listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
-			});
+			void refreshPracticeCatalog(queryClient, workspaceSlug);
 		},
 	});
 }

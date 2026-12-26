@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -30,8 +30,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final OutlineSources sources;
-    private final ConnectionWebhookQueries hooks;
+    private final DocumentHistory sources;
+    private final ActiveConnections hooks;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineContentClient outline;
@@ -39,8 +39,8 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
     private final Clock clock;
 
     public OutlineConnectionSyncStateProvider(
-            OutlineSources sources,
-            ConnectionWebhookQueries hooks,
+            DocumentHistory sources,
+            ActiveConnections hooks,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
             OutlineContentClient outline,

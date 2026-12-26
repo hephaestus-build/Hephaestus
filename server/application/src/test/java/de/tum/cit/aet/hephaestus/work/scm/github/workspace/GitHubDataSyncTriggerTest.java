@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
-import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,8 +16,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -50,7 +50,7 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
     private static final long INSTALLATION_ID = 4242L;
 
     private final GitHubDataSyncService dataSyncService = mock(GitHubDataSyncService.class);
-    private final SourceConnections sources = mock(SourceConnections.class, CALLS_REAL_METHODS);
+    private final ActiveConnections sources = mock(ActiveConnections.class, CALLS_REAL_METHODS);
     private final SyncJobService syncJobService = mock(SyncJobService.class);
     private final WorkspaceRepositoryMonitorService monitorService = mock(WorkspaceRepositoryMonitorService.class);
     private final SyncJobHandle handle = mock(SyncJobHandle.class);
@@ -233,17 +233,12 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
 
     /** No webhook names every repository of an installation on all repositories. */
     @Test
-    void shouldReadTheRepositoriesOfANewInstallationBeforeItsFirstSyncInOneInitialJob() {
+    void shouldReadTheRepositoriesOfANewInstallationBeforeItsFirstSync() {
         activeConnection(app());
         when(monitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true))
                 .thenReturn(true);
-        runJobBodies();
+        startupTrigger(absentProvider()).syncNewConnection(WORKSPACE_ID, handle);
 
-        startupTrigger(optionalProvider(syncJobService)).syncNewConnection(WORKSPACE_ID);
-
-        assertThat(lifecycleJob())
-                .extracting(SyncJobRequest::connectionId, SyncJobRequest::type, SyncJobRequest::trigger)
-                .containsExactly(CONNECTION_ID, SyncJobType.INITIAL, SyncJobTrigger.LIFECYCLE);
         InOrder order = inOrder(monitorService, dataSyncService);
         order.verify(monitorService).ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
         order.verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
@@ -252,11 +247,8 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
     @Test
     void shouldSyncOnlyTheMonitoredRepositoriesOfANewToken() {
         activeConnection(gitHubToken(CONNECTION_ID, "https://github.com"));
-        runJobBodies();
+        startupTrigger(absentProvider()).syncNewConnection(WORKSPACE_ID, handle);
 
-        startupTrigger(optionalProvider(syncJobService)).syncNewConnection(WORKSPACE_ID);
-
-        assertThat(lifecycleJob().type()).isEqualTo(SyncJobType.INITIAL);
         verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
         verifyNoInteractions(monitorService);
     }
@@ -273,11 +265,11 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
         verify(dataSyncService, never()).syncAllRepositories(WORKSPACE_ID);
     }
 
-    private static SourceConnection app() {
+    private static ActiveConnection app() {
         return gitHubApp(CONNECTION_ID, INSTALLATION_ID);
     }
 
-    private void activeConnection(SourceConnection source) {
+    private void activeConnection(ActiveConnection source) {
         when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(source));
     }
 

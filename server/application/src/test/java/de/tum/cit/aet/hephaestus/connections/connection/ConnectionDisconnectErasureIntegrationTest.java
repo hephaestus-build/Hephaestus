@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstal
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -37,12 +36,12 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
@@ -101,7 +100,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
 
     @Autowired
-    private InstallationConnector connect;
+    private ConnectionProvisioning connect;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -327,10 +326,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .isOne();
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .hasSize(1);
-        assertThatThrownBy(() -> connect.toInstallation(
+        assertThatThrownBy(() -> connect.withInstallation(
                         workspace.getId(),
-                        1L,
-                        System.nanoTime(),
+                        new GitHubAppConfig(System.nanoTime(), 1L, null),
                         workspace.getAccountLogin(),
                         UUID.randomUUID().toString()))
                 .isInstanceOf(ConnectionDataKeptException.class);
@@ -380,10 +378,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldRefuseTheSameInstallationWhileRemovalIsUnresolved() {
         disconnect();
         GitHubAppConfig old = (GitHubAppConfig) connection.getConfig();
-        assertThatThrownBy(() -> connect.toInstallation(
+        assertThatThrownBy(() -> connect.withInstallation(
                         workspace.getId(),
-                        1L,
-                        Objects.requireNonNull(old.installationId()),
+                        new GitHubAppConfig(Objects.requireNonNull(old.installationId()), 1L, null),
                         workspace.getAccountLogin(),
                         UUID.randomUUID().toString()))
                 .isInstanceOf(ResponseStatusException.class);
@@ -407,10 +404,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .orElseThrow()
                 .resource();
         long freshInstallation = System.nanoTime();
-        connect.toInstallation(
+        connect.withInstallation(
                 workspace.getId(),
-                1L,
-                freshInstallation,
+                new GitHubAppConfig(freshInstallation, 1L, null),
                 workspace.getAccountLogin(),
                 UUID.randomUUID().toString());
         Connection fresh = connectionRepository
@@ -492,10 +488,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         storeUnreadableConnection(Duration.ofHours(1));
         long installation = System.nanoTime();
 
-        connect.toInstallation(
+        connect.withInstallation(
                 workspace.getId(),
-                1L,
-                installation,
+                new GitHubAppConfig(installation, 1L, null),
                 workspace.getAccountLogin(),
                 UUID.randomUUID().toString());
 
@@ -541,8 +536,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .isEmpty();
         assertThat(connectionQuery.findErasureDate(workspace.getId(), connection.getId()))
                 .isEmpty();
-        assertThat(connectionQuery.findAppInstallationKeys(workspace.getId(), IntegrationKind.GITHUB))
-                .containsExactly(connection.getProviderAccountId());
     }
 
     @Test

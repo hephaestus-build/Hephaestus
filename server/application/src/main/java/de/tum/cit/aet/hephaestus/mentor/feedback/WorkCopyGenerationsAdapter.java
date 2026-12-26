@@ -4,10 +4,11 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -60,10 +61,9 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
                 || !copyLane.equals(source.payload().path("copyLane").asString()))
             throw new IllegalArgumentException("The action does not belong to the found copy lane.");
         UUID feedbackId = FeedbackSendQueue.feedbackOf(source.idempotencyKey());
-        // A rejection holds the feedback and then withdraws this action. Waiting for the feedback here closes a cycle.
-        var row = feedback.lockIfFree(feedbackId, workspaceId).orElse(null);
-        if (row == null)
-            return feedback.findByIdAndWorkspaceId(feedbackId, workspaceId).isPresent() ? Adoption.BUSY : Adoption.GONE;
+        // The settlement of the restore check holds the feedback since before it locked the action.
+        var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElse(null);
+        if (row == null) return Adoption.GONE;
         if (row.getDeveloperId() != accountId || row.getDestination() != FeedbackDestination.ON_WORK)
             throw new IllegalArgumentException("The feedback does not own the found copy lane.");
         String target = evidence.work(workspaceId, Objects.requireNonNull(row.getItemId()))
@@ -115,7 +115,7 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
         var composition = (ObjectNode) row.getComposition().deepCopy();
         composition.set("restoreProvisional", provisional);
         row.setComposition(composition);
-        sends.adopt(row);
+        sends.follow(row, FeedbackSendAction.EDIT);
         return Adoption.REPLACED;
     }
 }

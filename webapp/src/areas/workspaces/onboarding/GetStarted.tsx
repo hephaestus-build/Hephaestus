@@ -54,23 +54,31 @@ export interface GetStartedNext {
 	render: ReactElement;
 }
 
+/** The retry of a read that failed. */
+interface GetStartedFailure {
+	onRetry: () => void;
+	pending: boolean;
+}
+
 /** The list's facts, not yet, or a read that failed. */
 export type GetStartedState =
 	| { status: "loading" }
-	| { status: "error"; onRetry: () => void; pending: boolean }
+	| ({ status: "error" } & GetStartedFailure)
 	| {
 			status: "ready";
 			setup: readonly GetStartedSetupRow[];
 			learn: readonly GetStartedLearnRow[];
 			/** The step Continue leads to; absent when nothing waits. */
 			next?: GetStartedNext;
+			/** The read of one step failed: the other rows stay, and the list does not count as done. */
+			failure?: GetStartedFailure;
 	  };
 
-/** How many setup steps are done, once the list knows and has any. */
+/** How many setup steps are done, once the list knows every step and has any. */
 export function getStartedProgress(
 	state: GetStartedState,
 ): { done: number; total: number } | undefined {
-	if (state.status !== "ready" || state.setup.length === 0) {
+	if (state.status !== "ready" || state.failure !== undefined || state.setup.length === 0) {
 		return undefined;
 	}
 	return {
@@ -81,7 +89,11 @@ export function getStartedProgress(
 
 /** Every setup step is done: the list has nothing left to hold it open. */
 export function getStartedDone(state: GetStartedState): boolean {
-	return state.status === "ready" && state.setup.every((row) => row.status === "done");
+	return (
+		state.status === "ready" &&
+		state.failure === undefined &&
+		state.setup.every((row) => row.status === "done")
+	);
 }
 
 export interface GetStartedProps {
@@ -233,17 +245,12 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 	}
 	if (state.status === "error") {
 		return (
-			<div className="flex flex-col items-start gap-2">
-				<p className="text-muted-foreground">
-					Your next steps could not load. Your pages work as before.
-				</p>
-				<Button variant="outline" size="sm" pending={state.pending} onClick={state.onRetry}>
-					{state.pending ? "Retrying…" : "Try again"}
-				</Button>
-			</div>
+			<ReadFailure failure={state}>
+				Your next steps could not load. Your pages work as before.
+			</ReadFailure>
 		);
 	}
-	const { setup, learn } = state;
+	const { setup, learn, failure } = state;
 	const current = state.next?.rowId;
 	return (
 		<div className="flex flex-col gap-3">
@@ -259,6 +266,11 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 					))}
 				</RowGroup>
 			)}
+			{failure !== undefined && (
+				<ReadFailure failure={failure}>
+					One of your steps could not load. The others work as before.
+				</ReadFailure>
+			)}
 			{learn.length > 0 && (
 				<RowGroup title="Learn">
 					{learn.map((row) => (
@@ -266,6 +278,17 @@ export function GetStartedList({ state }: { state: GetStartedState }) {
 					))}
 				</RowGroup>
 			)}
+		</div>
+	);
+}
+
+function ReadFailure({ failure, children }: { failure: GetStartedFailure; children: ReactNode }) {
+	return (
+		<div className="flex flex-col items-start gap-2">
+			<p className="text-muted-foreground">{children}</p>
+			<Button variant="outline" size="sm" pending={failure.pending} onClick={failure.onRetry}>
+				{failure.pending ? "Retrying…" : "Try again"}
+			</Button>
 		</div>
 	);
 }

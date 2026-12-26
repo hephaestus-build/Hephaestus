@@ -8,13 +8,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositoriesChangedEvent;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.event.StoppedRepositoriesChangedEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -39,7 +39,7 @@ class SyncPushServiceTest extends BaseUnitTest {
     private SyncJobRepository syncJobs;
 
     @Mock
-    private SourceConnections connections;
+    private ActiveConnections connections;
 
     private SyncPushService service() {
         return new SyncPushService(hub, new ObjectMapper(), new DataSourceProperties(), syncJobs, connections, meters);
@@ -109,7 +109,9 @@ class SyncPushServiceTest extends BaseUnitTest {
 
     @Test
     void shouldPublishConnectionLifecycleInvalidationsThroughTheDatabase() {
-        service().onConnectionActivated(new ConnectionLifecycleEvent.Activated(7, 42, IntegrationKind.GITHUB));
+        service()
+                .onConnectionActivated(
+                        new ConnectionAccessRestoredEvent(7, 42, IntegrationKind.GITHUB, 1, false, null));
         verify(syncJobs)
                 .notifySyncStatus(
                         eq(SyncPushService.CHANNEL),
@@ -120,7 +122,7 @@ class SyncPushServiceTest extends BaseUnitTest {
     @Test
     void shouldPublishStoppedRepositoriesAsAResourcesInvalidationOfTheActiveConnection() {
         when(connections.findActive(42))
-                .thenReturn(Optional.of(SourceConnectionFixtures.gitLab(7L, 42L, "https://gitlab.example.test")));
+                .thenReturn(Optional.of(ActiveConnectionFixtures.gitLab(7L, 42L, "https://gitlab.example.test")));
         service().onStoppedRepositoriesChanged(new StoppedRepositoriesChangedEvent(42));
         verify(syncJobs)
                 .notifySyncStatus(

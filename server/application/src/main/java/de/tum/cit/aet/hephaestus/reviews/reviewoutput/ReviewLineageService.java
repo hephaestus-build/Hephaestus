@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.reviewoutput;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewBoundFeedbackDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -125,15 +125,15 @@ public class ReviewLineageService {
                     content.require(endedReviews -> results.findForStaff(id, ws, teams, endedReviews), "Lineage", root);
             reviewIds.add(result.getReviewId());
         }
-        for (var id : List.copyOf(reviewIds)) {
-            var review = reviewQuery.require(ws, id);
-            var item = reviewQuery.item(review);
+        var refs = reviewQuery.refs(
+                ws, reviewIds.stream().map(id -> reviewQuery.require(ws, id)).toList(), false);
+        for (var id : reviewIds) {
+            var review = Objects.requireNonNull(refs.get(id));
+            var item = review.item();
             String itemKey = key(LineageKind.ITEM, item.id()), reviewKey = key(LineageKind.REVIEW, id);
             nodes.put(itemKey, new ReviewLineageNodeDTO(itemKey, LineageKind.ITEM, item, null, null, null, null));
             nodes.put(
-                    reviewKey,
-                    new ReviewLineageNodeDTO(
-                            reviewKey, LineageKind.REVIEW, null, reviewQuery.ref(review), null, null, null));
+                    reviewKey, new ReviewLineageNodeDTO(reviewKey, LineageKind.REVIEW, null, review, null, null, null));
             edges.add(new ReviewLineageEdgeDTO(itemKey, reviewKey, "REVIEWED_BY"));
             resultIds.addAll(lineage.findResultsOfReview(ws, id, LIMIT));
             lineage.findFeedbackIdsOfReview(ws, id, teams, ended).stream()

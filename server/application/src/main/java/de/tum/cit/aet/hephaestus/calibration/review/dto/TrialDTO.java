@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.calibration.review.dto;
 
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import io.swagger.v3.oas.annotations.media.Schema;

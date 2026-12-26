@@ -7,11 +7,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -65,7 +65,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
 
     private final OAuthStates oauthStates;
     private final SlackOAuthClient oauthClient;
-    private final ProviderChangesQuery providerChanges;
+    private final InstanceWebhooks providerChanges;
     private final String clientId;
     private final String scopes;
     private final String redirectUri;
@@ -73,7 +73,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     public SlackConnectionStrategy(
             OAuthStates oauthStates,
             SlackOAuthClient oauthClient,
-            ProviderChangesQuery providerChanges,
+            InstanceWebhooks providerChanges,
             @Value("${hephaestus.integration.slack.client-id:}") String clientId,
             PublicApiUrls publicApiUrls) {
         this.oauthStates = oauthStates;

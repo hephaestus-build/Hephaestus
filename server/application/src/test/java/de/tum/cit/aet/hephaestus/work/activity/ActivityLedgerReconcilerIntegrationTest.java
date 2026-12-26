@@ -16,8 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -543,16 +543,16 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 otherRepository,
                 repositoryId,
                 count / 2));
-        long otherReview = review(elsewhere, "APPROVED");
+        review(elsewhere, "APPROVED");
 
         reconciler.reconcileRepository(workspaceId, repositoryId);
 
-        assertThat(jdbc.queryForList(
-                        "SELECT target_id FROM activity_event WHERE workspace_id=? AND target_type IN ('review','issue_comment')",
-                        Long.class,
-                        workspaceId))
-                .containsExactlyInAnyOrder(firstReview, lastReview, lastComment)
-                .doesNotContain(otherReview);
+        assertThat(jdbc.queryForList("""
+                        SELECT target_type || ':' || target_id FROM activity_event
+                        WHERE workspace_id=? AND target_type IN ('review','issue_comment')
+                        """, String.class, workspaceId))
+                .containsExactlyInAnyOrder(
+                        "review:" + firstReview, "review:" + lastReview, "issue_comment:" + lastComment);
     }
 
     @Test

@@ -717,11 +717,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                     commitOpt.get().getId(), repository.getId(), List.of(dto.number()));
         }
 
-        // The commit list of a pull request can store the merge commit of another one first, without this event.
-        if (commitOpt.isPresent()
-                && (isNew
-                        || !commitRepository.hasActivity(
-                                repository.getId(), commitOpt.get().getId()))) {
+        if (isNew && commitOpt.isPresent()) {
             eventPublisher.publishEvent(new ScmDomainEvent.CommitCreated(
                     ScmEventPayload.CommitData.from(commitOpt.get()), EventContext.from(context)));
         }

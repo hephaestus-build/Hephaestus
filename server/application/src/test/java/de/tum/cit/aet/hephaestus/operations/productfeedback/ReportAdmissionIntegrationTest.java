@@ -1,0 +1,317 @@
+package de.tum.cit.aet.hephaestus.operations.productfeedback;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/** What a report and a sharing choice need, and how they take turns with an erasure and a workspace purge. */
+class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
+    private static final String SEND_HOLDS_THE_QUOTA = "product-feedback-submit";
+    private static final String CHOICE_READ_THE_SETTINGS = "from product_feedback_destination";
+    private static final String CHOICE_READ_THE_WORKSPACES = "SELECT DISTINCT workspace_id FROM product_feedback";
+    private static final String HOLDS_THE_ACCOUNT = "SELECT status = 'ACTIVE' OR";
+    private static final String ERASURE_DELETED_THE_REPORTS = "DELETE FROM identity WHERE account_id";
+    private static final String REMOVAL_HOLDS_THE_FILINGS = "FROM product_feedback_filing f JOIN product_feedback p";
+    private static final String HOLDS_THE_FILING = "for no key update";
+    private static final Map<String, Object> NOTHING = Map.of("reports", 0L, "filings", 0L, "choices", 0L);
+    private static final Map<String, Object> ONLY_THE_CHOICE = Map.of("reports", 0L, "filings", 0L, "choices", 1L);
+
+    @Autowired
+    private FeedbackService feedback;
+
+    @Autowired
+    private MyReportsService reports;
+
+    @Autowired
+    private FeedbackAccountErasureAdapter accountStep;
+
+    @Autowired
+    private ProductFeedbackDestinationRepository destinations;
+
+    @Autowired
+    private AccountDeletionAdmission deletions;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private @Nullable String previousPublic;
+    private long author;
+
+    @BeforeEach
+    void setUp() {
+        var destination = destination();
+        previousPublic = destination.getPublicRepository();
+        destination.setPublicRepository("acme/feedback");
+        destinations.save(destination);
+        author = account();
+    }
+
+    @AfterEach
+    void tearDown() {
+        jdbc.update("DELETE FROM product_feedback WHERE account_id = ?", author);
+        jdbc.update("DELETE FROM product_feedback_consent WHERE account_id = ?", author);
+        var destination = destination();
+        destination.setPublicRepository(previousPublic);
+        destinations.save(destination);
+    }
+
+    @Test
+    void shouldTakeTurnsWithTheErasureOfTheAuthorWhenAReportIsSent() {
+        var met = meetings.meet(Tx.stopping(sending(null), SEND_HOLDS_THE_QUOTA), Tx.running(this::eraseAuthor));
+
+        assertErased();
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void shouldNeedAnActiveAccountToSendAReport() {
+        var met = meetings.meet(Tx.stopping(this::eraseAuthor, ERASURE_DELETED_THE_REPORTS), Tx.running(sending(null)));
+
+        assertErased();
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void shouldTakeTurnsWithThePurgeOfTheWorkspaceWhenAReportIsSent() {
+        Workspace workspace = workspaceOfAuthor();
+
+        var met = meetings.meet(Tx.stopping(sending(workspace), HOLDS_THE_ACCOUNT), Tx.running(() -> purge(workspace)));
+
+        assertThat(left()).containsEntry("reports", 0L);
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void shouldNeedAnActiveWorkspaceToSendAReportFromIt() {
+        Workspace workspace = workspaceOfAuthor();
+
+        var met = meetings.meet(
+                Tx.stopping(() -> purge(workspace), REMOVAL_HOLDS_THE_FILINGS), Tx.running(sending(workspace)));
+
+        assertThat(left()).containsEntry("reports", 0L);
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void shouldTakeTurnsWithTheErasureWhenTheChoiceChanges() {
+        var met = meetings.meet(Tx.stopping(this::choose, CHOICE_READ_THE_SETTINGS), Tx.running(this::eraseAuthor));
+
+        assertErased();
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void shouldNeedAnActiveAccountToChangeTheChoice() {
+        var met = meetings.meet(Tx.stopping(this::eraseAuthor, ERASURE_DELETED_THE_REPORTS), Tx.running(this::choose));
+
+        assertErased();
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void shouldTakeTurnsWithThePurgeOfAReportsWorkspaceWhenTheChoiceComesFirst() {
+        Workspace workspace = workspaceOfAuthor();
+        send(workspace);
+
+        var met = meetings.meet(Tx.stopping(this::choose, HOLDS_THE_ACCOUNT), Tx.running(() -> purge(workspace)));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(HttpStatus.OK);
+        assertThat(left()).isEqualTo(ONLY_THE_CHOICE);
+    }
+
+    @Test
+    void shouldTakeTurnsWithThePurgeOfAReportsWorkspaceWhenThePurgeComesFirst() {
+        Workspace workspace = workspaceOfAuthor();
+        send(workspace);
+
+        var met =
+                meetings.meet(Tx.stopping(() -> purge(workspace), REMOVAL_HOLDS_THE_FILINGS), Tx.running(this::choose));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.OK);
+        assertThat(left()).isEqualTo(ONLY_THE_CHOICE);
+    }
+
+    /** The choice read that the person has no reports. Then they send one, and its workspace is purged. */
+    @Test
+    void shouldHoldTheWorkspaceOfAReportThatComesWhileTheChoiceChanges() {
+        Workspace workspace = workspaceOfAuthor();
+        Supplier<Boolean> sentAndPurged = () -> {
+            send(workspace);
+            return purge(workspace);
+        };
+
+        var met = meetings.meet(
+                Tx.stopping(this::choose, CHOICE_READ_THE_WORKSPACES),
+                Tx.stopping(sentAndPurged, REMOVAL_HOLDS_THE_FILINGS));
+
+        assertThat(met.first()).isEqualTo(HttpStatus.OK);
+        assertThat(left()).isEqualTo(ONLY_THE_CHOICE);
+    }
+
+    @Test
+    void shouldTakeTurnsWithTheAccountStepOfTheErasureWhenAReportMayBecomePublic() {
+        UUID report = privateReport();
+
+        var met = meetings.meet(Tx.stopping(allowingPublic(report), HOLDS_THE_FILING), Tx.running(this::accountStep));
+
+        assertThat(left()).isEqualTo(NOTHING);
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void shouldNeedAReportToLetItBecomePublic() {
+        UUID report = privateReport();
+
+        var met = meetings.meet(
+                Tx.stopping(this::accountStep, REMOVAL_HOLDS_THE_FILINGS), Tx.running(allowingPublic(report)));
+
+        assertThat(left()).isEqualTo(NOTHING);
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.second()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    /** A report with the box ticked, so it also records a choice. */
+    private Supplier<HttpStatus> sending(@Nullable Workspace workspace) {
+        return () -> answer(() -> send(workspace, true));
+    }
+
+    private void send(Workspace workspace) {
+        send(workspace, false);
+    }
+
+    private UUID send(@Nullable Workspace workspace, boolean share) {
+        return feedback.add(
+                        new FeedbackRequestDTO(ProductFeedback.Kind.BUG, "The list jumps", null, share),
+                        author,
+                        workspace == null ? null : workspace.getId(),
+                        false)
+                .id();
+    }
+
+    private UUID privateReport() {
+        UUID report = send(null, false);
+        assertThat(jdbc.update("UPDATE product_feedback_filing SET route = 'PRIVATE' WHERE feedback_id = ?", report))
+                .isOne();
+        return report;
+    }
+
+    /** Without the mention, so it also changes the filings. */
+    private HttpStatus choose() {
+        return answer(() -> reports.updateSharing(author, new FilingDTOs.UpdateProductFeedbackSharingDTO(true, false)));
+    }
+
+    /** It records a choice, because the person made none before. */
+    private Supplier<HttpStatus> allowingPublic(UUID report) {
+        return () -> answer(() -> reports.allowPublic(author, report, true));
+    }
+
+    private static HttpStatus answer(Runnable request) {
+        try {
+            request.run();
+            return HttpStatus.OK;
+        } catch (EntityNotFoundException refused) {
+            return HttpStatus.NOT_FOUND;
+        } catch (ResponseStatusException refused) {
+            return HttpStatus.valueOf(refused.getStatusCode().value());
+        }
+    }
+
+    private Boolean purge(Workspace workspace) {
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        return true;
+    }
+
+    private Boolean accountStep() {
+        accountStep.eraseAccount(author);
+        return true;
+    }
+
+    private Boolean eraseAuthor() {
+        deletions.requestDeletion(author);
+        personData.eraseForAccount(author);
+        return true;
+    }
+
+    private void assertErased() {
+        assertThat(left()).isEqualTo(NOTHING);
+        assertThat(accounts.findById(author).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+    }
+
+    private Map<String, @Nullable Object> left() {
+        return jdbc.queryForMap("""
+                SELECT (SELECT count(*) FROM product_feedback WHERE account_id = a.id) AS reports,
+                       (SELECT count(*) FROM product_feedback_filing f JOIN product_feedback p ON p.id = f.feedback_id
+                         WHERE p.account_id = a.id) AS filings,
+                       (SELECT count(*) FROM product_feedback_consent WHERE account_id = a.id) AS choices
+                  FROM account a WHERE a.id = ?
+                """, author);
+    }
+
+    private long account() {
+        return Objects.requireNonNull(
+                accounts.save(new Account("Author " + UUID.randomUUID())).getId());
+    }
+
+    private Workspace workspaceOfAuthor() {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("sent-from-" + UUID.randomUUID()));
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO membership (workspace_id, account_id, role, role_source)"
+                                + " VALUES (?, ?, 'MEMBER', 'PERSON')",
+                        workspace.getId(),
+                        author);
+        return workspace;
+    }
+
+    private ProductFeedbackDestination destination() {
+        return destinations.findById(ProductFeedbackDestination.SINGLETON).orElseGet(ProductFeedbackDestination::new);
+    }
+}

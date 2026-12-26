@@ -2,11 +2,12 @@ package de.tum.cit.aet.hephaestus.workspaces.onboarding;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -14,9 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -39,14 +38,13 @@ class WorkspaceOnboardingService {
     private final WorkspaceRepository workspaces;
     private final WorkspaceOnboardingSettingsRepository settings;
     private final MembershipRepository members;
+    private final People people;
     private final AccountDirectory choices;
     private final AccountMembershipQuery memberships;
     private final WorkspaceOnboardingLinks links;
     private final WorkspaceAiAvailability availability;
     private final MemberAiReadiness aiReadiness;
-    private final ConfigAuditPort audit;
-    private final WorkspaceSourceConnection connections;
-    private final ReviewRepositoryScope reviewRepositories;
+    private final AuditLog audit;
 
     @Transactional(readOnly = true)
     public WorkspaceOnboardingDTO state(WorkspaceContext context, long accountId) {
@@ -56,9 +54,7 @@ class WorkspaceOnboardingService {
     private WorkspaceOnboardingDTO memberState(WorkspaceContext context, long accountId) {
         requireMember(context.id(), accountId);
         var policy = settings.findByWorkspaceId(context.id()).orElseGet(WorkspaceOnboardingSettings::new);
-        var choice = choices.find(accountId)
-                .map(AccountDirectory.AccountView::aiChoice)
-                .orElse(null);
+        var choice = people.find(accountId).map(People.AccountView::aiChoice).orElse(null);
         var linkOptions = links.options(context.id(), accountId, policy.getRequiredConnectionIds());
         var member = members.findByWorkspace_IdAndId_AccountId(context.id(), accountId);
         @Nullable
@@ -85,13 +81,7 @@ class WorkspaceOnboardingService {
                                         .toList()))
                         .toList(),
                 linkOptions,
-                workspaceSetupOpen(context),
                 aiReadiness.conversationRefusal(context.id(), accountId).orElse(null));
-    }
-
-    private @Nullable Boolean workspaceSetupOpen(WorkspaceContext context) {
-        if (context.roles().stream().noneMatch(role -> role.isAtLeast(Membership.WorkspaceRole.ADMIN))) return null;
-        return connections.activeKind(context.id()).isEmpty() || !reviewRepositories.hasInScope(context.id());
     }
 
     private static boolean hasOpenRequiredLink(List<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO> linkOptions) {
@@ -114,7 +104,7 @@ class WorkspaceOnboardingService {
 
     @Transactional(readOnly = true)
     public AccountAiChoiceDTO accountChoice(long accountId) {
-        var row = choices.find(accountId).orElse(null);
+        var row = people.find(accountId).orElse(null);
         return new AccountAiChoiceDTO(row == null ? null : row.aiChoice(), row == null ? null : row.aiChoiceAt());
     }
 
@@ -129,9 +119,9 @@ class WorkspaceOnboardingService {
                 model.name(), model.brand(), model.connectionPlatform(), model.dataHandlingTier());
     }
 
-    private AccountDirectory.AccountView writeChoice(long accountId, AiChoice choice, @Nullable String wording) {
+    private People.AccountView writeChoice(long accountId, AiChoice choice, @Nullable String wording) {
         choices.setAiChoice(accountId, choice, wording);
-        return choices.find(accountId).orElseThrow();
+        return people.find(accountId).orElseThrow();
     }
 
     @Transactional

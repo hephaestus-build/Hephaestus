@@ -9,10 +9,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredFeedbackPracticeDTO;
 import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +56,7 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
     private DeliveredWorkFeedbackRepository ledger;
 
     @Autowired
-    private PracticeVersions practices;
+    private Practices practices;
 
     @Autowired
     private PracticeVersionService versions;
@@ -87,10 +88,16 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         var onSecond = data.result(with(second), ResultOutcome.NOT_MET, AT.plusSeconds(1));
         var piece = piece(0, onScenario, onSecond);
         var newer = piece(1, onScenario);
+        long checkedId = Objects.requireNonNull(second.getCurrentVersion().getId());
+        var checkedIds = Set.of(checkedId);
+        var before = practices.feedbackContext(scenario.workspace().getId(), checkedIds);
+        assertThat(before.values()).extracting(context -> context.name()).containsExactly("Checked title");
         versions.append(second, DefinitionTestFixtures.definition("Later title", "Later criteria."), null);
 
         var read = read();
 
+        assertThat(practices.feedbackContext(scenario.workspace().getId(), checkedIds))
+                .isEqualTo(before);
         var checked = new DeliveredFeedbackPracticeDTO(scenario.practice().getSlug(), "Describe the change");
         assertThat(read).extracting(DeliveredWorkFeedbackItemDTO::id).containsExactly(newer, piece);
         assertThat(read.getFirst().practices()).containsExactly(checked);
@@ -191,8 +198,8 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         var at = Timestamp.from(AT.plusSeconds(100L + index));
         jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
+            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
+            VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
             """)
                 .param("id", id)
                 .param("ws", scenario.workspace().getId())

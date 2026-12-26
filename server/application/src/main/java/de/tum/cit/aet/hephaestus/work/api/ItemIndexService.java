@@ -159,10 +159,11 @@ public class ItemIndexService {
 
     /** Holds the workspace item lock until the caller transaction ends. Requires an active transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void lock(long workspaceId, long itemId) {
-        if (repository.lockByIdAndWorkspaceId(itemId, workspaceId).isEmpty()) {
-            throw new IllegalArgumentException("Item does not belong to the workspace");
-        }
+    public ItemRef lock(long workspaceId, long itemId) {
+        return repository
+                .lockByIdAndWorkspaceId(itemId, workspaceId)
+                .map(ItemIndexService::ref)
+                .orElseThrow(() -> new IllegalArgumentException("Item does not belong to the workspace"));
     }
 
     public UUID record(ItemEventInput event) {

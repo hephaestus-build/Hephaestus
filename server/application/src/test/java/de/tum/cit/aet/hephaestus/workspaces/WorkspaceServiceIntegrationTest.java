@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.PracticeService;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -31,6 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
+    private CatalogOriginPresenter presenter;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -40,7 +45,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private SourceConnections sources;
+    private ActiveConnections sources;
 
     @Autowired
     private OrganizationService organizationService;
@@ -56,7 +61,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldNotBlameTheSlugWhenTheDatabaseRefusesAnotherValue() {
         var transactions = new TransactionTemplate(transactionManager);
 
-        assertThatThrownBy(() -> transactions.execute(status -> workspaceService.createForInstallation(
+        assertThatThrownBy(() -> transactions.execute(status -> workspaceService.createForAccount(
                         "free-slug", "x".repeat(121), "free-slug", AccountType.ORG, null)))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
@@ -64,16 +69,16 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(WorkspaceSetup.AccountType.class)
-    void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(WorkspaceSetup.AccountType kind) {
+    @EnumSource(GitHubAccountType.class)
+    void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(GitHubAccountType kind) {
         User formerAccount = persistUser("reused-personal-account");
         Workspace existing = createWorkspace(
                 "reused-personal-account",
                 "Existing",
                 "reused-personal-account",
-                kind == WorkspaceSetup.AccountType.USER ? AccountType.USER : AccountType.ORG,
+                kind == GitHubAccountType.USER ? AccountType.USER : AccountType.ORG,
                 formerAccount);
-        if (kind == WorkspaceSetup.AccountType.ORGANIZATION) {
+        if (kind == GitHubAccountType.ORGANIZATION) {
             existing.setOrganizationId(organizationService
                     .upsertIdentity(
                             998880L,
@@ -87,7 +92,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(incoming.getId()).isNotEqualTo(existing.getId());
         assertThat(incoming.getWorkspaceSlug()).isNotEqualTo(existing.getWorkspaceSlug());
-        assertThat(sources.findActive(existing.getId()).map(SourceConnection::installationId))
+        assertThat(sources.findActive(existing.getId()).flatMap(InstallationFacts::installationOf))
                 .isEmpty();
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         incoming.getId(), accountId(formerAccount)))
@@ -103,7 +108,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installedAccountId = 998877L;
 
         Workspace workspace = installationReported(
-                998878L, installedAccountId, "reassigned-installation", WorkspaceSetup.AccountType.USER, null);
+                998878L, installedAccountId, "reassigned-installation", GitHubAccountType.USER, null);
 
         var installedActor = userRepository
                 .findByNativeIdAndProviderId(
@@ -135,7 +140,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 998893L,
                 erasedOwner.getNativeId(),
                 installedLogin,
-                WorkspaceSetup.AccountType.USER,
+                GitHubAccountType.USER,
                 "https://avatars.example.com/erased");
 
         assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
@@ -214,12 +219,13 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // should promote it cleanly to a GitHub App Connection.
 
         Workspace promoted =
-                installationReported(95711017L, 95711018L, "ls1intum", WorkspaceSetup.AccountType.ORGANIZATION, null);
+                installationReported(95711017L, 95711018L, "ls1intum", GitHubAccountType.ORGANIZATION, null);
 
         // provider mode + installation id live on the Connection
         // registry now, not on Workspace.
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
-        assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB).map(SourceConnection::installationId))
+        assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB)
+                        .flatMap(InstallationFacts::installationOf))
                 .contains(95711017L);
         assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
@@ -235,8 +241,8 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long installation = 998894L;
         long organization = 998895L;
         String login = "installed-practices";
-        Supplier<Workspace> event = () ->
-                installationReported(installation, organization, login, WorkspaceSetup.AccountType.ORGANIZATION, null);
+        Supplier<Workspace> event =
+                () -> installationReported(installation, organization, login, GitHubAccountType.ORGANIZATION, null);
 
         databaseTestUtils.withFailingCatalogCopy(
                 () -> assertThatThrownBy(event::get).isInstanceOf(InvalidInputException.class));
@@ -252,7 +258,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // An admin removes a practice of the catalog. A later event of the installation does not bring it back.
         List<String> before = practices(created);
-        practiceService.deletePractice(WorkspaceContext.fromWorkspace(created, null, null), before.getFirst());
+        var ctx = WorkspaceContext.fromWorkspace(created, null, null);
+        var read = presenter.present(ctx.id(), practiceService.getPractice(ctx, before.getFirst()));
+        practiceService.deletePractice(ctx, before.getFirst(), EntityTagPrecondition.parse(read.etag()));
         assertThat(event.get().getId()).isEqualTo(created.getId());
         assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
         assertThat(PracticeSettingsFixtures.catalogInstallations(created.getId()))

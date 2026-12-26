@@ -39,7 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProductFeedbackDestinationsController {
     private final DestinationService destinations;
     private final FilingService filing;
-    private final CleanupService cleanups;
+    private final IssueRemoval cleanups;
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/destinations")
@@ -85,9 +85,11 @@ public class ProductFeedbackDestinationsController {
     @Audited(ledger = AuditLedger.AUTH_EVENT, type = "PRODUCT_FEEDBACK_FILED_BY_ADMIN")
     @Operation(
             operationId = "fileAllSavedProductFeedback",
-            summary = "Send every report that is saved for admins to GitHub as private issues")
-    public FilingDTOs.ProductFeedbackMoveDTO fileAll() {
-        return new FilingDTOs.ProductFeedbackMoveDTO(filing.fileAllSaved(CurrentAccount.requireId()));
+            summary = "Send the listed saved reports to GitHub as private issues")
+    public FilingDTOs.ProductFeedbackMoveDTO fileAll(
+            @Valid @RequestBody FilingDTOs.FileSavedProductFeedbackDTO request) {
+        return new FilingDTOs.ProductFeedbackMoveDTO(
+                filing.fileAllSaved(request.reportIds(), CurrentAccount.requireId()));
     }
 
     @RateLimited(RateLimit.START_WORK)

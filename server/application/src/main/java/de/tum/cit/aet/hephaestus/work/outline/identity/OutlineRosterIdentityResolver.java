@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -21,13 +21,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineRosterIdentityResolver {
-    private final OutlineSources connections;
+    private final DocumentHistory connections;
     private final GitProviderRegistry providers;
     private final MembershipRoster memberships;
     private final Removals removals;
 
     public OutlineRosterIdentityResolver(
-            OutlineSources connections,
+            DocumentHistory connections,
             GitProviderRegistry providers,
             MembershipRoster memberships,
             Removals removals) {

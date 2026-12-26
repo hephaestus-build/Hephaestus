@@ -28,4 +28,10 @@ class StoredActionRevisions implements ActionRevisions {
     public void lockByKeys(long workspaceId, Collection<String> keys) {
         store.lockByKeys(workspaceId, keys);
     }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockLiveByKeyPrefix(long workspaceId, String prefix) {
+        store.lockLiveByKeyPrefix(workspaceId, prefix);
+    }
 }

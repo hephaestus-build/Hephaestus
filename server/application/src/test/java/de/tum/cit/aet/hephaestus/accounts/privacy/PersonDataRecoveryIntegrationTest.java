@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAddresses;
@@ -56,11 +55,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredTeamWork;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredWorkspacePurges;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
@@ -77,6 +76,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService;
 import de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionService;
+import de.tum.cit.aet.hephaestus.work.submission.dto.TeamWorkShorteningDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -1886,8 +1886,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
         var retention = beans.getBean(TeamWorkRetentionService.class);
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        retention.set(teamWorkspaceId, today.minusMonths(6).plusDays(5), true);
-        retention.set(teamWorkspaceId, today.minusMonths(6).plusDays(20), true);
+        LocalDate shorter = today.minusMonths(6).plusDays(5);
+        retention.set(teamWorkspaceId, shorter, oneVersionShortened(shorter));
+        retention.set(teamWorkspaceId, today.minusMonths(6).plusDays(20), null);
         Instant liveEnd = expiresAt(backupVersion);
         LocalDate liveDefaultProjectEnd = defaultProjectEnd(teamWorkspaceId);
         assertThat(liveEnd).as("the first set shortened the version").isBefore(backupEnd);
@@ -1984,7 +1985,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         retentionLogger.addAppender(appender);
         journalLogger.addAppender(appender);
         try {
-            beans.getBean(TeamWorkRetentionService.class).set(teamWorkspaceId, date, true);
+            beans.getBean(TeamWorkRetentionService.class).set(teamWorkspaceId, date, oneVersionShortened(date));
         } finally {
             retentionLogger.detachAppender(appender);
             journalLogger.detachAppender(appender);
@@ -2060,7 +2061,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID t = teamOf(ofT);
         long mark = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT coalesce(max(id), 0) FROM privacy_journal", Long.class));
-        beans.getBean(TeamProjectWorkEndService.class).set(teamWorkspaceId, t, endsOn, true);
+        beans.getBean(TeamProjectWorkEndService.class).set(teamWorkspaceId, t, endsOn, oneVersionShortened(endsOn));
         Instant liveEnd = expiresAt(ofT);
         assertThat(liveEnd).isEqualTo(TeamWorkRetentionService.keepUntil(endsOn, Period.ofMonths(6)));
         String facts = String.join(
@@ -2511,6 +2512,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 """, Long.class));
     }
 
+    /** The confirmation of an end that shortens one version and does not end it at once. */
+    private static TeamWorkShorteningDTO oneVersionShortened(LocalDate endsOn) {
+        return new TeamWorkShorteningDTO(1L, 0L, TeamWorkRetentionService.keepUntil(endsOn, Period.ofMonths(6)));
+    }
+
     /** A new version with a note in a new team of the workspace, written as a submission writes it. */
     private UUID teamVersion(long workspace, long account) {
         return teamVersion(workspace, account, null);
@@ -2604,7 +2610,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(selection.rows())
                 .singleElement()
                 .satisfies(row -> assertThat(row.columns().get("id")).isEqualTo(target.toString()));
-        assertThat(store.export(selection, person)).hasSize(1);
+        assertThat(PersonDataBundles.records(store, selection, person)).hasSize(1);
         assertThat(store.erase(selection, person)).isEqualTo(1);
         assertThat(jdbc.queryForList(
                         "SELECT id FROM event_publication WHERE id IN (?,?)", UUID.class, target, unrelated))
@@ -3083,7 +3089,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         long workspaceId = Objects.requireNonNull(workspace.getId());
-        var outlineSources = beans.getBean(OutlineSources.class);
+        var outlineSources = beans.getBean(DocumentServers.class);
         OutlineDocument row = documents
                 .findByWorkspaceIdAndIdForProjection(
                         workspaceId, outlineSources.findActive(workspaceId).getFirst(), documentId)
@@ -3164,7 +3170,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 jdbc,
                                 beans.getBean(PersonDataCopyFence.class),
                                 journal,
-                                beans.getBean(ErasedAddresses.class),
+                                beans.getBean(ErasedAddressHashes.class),
                                 beans.getBeanProvider(PersonAddresses.class).stream()
                                         .toList()),
                         beans.getBean(PersonRemovals.class),
@@ -3187,7 +3193,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     private record ReplyStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
     /** The reply store: one row for each of Hephaestus's replies that the erasure deletes, added after admission. */
-    private static final class FrozenReplies implements PersonDataContributor {
+    private static final class FrozenReplies implements PersonDataCatalog.Store {
         private final List<ScopedReply> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
 
@@ -3254,7 +3260,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
      * marks a copy unresolved, the store refuses as a copy whose provider write nothing settled does.
      */
-    private static final class GrowingStore implements PersonDataContributor {
+    private static final class GrowingStore implements PersonDataCatalog.Store {
         static final String UNRESOLVED_COPY = "Copy 1: unresolved provider write. Check its delivery.";
         static final String UNRESOLVED_REASON = "Copy 1 has an unresolved provider write.";
 
@@ -3418,7 +3424,10 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void clearRestore() {
-        jdbc.update("UPDATE instance_settings SET restored_at = NULL, restore_point = NULL");
+        jdbc.update("""
+            INSERT INTO instance_settings (id) VALUES (1)
+            ON CONFLICT (id) DO UPDATE SET restored_at = NULL, restore_point = NULL
+            """);
     }
 
     private Timestamp restoredAt() {

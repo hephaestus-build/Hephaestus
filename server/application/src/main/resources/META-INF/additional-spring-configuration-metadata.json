@@ -155,13 +155,13 @@
       "name": "hephaestus.workspace.default.login",
       "type": "java.lang.String",
       "description": "GitHub organization or user login that the startup PAT workspace syncs. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties$DefaultProperties"
+      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace$Account"
     },
     {
       "name": "hephaestus.workspace.default.token",
       "type": "java.lang.String",
       "description": "GitHub personal access token for the startup PAT workspace. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties$DefaultProperties"
+      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace$Account"
     },
     {
       "name": "hephaestus.database.allow-insecure-remote",
@@ -185,7 +185,7 @@
       "name": "hephaestus.public-activity.enabled",
       "type": "java.lang.Boolean",
       "description": "Allows public activity pages on this instance until an instance admin changes the switch in the admin console. Each workspace must also opt in.",
-      "sourceType": "de.tum.cit.aet.hephaestus.operations.settings.PublicActivityPolicyService"
+      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicyService"
     },
     {
       "name": "hephaestus.public-usage.enabled",
@@ -197,7 +197,7 @@
       "name": "hephaestus.public-activity.repository-visibility-max-age",
       "type": "java.time.Duration",
       "description": "How recently a sync, or on GitLab a system hook, must have confirmed that a repository is public for its work to appear on public activity pages and for a scan of it to export as SARIF. Must be positive. Accepts 48h, 2d, PT48H.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility"
+      "sourceType": "de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility"
     },
     {
       "name": "spring.datasource.hikari.maximum-pool-size",

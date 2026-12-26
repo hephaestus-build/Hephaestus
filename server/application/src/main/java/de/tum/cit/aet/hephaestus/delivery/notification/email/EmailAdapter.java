@@ -2,11 +2,15 @@ package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -166,6 +170,19 @@ public class EmailAdapter implements ActionAdapter {
         return true;
     }
 
+    /** An email ends no domain row. */
+    @Override
+    public void holdOwner(ActionRef action) {}
+
+    @Override
+    public void ended(ActionEnded ended) {}
+
+    /** The restore barrier suppresses email. SMTP has no readback. */
+    @Override
+    public CheckResult check(ActionCheck check) {
+        return new CheckResult.Unknown();
+    }
+
     /** An email needs no connection of the workspace, and each notice names its own recipients. */
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
@@ -223,6 +240,7 @@ public class EmailAdapter implements ActionAdapter {
             case ActionResult.Retry retry -> Outcome.UNAVAILABLE;
             case ActionResult.NotWritten refused -> Outcome.RATE_LIMITED;
             case ActionResult.Defer defer -> Outcome.RATE_LIMITED;
+            case ActionResult.ToolPaused paused -> Outcome.UNAVAILABLE;
             case ActionResult.Uncertain uncertain -> Outcome.UNCONFIRMED;
             case ActionResult.Reread reread -> Outcome.UNCONFIRMED;
             case ActionResult.Absent absent -> Outcome.UNCONFIRMED;

@@ -676,3 +676,20 @@ export const OnGitHubDimmed = meta.story({
 	parameters: { palette: "dark_dimmed" },
 	globals: { theme: "dark" },
 });
+
+export const FeedbackNotWritten = meta.story({
+	args: {
+		expanded: true,
+		state: {
+			...READY_ON_GITHUB,
+			trace: {
+				...OWN_TRACE,
+				review: {
+					...OWN_TRACE.review,
+					status: "COMPLETE",
+					feedbackAfterReview: { work: "NOT_WRITTEN" },
+				},
+			},
+		},
+	},
+});

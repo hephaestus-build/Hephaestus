@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
@@ -79,12 +79,13 @@ public class SlackDataEraser implements ConnectionDataErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void erase(WorkspaceConnectionRef ref) {
+    public ErasureProgress erase(WorkspaceConnectionRef ref) {
         if (!contextFence.heldExclusively(ref.workspaceId()))
             throw new IllegalStateException(
                     "The Slack rows of workspace " + ref.workspaceId() + " go only under its context fence");
         eraseRows(ref.workspaceId());
         log.info("slack.audit: erase — cleared ingested Slack content and consent for workspace={}", ref.workspaceId());
+        return ErasureProgress.DONE;
     }
 
     /** For the workspace purge. Idempotent: an already-erased (or never-populated) workspace deletes 0 rows. */
@@ -95,25 +96,13 @@ public class SlackDataEraser implements ConnectionDataErasure {
         eraseRows(workspaceId);
     }
 
-    /**
-     * The actions go here and not under the fence: a delivery locks its action before the feedback that it sends, and
-     * the results and their feedback go before {@link #erase}. A channel erasure locks its channel row, then the fence,
-     * then its events: this erasure keeps that order.
-     */
+    /** A channel erasure locks its channel row, then the fence, then its events: this erasure keeps that order. */
     private void holdWorkspace(long workspaceId) {
-        actions.eraseKinds(
-                workspaceId,
-                List.of(
-                        ActionKind.SLACK_NOTICE,
-                        ActionKind.SLACK_JOIN,
-                        ActionKind.SLACK_CONSENT,
-                        ActionKind.MENTOR_EFFECT));
         slackMonitoredChannelRepository.lockByWorkspaceId(workspaceId);
     }
 
     private void eraseRows(long workspaceId) {
-        events.deleteQueuedAndHandledByHeader(
-                workspaceId, IntegrationKind.SLACK, ProviderEvent.PRODUCER, Producer.MENTOR.name());
+        events.deleteQueuedAndHandledByProducer(workspaceId, IntegrationKind.SLACK, Producer.MENTOR.name());
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
         slackThreadRepository.deleteByWorkspaceId(workspaceId);
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);
@@ -129,5 +118,13 @@ public class SlackDataEraser implements ConnectionDataErasure {
         mentorRows.eraseSlackRows(workspaceId);
         // A reconnect starts without any grant: its owner chooses again.
         var _ = personalContext.deleteByWorkspaceId(workspaceId);
+        // Last: an attempt holds the row that it serves and then waits for its action.
+        actions.eraseKinds(
+                workspaceId,
+                List.of(
+                        ActionKind.SLACK_NOTICE,
+                        ActionKind.SLACK_JOIN,
+                        ActionKind.SLACK_CONSENT,
+                        ActionKind.MENTOR_EFFECT));
     }
 }

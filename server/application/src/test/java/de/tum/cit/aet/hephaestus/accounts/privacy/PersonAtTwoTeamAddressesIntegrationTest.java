@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -100,7 +100,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private OutlineSources outlineSources;
+    private DocumentHistory outlineSources;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -406,13 +406,13 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The database admits no active Outline connection without a team, but the query must answer for such a source. */
-    private OutlineSource withoutTeam(OutlineDocument document) {
+    private DocumentServer withoutTeam(OutlineDocument document) {
         var stored = source(document);
-        return new OutlineSource(
+        return new DocumentServer(
                 stored.connectionId(), stored.workspaceId(), true, stored.serverUrl(), stored.origin(), null);
     }
 
-    private OutlineSource source(OutlineDocument document) {
+    private DocumentServer source(OutlineDocument document) {
         var source = outlineSources
                 .find(document.getWorkspaceId(), document.getConnectionId())
                 .orElseThrow();
@@ -420,7 +420,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         return source;
     }
 
-    private boolean projected(OutlineDocument document, OutlineSource source) {
+    private boolean projected(OutlineDocument document, DocumentServer source) {
         long workspace = document.getWorkspaceId();
         long id = Objects.requireNonNull(document.getId());
         boolean read = documents

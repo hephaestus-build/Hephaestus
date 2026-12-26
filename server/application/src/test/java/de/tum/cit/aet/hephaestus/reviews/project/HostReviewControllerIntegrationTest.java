@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO.HostObservationCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO.HostReviewObservationDTO;
@@ -557,7 +557,7 @@ class HostReviewControllerIntegrationTest extends AbstractHostSessionIntegration
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = replica");
             jdbc.update(
-                    "UPDATE review SET origin = 'TRIAL' WHERE id = ? AND workspace_id = ?",
+                    "UPDATE review SET kind = 'TRIAL', origin = 'TRIAL' WHERE id = ? AND workspace_id = ?",
                     trial.reviewId(),
                     workspace());
         });

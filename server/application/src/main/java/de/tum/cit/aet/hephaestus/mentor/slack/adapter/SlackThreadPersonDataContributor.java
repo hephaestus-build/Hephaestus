@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import java.util.ArrayList;
@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Remove only the subject's participation from a shared conversation. */
 @ErasesColumns("slack_thread.participant_account_ids")
-final class SlackThreadPersonDataContributor implements PersonDataContributor {
+final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

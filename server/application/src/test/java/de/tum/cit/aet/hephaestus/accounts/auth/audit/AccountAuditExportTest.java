@@ -23,7 +23,7 @@ class AccountAuditExportTest extends BaseUnitTest {
                         event(AuthEvent.EventType.LOGIN)));
 
         assertThat(repository.portableEvents(47L, since))
-                .containsExactly(new AccountAuditExport.Entry(Instant.EPOCH, "LOGIN", "SUCCESS", null, "client"));
+                .containsExactly(new AuthEventRepository.Entry(Instant.EPOCH, "LOGIN", "SUCCESS", null, "client"));
     }
 
     private static AuthEvent event(AuthEvent.EventType type) {

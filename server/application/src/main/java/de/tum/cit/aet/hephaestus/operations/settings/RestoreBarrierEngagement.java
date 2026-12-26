@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoredProviderChanges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Objects;
@@ -27,7 +28,7 @@ public final class RestoreBarrierEngagement implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(RestoreBarrierEngagement.class);
 
     private final InstanceSettingsService settings;
-    private final PublicAddressService addresses;
+    private final RestoredProviderChanges addresses;
     private final RestoreBarrier barrier;
     private final List<ActionAdapter> adapters;
     private final TransactionTemplate transactions;

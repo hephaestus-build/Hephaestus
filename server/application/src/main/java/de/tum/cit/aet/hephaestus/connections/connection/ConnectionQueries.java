@@ -13,9 +13,6 @@ import org.springframework.modulith.NamedInterface;
 public interface ConnectionQueries {
     List<ConnectionView> findByWorkspaceId(long workspaceId);
 
-    /** All recorded installation keys, including removed installations. Closing a workspace keeps this history. */
-    List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind);
-
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, ConnectionState state);
 
     /** The connection that is active now. A step that waits after this keeps the ID that it got. */
@@ -33,9 +30,6 @@ public interface ConnectionQueries {
     /** The connection that the reference names, whatever its state. */
     Optional<ConnectionView> findReferenced(WorkspaceConnectionRef ref);
 
-    /** The workspace's connection to this account at the provider, whatever its state. */
-    Optional<ConnectionView> findByProviderAccountId(long workspaceId, IntegrationKind kind, String providerAccountId);
-
     /** The recorder caches the ID and checks it again under a lock before each write. */
     @NamedInterface(name = "connection", propagate = false)
     interface Activity {
@@ -48,6 +42,9 @@ public interface ConnectionQueries {
     /** A connection that its provider removed, while Hephaestus still stores its data. */
     @NamedInterface(name = "connection", propagate = false)
     interface Removed {
+        /** Whether the connection is still in the life that ended. */
+        boolean isCurrent(ConnectionLifecycleEvent.Deactivated event);
+
         /** The connections of the workspace whose data is not erased yet, the latest date first. */
         List<ConnectionView> findAwaitingErasure(long workspaceId, IntegrationKind kind);
 

@@ -110,9 +110,6 @@ export const ActionKindSchema = {
 		"MENTOR_EFFECT",
 		"SLACK_JOIN",
 		"SLACK_CONSENT",
-		"PUBLISH_REPORT",
-		"CLEANUP_ISSUE",
-		"TRANSFER_ISSUE",
 	],
 } as const;
 
@@ -2541,6 +2538,7 @@ export const ConnectionProblemTypeSchema = {
 	examples: [
 		"CREDENTIAL_UNREADABLE",
 		"PROVIDER_SUSPENDED",
+		"PROVIDER_REFUSED",
 		"CREDENTIAL_REFUSED",
 		"CREDENTIAL_SHARED",
 		"CREDENTIAL_EXPIRING",
@@ -4070,7 +4068,7 @@ export const CreateWorkspaceRequestSchema = {
 		accessToken: {
 			type: "string",
 			description:
-				"A GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
+				"An access token for this account. The server encrypts the token before it stores it.",
 			example: "glpat-...",
 			maxLength: 512,
 			minLength: 0,
@@ -4079,12 +4077,12 @@ export const CreateWorkspaceRequestSchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
+				"For a tool that supports group IDs. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
 			exclusiveMinimum: 0,
 		},
 		accountLogin: {
 			type: "string",
-			description: "Git provider account login (GitHub org/user or GitLab group path)",
+			description: "Organization or user login, or full group path",
 			example: "my-org",
 			maxLength: 255,
 			minLength: 0,
@@ -4104,12 +4102,12 @@ export const CreateWorkspaceRequestSchema = {
 		repositorySelection: {
 			$ref: "#/components/schemas/RepositorySelection",
 			description:
-				"GitLab only. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
+				"For tools that allow a choice of projects. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
 		},
 		selectedProjectIds: {
 			type: "array",
 			description:
-				"GitLab project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
+				"Project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
 			items: {
 				type: "integer",
 				format: "int64",
@@ -4119,8 +4117,8 @@ export const CreateWorkspaceRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description:
-				"The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
-			example: "https://gitlab.example.com",
+				"The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.",
+			example: "https://git.example.com",
 		},
 		workspaceSlug: {
 			type: "string",
@@ -5099,6 +5097,21 @@ export const FeedbackAccountRefSchema = {
 	required: ["displayName", "id"],
 } as const;
 
+export const FeedbackAfterReviewSchema = {
+	type: "object",
+	description: "What the reader can learn about feedback, even for a review with no feedback text.",
+	properties: {
+		personal: {
+			$ref: "#/components/schemas/ReviewFeedbackOutcome",
+			description: "The reader's own feedback, on personal routes only",
+		},
+		work: {
+			$ref: "#/components/schemas/ReviewFeedbackOutcome",
+		},
+	},
+	required: ["work"],
+} as const;
+
 export const FeedbackBasisSchema = {
 	type: "object",
 	properties: {
@@ -5912,6 +5925,22 @@ export const FeedbackSendStateSchema = {
 	enum: ["PENDING", "SENDING", "UNCERTAIN", "DONE"],
 } as const;
 
+export const FeedbackSettingsSchema = {
+	type: "object",
+	description: "What a workspace sets for the sending of its feedback",
+	properties: {
+		deliveryStatus: {
+			$ref: "#/components/schemas/PracticeDeliveryStatus",
+			description: "Whether new external practice feedback may be sent",
+		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match when updating these settings",
+		},
+	},
+	required: ["deliveryStatus", "etag"],
+} as const;
+
 export const FeedbackSourceCountSchema = {
 	type: "object",
 	properties: {
@@ -5979,6 +6008,9 @@ export const FeedbackStopReasonSchema = {
 		"BACKFILL_QUIET",
 		"RESULT_MARKED_INCORRECT",
 		"REVIEWED_VERSION_CHANGED",
+		"WORK_CHANGED",
+		"PRACTICE_CHANGED",
+		"WORK_AND_PRACTICE_CHANGED",
 		"SOURCE_BRANCH_MISSING",
 		"REVIEW_CANCELLED",
 		"EVIDENCE_NOT_PERMITTED",
@@ -6046,6 +6078,23 @@ export const FileNoteSchema = {
 		},
 	},
 	required: ["body", "kind", "path"],
+} as const;
+
+export const FileSavedProductFeedbackSchema = {
+	type: "object",
+	properties: {
+		reportIds: {
+			type: "array",
+			description: "saved reports to file on GitHub",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+			maxItems: 500,
+			minItems: 1,
+		},
+	},
+	required: ["reportIds"],
 } as const;
 
 export const FilingReportRouteSchema = {
@@ -11578,6 +11627,10 @@ export const PracticeSchema = {
 		currentVersion: {
 			$ref: "#/components/schemas/PracticeVersion",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -11631,6 +11684,7 @@ export const PracticeSchema = {
 		"catalogOrigin",
 		"createdAt",
 		"currentVersion",
+		"etag",
 		"feedbackMode",
 		"groupSlug",
 		"id",
@@ -11855,6 +11909,10 @@ export const PracticeDraftSchema = {
 			description:
 				"whether the version is the practice's current one. A version proposed for a practice in use is not",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		groupSlug: {
 			type: "string",
 		},
@@ -11885,7 +11943,17 @@ export const PracticeDraftSchema = {
 			},
 		},
 	},
-	required: ["current", "kind", "name", "slug", "state", "versionId", "versionNumber", "warnings"],
+	required: [
+		"current",
+		"etag",
+		"kind",
+		"name",
+		"slug",
+		"state",
+		"versionId",
+		"versionNumber",
+		"warnings",
+	],
 } as const;
 
 export const PracticeFileCheckSchema = {
@@ -12001,6 +12069,10 @@ export const PracticeGroupSchema = {
 		description: {
 			type: ["string", "null"],
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
 		},
@@ -12034,6 +12106,7 @@ export const PracticeGroupSchema = {
 		"color",
 		"createdAt",
 		"description",
+		"etag",
 		"feedbackMode",
 		"icon",
 		"id",
@@ -12660,6 +12733,10 @@ export const PracticeProposalSchema = {
 		definition: {
 			$ref: "#/components/schemas/PracticeDefinition",
 		},
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match for deletion",
+		},
 		expectedVersionId: {
 			type: "string",
 		},
@@ -12696,6 +12773,7 @@ export const PracticeProposalSchema = {
 	},
 	required: [
 		"definition",
+		"etag",
 		"expectedVersionId",
 		"kind",
 		"slug",
@@ -12839,11 +12917,6 @@ export const PracticeReleaseProposalSchema = {
 	],
 } as const;
 
-export const PracticeReviewFieldSchema = {
-	type: "string",
-	enum: ["DELIVER_TO_MERGED", "COOLDOWN_MINUTES", "REVIEW_SCOPE"],
-} as const;
-
 export const PracticeReviewScopePreviewSchema = {
 	type: "object",
 	properties: {
@@ -12904,69 +12977,6 @@ export const PracticeReviewScopeSummarySchema = {
 		"recentReviewVolume",
 		"selectedPeople",
 		"selectedRepositories",
-	],
-} as const;
-
-export const PracticeReviewSettingsSchema = {
-	type: "object",
-	description: "A workspace's practice-review policy: effective values plus raw overrides",
-	properties: {
-		cooldownMinutes: {
-			type: "integer",
-			format: "int32",
-			description: "Effective: minimum minutes between reviews for the same PR",
-		},
-		cooldownMinutesOverride: {
-			type: ["null", "integer"],
-			format: "int32",
-			description: "Raw override; null = inheriting the fleet default",
-		},
-		deliverToMerged: {
-			type: "boolean",
-			description: "Effective: deliver feedback to merged PRs/MRs",
-		},
-		deliverToMergedOverride: {
-			type: ["boolean", "null"],
-			description: "Raw override; null = inheriting the fleet default",
-		},
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-			description: "Whether new external practice feedback may be sent",
-		},
-		etag: {
-			type: "string",
-			description: "Strong entity tag to send in If-Match when updating this rollout",
-		},
-		generatedPaths: {
-			type: "object",
-			additionalProperties: {
-				type: "array",
-				items: {
-					type: "string",
-				},
-			},
-			description:
-				"Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID",
-		},
-		reviewScope: {
-			$ref: "#/components/schemas/WorkspaceReviewScope",
-			description:
-				"Explicit all-or-selected repository and person coverage. Selected-empty means nobody.",
-		},
-		scopeSummary: {
-			$ref: "#/components/schemas/PracticeReviewScopeSummary",
-		},
-	},
-	required: [
-		"cooldownMinutes",
-		"cooldownMinutesOverride",
-		"deliverToMerged",
-		"deliverToMergedOverride",
-		"deliveryStatus",
-		"etag",
-		"generatedPaths",
-		"reviewScope",
-		"scopeSummary",
 	],
 } as const;
 
@@ -13979,6 +13989,14 @@ export const ProductFeedbackDestinationsSchema = {
 		publicRepository: {
 			type: "string",
 		},
+		reportIdsToMove: {
+			type: "array",
+			description: "the next batch of saved reports to file on GitHub, oldest first",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
 		reportsToMove: {
 			type: "integer",
 			format: "int64",
@@ -13998,6 +14016,7 @@ export const ProductFeedbackDestinationsSchema = {
 		"paused",
 		"privateCheck",
 		"publicCheck",
+		"reportIdsToMove",
 		"reportsToMove",
 	],
 } as const;
@@ -14253,6 +14272,16 @@ export const ProfileReviewRefSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
@@ -14281,7 +14310,7 @@ export const ProfileReviewRefSchema = {
 			],
 		},
 	},
-	required: ["at", "item", "progress", "reviewId", "status"],
+	required: ["at", "feedbackAfterReview", "item", "progress", "reviewId", "status"],
 } as const;
 
 export const ProviderChangesStateSchema = {
@@ -16498,6 +16527,16 @@ export const ReviewSchema = {
 		feedback: {
 			$ref: "#/components/schemas/ReviewFeedbackCounts",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -16586,6 +16625,7 @@ export const ReviewSchema = {
 		"contentState",
 		"createdAt",
 		"feedback",
+		"feedbackAfterReview",
 		"id",
 		"item",
 		"itemVersion",
@@ -17186,6 +17226,16 @@ export const ReviewDetailSchema = {
 		feedback: {
 			$ref: "#/components/schemas/ReviewFeedbackCounts",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		generatedPaths: {
 			anyOf: [
 				{
@@ -17328,6 +17378,7 @@ export const ReviewDetailSchema = {
 		"coverage",
 		"createdAt",
 		"feedback",
+		"feedbackAfterReview",
 		"generatedPaths",
 		"id",
 		"item",
@@ -17685,6 +17736,27 @@ export const ReviewFeedbackDetailSchema = {
 	],
 } as const;
 
+export const ReviewFeedbackOutcomeSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"FEEDBACK",
+		"PENDING",
+		"NO_FEEDBACK",
+		"NOT_WRITTEN",
+		"REVIEW_NOT_FINISHED",
+		"NEWER_REVIEW",
+		"WORK_CHANGED",
+		"OBSERVATIONS_ONLY",
+		"WORK_ONLY",
+		"PERSON_ONLY",
+		"NOTHING_TO_SAY",
+		"NOT_ENABLED",
+		"NO_LINKED_AUTHOR",
+		"PERSON_NOT_ELIGIBLE",
+	],
+} as const;
+
 export const ReviewFeedbackSortSchema = {
 	type: "string",
 	enum: ["NEWEST", "OLDEST"],
@@ -17930,7 +18002,7 @@ export const ReviewJobStatusSchema = {
 export const ReviewKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["ITEM", "SCAN"],
+	examples: ["ITEM", "SCAN", "TRIAL"],
 } as const;
 
 export const ReviewLimitSchema = {
@@ -18872,6 +18944,9 @@ export const ReviewRefSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		feedbackAfterReview: {
+			$ref: "#/components/schemas/FeedbackAfterReview",
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -19452,6 +19527,37 @@ export const ReviewScopeRepositorySchema = {
 	required: ["baseBranches", "repositoryItemId"],
 } as const;
 
+export const ReviewSettingsSchema = {
+	type: "object",
+	description: "Who and what Hephaestus reviews in this workspace",
+	properties: {
+		etag: {
+			type: "string",
+			description: "Strong entity tag to send in If-Match when updating this rollout",
+		},
+		generatedPaths: {
+			type: "object",
+			additionalProperties: {
+				type: "array",
+				items: {
+					type: "string",
+				},
+			},
+			description:
+				"Repository-root Ant-style generated-path patterns, keyed by monitored repository item ID",
+		},
+		reviewScope: {
+			$ref: "#/components/schemas/WorkspaceReviewScope",
+			description:
+				"Explicit all-or-selected repository and person coverage. Selected-empty means nobody.",
+		},
+		scopeSummary: {
+			$ref: "#/components/schemas/PracticeReviewScopeSummary",
+		},
+	},
+	required: ["etag", "generatedPaths", "reviewScope", "scopeSummary"],
+} as const;
+
 export const ReviewSetupRefSchema = {
 	type: "object",
 	description:
@@ -19611,6 +19717,16 @@ export const ReviewSummarySchema = {
 		feedback: {
 			$ref: "#/components/schemas/ReviewFeedbackCounts",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -19730,6 +19846,7 @@ export const ReviewSummarySchema = {
 		"coverage",
 		"createdAt",
 		"feedback",
+		"feedbackAfterReview",
 		"id",
 		"item",
 		"itemVersion",
@@ -20035,6 +20152,16 @@ export const ReviewTraceContentSchema = {
 			description:
 				"The feedback that rests on the results shown. It never says how a person reacted.",
 		},
+		feedbackAfterReview: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackAfterReview",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
@@ -20099,6 +20226,7 @@ export const ReviewTraceContentSchema = {
 		"completedAt",
 		"createdAt",
 		"feedback",
+		"feedbackAfterReview",
 		"item",
 		"itemVersion",
 		"model",
@@ -21303,9 +21431,9 @@ export const SetTeamProjectWorkEndRequestSchema = {
 	type: "object",
 	properties: {
 		confirm: {
-			type: "boolean",
+			$ref: "#/components/schemas/TeamWorkShortening",
 			description:
-				"Set to true to apply a change that ends the project's submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+				"Confirms a change that ends the project's submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
 		},
 		endsOn: {
 			type: "string",
@@ -21320,9 +21448,9 @@ export const SetTeamWorkRetentionRequestSchema = {
 	type: "object",
 	properties: {
 		confirm: {
-			type: "boolean",
+			$ref: "#/components/schemas/TeamWorkShortening",
 			description:
-				"Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+				"Confirms a change that ends submitted work earlier than planned, which cannot be undone. Omit it from the first request. To accept the change, send the three values from the 409 retention-shortens answer. If the change still ends work earlier and they differ from the current values, the request answers 409 again with the current ones. If the change ends no work earlier, a complete confirm is ignored.",
 		},
 		defaultProjectEndsOn: {
 			type: "string",
@@ -22940,6 +23068,30 @@ export const TeamWorkRetentionSchema = {
 	required: ["keepAfterProjectEnd"],
 } as const;
 
+export const TeamWorkShorteningSchema = {
+	type: "object",
+	description:
+		"The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.",
+	properties: {
+		keepUntil: {
+			type: "string",
+			format: "date-time",
+			description: "The new end of these versions.",
+		},
+		versionsEndedNow: {
+			type: "integer",
+			format: "int64",
+			description: "How many of them end at once.",
+		},
+		versionsShortened: {
+			type: "integer",
+			format: "int64",
+			description: "How many submitted versions end earlier than planned.",
+		},
+	},
+	required: ["keepUntil", "versionsEndedNow", "versionsShortened"],
+} as const;
+
 export const TimeBucketSizeSchema = {
 	type: "string",
 	enum: ["DAY", "WEEK", "MONTH"],
@@ -23353,6 +23505,19 @@ export const UpdateCheckInRequestSchema = {
 	required: ["revision", "state"],
 } as const;
 
+export const UpdateFeedbackSettingsRequestSchema = {
+	type: "object",
+	description:
+		"Update what a workspace sets for the sending of its feedback. Null fields unchanged.",
+	properties: {
+		deliveryStatus: {
+			$ref: "#/components/schemas/PracticeDeliveryStatus",
+			description:
+				"Pause or activate external feedback. Resume never releases work from an older revision.",
+		},
+	},
+} as const;
+
 export const UpdateInstanceLlmSettingsRequestSchema = {
 	type: "object",
 	description: "Update instance-wide LLM governance settings (all fields optional)",
@@ -23726,53 +23891,6 @@ export const UpdatePracticeRequestSchema = {
 	required: ["definition", "expectedVersionId"],
 } as const;
 
-export const UpdatePracticeReviewSettingsRequestSchema = {
-	type: "object",
-	description:
-		"Update per-workspace practice-review policy. Null fields unchanged; 'reset' clears to inherit.",
-	properties: {
-		cooldownMinutes: {
-			type: "integer",
-			format: "int32",
-			description: "Minimum minutes between reviews for the same PR; 0 disables the cooldown",
-			maximum: 1440,
-			minimum: 0,
-		},
-		deliverToMerged: {
-			type: "boolean",
-			description: "Deliver feedback to already-merged PRs/MRs",
-		},
-		deliveryStatus: {
-			$ref: "#/components/schemas/PracticeDeliveryStatus",
-			description:
-				"Pause or activate external feedback. Resume never releases work from an older revision.",
-		},
-		generatedPaths: {
-			type: "object",
-			additionalProperties: {
-				type: "array",
-				items: {
-					type: "string",
-				},
-			},
-			description:
-				"Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.",
-		},
-		reset: {
-			type: "array",
-			description: "Fields to reset back to inherit",
-			items: {
-				$ref: "#/components/schemas/PracticeReviewField",
-			},
-			uniqueItems: true,
-		},
-		reviewScope: {
-			$ref: "#/components/schemas/WorkspaceReviewScope",
-			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
-		},
-	},
-} as const;
-
 export const UpdatePracticeSettingsRequestSchema = {
 	type: "object",
 	description:
@@ -23880,6 +23998,27 @@ export const UpdateReviewBatchStatusRequestSchema = {
 		},
 	},
 	required: ["status"],
+} as const;
+
+export const UpdateReviewSettingsRequestSchema = {
+	type: "object",
+	properties: {
+		generatedPaths: {
+			type: "object",
+			additionalProperties: {
+				type: "array",
+				items: {
+					type: "string",
+				},
+			},
+			description:
+				"Patch generated-path patterns per monitored repository. An empty list clears that repository. Null leaves all unchanged.",
+		},
+		reviewScope: {
+			$ref: "#/components/schemas/WorkspaceReviewScope",
+			description: "Replaces repository and person coverage wholesale. Null leaves it unchanged.",
+		},
+	},
 } as const;
 
 export const UpdateSilentModeRequestSchema = {
@@ -25616,11 +25755,6 @@ export const WorkspaceOnboardingSchema = {
 		workspaceName: {
 			type: "string",
 		},
-		workspaceSetupOpen: {
-			type: "boolean",
-			description:
-				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
-		},
 	},
 	required: ["aiOptions", "enabled", "getStartedHidden", "links", "needsSetup", "workspaceName"],
 } as const;
@@ -25826,6 +25960,17 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceSetupSchema = {
+	type: "object",
+	properties: {
+		open: {
+			type: "boolean",
+			description:
+				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
+		},
+	},
 } as const;
 
 export const WorkspaceSlackPreferencesSchema = {

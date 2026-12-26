@@ -58,6 +58,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ExportRunner exportRunner;
 
     @Autowired
     private SourceSuppressions sources;
@@ -215,7 +217,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var snapshot = personData.preview(administratorId, null, List.of(identity(provider, "42", null)));
         var export = PersonDataBundles.of(
-                personData, transactionManager, snapshot.request().getId());
+                exportRunner, personData, transactionManager, snapshot.request().getId());
         Set<String> exportedStores = new TreeSet<>();
         export.path("stores").propertyNames().forEach(exportedStores::add);
         Map<String, Long> counts =

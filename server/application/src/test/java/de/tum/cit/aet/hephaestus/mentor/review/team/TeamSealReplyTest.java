@@ -282,6 +282,7 @@ class TeamSealReplyTest {
                         null,
                         List.of(),
                         Set.of(),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

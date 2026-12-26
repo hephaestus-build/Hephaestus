@@ -9,12 +9,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class FeedbackWorkspacePurgeAdapter implements WorkspacePurgeContributor {
     private final ProductFeedbackRepository feedback;
-    private final CleanupRecords cleanups;
+    private final IssueErasure erasure;
 
     @Override
     @Transactional
     public void deleteWorkspaceData(Long workspaceId) {
-        cleanups.keepForWorkspace(workspaceId);
+        erasure.ofWorkspace(workspaceId);
         feedback.deleteAllByWorkspaceId(workspaceId);
     }
 }

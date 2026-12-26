@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
-import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +45,7 @@ public class OutlineWebhookSetup implements WebhookSetup {
     /** Invalid request, unknown key, missing permission and unknown resource. A limit has its own exception. */
     private static final Set<Integer> REFUSALS = Set.of(400, 401, 403, 404);
 
-    private final OutlineAccess access;
+    private final DocumentRequests access;
     private final OutlineKeys keys;
     private final OutlineWebhookClient client;
     private final OutlineWebhookSigningSecret secret;
@@ -70,15 +70,17 @@ public class OutlineWebhookSetup implements WebhookSetup {
 
     @Override
     public Plan plan(Binding binding, boolean readBack) {
-        Grant grant = grant(binding).orElse(null);
+        DocumentGrant grant = grant(binding).orElse(null);
         String token = grant == null ? null : tokenOf(grant).orElse(null);
         if (grant == null || token == null) return new Plan.Keep(Reason.NOT_USABLE);
         Hook stored = binding.stored().single().orElse(null);
         if (stored == null) return Plan.Change.of(WebhookSet.Target.SUBSCRIPTION, subscription());
 
-        var live = grant.call(access, () -> client.listWebhookSubscriptions(grant.serverUrl(), token)).stream()
-                .filter(subscription -> stored.nativeId().equals(subscription.getId()))
-                .findFirst();
+        var live =
+                OutlineKeys.Attempt.call(keys, grant, () -> client.listWebhookSubscriptions(grant.serverUrl(), token))
+                        .stream()
+                        .filter(subscription -> stored.nativeId().equals(subscription.getId()))
+                        .findFirst();
         Set<UUID> delivering = Set.of();
         if (live.isPresent()) {
             String url = live.get().getUrl();
@@ -115,12 +117,13 @@ public class OutlineWebhookSetup implements WebhookSetup {
 
     @Override
     public Creation create(Binding binding, NewWebhook webhook) {
-        Grant grant = grant(binding).orElse(null);
+        DocumentGrant grant = grant(binding).orElse(null);
         String token = grant == null ? null : tokenOf(grant).orElse(null);
         if (grant == null || token == null) return new Creation.NotCreated(false);
         try {
-            String id = grant.call(
-                    access,
+            String id = OutlineKeys.Attempt.call(
+                    keys,
+                    grant,
                     () -> client.createWebhookSubscription(
                             grant.serverUrl(),
                             token,
@@ -146,13 +149,14 @@ public class OutlineWebhookSetup implements WebhookSetup {
     }
 
     /** The access of exactly this connection with this key. Another one must not get its subscription. */
-    private Optional<Grant> grant(Binding binding) {
+    private Optional<DocumentGrant> grant(Binding binding) {
         return access.find(binding.ref())
-                .filter(grant -> grant.isOf(binding.lifecycleGeneration(), binding.credentialsGeneration()));
+                .filter(grant -> grant.connection().lifecycleGeneration() == binding.lifecycleGeneration()
+                        && grant.connection().credentialGeneration() == binding.credentialsGeneration());
     }
 
     /** Empty also when the connection ended or got another key since the grant was read. Then no request is sent. */
-    private Optional<String> tokenOf(Grant grant) {
+    private Optional<String> tokenOf(DocumentGrant grant) {
         try {
             return keys.keyOf(grant).map(BearerToken::token);
         } catch (ConnectionEndedException ended) {

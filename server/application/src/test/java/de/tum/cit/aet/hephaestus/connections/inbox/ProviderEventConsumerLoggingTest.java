@@ -14,6 +14,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketException;
@@ -24,7 +25,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -71,7 +71,13 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         doThrow(failure).when(handler).handle(any(), any());
         var claimed = new ProviderEventStore.Claimed(
-                1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), attempt, 0, 7, null);
+                1234L,
+                41L,
+                new ProviderEvent(subject, ProviderEvents.details(), new byte[0], Instant.EPOCH),
+                attempt,
+                0,
+                7,
+                null);
         var consumer = new ProviderEventConsumer(
                 store,
                 dispatcher,
@@ -138,7 +144,13 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 .handle(any(), any());
         when(store.release(1234L, 7)).thenReturn(true);
         var claimed = new ProviderEventStore.Claimed(
-                1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 7, null);
+                1234L,
+                41L,
+                new ProviderEvent(subject, ProviderEvents.details(), new byte[0], Instant.EPOCH),
+                1,
+                0,
+                7,
+                null);
         var consumer = new ProviderEventConsumer(
                 store,
                 dispatcher,
@@ -169,7 +181,8 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var claimed = new ProviderEventStore.Claimed(
                 2345L,
                 41L,
-                new ProviderEvent("github.private.repository.message", Map.of(), new byte[0], Instant.EPOCH),
+                new ProviderEvent(
+                        "github.private.repository.message", ProviderEvents.details(), new byte[0], Instant.EPOCH),
                 100,
                 99,
                 7,

@@ -30,7 +30,6 @@ interface TeamDecisionReferencesRepository extends Repository<Problem, UUID> {
         WHERE p.workspaceId = :workspaceId AND p.id = :problemId AND t.teamId = :teamId AND p.identity IS NOT NULL
           AND r.feedbackProducer IN :producers AND (r.sealedAt IS NOT NULL OR r.completedAt IS NOT NULL)
           AND r.kind = de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind.ITEM
-          AND r.origin <> de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
         """)
     List<Candidate> findOfProblem(
             @Param("workspaceId") long workspaceId,
@@ -50,7 +49,6 @@ interface TeamDecisionReferencesRepository extends Repository<Problem, UUID> {
           AND p.identity IN :identities
           AND r.feedbackProducer IN :producers AND (r.sealedAt IS NOT NULL OR r.completedAt IS NOT NULL)
           AND r.kind = de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind.ITEM
-          AND r.origin <> de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
         ORDER BY s.recordedAt DESC, p.id
         """)
     List<Candidate> findOnVersions(

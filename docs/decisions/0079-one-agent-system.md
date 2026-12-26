@@ -747,7 +747,7 @@ Copies of one request sent at the same time can each get an answer, so it can ch
 A composition claim records its decision in the existing PostgreSQL capture record.
 The decision says whether the claim composes or only withholds what is open, and whether the withholding is complete.
 The record is keyed by run and epoch.
-The claim uses the same SQL fence as the run, and `ReviewRunKind.ATTEMPT_OF_RUN` derives the attempt. `review_job` has no attempt column.
+The claim uses the same SQL fence as the run, and `ReviewRunKind.ATTEMPT_OF_RUN` derives the attempt. `review_job` has no attempt column. (Changed on 2026-12-25, see below.)
 
 The record holds no credential and no captured input. A server's input folder is a cache of the admitted, retained capture.
 
@@ -855,3 +855,10 @@ Even without a repository load, a tool can leave a copy outside the folder or in
 The handoff marks the sandbox before it releases the context.
 The run end and the next claim use the existing retirement rule, including for a retry.
 A follow-up can wait for a new sandbox even when the previous turn loaded no repository.
+
+## Update — 2026-12-25: a review job stores the attempt of its last claim
+
+`review_job.attempt` stores the attempt of the last claim that took the job. The claim writes it, and no other step changes it.
+A fenced write of an attempt compares its number on the job, so Reviews reads no row of the run for it.
+The run stays the only owner of the lease. A step that needs a live lease asks `AgentRuns` for it.
+[Agent runs](../contributor/agent-runs.mdx#reviews) owns the rule.

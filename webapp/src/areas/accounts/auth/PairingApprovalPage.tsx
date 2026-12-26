@@ -84,7 +84,7 @@ export function PairingApprovalPage({ state, account }: PairingApprovalPageProps
 				aria-busy={state.step === "loading"}
 				className="space-y-4"
 			>
-				<h1 id={`${id}-heading`} className="text-2xl font-semibold">
+				<h1 id={`${id}-heading`} className="type-display text-3xl">
 					Connect an editor
 				</h1>
 				{account?.refusal === "ACCOUNT_CHANGED" ? (

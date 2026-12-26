@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Owner;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -35,7 +35,7 @@ class GitLabFirstOwnerTest extends BaseUnitTest {
                         + "\"web_url\":\"https://gitlab.example.com/ab12cde\",\"bot\":true}");
 
         assertThat(rules.findOwner(SERVER + "/", "token", "course"))
-                .isEqualTo(new Owner(
+                .isEqualTo(new BootstrapOwner(
                         7L,
                         "ab12cde",
                         "Student",

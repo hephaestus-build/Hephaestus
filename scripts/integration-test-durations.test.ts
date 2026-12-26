@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
-import { classSeconds } from "./integration-test-durations.ts";
+import {
+	classSeconds,
+	measure as measureReports,
+	shardReports,
+} from "./integration-test-durations.ts";
 import {
 	COMMITTED,
 	drift,
@@ -179,4 +185,51 @@ void test("only the runs that split by the committed file count towards shard ba
 	const older = merged({ A: 1 }, [100, 500], false);
 	assert.deepEqual(drift(durations, [older]).shards, []);
 	assert.deepEqual(drift(durations, [older, merged({ A: 1 }, [100, 110])]).shards, [100, 110]);
+});
+
+void test("each JVM must report a disjoint set of classes, including nested tests", async (t) => {
+	const dir = await mkdtemp(path.join(tmpdir(), "shard-results-"));
+	t.after(async () => rm(dir, { recursive: true, force: true }));
+	const first = path.join(dir, "part1");
+	const second = path.join(dir, "part2");
+	await mkdir(first);
+	await mkdir(second);
+	await writeFile(path.join(first, "TEST-Example.xml"), report("", 20));
+	await assert.rejects(shardReports("5", dir), /shard 5.*part2/u);
+	await writeFile(path.join(second, "TEST-Example.xml"), report("", 30));
+	await assert.rejects(shardReports("5", dir), /Duplicate integration report for de.Example/u);
+	await rm(path.join(second, "TEST-Example.xml"));
+	await writeFile(
+		path.join(second, "TEST-Inner.xml"),
+		report("", 10).replaceAll("de.Example", "de.Example$Inner"),
+	);
+	await assert.rejects(shardReports("5", dir), /de.Example ran in both/u);
+	await writeFile(
+		path.join(second, "TEST-Inner.xml"),
+		report("", 10).replaceAll("de.Example", "de.Other$Inner"),
+	);
+	const classes = await shardReports("5", dir);
+	assert.equal(classes.size, 2);
+	const { seconds } = await measureReports(dir);
+	assert.deepEqual(
+		seconds,
+		new Map([
+			["part1", 20],
+			["part2", 10],
+		]),
+	);
+});
+
+void test("an affected selection and older archives need only one JVM and a later attempt replaces an earlier one", async (t) => {
+	const dir = await mkdtemp(path.join(tmpdir(), "old-results-"));
+	t.after(async () => rm(dir, { recursive: true, force: true }));
+	for (const attempt of [1, 2]) {
+		const job = path.join(dir, `server-integration-3-reports-${attempt}`);
+		await mkdir(job);
+		await writeFile(path.join(job, "TEST-Example.xml"), report("", 9 * attempt));
+		const classes = await shardReports("affected", job);
+		assert.equal(classes.size, 1);
+	}
+	const { seconds } = await measureReports(dir, 3);
+	assert.deepEqual(seconds, new Map([["single", 18]]));
 });

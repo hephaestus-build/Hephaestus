@@ -20,7 +20,6 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -128,7 +127,6 @@ public class AuthEvent {
         }
     }
 
-    @NamedInterface("auth-audit")
     public enum EventType {
         /** A read through View as user, which ADR 0164 removed. Only earlier rows carry it. */
         USER_VIEW,
@@ -226,7 +224,6 @@ public class AuthEvent {
         MCP_CLIENT_REVOKED,
     }
 
-    @NamedInterface("auth-audit")
     public enum Result {
         SUCCESS,
         FAILURE,

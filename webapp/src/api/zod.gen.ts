@@ -1394,6 +1394,9 @@ export const zFeedbackStopReason = z.enum([
 	"BACKFILL_QUIET",
 	"RESULT_MARKED_INCORRECT",
 	"REVIEWED_VERSION_CHANGED",
+	"WORK_CHANGED",
+	"PRACTICE_CHANGED",
+	"WORK_AND_PRACTICE_CHANGED",
 	"SOURCE_BRANCH_MISSING",
 	"REVIEW_CANCELLED",
 	"EVIDENCE_NOT_PERMITTED",
@@ -1488,6 +1491,10 @@ export const zFileNote = z.object({
 	body: z.string(),
 	kind: z.enum(["FILE_NOTE"]),
 	path: z.string(),
+});
+
+export const zFileSavedProductFeedback = z.object({
+	reportIds: z.array(z.uuid()).min(1).max(500),
 });
 
 export const zFilingReportRoute = z.enum(["PUBLIC", "PRIVATE", "ADMINS"]);
@@ -3556,6 +3563,14 @@ export const zDeliveryEvidence = z.object({
 });
 
 /**
+ * What a workspace sets for the sending of its feedback
+ */
+export const zFeedbackSettings = z.object({
+	deliveryStatus: zPracticeDeliveryStatus,
+	etag: z.string(),
+});
+
+/**
  * The files of one practice folder, by path relative to the folder
  */
 export const zPracticeFileCheckRequest = z.object({
@@ -3597,6 +3612,7 @@ export const zPracticeGroup = z.object({
 	color: z.string().nullable(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	description: z.string().nullable(),
+	etag: z.string(),
 	feedbackMode: zFeedbackModeAssignment,
 	icon: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
@@ -3726,12 +3742,6 @@ export const zPracticeReleaseField = z.object({
 	offeredChanged: z.boolean(),
 });
 
-export const zPracticeReviewField = z.enum([
-	"DELIVER_TO_MERGED",
-	"COOLDOWN_MINUTES",
-	"REVIEW_SCOPE",
-]);
-
 export const zPracticeReviewScopeSummary = z.object({
 	eligiblePeople: z
 		.int()
@@ -3796,6 +3806,7 @@ export const zChangePracticeStateRequest = z.object({
  */
 export const zPracticeDraft = z.object({
 	current: z.boolean(),
+	etag: z.string(),
 	groupSlug: z.string().optional(),
 	kind: z.string(),
 	name: z.string(),
@@ -3996,6 +4007,7 @@ export const zProductFeedbackDestinations = z.object({
 	privateRepository: z.string().optional(),
 	publicCheck: zFilingRepositoryCheck,
 	publicRepository: z.string().optional(),
+	reportIdsToMove: z.array(z.uuid()),
 	reportsToMove: z.int(),
 	snapshotAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
@@ -5312,6 +5324,19 @@ export const zReviewFeedbackCounts = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zReviewFeedbackOutcome = z.string();
+
+/**
+ * What the reader can learn about feedback, even for a review with no feedback text.
+ */
+export const zFeedbackAfterReview = z.object({
+	personal: zReviewFeedbackOutcome.optional(),
+	work: zReviewFeedbackOutcome,
+});
+
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 
 export const zReviewHealthCode = z.enum([
@@ -5801,6 +5826,7 @@ export const zReviewStatus = z.string();
 
 export const zProfileReviewRef = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	item: zItemRef,
 	progress: zReviewProgress.nullable(),
 	reviewId: z.uuid(),
@@ -5846,6 +5872,7 @@ export const zReviewFileCoverage = z.object({
 export const zReviewRef = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedbackAfterReview: zFeedbackAfterReview.optional(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().optional(),
@@ -6284,6 +6311,7 @@ export const zCreatePracticeRequest = z.object({
  */
 export const zPracticeProposal = z.object({
 	definition: zPracticeDefinition,
+	etag: z.string(),
 	expectedVersionId: z.string(),
 	groupSlug: z.string().optional(),
 	kind: z.string(),
@@ -6332,6 +6360,7 @@ export const zPractice = z.object({
 	catalogOrigin: zCatalogOrigin,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	currentVersion: zPracticeVersion,
+	etag: z.string(),
 	feedbackMode: zFeedbackModeAssignment,
 	groupSlug: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
@@ -6498,6 +6527,7 @@ export const zReview = z.object({
 	contentState: zReviewContentState,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -6594,16 +6624,6 @@ export const zSetPracticeStateRequest = z.object({
 
 export const zSetReviewScheduleEnabledRequest = z.object({
 	enabled: z.boolean().optional(),
-});
-
-export const zSetTeamProjectWorkEndRequest = z.object({
-	confirm: z.boolean().optional(),
-	endsOn: z.iso.date().pipe(z.coerce.date()),
-});
-
-export const zSetTeamWorkRetentionRequest = z.object({
-	confirm: z.boolean().optional(),
-	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
 });
 
 export const zSeverity = z.enum(["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"]);
@@ -6867,6 +6887,7 @@ export const zReviewSummary = z.object({
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
@@ -7514,6 +7535,25 @@ export const zTeamWorkRetention = z.object({
 	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
+/**
+ * The submitted work that the change ends earlier than planned, with the values from the retention-shortens answer.
+ */
+export const zTeamWorkShortening = z.object({
+	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	versionsEndedNow: z.int(),
+	versionsShortened: z.int(),
+});
+
+export const zSetTeamProjectWorkEndRequest = z.object({
+	confirm: zTeamWorkShortening.optional(),
+	endsOn: z.iso.date().pipe(z.coerce.date()),
+});
+
+export const zSetTeamWorkRetentionRequest = z.object({
+	confirm: zTeamWorkShortening.optional(),
+	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
+});
+
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
 /**
@@ -8140,6 +8180,13 @@ export const zUpdateCheckInRequest = z.object({
 });
 
 /**
+ * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
+ */
+export const zUpdateFeedbackSettingsRequest = z.object({
+	deliveryStatus: zPracticeDeliveryStatus.optional(),
+});
+
+/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export const zUpdateInstanceLlmSettingsRequest = z.object({
@@ -8517,6 +8564,7 @@ export const zReviewDetail = z.object({
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewFeedbackCounts,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	generatedPaths: zGeneratedPathReview.nullable(),
 	id: z.uuid(),
 	item: zItemRef,
@@ -8547,6 +8595,7 @@ export const zReviewTraceContent = z.object({
 	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	feedback: zReviewTraceFeedback,
+	feedbackAfterReview: zFeedbackAfterReview.nullable(),
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
 	model: z.string().nullable(),
@@ -9230,7 +9279,6 @@ export const zWorkspaceOnboarding = z.object({
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),
-	workspaceSetupOpen: z.boolean().optional(),
 });
 
 export const zWorkspaceOnboardingSettings = z.object({
@@ -9303,37 +9351,22 @@ export const zWorkspaceReviewScope = z.object({
 });
 
 /**
- * A workspace's practice-review policy: effective values plus raw overrides
+ * Who and what Hephaestus reviews in this workspace
  */
-export const zPracticeReviewSettings = z.object({
-	cooldownMinutes: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	cooldownMinutesOverride: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	deliverToMerged: z.boolean(),
-	deliverToMergedOverride: z.boolean().nullable(),
-	deliveryStatus: zPracticeDeliveryStatus,
+export const zReviewSettings = z.object({
 	etag: z.string(),
 	generatedPaths: z.record(z.string(), z.array(z.string())),
 	reviewScope: zWorkspaceReviewScope,
 	scopeSummary: zPracticeReviewScopeSummary,
 });
 
-/**
- * Update per-workspace practice-review policy. Null fields unchanged; 'reset' clears to inherit.
- */
-export const zUpdatePracticeReviewSettingsRequest = z.object({
-	cooldownMinutes: z.int().gte(0).lte(1440).optional(),
-	deliverToMerged: z.boolean().optional(),
-	deliveryStatus: zPracticeDeliveryStatus.optional(),
+export const zUpdateReviewSettingsRequest = z.object({
 	generatedPaths: z.record(z.string(), z.array(z.string())).optional(),
-	reset: z.array(zPracticeReviewField).optional(),
 	reviewScope: zWorkspaceReviewScope.optional(),
+});
+
+export const zWorkspaceSetup = z.object({
+	open: z.boolean().optional(),
 });
 
 /**

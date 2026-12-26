@@ -6,16 +6,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
-import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
-import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
-import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
-import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
-import de.tum.cit.aet.hephaestus.practices.mcp.AdoptCatalogGroupTool;
-import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.catalog.mcp.AdoptCatalogGroupTool;
+import de.tum.cit.aet.hephaestus.practices.practice.GroupAttributes;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService;
+import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -141,8 +143,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountLogin("mcp-write-org-" + suffix);
         workspace.setAccountType(AccountType.ORG);
         workspace.setRepositorySelection(RepositorySelection.ALL);
-        workspace = workspaceRepository.save(workspace);
-        PracticeSettingsFixtures.row(jdbc, workspace.getId());
+        workspace = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
         Membership membership = new Membership();
         membership.setWorkspace(workspace);
         membership.setId(new Membership.Id(workspace.getId(), accountId));
@@ -172,7 +173,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .contains("error=\"insufficient_scope\"")
                 .contains("scope=\"practices:write\"")
                 .contains("resource_metadata=");
-        assertThat(setting("practice_delivery_status")).isNotEqualTo("PAUSED");
+        assertThat(FeedbackSettingsFixtures.deliveryStatus(workspace.getId())).isNotEqualTo("PAUSED");
         assertThat(call(readToken, "get_review_settings", Map.of())
                         .path("isError")
                         .asBoolean())
@@ -271,7 +272,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
-        assertThat(setting("practice_delivery_status")).isNotEqualTo("PAUSED");
+        assertThat(FeedbackSettingsFixtures.deliveryStatus(workspace.getId())).isNotEqualTo("PAUSED");
     }
 
     private JsonNode createAndActivate(Map<String, Object> input) {
@@ -297,11 +298,20 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Long.class,
                 workspace.getId());
         var id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,
+        jdbc.update(
+                """
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,ordered_at,
                     completed_at,version_kind,audience)
-                VALUES (?,?,?,'ITEM','v1','TRIAL',?,?,now(),CASE WHEN ? THEN NULL ELSE now() END,'ITEM_REVISION','OPERATIONAL')
-                """, id, workspace.getId(), item, requester, running ? "RUNNING" : "COMPLETE", running);
+                VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'TRIAL','v1','TRIAL',?,?,now(),CASE WHEN ? THEN NULL ELSE now() END,'ITEM_REVISION','OPERATIONAL')
+                """,
+                id,
+                workspace.getId(),
+                item,
+                item,
+                workspace.getId(),
+                requester,
+                running ? "RUNNING" : "COMPLETE",
+                running);
         jdbc.update("""
                 INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)
                 SELECT ?,practice_id,workspace_id,id,'DONE','ITEM' FROM practice_version WHERE workspace_id=? AND id=?
@@ -420,7 +430,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return request(
                 tool,
                 TRY.equals(tool)
-                        ? Map.of("practiceSlug", "explain", "itemId", "7", "waitSeconds", 10)
+                        ? Map.of(
+                                "practiceSlug",
+                                "explain",
+                                "itemId",
+                                "7",
+                                "requestKey",
+                                UUID.randomUUID().toString(),
+                                "waitSeconds",
+                                10)
                         : Map.of("trialId", trial.toString()));
     }
 
@@ -487,10 +505,20 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 null,
                 new HostCoverage(true, null, 1, 0, 0, List.of()),
                 List.of(problem));
-        jdbc.update("""
-                INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_version,state,detail)
-                VALUES (?,?,?,?,'v1','TRIED',jsonb_build_object('developerId',CAST(? AS bigint)))
-                """, workspace.getId(), trial, row.practice(), row.item(), accountId);
+        jdbc.update(
+                """
+                INSERT INTO review_item(workspace_id,review_id,practice_id,item_id,item_kind,item_path,item_version,state,detail)
+                VALUES (?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),(SELECT path FROM item WHERE id=? AND workspace_id=?),'v1','TRIED',jsonb_build_object('developerId',CAST(? AS bigint)))
+                """,
+                workspace.getId(),
+                trial,
+                row.practice(),
+                row.item(),
+                row.item(),
+                workspace.getId(),
+                row.item(),
+                workspace.getId(),
+                accountId);
         jdbc.update(
                 "UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(? AS jsonb) WHERE workspace_id = ? AND id = ?",
                 JSON.writeValueAsString(TrialReport.empty().with(finding)),
@@ -622,6 +650,17 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON);
     }
 
+    private JsonNode assertOnlyTagChanged(JsonNode live) {
+        var current = structured(call(
+                writeToken, "get_practice", Map.of("slug", live.path("slug").asString())));
+        var tag = current.path("etag").asString();
+        assertThat(tag).isNotBlank().isNotEqualTo(live.path("etag").asString());
+        var expected = (ObjectNode) live.deepCopy();
+        expected.put("etag", tag);
+        assertThat(current).isEqualTo(expected);
+        return current;
+    }
+
     @Test
     void shouldSaveTheWholeCriteriaEditBesideTheCurrentVersion() {
         var live =
@@ -639,8 +678,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isNotEqualTo(live.path("expectedVersionId").asString());
         assertThat(structured(call(writeToken, "update_practice", args)).path("proposedVersionId"))
                 .isEqualTo(saved.path("proposedVersionId"));
-        assertThat(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-live"))))
-                .isEqualTo(live);
+        assertOnlyTagChanged(live);
         assertThat(jdbc.queryForObject(
                         "SELECT definition->>'criteria' FROM practice_version WHERE workspace_id=? AND id=? AND tried",
                         String.class,
@@ -663,8 +701,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                     "update_practice",
                     Map.of("slug", slug, "expectedVersionId", expected, "definition", edit)));
             assertThat(saved.path("proposedVersionId").asString()).isNotBlank().isNotEqualTo(expected);
-            assertThat(structured(call(writeToken, "get_practice", Map.of("slug", slug))))
-                    .isEqualTo(live);
+            live = assertOnlyTagChanged(live);
         }
         why.put("whyItMatters", DefinitionTestFixtures.definition().guidance().whyItMatters());
         why.put("whatGoodLooksLike", "The first sentence names the reason.");
@@ -702,8 +739,22 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(changed.path("definition").path("criteria"))
                 .isEqualTo(practice.path("definition").path("criteria"));
 
-        JsonNode removed = structured(call(writeToken, "remove_practice", Map.of("slug", "mcp-written")));
+        assertThat(text(call(writeToken, "remove_practice", Map.of("slug", "mcp-written"))))
+                .contains("etag");
+        var old = call(
+                writeToken,
+                "remove_practice",
+                Map.of("slug", "mcp-written", "etag", practice.path("etag").asString()));
+        assertProblem(old, 412, URI.create("about:blank"));
+        assertThat(text(old)).contains("get_practice");
+        var remove = Map.<String, Object>of(
+                "slug", "mcp-written", "etag", changed.path("etag").asString());
+        JsonNode removed = structured(call(writeToken, "remove_practice", remove));
         assertThat(removed.path("removed").asString()).isEqualTo("mcp-written");
+        assertThat(problem(call(writeToken, "remove_practice", remove))
+                        .path("status")
+                        .asInt())
+                .isEqualTo(404);
 
         UUID grant = grantOf(writeToken);
         assertThat(jdbc.queryForList(
@@ -734,7 +785,20 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(hidden.path("isError").asBoolean()).isTrue();
         assertThat(text(hidden)).contains("list_practice_proposals").doesNotContain("Reload the page");
 
-        JsonNode removed = structured(call(writeToken, "remove_practice_draft", Map.of("slug", "mcp-draft")));
+        assertThat(text(call(writeToken, "remove_practice_draft", Map.of("slug", "mcp-draft"))))
+                .contains("etag");
+        var old = call(writeToken, "remove_practice_draft", Map.of("slug", "mcp-draft", "etag", "old"));
+        assertProblem(old, 412, URI.create("about:blank"));
+        assertThat(text(old)).contains("list_practice_proposals");
+        var listedDraft = proposal(draft.path("versionId").asString());
+        assertThat(listedDraft.path("etag")).isEqualTo(draft.path("etag"));
+        var remove = Map.<String, Object>of(
+                "slug", "mcp-draft", "etag", listedDraft.path("etag").asString());
+        JsonNode removed = structured(call(writeToken, "remove_practice_draft", remove));
+        assertThat(problem(call(writeToken, "remove_practice_draft", remove))
+                        .path("status")
+                        .asInt())
+                .isEqualTo(404);
         assertThat(removed.path("removed").asString()).isEqualTo("mcp-draft");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM practice WHERE workspace_id = ? AND slug = 'mcp-draft'",
@@ -794,7 +858,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .last()
                 .isEqualTo("UPDATED");
 
-        JsonNode kept = call(writeToken, "remove_practice", Map.of("slug", "mcp-listed"));
+        JsonNode kept = call(
+                writeToken,
+                "remove_practice",
+                Map.of("slug", "mcp-listed", "etag", practice.path("etag").asString()));
         assertThat(text(kept)).contains("set_practice_state");
         assertProblem(kept, 409, ProblemType.PRACTICE_HAS_REVIEW_HISTORY.uri());
         assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("ACTIVE");
@@ -833,6 +900,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode row = proposal(proposed);
         assertThat(row.propertyNames())
                 .containsExactlyInAnyOrder(
+                        "etag",
                         "slug",
                         "name",
                         "kind",
@@ -1147,6 +1215,30 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldRejectCatalogAdoptionWhenOnlyTheModeSourceChanges() {
+        String slug =
+                catalog.effectiveCatalog().installablePractices().getFirst().slug();
+        PracticeSettingsFixtures.workCopyOff(workspace.getId());
+        JsonNode preview = structured(call(writeToken, "preview_catalog_practice", Map.of("slug", slug)));
+        assertThat(preview.path("inheritedFeedbackMode").asString()).isEqualTo("AUTOMATIC");
+        assertThat(preview.path("inheritedFeedbackModeSource").asString()).isEqualTo("INSTANCE");
+
+        PracticeSettingsFixtures.defaultMode(workspace.getId(), "AUTOMATIC");
+        JsonNode stale = call(
+                writeToken,
+                "adopt_catalog_practice",
+                Map.of("slug", slug, "previewEtag", preview.path("previewEtag").asString()));
+        assertThat(stale.path("isError").asBoolean()).isTrue();
+        assertThat(problem(stale).path("status").asInt()).isEqualTo(412);
+        assertThat(jdbc.queryForList(
+                        "SELECT slug FROM practice WHERE workspace_id=? AND slug=?",
+                        String.class,
+                        workspace.getId(),
+                        slug))
+                .isEmpty();
+    }
+
+    @Test
     void shouldAdoptACatalogPracticeAsPreviewedAndResetItAfterAChange() {
         String slug =
                 catalog.effectiveCatalog().installablePractices().getFirst().slug();
@@ -1268,7 +1360,11 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
             structured(call(
                     writeToken,
                     "remove_practice",
-                    Map.of("slug", practice.path("slug").asString())));
+                    Map.of(
+                            "slug",
+                            practice.path("slug").asString(),
+                            "etag",
+                            practice.path("etag").asString())));
         }
         JsonNode listed = structured(call(writeToken, "list_practices", Map.of()));
         for (JsonNode practice : adopted.path("added")) {
@@ -1293,7 +1389,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldPauseAndResumeFeedbackAndChangeTheScopeWithTheCurrentEtag() {
-        JsonNode settings = structured(call(writeToken, "get_review_settings", Map.of()));
+        JsonNode settings = structured(call(writeToken, "get_feedback_settings", Map.of()));
 
         JsonNode paused = structured(call(
                 writeToken,
@@ -1305,18 +1401,19 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 "set_feedback_delivery",
                 Map.of("etag", settings.path("etag").asString(), "deliveryStatus", "ACTIVE"));
         assertThat(stale.path("isError").asBoolean()).isTrue();
-        assertThat(setting("practice_delivery_status")).isEqualTo("PAUSED");
+        assertThat(FeedbackSettingsFixtures.deliveryStatus(workspace.getId())).isEqualTo("PAUSED");
         JsonNode resumed = structured(call(
                 writeToken,
                 "set_feedback_delivery",
                 Map.of("etag", paused.path("etag").asString(), "deliveryStatus", "ACTIVE")));
         assertThat(resumed.path("deliveryStatus").asString()).isEqualTo("ACTIVE");
 
+        JsonNode reviews = structured(call(writeToken, "get_review_settings", Map.of()));
         JsonNode scoped = structured(call(
                 writeToken,
                 "set_review_scope",
                 Map.of(
-                        "etag", resumed.path("etag").asString(),
+                        "etag", reviews.path("etag").asString(),
                         "reviewScope",
                                 Map.of(
                                         "repositories",
@@ -1333,8 +1430,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode restored = structured(call(
                 writeToken,
                 "set_review_scope",
-                Map.of("etag", scoped.path("etag").asString(), "reviewScope", resumed.path("reviewScope"))));
-        assertThat(restored.path("reviewScope")).isEqualTo(resumed.path("reviewScope"));
+                Map.of("etag", scoped.path("etag").asString(), "reviewScope", reviews.path("reviewScope"))));
+        assertThat(restored.path("reviewScope")).isEqualTo(reviews.path("reviewScope"));
 
         assertThat(settingsHistory())
                 .containsExactly(
@@ -1445,8 +1542,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         other.setAccountLogin("mcp-other-org-" + suffix);
         other.setAccountType(AccountType.ORG);
         other.setRepositorySelection(RepositorySelection.ALL);
-        other = workspaceRepository.save(other);
-        PracticeSettingsFixtures.row(jdbc, other.getId());
+        other = WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, other);
         return other;
     }
 
@@ -1497,11 +1593,6 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         String session = McpAuthorizationFlow.payload(accessToken).path("sid").asString();
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM mcp_client_grant WHERE client_session_id = ?", UUID.class, UUID.fromString(session)));
-    }
-
-    private String setting(String column) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT " + column + " FROM workspace WHERE id = ?", String.class, workspace.getId()));
     }
 
     /** The count of one tag value of a meter; for tool calls, only the calls that succeeded. */

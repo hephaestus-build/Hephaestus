@@ -13,7 +13,7 @@ import type {
 export const reorderPracticeGroups = <ThrowOnError extends boolean = false>(
 	options: Options<ReorderPracticeGroupsData, ThrowOnError>,
 ): RequestResult<ReorderPracticeGroupsResponses, ReorderPracticeGroupsErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
+	(options.client ?? client).put<
 		ReorderPracticeGroupsResponses,
 		ReorderPracticeGroupsErrors,
 		ThrowOnError
@@ -26,7 +26,7 @@ export const reorderPracticeGroups = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practice-groups/reorder",
+		url: "/workspaces/{workspaceSlug}/practice-groups/order",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

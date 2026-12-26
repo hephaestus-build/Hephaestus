@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.time.Clock;
 import java.util.Collection;
@@ -40,6 +41,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
     private final JsonMapper json;
     private final ResultFreshness freshness;
     private final ResultRepository results;
+    private final ProductItemQuery work;
 
     @Override
     @Transactional(readOnly = true)
@@ -84,6 +86,11 @@ public class ReviewFreshnessService implements ReviewFreshness {
                 check.changed(),
                 check.unread(),
                 check.unreadReason());
+        // While the provider pauses the tool, nobody can read the sources: the attempt waits, and no practice ends.
+        if (check.currentness() == Currentness.UNVERIFIABLE
+                && work.find(workspaceId, id.itemId()).filter(work::toolPaused).isPresent())
+            throw new CheckoutUnverifiedException(
+                    CheckoutUnverifiedException.Reason.UNAVAILABLE, "The provider paused access to the tool");
         return new PracticeStartCheck(check.currentness(), check.unreadReason());
     }
 

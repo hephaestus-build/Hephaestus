@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
@@ -50,8 +49,8 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport.BoundConversation;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -74,7 +73,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -262,11 +260,11 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         long connectionId = Objects.requireNonNull(connection.getId());
         jdbcTemplate.update("""
                 INSERT INTO provider_event (
-                    workspace_id, provider, subject, scope_key, delivery_key, headers, payload,
+                    workspace_id, provider, subject, scope_key, delivery_key, producer, payload,
                     state, attempt, failures, lease_epoch, available_at, ended_at)
                 VALUES (?, 'slack', 'slack.TERASE.DERASE.message_im', 'mentor-fixture', 'mentor-receipt',
-                    jsonb_build_object(CAST(? AS text), 'MENTOR'), ''::bytea, 'DONE', 0, 0, 0, now(), now())
-                """, workspaceId, ProviderEvent.PRODUCER);
+                    'MENTOR', ''::bytea, 'DONE', 0, 0, 0, now(), now())
+                """, workspaceId);
 
         ConnectionFixtures.disconnect(
                 connectionLifecycle,
@@ -716,7 +714,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private static VerifiedEvent fromSlack(String subject, boolean onlyRemoves) {
-        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), onlyRemoves, Map.of());
+        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), onlyRemoves, List.of());
     }
 
     /** @return how many events the receiver stored */

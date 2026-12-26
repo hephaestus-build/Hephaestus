@@ -153,8 +153,8 @@ class ConnectionErasuresTest extends BaseUnitTest {
         var ended = ended(NOW);
         var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
 
-        assertThat(erasures.eraseDue(7L, 55L)).isTrue();
-        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.DONE);
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.SKIPPED);
 
         assertThat(steps)
                 .filteredOn(step -> step.startsWith("erase"))
@@ -167,15 +167,83 @@ class ConnectionErasuresTest extends BaseUnitTest {
 
     @Test
     void shouldEraseNothingBeforeTheDateOrAfterAReconnect() {
-        var ended = ended(NOW.plusSeconds(1));
+        var ended = outline(55L);
+        ConnectionFixtures.removeAndKeepData(ended, NOW.plusSeconds(1));
+        when(connections.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(ended));
         var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
-        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.SKIPPED);
 
         ConnectionFixtures.reachState(ended, ConnectionState.ACTIVE);
-        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.SKIPPED);
 
         assertThat(steps).isEmpty();
         verifyNoInteractions(audits);
+    }
+
+    @Test
+    void shouldKeepTheSourcesUntilBothDerivedOwnersFinishAndTheDateUntilTheSourceFinishes() {
+        var ended = ended(NOW);
+        var answers = new Owner("answers", ConnectionDataErasure.Rows.DERIVED, IntegrationKind.OUTLINE);
+        answers.batchesLeft = 2;
+        documents.batchesLeft = 2;
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results, answers);
+
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.MORE);
+        assertThat(steps)
+                .containsExactly(
+                        "hold results", "fence 7", "erase results", "hold answers", "fence 7", "erase answers");
+        assertThat(ended.getEraseAfter()).isEqualTo(NOW);
+
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.MORE);
+        assertThat(steps).endsWith("hold documents", "fence 7", "erase documents");
+        assertThat(ended.getEraseAfter()).isEqualTo(NOW);
+        assertThat(journal.facts()).isEmpty();
+        verifyNoInteractions(audits);
+
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.DONE);
+        assertThat(ended.getEraseAfter()).isNull();
+        assertThat(journal.facts()).hasSize(1);
+    }
+
+    @Test
+    void shouldFinishEveryBatchDuringAPurgeOrRestore() {
+        results.batchesLeft = 2;
+        documents.batchesLeft = 2;
+
+        erasures(List.of(), documents, results).erase(REF);
+
+        assertThat(steps)
+                .containsExactly(
+                        "hold results",
+                        "hold documents",
+                        "fence 7",
+                        "erase results",
+                        "erase results",
+                        "erase documents",
+                        "erase documents");
+        assertThat(journal.facts()).hasSize(1);
+    }
+
+    @Test
+    void shouldStartAgainWithDerivedRowsWhenAnotherPassFinishedAndTheConnectionEndedAgain() {
+        var first = ended(NOW);
+        var next = outline(55L);
+        ConnectionFixtures.reachState(next, ConnectionState.DISCONNECTED);
+        ConnectionFixtures.reachState(next, ConnectionState.ACTIVE);
+        ConnectionFixtures.removeAndKeepData(next, NOW);
+        when(connections.findByIdAndWorkspaceId(55L, 7L))
+                .thenReturn(Optional.of(first))
+                .thenReturn(Optional.of(first))
+                .thenReturn(Optional.of(next));
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.SKIPPED);
+        assertThat(steps).containsExactly("hold results", "fence 7", "erase results");
+        assertThat(next.getEraseAfter()).isEqualTo(NOW);
+        assertThat(journal.facts()).isEmpty();
+
+        assertThat(erasures.eraseDue(7L, 55L)).isEqualTo(ConnectionErasures.Outcome.DONE);
+        assertThat(next.getEraseAfter()).isNull();
     }
 
     @Test
@@ -241,15 +309,21 @@ class ConnectionErasuresTest extends BaseUnitTest {
             @Override
             public void requireExcluded(long workspaceId) {}
         };
+        var clock = Clock.fixed(NOW, ZoneOffset.UTC);
         return new ConnectionErasures(
                 beans.getBeanProvider(ConnectionDataErasure.class),
                 beans.getBeanProvider(ConnectionStrategy.class),
                 fence,
                 journal,
                 connections,
-                new ConnectionChangeLogWriter(connections, audits),
-                workspaces,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                new ConnectionErasureStep(
+                        workspaces,
+                        connections,
+                        fence,
+                        journal,
+                        new ConnectionChangeLogWriter(connections, audits),
+                        clock),
+                clock);
     }
 
     private final class Owner implements ConnectionDataErasure {
@@ -257,6 +331,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
         private final Rows rows;
         private final IntegrationKind kind;
         private @Nullable RuntimeException failure;
+        private int batchesLeft = 1;
 
         private Owner(String name, Rows rows, IntegrationKind kind) {
             this.name = name;
@@ -290,9 +365,10 @@ class ConnectionErasuresTest extends BaseUnitTest {
         }
 
         @Override
-        public void erase(WorkspaceConnectionRef ref) {
+        public ErasureProgress erase(WorkspaceConnectionRef ref) {
             if (failure != null) throw failure;
             steps.add("erase " + name);
+            return --batchesLeft > 0 ? ErasureProgress.MORE : ErasureProgress.DONE;
         }
     }
 }

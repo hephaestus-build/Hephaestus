@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -71,7 +72,8 @@ public class FeedbackThreadResolutionService {
 
     CheckResult check(long workspaceId, FeedbackThreadResolver.Payload ask) {
         var plan = steps.checkPlan(workspaceId, ask);
-        if (plan == null) return new CheckResult.Unknown();
+        // Nothing is left to write, so there is nothing to read. The attempt after the lift plans again.
+        if (plan == null) return new CheckResult.Absent();
         try {
             var target = targets.resolveExisting(plan.feedback());
             var writer = writerFor(target);
@@ -90,9 +92,13 @@ public class FeedbackThreadResolutionService {
         return matching.size() == 1 ? matching.getFirst() : null;
     }
 
+    void hold(long workspaceId, UUID resolutionId) {
+        steps.hold(workspaceId, resolutionId);
+    }
+
     /** Ends the ask of an action that ended without confirming it, whoever ended it. */
     void ended(long workspaceId, FeedbackThreadResolver.Payload ask, ActionState state) {
         if (state == ActionState.DONE) steps.confirmed(workspaceId, ask);
-        else steps.stop(workspaceId, ask, FeedbackThreadStopReason.FAILED);
+        else steps.failed(workspaceId, ask);
     }
 }

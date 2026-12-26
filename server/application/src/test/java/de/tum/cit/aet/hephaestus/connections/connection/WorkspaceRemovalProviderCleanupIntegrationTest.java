@@ -127,7 +127,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long second = projectId();
         Connection connection = gitLabConnection(workspace, Map.of(first, 11L, second, 12L));
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(gitlab.get(first)).isEmpty());
@@ -144,8 +144,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     /** A wake of the token that comes while GitLab still works on the webhook revokes nothing yet. */
     @Test
     void shouldRevokeAGroupAccessTokenBeforeTheOwnersRemovalErasesIt() {
-        // Silent mode holds the revocation, and a row that a test adds has it on.
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
+        // Silent mode would hold the revocation.
+        jdbc.update(
+                "INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, FALSE) ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE");
         Workspace workspace = workspace();
         long project = projectId();
         // Its own server: a token of another test that nobody can read would count as a second holder.
@@ -170,7 +171,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             return true;
         });
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         assertThat(gitlab.get(project)).isEmpty();
         assertThat(revokedBeforeTheWebhook).isEmpty();
@@ -190,7 +191,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         long project = projectId();
         Connection connection = gitLabConnection(workspace, Map.of(project, 21L));
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         assertThat(gitlab.get(project)).as("the webhook is still at GitLab").containsKey(21L);
         // The removal that a listener claimed first can still be finishing its call.
@@ -217,7 +218,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             connections.saveAndFlush(reconnected);
         });
 
-        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace));
 
         assertThat(state(workspace)).isEqualTo("PURGED");
         assertThat(jdbc.queryForObject(

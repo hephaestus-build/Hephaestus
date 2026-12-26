@@ -12,13 +12,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -106,11 +106,11 @@ class GitLabRestCallsTest extends BaseUnitTest {
         connections.connect(
                 1L,
                 new Row(
-                        SourceConnectionFixtures.gitHubToken(5L, "https://github.com"),
+                        ActiveConnectionFixtures.gitHubToken(5L, "https://github.com"),
                         new BearerToken("ghp-test-token", null)));
         assertThatThrownBy(() -> calls.ofWorkspace(1L)).isInstanceOf(IllegalStateException.class);
 
-        connect(1L, new Row(SourceConnectionFixtures.gitLab(5L, 41L, GITLAB), null));
+        connect(1L, new Row(ActiveConnectionFixtures.gitLab(5L, 41L, GITLAB), null));
         assertThatThrownBy(() -> calls.ofWorkspace(1L)).isInstanceOf(IllegalStateException.class);
         assertThat(asked).isEmpty();
     }
@@ -394,10 +394,10 @@ class GitLabRestCallsTest extends BaseUnitTest {
         return new Row(source(connectionId, lifecycleGeneration, serverUrl, token), new BearerToken(token, null));
     }
 
-    private static SourceConnection source(
+    private static ActiveConnection source(
             long connectionId, long lifecycleGeneration, String serverUrl, String token) {
-        return SourceConnectionFixtures.withGrant(
-                SourceConnectionFixtures.gitLab(connectionId, 41L, serverUrl),
+        return ActiveConnectionFixtures.withGrant(
+                ActiveConnectionFixtures.gitLab(connectionId, 41L, serverUrl),
                 grant(connectionId, lifecycleGeneration, token));
     }
 

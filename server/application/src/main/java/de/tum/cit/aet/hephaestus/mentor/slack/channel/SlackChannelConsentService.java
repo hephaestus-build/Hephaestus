@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.SlackConversationInfo;
@@ -254,8 +253,8 @@ public class SlackChannelConsentService {
                 monitoredChannelRepository.save(channel);
             }
             case REVOKED -> {
-                announcements.cancel(workspaceId, channelId);
                 ingestService.eraseChannel(workspaceId, channelId, Instant.now(), EventAttempt.none());
+                announcements.cancel(workspaceId, channelId);
                 channel.setConsentState(ConsentState.REVOKED);
                 channel.setLastSyncError(null);
             }
@@ -419,8 +418,8 @@ public class SlackChannelConsentService {
                 return;
             }
             ConsentState from = channel.getConsentState();
-            announcements.cancel(workspaceId, slackChannelId);
             ingestService.eraseChannel(workspaceId, slackChannelId, erasedAt, attempt);
+            announcements.cancel(workspaceId, slackChannelId);
             recordAudit(workspaceId, slackChannelId, from, ConsentState.REVOKED, reason, null);
         });
     }
