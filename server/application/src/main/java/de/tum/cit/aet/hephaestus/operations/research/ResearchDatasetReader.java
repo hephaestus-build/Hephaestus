@@ -25,8 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Reads one workspace's research rows for the authorised participants from a single snapshot. Practices answers
- * through {@link ResearchPractices}. Reviews and the Mentor implement the {@link ResearchDatasetSource}s. Every part
+ * Reads one workspace's research rows for the authorised participants from a single snapshot.
+ * {@link Practices} supplies the bundle match. Reviews and the Mentor implement the {@link ResearchDatasetSource}s. Every part
  * binds the workspace in every statement, joins stay on the workspace-composite keys, and the number of statements does
  * not depend on the number of participants or reviews. A part that pages through candidates, such as the feedback part,
  * runs two statements per page: one for the keys, one for the audience rule.
