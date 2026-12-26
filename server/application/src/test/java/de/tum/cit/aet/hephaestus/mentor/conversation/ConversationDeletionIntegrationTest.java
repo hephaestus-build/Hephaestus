@@ -152,6 +152,70 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
+    void shouldRefuseALinkAReplyAndAVoteOnAnUnpublishedSystemMessage() {
+        var hidden = systemAnswer("STOPPED");
+        long ws = workspace.getId();
+        UUID id = hidden.getId();
+
+        assertThatThrownBy(() -> timeline.thread(ws, developerAccountId, id, null, 10))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> timeline.requireOwnedEntry(ws, developerAccountId, id))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> conversations.openThread(ws, id)).isInstanceOf(ConversationRejectedException.class);
+        assertThatThrownBy(() -> entries.vote(ws, id, ConversationEntry.Vote.HELPFUL))
+                .isInstanceOf(ConversationRejectedException.class);
+        assertThat(entryRepository.findLatestAnswerAt(ws, main.getId())).isNull();
+    }
+
+    @Test
+    void shouldKeepAnErasedRecapsRepliesWithoutCountingItAsUnread(@Autowired ConversationRedaction redaction) {
+        var recap = systemAnswer("DONE");
+        long ws = workspace.getId();
+        var thread = conversations.openThread(ws, recap.getId());
+        ask(workspace, thread, "Which example?");
+        assertThat(entryRepository.findLatestAnswerAt(ws, main.getId())).isNotNull();
+        entries.vote(ws, recap.getId(), ConversationEntry.Vote.HELPFUL);
+
+        redaction.redact(List.of(recap.getId()));
+
+        assertThat(entryRepository.findLatestAnswerAt(ws, main.getId())).isNull();
+        assertThat(entryRepository.isShown(ws, recap.getId())).isTrue();
+    }
+
+    private ConversationEntry systemAnswer(String status) {
+        UUID turn = UUID.randomUUID();
+        schemaOwner.update(
+                """
+                WITH ended AS (
+                    INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, stop_reason, ended_at)
+                    VALUES (gen_random_uuid(), ?, 'TURN', 'BACKGROUND', ?, 'ENDED', ?, now()) RETURNING id, workspace_id
+                )
+                INSERT INTO conversation_turn (id, conversation_id, workspace_id, account_id, run_id, created_at,
+                                                request_id, surface, status, finished_at)
+                SELECT ?, ?, workspace_id, ?, id, now(), ?, 'SYSTEM', ?, now() FROM ended
+                """,
+                workspace.getId(),
+                "conversation:" + main.getId(),
+                status.equals("DONE") ? "COMPLETED" : "CANCELLED",
+                turn,
+                main.getId(),
+                developerAccountId,
+                turn.toString(),
+                status);
+        return entries.append(
+                workspace.getId(),
+                main.getId(),
+                new ConversationEntryDraft(
+                        ConversationEntry.Kind.ANSWER,
+                        ConversationEntry.Surface.SYSTEM,
+                        "Earlier message",
+                        null,
+                        turn,
+                        null,
+                        null));
+    }
+
+    @Test
     void shouldRemoveOnlyTheWorkspaceMessagesAndLeaveTheAccountsCheckIn(
             @Autowired WorkspaceLifecycleService lifecycle) {
         var weekly =

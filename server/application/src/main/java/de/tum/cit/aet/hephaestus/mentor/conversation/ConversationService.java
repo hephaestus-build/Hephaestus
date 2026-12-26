@@ -73,7 +73,11 @@ public class ConversationService {
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", mainId.toString()));
         ConversationEntry parent = entries.findByIdAndWorkspaceId(parentEntryId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", parentEntryId.toString()));
-        if (main.isThread() || !parent.getKind().isMessage() || parent.isRedacted()) {
+        if (main.isThread()
+                || !parent.getKind().isMessage()
+                || parent.isRedacted()
+                || (parent.getSurface() == ConversationEntry.Surface.SYSTEM
+                        && !entries.isShown(workspaceId, parentEntryId))) {
             throw new ConversationRejectedException(ConversationRejectedException.Reason.NOT_A_THREAD_PARENT);
         }
         return conversations

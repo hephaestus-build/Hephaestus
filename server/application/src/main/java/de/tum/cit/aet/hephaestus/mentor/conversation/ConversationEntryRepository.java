@@ -91,6 +91,13 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                    AND reply.redacted_at IS NULL))
             """;
 
+    /** The system wrote nothing for the reader when the run failed or stopped. */
+    String UNPUBLISHED = """
+            EXISTS (SELECT 1 FROM conversation_turn t
+                 WHERE (t.id,t.workspace_id)=(e.turn_id,e.workspace_id)
+                   AND t.surface='SYSTEM' AND t.status<>'DONE')
+            """;
+
     /**
      * The entries the app can show, as a predicate on {@code e}: the developer's messages, deleted
      * ones included, and Hephaestus's messages that have text or call a link tool ({@code link_result}, {@code link_problem},
@@ -101,9 +108,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     String SHOWN = """
              e.kind IN ('USER', 'ANSWER')
              AND NOT\s""" + CLEARED + """
-             AND NOT EXISTS (SELECT 1 FROM conversation_turn t
-                 WHERE (t.id,t.workspace_id)=(e.turn_id,e.workspace_id)
-                   AND t.surface='SYSTEM' AND t.status<>'DONE')
+             AND NOT\s""" + UNPUBLISHED + """
              AND (e.kind <> 'ANSWER' OR (e.surface = 'SYSTEM' AND e.redacted_at IS NOT NULL AND EXISTS (
                  SELECT 1 FROM conversation child JOIN conversation_entry reply
                     ON (reply.workspace_id, reply.conversation_id) = (child.workspace_id, child.id)
@@ -184,7 +189,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                   SELECT c.id FROM conversation c
                   WHERE c.workspace_id = :workspaceId
                     AND (c.id = :mainId OR c.parent_conversation_id = :mainId))
-              AND e.kind = 'ANSWER' AND NOT (e.surface = 'SYSTEM' AND e.turn_id IS NULL)
+              AND e.kind = 'ANSWER' AND e.redacted_at IS NULL AND NOT (e.surface = 'SYSTEM' AND e.turn_id IS NULL)
               AND
             """ + SHOWN, nativeQuery = true)
     @Nullable
@@ -456,7 +461,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             WHERE e.id = :id AND e.workspaceId = :workspaceId
               AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER
               AND (e.surface <> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Surface.SYSTEM
-                   OR e.turnId IS NOT NULL)
+                   OR EXISTS (SELECT 1 FROM ConversationTurn t WHERE t.workspaceId = e.workspaceId AND t.id = e.turnId
+                              AND t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.DONE))
               AND e.redactedAt IS NULL
             """)
     int vote(
@@ -692,11 +698,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> findUnredactedIdsInTree(@Param("workspaceId") long workspaceId, @Param("mainId") UUID mainId);
 
-    /** Whether {@link #CLEARED} holds for the entry. */
+    /** A direct link and a write must not reveal a cleared or unpublished message. */
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM conversation_entry e
-             WHERE e.id = :entryId AND e.workspace_id = :workspaceId AND\s""" + CLEARED + ")", nativeQuery = true)
-    boolean isCleared(@Param("workspaceId") long workspaceId, @Param("entryId") UUID entryId);
+             WHERE e.id = :entryId AND e.workspace_id = :workspaceId AND (""" + CLEARED + " OR " + UNPUBLISHED + "))", nativeQuery = true)
+    boolean isHidden(@Param("workspaceId") long workspaceId, @Param("entryId") UUID entryId);
 
     interface UnredactedEntry {
         UUID getId();
