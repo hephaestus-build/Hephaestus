@@ -205,8 +205,8 @@ function BarrierSummary({ barrier }: { barrier: RestoreBarrierView }) {
 		return (
 			<div className="flex flex-col gap-3">
 				<div className="text-sm">
-					Holding sends since <RelativeTime value={barrier.heldSince} />. Each one goes out, or not,
-					when its check ends.
+					Holding sends since <RelativeTime value={barrier.heldSince} />. Where a send needs a
+					check, the check decides whether it can still go out. None goes out before the hold ends.
 				</div>
 				<OutcomeCounts counts={barrier.counts} />
 			</div>

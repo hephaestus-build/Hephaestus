@@ -38,7 +38,8 @@ const UP: RestoreBarrierView = {
 	counts: [
 		{ outcome: "PENDING", sends: 2 },
 		{ outcome: "FOUND", sends: 1 },
-		{ outcome: "REPEATS", sends: 1 },
+		{ outcome: "LOCATED", sends: 1 },
+		{ outcome: "REPEATS", sends: 2 },
 		{ outcome: "SUPPRESSED", sends: 1 },
 	],
 	someNotListed: false,
@@ -48,6 +49,8 @@ const UP: RestoreBarrierView = {
 		send(3, "FOUND", "FILE_ISSUE", { workspaceSlug: undefined }),
 		send(4, "REPEATS", "EDIT_FEEDBACK"),
 		send(5, "SUPPRESSED", "EMAIL", { workspaceSlug: undefined }),
+		send(6, "LOCATED", "MENTOR_EFFECT"),
+		send(7, "REPEATS", "SLACK_POST"),
 	],
 };
 
@@ -140,7 +143,7 @@ export const Holding = meta.story({
 		await expect(canvas.getByText(/Holding sends since/u)).toBeVisible();
 		const table = canvas.getByRole("table", { name: "Held sends" });
 		await expect(table).toBeVisible();
-		await expect(canvas.getAllByRole("row")).toHaveLength(6);
+		await expect(canvas.getAllByRole("row")).toHaveLength(8);
 		await expect(canvas.getByRole("cell", { name: "Feedback on the work" })).toBeVisible();
 		const sent = within(table).getByRole("row", { name: /Product feedback issue/u });
 		await expect(
@@ -310,10 +313,10 @@ export const StartingHold = meta.story({
 });
 
 export const HeldAgain = meta.story({
-	args: { state: ready(UP), outcome: { status: "held", marked: 5 } },
+	args: { state: ready(UP), outcome: { status: "held", marked: 7 } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("New hold started")).toBeVisible();
-		await expect(canvas.getByText("Hephaestus held 5 sends.")).toBeVisible();
+		await expect(canvas.getByText("Hephaestus held 7 sends.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: STOP })).toBeVisible();
 	},
 });

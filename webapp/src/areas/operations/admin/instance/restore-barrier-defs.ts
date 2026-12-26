@@ -30,7 +30,7 @@ export const RESTORE_OUTCOME_DEFS = {
 		icon: MapPinIcon,
 		badgeVariant: "outline",
 		description:
-			"The check found where it belongs. The rest goes out when the hold ends, unless silent mode withholds it.",
+			"There may be more to do. When the hold ends, Hephaestus completes what it still can. Silent mode can delay or stop it.",
 	},
 	ABSENT: {
 		label: "Continues after the hold",
@@ -40,11 +40,11 @@ export const RESTORE_OUTCOME_DEFS = {
 			"The check did not find that it went out. When the hold ends, Hephaestus decides whether to send it. Silent mode can delay or stop it.",
 	},
 	REPEATS: {
-		label: "Safe to send again",
+		label: "Safe to repeat",
 		icon: Repeat2Icon,
 		badgeVariant: "secondary",
 		description:
-			"Sending it twice does no harm. It goes out when the hold ends, unless silent mode withholds it.",
+			"Doing it twice does no harm. When the hold ends, Hephaestus decides whether to do it. Silent mode can delay or stop it.",
 	},
 	SUPPRESSED: {
 		label: "Not sent",
@@ -75,7 +75,7 @@ export const RESTORE_SEND_KIND_LABELS = {
 	EDIT_FEEDBACK: "Feedback correction",
 	RETRACT_FEEDBACK: "Feedback removal",
 	RESOLVE_FEEDBACK_THREAD: "Feedback thread resolved or reopened",
-	SLACK_POST: "Slack reply",
+	SLACK_POST: "Slack reply, or its removal",
 	SLACK_NOTICE: "Slack direct message",
 	MENTOR_EFFECT: "Mentor post in Slack, or its removal",
 	SLACK_JOIN: "Slack channel join",
