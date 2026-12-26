@@ -479,12 +479,14 @@ It raises each candidate lane's generation floor from the published and draft ma
 The candidates are the target's author and the accounts with restored feedback on it.
 Only a published part can prove delivery.
 The settle records a complete target read and recovers its confirmed parts.
-It also records a confirmed part that an incorrect mark holds back.
-If the mark still stands when the check ends the action, the end queues the removal of that part.
+It also records a confirmed part that an incorrect mark or a removal request of the developer holds back.
+If the mark or the request still stands when the check ends the action, the end queues the removal of that part.
 If the mark was removed during the check, the end queues a send of the parts that the check did not confirm.
-A partly found copy sends its remaining parts after the lift.
+If the check of a send that has not started ends `ABSENT`, the send posts the missing parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
+The edit takes only the found parts that the action still plans. A planned part that was not found ends as failed.
 A started action still needs readback.
+If an unclaimed account is claimed between the restore and the check, the check does not recognize a held-back part that a later send posted. That part can be posted again after its mark is removed, and a removal request leaves it on the work.
 A thread resolution checks the state of its provider thread.
 If a newer request replaced it, or its note is gone, its check ends `ABSENT` without a read. The attempt after the lift looks for work again and writes only what the request still asks.
 

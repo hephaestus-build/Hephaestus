@@ -379,12 +379,14 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("kind") String kind,
             @Param("threadRef") @Nullable String threadRef);
 
-    /** Plans a copy that a mark holds back, because a restore check found its post. A mark that stands does not matter. */
+    /** Plans a copy that a mark or a removal request holds back, because a restore check found its post. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback_copy SET state='PLANNED',stop_reason=NULL,last_error=NULL
         WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
-          AND state='WITHHELD' AND stop_reason='RESULT_MARKED_INCORRECT' AND write_started_at IS NULL
+          AND state='WITHHELD' AND write_started_at IS NULL
+          AND (stop_reason='RESULT_MARKED_INCORRECT'
+            OR (stop_reason='REACTED_DISAGREE' AND removal_asked_at IS NOT NULL))
           AND external_ref IS NULL AND posted_at IS NULL
         """, nativeQuery = true)
     int planFound(long workspaceId, UUID feedbackId, UUID copyId);

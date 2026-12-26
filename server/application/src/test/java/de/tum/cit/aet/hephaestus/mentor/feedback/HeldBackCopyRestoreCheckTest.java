@@ -2,19 +2,28 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** A mark that is removed while the restore check of a send is pending changes no copy. The end of the check does. */
-class MarkRemovedDuringRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTest {
+/**
+ * A mark or a removal request holds back a copy that a send after the recovery point can have posted. A mark that is
+ * removed while the check is pending changes no copy. The end of the check does.
+ */
+class HeldBackCopyRestoreCheckTest extends AbstractFeedbackRestoreIntegrationTest {
     private static final String TARGET = "github:123#31";
 
     @Test
@@ -91,6 +100,71 @@ class MarkRemovedDuringRestoreCheckTest extends AbstractFeedbackRestoreIntegrati
         assertThat(action(send)).containsEntry("restore_outcome", "FOUND");
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
         assertThat(liveSends()).isEmpty();
+    }
+
+    /** The post of the note is newer than the backup, and the developer asked to remove it after the restore. */
+    @Test
+    void shouldTakeANoteBackThatTheDeveloperAskedToRemove() {
+        prepareSeparateSupport(negativeResult());
+        UUID note = children().get(1).getId();
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> copies.askRemoval(workspace.getId(), feedbackId, List.of(note)));
+        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        UUID send = leaveTheSendToItsCheck();
+        markHistory(TARGET, children().stream().map(this::onTheWork).toList());
+
+        settle(send, () -> {}).run();
+
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(liveSends())
+                .singleElement()
+                .satisfies(id -> assertThat(action(id)).containsEntry("kind", "RETRACT_FEEDBACK"));
+    }
+
+    /** A later send posted all copies. The edit of the found comments takes only the copies that this send plans. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEditTheFoundCommentsBesideAHeldBackNote(boolean ownNote) {
+        prepareSeparateSupport(negativeResult());
+        mark(supportingResult.getId());
+        UUID send = liveSends().getFirst();
+        barrier(false);
+        markPending(send);
+        int later = Objects.requireNonNull(onTheWork(children().getFirst()).gen()) + 1;
+        String key = new WorkCopyDelivery(workspace.getId(), TARGET, developerId)
+                .key(
+                        FeedbackSendAction.POST,
+                        ownNote ? basis.findProblemIds(workspace.getId(), feedbackId) : List.of(UUID.randomUUID()),
+                        later);
+        markHistory(
+                TARGET,
+                children().stream()
+                        .map(copy -> marker(TARGET, key, later, WorkCopyDelivery.part(copy)))
+                        .toList());
+
+        settle(send, markerReader, context.getBean(WorkCopyGenerations.class), () -> {})
+                .run();
+
+        assertThat(action(send)).containsEntry("restore_outcome", "LOCATED");
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(
+                        FeedbackCopyState.PLANNED,
+                        ownNote ? FeedbackCopyState.POSTED : FeedbackCopyState.WITHHELD,
+                        FeedbackCopyState.PLANNED);
+        assertThat(liveSends())
+                .singleElement()
+                .satisfies(id -> assertThat(action(id)).containsEntry("kind", "EDIT_FEEDBACK"));
+
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        due();
+        ActionTestSupport.record(context, claimSend(feedbackId), new ActionResult.Done(null));
+
+        // The mark still stands, so the end of the edit takes the recorded note back.
+        assertThat(liveSends())
+                .singleElement()
+                .satisfies(id ->
+                        assertThat(action(id)).containsEntry("kind", ownNote ? "RETRACT_FEEDBACK" : "EDIT_FEEDBACK"));
     }
 
     /** The note was withheld before the first send, so it had no marker of its own when a later send posted it. */
