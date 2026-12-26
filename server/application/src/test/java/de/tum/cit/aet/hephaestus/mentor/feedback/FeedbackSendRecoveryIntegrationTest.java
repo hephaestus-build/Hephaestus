@@ -1669,7 +1669,8 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         long before = sendsOfFeedback();
 
-        assertThatThrownBy(() -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+        assertThatThrownBy(() -> lifecycle.purgeWorkspace(
+                        WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace)))
                 .isInstanceOf(PersonDataCopyUnresolved.class);
 
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
@@ -1710,9 +1711,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         Instant heldSince = Instant.now().truncatedTo(ChronoUnit.MICROS);
         if (how == EndOfASend.RESTORE_STOPPED)
             jdbc.update("INSERT INTO restore_barrier (id, held_since) VALUES (1, ?)", Timestamp.from(heldSince));
+        long owner = ownerOf(workspace);
         // The purge stops between the feedback and the actions, so an end that held its action would stop it.
         Tx<Boolean> purge = Tx.stopping(
-                () -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)),
+                () -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), owner),
                 "DELETE FROM feedback WHERE workspace_id");
         Tx<Boolean> end = Tx.stopping(
                 () -> {

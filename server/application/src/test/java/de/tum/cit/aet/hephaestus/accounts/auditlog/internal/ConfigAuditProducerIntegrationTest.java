@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditAction;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -15,12 +16,11 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.PublicActivityChoice;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSettingsService;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import jakarta.persistence.EntityManager;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -54,8 +54,8 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     @AfterEach
-    void clearWorkspaceContext() {
-        WorkspaceContextHolder.clearContext();
+    void closeRequest() {
+        WorkspaceRequest.close();
     }
 
     @Test
@@ -190,9 +190,8 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private Workspace workspace(String slug) {
         Workspace workspace =
                 createWorkspace(slug, "Audit Workspace", slug + "-org", AccountType.ORG, persistUser(slug + "-owner"));
-        ensureAdminMembership(workspace);
-        WorkspaceContextHolder.setContext(
-                WorkspaceContext.fromWorkspace(workspace, Set.of(Membership.WorkspaceRole.ADMIN), null));
+        long admin = Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId());
+        WorkspaceRequest.open(admin, workspace, Membership.WorkspaceRole.ADMIN);
         return workspace;
     }
 

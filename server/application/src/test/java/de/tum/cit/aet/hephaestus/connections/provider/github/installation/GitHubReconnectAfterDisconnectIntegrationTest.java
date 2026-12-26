@@ -608,7 +608,8 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         assertThat(recordedConnections.findInstallationWorkspaceId(next))
                 .as("the deletion still runs")
                 .isEmpty();
-        assertThat(lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(reload(deleted), Set.of(), null)))
+        assertThat(lifecycle.purgeWorkspace(
+                        WorkspaceContext.fromWorkspace(reload(deleted), Set.of(), null), ownerOf(deleted)))
                 .isTrue();
         decidePending();
 
