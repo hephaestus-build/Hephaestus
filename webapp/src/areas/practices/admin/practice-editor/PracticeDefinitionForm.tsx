@@ -182,25 +182,25 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 	}
 	const kindDrafts = kindDraftsRef.current;
 	const saved = initialDraft(definitionOptions, initialData);
-	const isDirty = !equalDraftValues(draft, saved);
+	// The draft holds what the controls show, so each takes the value it asks for. The saved text
+	// that a control cannot show comes back where the draft leaves the form.
+	const restored = restoreSaved(draft, saved);
+	const isDirty = !equalDraftValues(restored, saved);
 	const unsavedChanges = useUnsavedChanges({
 		isDirty,
 		disabled: formDisabled,
 	});
 	const update = (patch: Partial<PracticeDefinitionDraft>) =>
-		setDraft((previous) => restoreSaved({ ...previous, ...patch }, saved));
+		setDraft((previous) => ({ ...previous, ...patch }));
 
 	const handleNameChange = (name: string) => {
 		setDraft((previous) => {
 			const slugWasEdited = mode === "create" && previous.slug !== generateSlug(previous.name);
-			return restoreSaved(
-				{
-					...previous,
-					name,
-					...(mode === "create" && !slugWasEdited ? { slug: generateSlug(name) } : {}),
-				},
-				saved,
-			);
+			return {
+				...previous,
+				name,
+				...(mode === "create" && !slugWasEdited ? { slug: generateSlug(name) } : {}),
+			};
 		});
 	};
 
@@ -218,7 +218,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		setDraft((previous) => ({ ...previous, kind: next.kind, ...restored }));
 	};
 
-	const errors = draftErrors(draft, mode, definitionOptions, {
+	const errors = draftErrors(restored, mode, definitionOptions, {
 		revealTechnical: () => setShowTechnical(true),
 		revealGuide: () => setGuideView("write"),
 		revealScript: () => setShowScript(true),
@@ -239,7 +239,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 			return;
 		}
 		const submission = props.onSubmit(
-			definitionOfDraft(draft, itemType, definitionOptions.sourceContract),
+			definitionOfDraft(restored, itemType, definitionOptions.sourceContract),
 		);
 		unsavedChanges.track(submission);
 	};
