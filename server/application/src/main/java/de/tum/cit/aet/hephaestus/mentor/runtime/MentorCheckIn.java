@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -75,9 +76,15 @@ public class MentorCheckIn {
     @Column(nullable = false)
     private Instant updatedAt;
 
-    public enum State {
+    public enum State implements Lifecycle<State> {
         ACTIVE,
         PAUSED,
-        STOPPED
+        STOPPED;
+
+        /** Saved check-ins keep the state they had when scheduling ended. */
+        @Override
+        public boolean canTransitionTo(State next) {
+            return false;
+        }
     }
 }
