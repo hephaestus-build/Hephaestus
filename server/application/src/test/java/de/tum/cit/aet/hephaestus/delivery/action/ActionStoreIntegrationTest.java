@@ -925,7 +925,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private ActionStore.Claim loseSlackReceipt(ActionStore.Claim write) {
         assertThat(store.beginWrite(write, MARGIN, () -> true, () -> true)).isTrue();
         store.settle(write, new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
-        return store.claim(write.id(), LEASE, admission()).orElseThrow();
+        return claimOwn(List.of(write.id())).getFirst();
     }
 
     private void reportEmptyHistory(ActionStore.Claim read) {
