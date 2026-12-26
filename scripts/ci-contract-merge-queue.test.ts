@@ -1102,7 +1102,10 @@ void describe("ci-contract: merge-queue", () => {
 					paginate: async (_method: unknown, parameters: unknown) => {
 						listed.push(parameters);
 						return [
-							{ name: "Server tests / Integration (1 of 8)", conclusion: "success" },
+							{
+								name: `Server tests / Integration (1 of ${committedShards()})`,
+								conclusion: "success",
+							},
 							...(conclusion === undefined ? [] : [{ name, conclusion }]),
 						];
 					},

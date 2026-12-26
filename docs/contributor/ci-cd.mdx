@@ -58,7 +58,7 @@ Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp t
 Server package
 Server test classes
 Build / Generated API, Database migrations, PostgreSQL drills
-Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 8) … Integration (8 of 8)
+Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 7) … Integration (7 of 7)
 Browser tests / Webapp, Extension, Restarts
 Images / linux/amd64, linux/arm64, Tag unchanged images
 Image publication / Scan, Manifest
@@ -2216,6 +2216,7 @@ It can also raise the estimate of `scripts/affected-integration-tests.ts`. A pul
 To correct an entry, change `contexts` or `dirties` in the file.
 
 In CI, Gradle applies the same rule again inside `review` and each numbered shard.
+For this split, Gradle keeps a context together if its classes and one boot fit in half the shard time.
 Two test tasks run together in one Gradle build.
 Each task has a separate JVM, PostgreSQL container, temporary directory and test report.
 The `affected` shard uses one JVM because a pull request can select as few as one class.

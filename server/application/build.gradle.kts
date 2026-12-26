@@ -352,9 +352,9 @@ class IntegrationShards(val count: Int, private val assignment: Map<String, Int>
 
 /**
  * The classes of one test context share it in a JVM, so a unit of the fit is one context's classes:
- * their seconds plus one boot. A context larger than half a shard's fair share is split by class
- * into pieces below that size, and a shard that holds pieces of it pays its boot once. A class
- * without a context, or one that closes its context, is a unit of its own.
+ * their seconds plus one boot. Split large groups by class. A shard that holds pieces of a group
+ * pays its boot once. A class without a context, or one that closes its context, is a unit of its
+ * own.
  */
 fun integrationShards(
     document: Map<*, *>,
@@ -385,10 +385,11 @@ fun integrationShards(
     val fairShare =
         (seconds.values.sum() + groups.sumOf { (_, classes) -> boot(classes.first()) }) / count
     val pieces = groups.flatMap { (context, classes) ->
+        val work = classes.sumOf { seconds.getValue(it) }
+        // With two JVMs, keep a context that fits on one of them to avoid a second boot.
         val parts =
-            Math.ceil(classes.sumOf { seconds.getValue(it) } / (fairShare / 2))
-                .toInt()
-                .coerceIn(1, classes.size)
+            if (count == 2 && work + boot(classes.first()) <= fairShare) 1
+            else Math.ceil(work / (fairShare / 2)).toInt().coerceIn(1, classes.size)
         val partSeconds = DoubleArray(parts)
         val partClasses = List(parts) { mutableListOf<String>() }
         for (name in classes.sortedByDescending { seconds.getValue(it) }) {

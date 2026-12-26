@@ -56,7 +56,7 @@ permissions: {}
 env:
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 60
-  INTEGRATION_COUNT: "8"
+  INTEGRATION_COUNT: "7"
   SERVER_BUILD_ARTIFACT: server-build-${{ github.run_id }}
   SERVER_TEST_CLASSES_ARTIFACT: server-test-classes-${{ github.run_id }}
   # The suites run the package job's main classes and the test classes that were compiled beside it.
@@ -252,7 +252,7 @@ jobs:
     steps: *integration-steps
 
   server-integration-1:
-    name: Integration (1 of 8)
+    name: Integration (1 of 7)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -264,7 +264,7 @@ jobs:
     steps: *integration-steps
 
   server-integration-2:
-    name: Integration (2 of 8)
+    name: Integration (2 of 7)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -276,7 +276,7 @@ jobs:
     steps: *integration-steps
 
   server-integration-3:
-    name: Integration (3 of 8)
+    name: Integration (3 of 7)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -288,7 +288,7 @@ jobs:
     steps: *integration-steps
 
   server-integration-4:
-    name: Integration (4 of 8)
+    name: Integration (4 of 7)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -300,7 +300,7 @@ jobs:
     steps: *integration-steps
 
   server-integration-5:
-    name: Integration (5 of 8)
+    name: Integration (5 of 7)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -312,7 +312,7 @@ jobs:
     steps: *integration-steps
 
   server-integration-6:
-    name: Integration (6 of 8)
+    name: Integration (6 of 7)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -324,7 +324,7 @@ jobs:
     steps: *integration-steps
 
   server-integration-7:
-    name: Integration (7 of 8)
+    name: Integration (7 of 7)
     if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -333,16 +333,4 @@ jobs:
       actions: read
     env:
       INTEGRATION_SHARD: "7"
-    steps: *integration-steps
-
-  server-integration-8:
-    name: Integration (8 of 8)
-    if: inputs.should_skip != 'true' && inputs.application_server_changed == 'true' && inputs.full_integration == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    env:
-      INTEGRATION_SHARD: "8"
     steps: *integration-steps
