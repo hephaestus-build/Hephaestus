@@ -740,14 +740,15 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     @ParameterizedTest
     @EnumSource
     void shouldNeverCountAProofOfAnEarlierAccessAgain(AccessChange access) {
-        var monitor = monitor("earlier-access");
-        confirm(observations, read(monitor), true);
-        listed(monitor, 11L);
-        var earlier = read(monitor);
-        assertThat(monitorsListing(monitor, 11L)).containsExactly(monitor.getId());
         var open = monitor("earlier-public");
         confirm(observations, read(open), true);
         assertThat(countsAsPublic(open)).isTrue();
+        var monitor = monitor("earlier-access");
+        confirm(observations, read(monitor), true);
+        listed(monitor, 11L);
+        assertThat(monitorsListing(monitor, 11L)).containsExactly(monitor.getId());
+        // No answer comes after this read, so only its access can refuse it.
+        var earlier = read(monitor);
 
         for (String write : List.of(access.change, access.undo)) {
             jdbc.update(
