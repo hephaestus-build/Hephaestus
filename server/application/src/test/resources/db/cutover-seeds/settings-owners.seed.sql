@@ -19,3 +19,23 @@ BEGIN
     END IF;
 END
 $$;
+
+-- The backup has a confirmed address and a hold, unless the release predates both.
+DO $$
+BEGIN
+    IF to_regclass('public.connection_public_address') IS NOT NULL THEN
+        INSERT INTO connection_public_address (id, public_address, public_address_confirmed_at, provider_changes_held, version)
+        VALUES (1, 'https://source.example.org', '2026-12-22 11:15:30.123456+00', TRUE, 7)
+        ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address,
+            public_address_confirmed_at = EXCLUDED.public_address_confirmed_at,
+            provider_changes_held = TRUE, version = 7;
+    ELSIF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'instance_settings'
+                  AND column_name = 'provider_changes_held') THEN
+        INSERT INTO instance_settings (id, public_address, public_address_confirmed_at, provider_changes_held, version)
+        VALUES (1, 'https://source.example.org', '2026-12-22 11:15:30.123456+00', TRUE, 7)
+        ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address,
+            public_address_confirmed_at = EXCLUDED.public_address_confirmed_at,
+            provider_changes_held = TRUE, version = 7;
+    END IF;
+END
+$$;

@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRe
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
@@ -50,7 +50,7 @@ public final class ProviderResourceCleanupServices {
             EntityManager entities,
             PublicApiUrls urls,
             Function<ConnectionResources, ProviderResourceAdapter> adapter,
-            ProviderChangesQuery providerChanges,
+            InstanceWebhooks providerChanges,
             Clock clock) {
         this.beans = beans;
         this.entities = entities;
@@ -80,12 +80,12 @@ public final class ProviderResourceCleanupServices {
                 providerChanges)));
     }
 
-    public ProviderResourceCleanupDispatcher dispatcher(ProviderChangesQuery providerChanges, MeterRegistry metrics) {
+    public ProviderResourceCleanupDispatcher dispatcher(InstanceWebhooks providerChanges, MeterRegistry metrics) {
         return dispatcher(providerChanges, beans.getBean(SilentModeQuery.class), metrics);
     }
 
     public ProviderResourceCleanupDispatcher dispatcher(
-            ProviderChangesQuery providerChanges, SilentModeQuery silentMode, MeterRegistry metrics) {
+            InstanceWebhooks providerChanges, SilentModeQuery silentMode, MeterRegistry metrics) {
         return withEntities(new ProviderResourceCleanupDispatcher(
                 beans.getBean(ProviderResourceOperationRepository.class),
                 beans.getBean(ProviderResourceOperationOwnerRepository.class),

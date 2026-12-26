@@ -1,12 +1,12 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.platform.egress.RestoredProviderChanges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.time.Clock;
@@ -21,27 +21,26 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Which public address the database belongs to, and whether provider changes are held. A confirmation and a hold lock
- * the settings row. A start and a webhook check ({@link ProviderChangesAdapter#decideBy}) change it only while it has no
+ * the address row. A start and a webhook check ({@link ProviderChangesAdapter#decideBy}) change it only while it has no
  * address. Thus the last admin decision stands, and neither replaces it. A decision commits with its audit event, or not at all.
  */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@WorkspaceAgnostic("Singleton instance-wide settings row: no tenant dimension exists")
-class PublicAddressService {
-    private final InstanceSettingsRepository settings;
+class PublicAddressService implements RestoredProviderChanges {
+    private final PublicAddressRepository settings;
     private final PublicApiUrls urls;
     private final AccountIssuanceHolds accounts;
     private final AuditLog audit;
     private final Clock clock;
 
-    /** The settings row, or the fail-safe values that a first write starts from. Inserts no row. */
+    /** The address row, or an unknown address at revision zero. Inserts no row. */
     @Transactional(readOnly = true)
-    public InstanceSettings current() {
-        return settings.findById(InstanceSettings.SINGLETON_ID).orElseGet(InstanceSettings::failSafeDefault);
+    public PublicAddress current() {
+        return settings.findById(PublicAddress.SINGLETON_ID).orElseGet(PublicAddress::undecided);
     }
 
-    ProviderChangesState stateOf(InstanceSettings row) {
+    ProviderChangesState stateOf(PublicAddress row) {
         return ProviderChangesState.of(row.isProviderChangesHeld(), row.getPublicAddress(), urls);
     }
 
@@ -57,13 +56,13 @@ class PublicAddressService {
      * @param address the address that the admin read; another configured one refuses the confirmation
      */
     @Transactional
-    public InstanceSettings confirm(String address, @Nullable EntityTagPrecondition precondition) {
+    public PublicAddress confirm(String address, @Nullable EntityTagPrecondition precondition) {
         if (!urls.hasOwnOrigin(address)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "This server has another address now. Read it again, then decide.");
         }
         lockActingAdmin();
-        InstanceSettings row = lockRow();
+        PublicAddress row = lockRow();
         EntityTagPrecondition.requireExact(precondition, Long.toString(row.getVersion()));
         ProviderChangesState previous = stateOf(row);
         if (previous == ProviderChangesState.ALLOWED) return row;
@@ -73,7 +72,7 @@ class PublicAddressService {
         row.setPublicAddress(configured);
         row.setPublicAddressConfirmedAt(clock.instant().truncatedTo(ChronoUnit.MICROS));
         row.setProviderChangesHeld(false);
-        InstanceSettings saved = settings.saveAndFlush(row);
+        PublicAddress saved = settings.saveAndFlush(row);
         record(new AdminAction.PublicAddressConfirmed(
                 CurrentAccount.requireId(), configured, previousAddress, previous.name()));
         return saved;
@@ -81,13 +80,13 @@ class PublicAddressService {
 
     /** Holds provider changes until the next confirmation. A repeat changes nothing and records nothing. */
     @Transactional
-    public InstanceSettings hold() {
+    public PublicAddress hold() {
         lockActingAdmin();
-        InstanceSettings row = lockRow();
+        PublicAddress row = lockRow();
         if (row.isProviderChangesHeld()) return row;
         ProviderChangesState previous = stateOf(row);
         row.setProviderChangesHeld(true);
-        InstanceSettings saved = settings.saveAndFlush(row);
+        PublicAddress saved = settings.saveAndFlush(row);
         record(new AdminAction.ProviderChangesHeld(CurrentAccount.requireId(), previous.name()));
         return saved;
     }
@@ -101,7 +100,7 @@ class PublicAddressService {
      */
     @Transactional
     public boolean storeIfMissing() {
-        settings.insertFailSafeSingletonIfMissing();
+        settings.insertUndecidedIfMissing();
         return settings.storePublicAddressIfMissingWithoutWebhooks(configuredAddress()) == 1;
     }
 
@@ -109,21 +108,20 @@ class PublicAddressService {
      * Holds provider changes of a restored database without an address: nothing shows which server its webhooks and
      * tokens belong to.
      */
+    @Override
     @Transactional
     public void holdIfAddressMissing() {
-        settings.insertFailSafeSingletonIfMissing();
+        settings.insertUndecidedIfMissing();
         settings.holdProviderChangesIfAddressMissing();
     }
 
-    private InstanceSettings lockRow() {
-        // A first write starts from the fail-safe row, with silent mode engaged.
-        settings.insertFailSafeSingletonIfMissing();
-        return settings.lockById(InstanceSettings.SINGLETON_ID).orElseThrow();
+    private PublicAddress lockRow() {
+        settings.insertUndecidedIfMissing();
+        return settings.lockById(PublicAddress.SINGLETON_ID).orElseThrow();
     }
 
     /**
-     * Share-locks the acting admin's account before the settings row, the order in which an erasure takes them, and
-     * refuses the change unless the account is still active.
+     * Share-locks the acting admin's account before the address row and refuses a change by an inactive account.
      */
     private void lockActingAdmin() {
         if (!accounts.holdActiveAccount(CurrentAccount.requireId())) {

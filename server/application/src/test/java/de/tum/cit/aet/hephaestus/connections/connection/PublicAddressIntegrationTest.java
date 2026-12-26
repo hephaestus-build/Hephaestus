@@ -1,20 +1,12 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.connection.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.PublicAddressAdminController.PublicAddressDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.operations.metrics.OperationsMetrics;
-import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
-import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.PublicAddressDTO;
-import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -27,6 +19,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -52,9 +45,6 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private PublicAddressStartup startup;
-
-    @Autowired
-    private ProviderChangesQuery providerChanges;
 
     @Autowired
     private InstanceWebhooks installation;
@@ -86,7 +76,13 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldStoreTheConfiguredAddressOnceWhenNothingIsStored() {
-        assertThat(providerChanges.providerChangesAllowed()).as("no row").isFalse();
+        assertThat(installation.providerChangesAllowed()).as("no row").isFalse();
+
+        assertThat(installation.isUndecided()).isFalse();
+        assertThat(get().state()).isEqualTo(ProviderChangesState.ADDRESS_UNKNOWN);
+        assertThat(get().etag()).isEqualTo("\"0\"");
+        installation.decideBy(OLD);
+        assertThat(installation.isUndecided()).isFalse();
 
         startup.storeAddress();
 
@@ -94,10 +90,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(stored.state()).isEqualTo(ProviderChangesState.ALLOWED);
         assertThat(stored.storedAddress()).isEqualTo(stored.configuredAddress());
         assertThat(stored.confirmedAt()).isNull();
-        assertThat(jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class))
-                .as("the start leaves silent mode on")
-                .isTrue();
-        assertThat(providerChanges.providerChangesAllowed()).isTrue();
+        assertThat(installation.providerChangesAllowed()).isTrue();
 
         startup.storeAddress();
 
@@ -108,12 +101,17 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldLeaveTheDecisionToTheFirstRecordedWebhookAtTheStart() {
         recordAWebhook();
 
-        startup.storeAddress();
+        transactions.executeWithoutResult(status -> {
+            assertThat(jdbc.queryForObject("SELECT current_user", String.class)).isEqualTo("hephaestus_app");
+            assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
+                    .isNull();
+            startup.storeAddress();
+        });
 
         assertThat(get().storedAddress()).isNull();
         assertThat(get().state()).isEqualTo(ProviderChangesState.ADDRESS_UNKNOWN);
         assertThat(installation.isUndecided()).isTrue();
-        assertThat(providerChanges.providerChangesAllowed()).isFalse();
+        assertThat(installation.providerChangesAllowed()).isFalse();
 
         installation.decideBy(OLD + "/webhooks/outline/key/route");
         installation.decideBy(urls.originUri("/webhooks/outline/key/route").toString());
@@ -148,8 +146,9 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var hold = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update("UPDATE instance_settings SET provider_changes_held = TRUE, version = version + 1"
-                        + " WHERE id = 1"));
+                () -> jdbc.update(
+                        "UPDATE connection_public_address SET provider_changes_held = TRUE, version = version + 1"
+                                + " WHERE id = 1"));
 
         var decision = CompletableFuture.runAsync(
                 () -> installation.decideBy(urls.originUri("").toString()));
@@ -166,25 +165,26 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         startup.storeAddress();
         assertThat(get().storedAddress()).isEqualTo(OLD);
         assertThat(get().state()).isEqualTo(ProviderChangesState.ADDRESS_CHANGED);
-        assertThat(providerChanges.providerChangesAllowed()).isFalse();
+        assertThat(installation.providerChangesAllowed()).isFalse();
 
-        jdbc.update("UPDATE instance_settings SET public_address = NULL, provider_changes_held = TRUE WHERE id = 1");
+        jdbc.update(
+                "UPDATE connection_public_address SET public_address = NULL, provider_changes_held = TRUE WHERE id = 1");
         startup.storeAddress();
 
         assertThat(get().storedAddress()).isNull();
         assertThat(get().state()).isEqualTo(ProviderChangesState.HELD);
-        assertThat(providerChanges.providerChangesAllowed()).isFalse();
+        assertThat(installation.providerChangesAllowed()).isFalse();
     }
 
     @Test
     void shouldKeepTheAddressOfTheServerThatStoredFirstWhenTwoStartAtOnce() throws Exception {
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, FALSE, 0)");
+        jdbc.update("INSERT INTO connection_public_address (id) VALUES (1)");
         // The other server has another address, so the row shows which of the two stored it.
         var other = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
                 () -> jdbc.update(
-                        "UPDATE instance_settings SET public_address = ?, version = version + 1"
+                        "UPDATE connection_public_address SET public_address = ?, version = version + 1"
                                 + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held",
                         OLD));
 
@@ -193,18 +193,19 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         second.get();
 
         assertThat(get().storedAddress()).isEqualTo(OLD);
-        assertThat(jdbc.queryForObject("SELECT version FROM instance_settings WHERE id = 1", Long.class))
+        assertThat(jdbc.queryForObject("SELECT version FROM connection_public_address WHERE id = 1", Long.class))
                 .isEqualTo(1L);
     }
 
     @Test
     void shouldKeepAHoldThatCommitsWhileAServerStarts() throws Exception {
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, FALSE, 0)");
+        jdbc.update("INSERT INTO connection_public_address (id) VALUES (1)");
         var hold = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update("UPDATE instance_settings SET provider_changes_held = TRUE, version = version + 1"
-                        + " WHERE id = 1"));
+                () -> jdbc.update(
+                        "UPDATE connection_public_address SET provider_changes_held = TRUE, version = version + 1"
+                                + " WHERE id = 1"));
 
         var start = CompletableFuture.runAsync(startup::storeAddress);
         hold.commitAfter(start);
@@ -212,6 +213,44 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(get().state()).isEqualTo(ProviderChangesState.HELD);
         assertThat(get().storedAddress()).isNull();
+    }
+
+    @Test
+    void shouldKeepTheAddressRevisionWhenAnotherAdminChangesSilentMode() {
+        PublicAddressRows.store(jdbc, OLD);
+        PublicAddressDTO read = get();
+        var otherAdmin =
+                Objects.requireNonNull(persistInstanceAdmin("Silent mode admin").getId());
+        var token = "mock-jwt-admin-" + otherAdmin;
+        var silentRevision = webTestClient
+                .patch()
+                .uri("/admin/settings/silent-mode")
+                .headers(headers -> headers.setBearerAuth(token))
+                .bodyValue(Map.of("engaged", true))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class)
+                .returnResult()
+                .getResponseHeaders()
+                .getETag();
+
+        assertThat(confirmed(read).state()).isEqualTo(ProviderChangesState.ALLOWED);
+        PublicAddressDTO hold = held();
+        assertThat(hold.state()).isEqualTo(ProviderChangesState.HELD);
+        webTestClient
+                .patch()
+                .uri("/admin/settings/silent-mode")
+                .headers(headers -> headers.setBearerAuth(token))
+                .header(HttpHeaders.IF_MATCH, Objects.requireNonNull(silentRevision))
+                .bodyValue(Map.of("engaged", false))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.silentModeEngaged")
+                .isEqualTo(false);
+        assertThat(get()).isEqualTo(hold);
     }
 
     @Test
@@ -225,7 +264,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(confirmed.storedAddress()).isEqualTo(read.configuredAddress());
         assertThat(confirmed.confirmedAt()).isNotNull().isEqualTo(get().confirmedAt());
         assertThat(confirmed.etag()).isNotEqualTo(read.etag());
-        assertThat(providerChanges.providerChangesAllowed()).isTrue();
+        assertThat(installation.providerChangesAllowed()).isTrue();
         assertThat(events("PUBLIC_ADDRESS_CONFIRMED"))
                 .containsExactly("{\"address\":\"" + read.configuredAddress() + "\",\"previousAddress\":\"" + OLD
                         + "\",\"previousState\":\"ADDRESS_CHANGED\"}");
@@ -242,8 +281,8 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         PublicAddressDTO held = held();
         assertThat(held.state()).isEqualTo(ProviderChangesState.HELD);
         assertThat(held.storedAddress()).isEqualTo(held.configuredAddress());
-        assertThat(providerChanges.providerChangesAllowed()).isFalse();
-        assertThat(meters.get(OperationsMetrics.PROVIDER_CHANGES_STOPPED)
+        assertThat(installation.providerChangesAllowed()).isFalse();
+        assertThat(meters.get(ConnectionMetricNames.PROVIDER_CHANGES_STOPPED)
                         .gauge()
                         .value())
                 .isEqualTo(1);
@@ -253,8 +292,8 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(events("PROVIDER_CHANGES_HELD")).containsExactly("{\"previousState\":\"ALLOWED\"}");
 
         assertThat(confirmed(held).state()).isEqualTo(ProviderChangesState.ALLOWED);
-        assertThat(providerChanges.providerChangesAllowed()).isTrue();
-        assertThat(meters.get(OperationsMetrics.PROVIDER_CHANGES_STOPPED)
+        assertThat(installation.providerChangesAllowed()).isTrue();
+        assertThat(meters.get(ConnectionMetricNames.PROVIDER_CHANGES_STOPPED)
                         .gauge()
                         .value())
                 .isZero();
@@ -296,8 +335,9 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var hold = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> jdbc.update("UPDATE instance_settings SET provider_changes_held = TRUE, version = version + 1"
-                        + " WHERE id = 1"));
+                () -> jdbc.update(
+                        "UPDATE connection_public_address SET provider_changes_held = TRUE, version = version + 1"
+                                + " WHERE id = 1"));
 
         var confirmation = CompletableFuture.supplyAsync(() -> confirm(admin(), read.etag(), read.configuredAddress())
                 .expectBody(Void.class)

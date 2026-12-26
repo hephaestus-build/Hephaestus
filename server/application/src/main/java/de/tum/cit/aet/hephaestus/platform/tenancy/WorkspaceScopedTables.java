@@ -106,6 +106,8 @@ public class WorkspaceScopedTables {
             // Instance-scoped OAuth login providers (sign-in options); shared across all
             // workspaces
             "login_provider",
+            // The public origin and the hold apply to all providers and workspaces.
+            "connection_public_address",
             // Singleton instance-wide operator settings (silent-mode brake); no tenant
             // dimension exists
             "instance_settings",

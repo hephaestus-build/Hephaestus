@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -167,7 +167,7 @@ public class GitHubWebhookRedelivery {
     private final AtomicReference<@Nullable Unrecovered> unrecovered = new AtomicReference<>();
     private final Sleeper sleeper;
     private final GitHubWebhookRedeliveryPositionRepository positions;
-    private final ProviderChangesQuery providerChanges;
+    private final InstanceWebhooks providerChanges;
 
     /** The stored position as this server last read or wrote it; the gauge reads it. */
     private final AtomicReference<@Nullable Instant> position = new AtomicReference<>();
@@ -187,7 +187,7 @@ public class GitHubWebhookRedelivery {
             Clock clock,
             MeterRegistry meterRegistry,
             GitHubWebhookRedeliveryPositionRepository positions,
-            ProviderChangesQuery providerChanges) {
+            InstanceWebhooks providerChanges) {
         this(app, clock, meterRegistry, positions, providerChanges, duration -> Thread.sleep(duration));
     }
 
@@ -196,7 +196,7 @@ public class GitHubWebhookRedelivery {
             Clock clock,
             MeterRegistry meterRegistry,
             GitHubWebhookRedeliveryPositionRepository positions,
-            ProviderChangesQuery providerChanges,
+            InstanceWebhooks providerChanges,
             Sleeper sleeper) {
         this.positions = positions;
         this.providerChanges = providerChanges;

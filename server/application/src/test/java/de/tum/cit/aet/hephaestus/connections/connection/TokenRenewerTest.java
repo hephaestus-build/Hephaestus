@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -298,7 +299,7 @@ class TokenRenewerTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 locks,
                 silentMode,
-                () -> true,
+                changesWhen(() -> true),
                 mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(renewer, "entityManager", mock(EntityManager.class));
         return renewer;

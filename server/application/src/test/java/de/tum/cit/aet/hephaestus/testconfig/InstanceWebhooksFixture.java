@@ -1,13 +1,21 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
-import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
+import org.mockito.Mockito;
 
 /** The address row of an instance in memory, for a test without a database. It starts with this server's address. */
-public final class InstanceWebhooksFixture implements InstanceWebhooks, ProviderChangesQuery {
+public final class InstanceWebhooksFixture implements InstanceWebhooks {
+    /** For callers that only ask for permission, including a hold that starts between two requests. */
+    public static InstanceWebhooks changesWhen(BooleanSupplier allowed) {
+        InstanceWebhooks instance = Mockito.mock();
+        Mockito.lenient().when(instance.providerChangesAllowed()).thenAnswer(call -> allowed.getAsBoolean());
+        return instance;
+    }
+
     private final PublicApiUrls urls;
     private @Nullable String stored;
     private boolean confirmed;

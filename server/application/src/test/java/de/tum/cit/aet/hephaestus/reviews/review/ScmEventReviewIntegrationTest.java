@@ -459,7 +459,10 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     @AfterEach
     void restoreInstanceDeliveryBrake() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
+        jdbc.update("""
+            INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, TRUE)
+            ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = TRUE
+            """);
     }
 
     @Test

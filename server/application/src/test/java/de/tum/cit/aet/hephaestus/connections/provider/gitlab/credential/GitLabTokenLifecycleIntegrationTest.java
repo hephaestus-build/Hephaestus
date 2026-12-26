@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -35,10 +36,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -173,12 +174,13 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Autowired
     private PublicApiUrls publicApiUrls;
 
-    // The base class empties instance_settings. A missing row reads as silent mode on and as no public address.
+    // The base class empties both tables. Without their rows both changes and sends stop.
     // Each of them holds rotation back.
     @BeforeEach
     void permitRotation() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = false WHERE id = 1");
+        jdbc.update(
+                "INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, FALSE) ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE");
     }
 
     @Test
@@ -335,7 +337,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 clock,
                 locks,
                 silentMode,
-                () -> true,
+                changesWhen(() -> true),
                 transactions);
         beans.autowireBean(unreadable);
 
@@ -906,7 +908,6 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         problems,
                         storedConnections,
                         activeWorkspaces,
-                        () -> true,
                         instanceWebhooks)
                 .checkAll();
     }

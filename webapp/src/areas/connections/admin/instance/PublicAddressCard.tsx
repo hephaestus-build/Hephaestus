@@ -250,7 +250,7 @@ function ChangeOutcome({ outcome }: { outcome: PublicAddressChangeOutcome }) {
 		case "changed": {
 			return (
 				<Alert variant="warning">
-					<AlertTitle>The instance settings changed</AlertTitle>
+					<AlertTitle>The public address settings changed</AlertTitle>
 					<AlertDescription>Check the state and both addresses before you decide.</AlertDescription>
 				</Alert>
 			);

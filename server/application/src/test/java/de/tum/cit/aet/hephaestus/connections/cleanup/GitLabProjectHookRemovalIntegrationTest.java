@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures.groupHook;
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -172,12 +173,12 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                         resources,
                         new InstanceWebhooksFixture(new PublicApiUrls(
                                 AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))),
-                () -> true,
+                changesWhen(() -> true),
                 Clock.systemUTC());
         registrations = services.registrations;
         cleanups = services.cleanups;
         registrar = services.registrar();
-        dispatcher = services.dispatcher(() -> true, new SimpleMeterRegistry());
+        dispatcher = services.dispatcher(changesWhen(() -> true), new SimpleMeterRegistry());
         transactions = new TransactionTemplate(manager);
     }
 

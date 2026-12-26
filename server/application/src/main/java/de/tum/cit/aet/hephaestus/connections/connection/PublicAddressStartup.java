@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.operations.settings;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;
@@ -11,9 +11,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Ties a database without a public address and without a recorded webhook to the server that starts on it. A recorded
- * webhook shows the address instead, at its first check. In a recovery run it changes nothing: {@link RestoreBarrierEngagement} commits its
- * hold of a database without an address while the context starts, before the ready event. The build profiles run without
- * the schema.
+ * webhook shows the address instead, at its first check. Recovery holds a database without an address before the
+ * ready event. The build profiles run without the schema.
  */
 @Component
 @ConditionalOnServerRole
