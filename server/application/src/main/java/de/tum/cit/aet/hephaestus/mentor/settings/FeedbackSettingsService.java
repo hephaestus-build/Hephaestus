@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.settings;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
@@ -27,7 +27,7 @@ public class FeedbackSettingsService {
     private final FeedbackSettingsRepository settings;
     private final WorkspaceQueries workspaces;
     private final OwnerScope owners;
-    private final ConfigAuditPort configAudit;
+    private final AuditLog audit;
 
     public FeedbackSettingsDTO get(WorkspaceContext workspace) {
         return FeedbackSettingsDTO.of(stored(workspace));
@@ -53,7 +53,7 @@ public class FeedbackSettingsService {
         if (change.deliveryStatus() != null) current.changeDelivery(change.deliveryStatus());
         // The version of the answer is the one that the flush counted.
         settings.saveAndFlush(current);
-        configAudit.record(ConfigAuditEntry.updated(
+        audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.PRACTICE_REVIEW_SETTINGS,
                 workspace.id(),
                 workspace.id(),
