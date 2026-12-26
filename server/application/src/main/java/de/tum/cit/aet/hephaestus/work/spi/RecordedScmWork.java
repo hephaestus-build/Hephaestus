@@ -22,6 +22,12 @@ public interface RecordedScmWork {
     /** The repositories among these with such a commit, and the ids that name no stored repository. */
     Set<Long> repositoriesWithUnlinkedAuthors(Collection<Long> repositoryIds);
 
+    /** All workspaces with an issue or pull request of this person, including removed items. */
+    Set<Long> workspacesOf(PersonScope person);
+
+    /** Repositories with a commit the person authored, committed or contributed to. An issue role alone does not count. */
+    Set<Long> commitRepositoriesOf(PersonScope person);
+
     /** The repositories with a commit of the person, or with an issue or a pull request that the person has a role on. */
     Set<Long> repositoriesOf(PersonScope person);
 }

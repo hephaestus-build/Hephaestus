@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.ReviewJobCall;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewPasses;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
@@ -32,9 +33,6 @@ import org.springframework.stereotype.Component;
 class ReviewCallLimits implements AttemptCallLimits {
     /** How many times the loop's own budget an attempt's review calls may take before the proxy refuses them. */
     static final int WORK_MARGIN = 2;
-
-    /** How many budgets one practice of a team's work may take: `pi-review-passes.ts` reviews it up to this often. */
-    static final int TEAM_PASSES = 3;
 
     /** How long a call waits before it asks again for the lease that its attempt's previous call holds. */
     static final Duration LEASE_POLL = Duration.ofMillis(200);
@@ -59,7 +57,8 @@ class ReviewCallLimits implements AttemptCallLimits {
         var job = jobs.findCall(attempt.id(), workspace).orElseThrow(ReviewCallLimits::refused);
         var review = reviews.find(workspace, job.reviewId()).orElseThrow(ReviewCallLimits::refused);
         if (review.kind() != ReviewKind.SCAN) {
-            requireWithinAttemptWork(job, attempt, review.item().kind().isTeamWork() ? TEAM_PASSES : 1);
+            requireWithinAttemptWork(
+                    job, attempt, ReviewPasses.most(review.item().kind()));
             return Hold.NONE;
         }
         // The attempt's previous call holds the lease, on this replica or another; waiting for it counts against the

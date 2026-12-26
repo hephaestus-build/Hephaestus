@@ -84,6 +84,8 @@ erDiagram
         VARCHAR(24) end_reason
         ARRAY source_kinds
         UUID lineage_setup_id
+        VARCHAR(64) item_kind "NOT NULL"
+        TEXT item_path
     }
 
     ResultMark {
@@ -131,6 +133,7 @@ erDiagram
         VARCHAR(16) feedback_producer
         TIMESTAMPTZ sealed_at
         UUID lineage_setup_id
+        VARCHAR(64) item_kind "NOT NULL"
     }
 
     ReviewAttemptInput {
@@ -209,6 +212,8 @@ erDiagram
         JSONB detail
         INTEGER staged_attempt
         JSONB staged_payload
+        VARCHAR(64) item_kind "NOT NULL"
+        TEXT item_path
     }
 
     ReviewItemCopiedIdentity {

@@ -492,6 +492,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .itemId(fixture.item().itemId())
+                .itemKind(fixture.item().kind().value())
                 .kind(ReviewKind.ITEM)
                 .itemVersion(pinned.version().value())
                 .origin(ReviewOrigin.EVENT)

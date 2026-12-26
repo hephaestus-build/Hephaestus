@@ -31,8 +31,4 @@ record ErasedWork(
     boolean everySource() {
         return sources == null;
     }
-
-    Long[] sourceIds() {
-        return sources == null ? new Long[0] : sources.toArray(Long[]::new);
-    }
 }

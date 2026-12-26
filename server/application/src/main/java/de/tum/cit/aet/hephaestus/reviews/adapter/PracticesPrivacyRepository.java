@@ -11,25 +11,24 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 interface PracticesPrivacyRepository extends Repository<Result, UUID> {
-    /** The items of {@link ErasedWork}. An item keeps its kind and its source id after its source goes. */
-    String ERASED_ITEMS = "i.workspace_id=:ws AND i.kind LIKE :kinds"
-            + " AND (:everySource OR i.source_id=ANY(CAST(:sources AS bigint[])))";
-
     /**
      * Locks every review of the work, in the id order of every result deletion: a review of an item, one that lists an
      * item, and one that a result about the person belongs to.
      */
     @Query(value = """
         SELECT v.id AS "id", v.status AS "status" FROM review v WHERE v.workspace_id=:ws AND v.id IN (
-            SELECT q.id FROM review q JOIN item i ON i.id=q.item_id AND i.workspace_id=q.workspace_id
-            WHERE CAST(:person AS bigint) IS NULL AND\s""" + ERASED_ITEMS + """
-             UNION SELECT m.review_id FROM review_item m JOIN item i ON i.id=m.item_id AND i.workspace_id=m.workspace_id
-            WHERE (CAST(:person AS bigint) IS NULL OR m.detail->>'developerId'=CAST(CAST(:person AS bigint) AS text)) AND\s""" + ERASED_ITEMS + """
-             UNION SELECT r.review_id FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id
-            WHERE (CAST(:person AS bigint) IS NULL OR r.person_account_id=CAST(:person AS bigint)) AND\s""" + ERASED_ITEMS + """
+            SELECT q.id FROM review q
+            WHERE CAST(:person AS bigint) IS NULL AND q.workspace_id=:ws AND q.item_kind LIKE :kinds
+              AND (:everySource OR q.item_id=ANY(CAST(:itemIds AS bigint[])))
+             UNION SELECT m.review_id FROM review_item m
+            WHERE (CAST(:person AS bigint) IS NULL OR m.detail->>'developerId'=CAST(CAST(:person AS bigint) AS text)) AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
+              AND (:everySource OR m.item_id=ANY(CAST(:itemIds AS bigint[])))
+             UNION SELECT r.review_id FROM result r
+            WHERE (CAST(:person AS bigint) IS NULL OR r.person_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
+              AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))
             ) ORDER BY v.id FOR UPDATE
         """, nativeQuery = true)
-    List<LockedReview> lockReviews(long ws, String kinds, boolean everySource, Long[] sources, @Nullable Long person);
+    List<LockedReview> lockReviews(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
 
     interface LockedReview {
         UUID getId();
@@ -56,11 +55,11 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     List<UUID> reviewsWithOpenJob(long ws);
 
     @Query(
-            value = "SELECT r.id FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id WHERE "
-                    + ERASED_ITEMS
+            value = "SELECT r.id FROM result r WHERE r.workspace_id=:ws AND r.item_kind LIKE :kinds"
+                    + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
                     + " AND (CAST(:person AS bigint) IS NULL OR r.person_account_id=CAST(:person AS bigint))",
             nativeQuery = true)
-    List<UUID> resultIds(long ws, String kinds, boolean everySource, Long[] sources, @Nullable Long person);
+    List<UUID> resultIds(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
 
     @Modifying
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)

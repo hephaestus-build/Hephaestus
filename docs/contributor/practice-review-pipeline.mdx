@@ -1294,12 +1294,16 @@ Staging admits it, or withholds it with its first refusal.
 
 Only a review gets the correction. A conversation answer does not use the check.
 
-The server grants one correction for each practice in an attempt.
-The passes over a team's work share it.
-It records the correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
-A check of the same result again gets the same answer, so an answer that a timeout lost does not cost the correction.
-A later pass over a team's work that submits exactly that result thus gets the correction too.
-The runner also records the codes in `runner-debug.json`, under `corrections`.
+In an attempt, the server grants a practice at most one correction for each [pass](#passes-over-a-teams-work) that the runner can make over it.
+So a practice of a team's work gets at most three, and every other practice gets one.
+In each pass, the runner gives the session at most one. The server counts the grants and does not know the pass.
+If the answer to a check is lost, the runner can check another result in the same pass.
+On a team's work, that check can use another grant, and a later pass can then find none left.
+
+It records each correction in the attempt's capture, under `corrections`, with the refusal codes and the digest of the checked result.
+A check of a result that has a correction gets the same answer and uses no other one.
+So an answer that a timeout lost does not cost the correction.
+The runner also records the codes of each correction in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
 Every session reads the change and the checkout through Git.
@@ -1363,7 +1367,7 @@ On a team's work, the `ctx.review` of a practice's program runs two passes, one 
 On every other kind of work, it runs one review.
 A program that decides without `ctx.review` runs no pass.
 
-A **pass** is one complete review of the practice, with new sessions, its own budget and its own count of refusals.
+A **pass** is one complete review of the practice, with new sessions, its own budget, its own count of refusals and at most one correction.
 The runner gives no pass the text or the result of an earlier one.
 
 A later pass has a shell in the same workspace.
@@ -2687,7 +2691,8 @@ If GitLab confirms that an open merge request has no source branch, delivery rec
 A work-state refusal does not erase the result.
 Practice-page and conversation feedback retain their own visibility checks.
 
-The feedback record and each copy can store a specific reason for a change.
+When a version check stops delivery, the check combines the changes across the supporting results.
+The feedback record and its withheld copies show the reason.
 `WORK_CHANGED` identifies a change to the work.
 `PRACTICE_CHANGED` identifies a change to the question that the practice asks.
 `WORK_AND_PRACTICE_CHANGED` identifies both changes.
@@ -2700,7 +2705,7 @@ An example is a push event that waits in the inbox, or one that a restart lost.
 Thus, before a send writes a package on a pull or merge request, it reads the head from GitHub or GitLab.
 GitLab refreshes a merge request's head after a push, so the send also reads the source branch, in the fork for a fork.
 
-If the head moved past the reviewed version, the piece is withheld as `REVIEWED_VERSION_CHANGED` and nothing is written.
+If the head moved past the reviewed version, the piece is withheld as `WORK_CHANGED` and nothing is written.
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
 A rate limit before the first write of new feedback spends no attempt.
 The copy deadline still ends the wait of a send that a review's seal made on its own.

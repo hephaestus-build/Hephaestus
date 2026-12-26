@@ -200,12 +200,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         var trialOnly = data.scenario();
         UUID trial = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,"
-                        + "created_at,version_kind,audience) VALUES (?,?,?,'TRIAL','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,ordered_at,"
+                        + "created_at,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'TRIAL','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
                         + "'OPERATIONAL')",
                 trial,
                 trialOnly.workspace().getId(),
                 trialOnly.item().getId(),
+                trialOnly.item().getId(),
+                trialOnly.workspace().getId(),
                 trialOnly.account().getId(),
                 Timestamp.from(DURING),
                 Timestamp.from(DURING));
@@ -505,12 +507,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         var trialOnly = data.scenario();
         UUID trial = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,"
-                        + "created_at,version_kind,audience) VALUES (?,?,?,'TRIAL','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
+                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,status,ordered_at,"
+                        + "created_at,version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'TRIAL','v1','TRIAL',?,'RUNNING',?,?,'ITEM_REVISION',"
                         + "'OPERATIONAL')",
                 trial,
                 trialOnly.workspace().getId(),
                 trialOnly.item().getId(),
+                trialOnly.item().getId(),
+                trialOnly.workspace().getId(),
                 trialOnly.account().getId(),
                 Timestamp.from(DURING),
                 Timestamp.from(DURING));

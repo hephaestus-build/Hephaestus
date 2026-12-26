@@ -10,6 +10,7 @@ import { finalServerAnswers } from "./lib/postgres-container.ts";
 import { bounded, howItEnded } from "./lib/process.ts";
 import {
 	conversationBindingsEnabled,
+	publicPagesClosed,
 	restoreHolds,
 	seedRestoreProbe,
 } from "./lib/restore-probe.ts";
@@ -245,23 +246,14 @@ try {
 	) {
 		throw new Error("auth_event partitions were not restored");
 	}
-	const lockdown = readFileSync(
-		path.join(
-			import.meta.dirname,
-			"..",
-			"deploy",
-			"chart",
-			"hephaestus",
-			"files",
-			"restore-clone-lockdown.sql",
-		),
-	);
-	const lockDown = () =>
+	const files = path.join(import.meta.dirname, "..", "deploy", "chart", "hephaestus", "files");
+	const applyFile = (name: string) =>
 		run(
 			"docker",
 			["exec", "-i", target, "psql", "-U", "root", "-d", "hephaestus", "-v", "ON_ERROR_STOP=1"],
-			lockdown,
+			readFileSync(path.join(files, name)),
 		);
+	const lockDown = () => applyFile("restore-clone-lockdown.sql");
 	lockDown();
 	if (sql(target, restoreHolds) !== "t") {
 		throw new Error("restored instance did not engage Silent Mode and hold provider changes");
@@ -272,6 +264,10 @@ try {
 	);
 	if (restoredPolicy !== "PAUSED:1:false:false:false") {
 		throw new Error(`restored workspace did not pause all feedback paths: ${restoredPolicy}`);
+	}
+	applyFile("restore-close-public-pages.sql");
+	if (sql(target, publicPagesClosed) !== "t") {
+		throw new Error("restored instance did not close every public page");
 	}
 	// The first start must not claim a clone that has no address row.
 	sql(target, "DELETE FROM connection_public_address WHERE id = 1");

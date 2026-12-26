@@ -1050,6 +1050,7 @@ void describe("ci-contract: server", () => {
 			"deploy/chart/hephaestus/files/database-roles.sh",
 			"deploy/chart/hephaestus/files/database-roles.sql",
 			"deploy/chart/hephaestus/files/restore-clone-lockdown.sql",
+			"deploy/chart/hephaestus/files/restore-close-public-pages.sql",
 			"deploy/chart/hephaestus/files/scram-sha-256.pl",
 			"scripts/postgres-backup-restore-test.ts",
 			"scripts/postgres-pitr-test.ts",

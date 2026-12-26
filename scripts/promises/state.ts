@@ -401,10 +401,10 @@ async function endReview(
 	// One statement, because a result that is not met needs its problem when the transaction ends.
 	await query(
 		`WITH found AS (
-			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version,
+			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
 				lineage_setup_id, person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds,
 				recorded_at)
-			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_version,
+			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
 				r.lineage_setup_id, $3::bigint, 'NOT_MET', $4::text, $4::text,
 				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
 				'{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}'::jsonb,

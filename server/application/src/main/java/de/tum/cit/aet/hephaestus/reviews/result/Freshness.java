@@ -47,8 +47,9 @@ public record Freshness(ResultValidity validity, @Nullable Instant capturedAt) {
         return new Freshness(new ResultValidity.Old(reason, false), capturedAt);
     }
 
-    Freshness checked(@Nullable ResultEndReason ended, boolean practiceChanged) {
-        return new Freshness(ResultValidity.decide(validity, ended, practiceChanged), capturedAt);
+    Freshness checked(@Nullable ResultEndReason ended, String pinnedDigest, String currentDigest) {
+        var work = ended == null ? validity : new ResultValidity.Old(ended, false);
+        return new Freshness(ResultValidity.decide(work, pinnedDigest, currentDigest), capturedAt);
     }
 
     public static Freshness recordMissing() {

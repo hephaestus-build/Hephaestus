@@ -259,9 +259,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         Sealed review = seeds.sealed("MENTOR");
         seeds.event(review, "now() - interval '25 hours'");
         owner.update(
-                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                "INSERT INTO review(id, workspace_id, item_id,item_kind, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, status, completed_at, sealed_at)"
-                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id,r.item_kind, 'ITEM', 'v2', 'REQUEST',"
                         + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
                         + " FROM review r WHERE r.id = ?",
                 review.review());

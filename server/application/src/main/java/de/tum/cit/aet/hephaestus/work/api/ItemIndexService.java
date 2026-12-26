@@ -40,7 +40,7 @@ public class ItemIndexService {
     /**
      * The id of each of the workspace's items among {@code sources}, keyed by source, in one read. A source that the
      * workspace has not indexed is absent. The kind and the workspace bind each match, so a source id of another kind or
-     * workspace never matches.
+     * workspace never matches. A removed item keeps its source id so an erasure can still find its results.
      */
     @Transactional(readOnly = true)
     public Map<Source, Long> idsOfSources(long workspaceId, Collection<Source> sources) {
@@ -50,7 +50,7 @@ public class ItemIndexService {
         var wanted = Set.copyOf(sources);
         var ids = new HashMap<Source, Long>();
         // The read takes every pair of the kinds and the source ids; only the pairs that were asked for count.
-        for (var row : repository.findSources(workspaceId, kinds, sourceIds)) {
+        for (var row : repository.findSources(workspaceId, kinds, sourceIds.toArray(Long[]::new))) {
             var source = new Source(row.getKind(), row.getSourceId());
             if (wanted.contains(source)) ids.put(source, row.getId());
         }
@@ -159,10 +159,11 @@ public class ItemIndexService {
 
     /** Holds the workspace item lock until the caller transaction ends. Requires an active transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void lock(long workspaceId, long itemId) {
-        if (repository.lockByIdAndWorkspaceId(itemId, workspaceId).isEmpty()) {
-            throw new IllegalArgumentException("Item does not belong to the workspace");
-        }
+    public ItemRef lock(long workspaceId, long itemId) {
+        return repository
+                .lockByIdAndWorkspaceId(itemId, workspaceId)
+                .map(ItemIndexService::ref)
+                .orElseThrow(() -> new IllegalArgumentException("Item does not belong to the workspace"));
     }
 
     public UUID record(ItemEventInput event) {

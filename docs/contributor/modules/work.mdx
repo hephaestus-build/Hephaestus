@@ -86,6 +86,13 @@ The three border interfaces of the Tool Reader are at the right, where the tools
 Version and Activity also use *Work Items*. Both show work to a named person, so both ask the same rule.
 Source also uses *Notices* of [Delivery](./delivery.mdx). The view leaves it out.
 
+For an erasure, Work identifies the items of the specified sources in the workspace.
+For a whole group of items, such as all issues and pull requests, Reviews uses the item kinds that it recorded.
+It locks the reviews before it selects the results.
+The Mentor also asks Work which workspaces recorded the person's issues or pull requests, including removed items.
+Reviews asks which repositories have a commit from the person before it removes copies of repositories from evidence folders.
+An issue alone does not select a repository for that step.
+
 ## Two cases, step by step
 
 These steps describe the target.

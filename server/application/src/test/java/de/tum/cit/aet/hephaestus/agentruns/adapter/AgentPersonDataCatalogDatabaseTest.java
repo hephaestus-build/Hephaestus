@@ -9,6 +9,7 @@ import static org.mockito.Mockito.description;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
@@ -22,6 +23,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedact
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
@@ -35,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -54,6 +58,105 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("database")
 class AgentPersonDataCatalogDatabaseTest {
     @Test
+    void shouldFindTheReviewedSourceAndItsRemovedChildButNotASecondGeneration() throws Exception {
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var jdbc = new NamedParameterJdbcTemplate(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        var sources = new SourceItemsAdapter(jdbc);
+        var ids = List.of(992109L);
+        var catalog = new AgentPersonDataCatalog(
+                jdbc,
+                JsonMapper.builder().findAndAddModules().build(),
+                List.of(),
+                mock(ReviewJobCancellation.class),
+                mock(ReviewJobSettlement.class),
+                mock(AgentRuns.class),
+                sources);
+        var jobs = catalog.contributors().stream()
+                .filter(store -> store.store().equals("review_job"))
+                .findFirst()
+                .orElseThrow();
+        var parent = "00000000-0000-0000-0000-000000992111";
+        var child = "00000000-0000-0000-0000-000000992112";
+        var person = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), ids);
+        assertThat(jobs.select(person).rows())
+                .extracting(row -> row.columns().get("id"))
+                .contains(parent, child);
+        assertThat(jobs.select(new PersonScope(null, List.of(), List.of(), ids, ids, List.of()))
+                        .rows())
+                .isEmpty();
+        assertThat(jobs.select(new PersonScope(
+                                null,
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(UUID.fromString(child))))
+                        .rows())
+                .extracting(row -> row.columns().get("id"))
+                .containsExactly(child);
+
+        jdbc.getJdbcTemplate().update("""
+                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at) VALUES
+                    (993701,992101,'docs.document',992109,4,now(),now()),
+                    (993702,992101,'chat.thread',992109,993701,now(),null),
+                    (993703,992201,'chat.thread',992109,null,now(),null)
+                """);
+        assertThat(sources.find(ids, List.of(), List.of()))
+                .containsExactlyInAnyOrder(
+                        new Match(992101, 3, true),
+                        new Match(992101, 4, true),
+                        new Match(992101, 5, false),
+                        new Match(992101, 993701, false));
+        assertThat(sources.find(ids, List.of(), ids))
+                .containsExactlyInAnyOrder(
+                        new Match(992101, 3, true),
+                        new Match(992101, 4, true),
+                        new Match(992101, 5, false),
+                        new Match(992101, 993701, true),
+                        new Match(992101, 993702, false));
+        assertThat(sources.find(List.of(), ids, List.of()))
+                .containsExactlyInAnyOrder(new Match(992101, 993702, true), new Match(992201, 993703, true));
+    }
+
+    @Test
+    void shouldFindTheTranscriptOfAJobWhoseItemMatchedOnlyAfterPreview() throws Exception {
+        var database = PracticeMigrationFixture.migratedDatabase("prod");
+        var jdbc = new NamedParameterJdbcTemplate(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
+        var sources = mock(SourceItems.class);
+        var ids = List.of(992109L);
+        when(sources.find(ids, List.of(), List.of()))
+                .thenReturn(List.of())
+                .thenReturn(List.of(new Match(992101, 5, false)));
+        var catalog = new AgentPersonDataCatalog(
+                jdbc,
+                JsonMapper.builder().findAndAddModules().build(),
+                List.of(),
+                mock(ReviewJobCancellation.class),
+                mock(ReviewJobSettlement.class),
+                mock(AgentRuns.class),
+                sources);
+        var transcripts = catalog.contributors().stream()
+                .filter(store -> store.store().equals("composer_transcript_part"))
+                .findFirst()
+                .orElseThrow();
+        var person = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), ids);
+        var preview = transcripts.select(person);
+        assertThat(preview.rows()).isEmpty();
+        var part = UUID.randomUUID();
+        assertThat(jdbc.getJdbcTemplate().update("""
+                INSERT INTO composer_transcript_part(id,workspace_id,run_id,lease_epoch,kind,digest)
+                SELECT ?,workspace_id,run_id,1,'REPLY','late' FROM review_job
+                WHERE id='00000000-0000-0000-0000-000000992112'
+                """, part)).isOne();
+        assertThat(transcripts.erase(preview, person)).isOne();
+        assertThat(jdbc.getJdbcTemplate().queryForList("SELECT id FROM composer_transcript_part WHERE id=?", part))
+                .isEmpty();
+    }
+
+    @Test
     void shouldExportAndEraseDeveloperJobsAndProductRowsAgainstTheCutoverSchema() throws Exception {
         var database = PracticeMigrationFixture.migratedDatabase("prod");
         var jdbc = new NamedParameterJdbcTemplate(
@@ -62,7 +165,13 @@ class AgentPersonDataCatalogDatabaseTest {
         var mapper = JsonMapper.builder().findAndAddModules().build();
         var cancellation = mock(ReviewJobCancellation.class);
         var noAcknowledgement = new AgentPersonDataCatalog(
-                jdbc, mapper, List.of(), cancellation, mock(ReviewJobSettlement.class), mock(AgentRuns.class));
+                jdbc,
+                mapper,
+                List.of(),
+                cancellation,
+                mock(ReviewJobSettlement.class),
+                mock(AgentRuns.class),
+                new SourceItemsAdapter(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         plain.update("UPDATE review_job SET capture='{}'::jsonb WHERE id=?", job);
@@ -100,7 +209,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 List.of(mock(PersonEvidenceErasure.class)),
                 cancellation,
                 mock(ReviewJobSettlement.class),
-                runs);
+                runs,
+                new SourceItemsAdapter(jdbc));
         var run = plain.queryForObject("SELECT run_id FROM review_job WHERE id=?", UUID.class, job);
         var lateFeedback = mock(FeedbackResultErasure.class);
         var products = new PracticesPersonDataCatalog(
@@ -205,7 +315,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 List.of(),
                 mock(ReviewJobCancellation.class),
                 mock(ReviewJobSettlement.class),
-                mock(AgentRuns.class));
+                mock(AgentRuns.class),
+                new SourceItemsAdapter(jdbc));
         UUID report = UUID.randomUUID();
         plain.update("""
             INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
@@ -267,7 +378,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 List.of(),
                 mock(ReviewJobCancellation.class),
                 mock(ReviewJobSettlement.class),
-                mock(AgentRuns.class));
+                mock(AgentRuns.class),
+                new SourceItemsAdapter(jdbc));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         UUID review = plain.queryForObject("SELECT review_id FROM review_job WHERE id=?", UUID.class, job);
         Long workspace = plain.queryForObject("SELECT workspace_id FROM review_job WHERE id=?", Long.class, job);
@@ -314,7 +426,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 List.of(mock(PersonEvidenceErasure.class)),
                 cancellation,
                 settlement,
-                mock(AgentRuns.class));
+                mock(AgentRuns.class),
+                new SourceItemsAdapter(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         var jobs = catalog.contributors().stream()

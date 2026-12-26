@@ -71,13 +71,14 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
      * id name at most one item of a workspace ({@code uk_item_source}).
      */
     @Query(
-            value = "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\" FROM item"
-                    + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id IN (:sourceIds)",
+            value =
+                    "SELECT id AS \"id\", kind AS \"kind\", source_id AS \"sourceId\" FROM item"
+                            + " WHERE workspace_id = :workspaceId AND kind IN (:kinds) AND source_id=ANY(CAST(:sourceIds AS bigint[]))",
             nativeQuery = true)
     List<SourceItem> findSources(
             @Param("workspaceId") long workspaceId,
             @Param("kinds") Collection<String> kinds,
-            @Param("sourceIds") Collection<Long> sourceIds);
+            @Param("sourceIds") Long[] sourceIds);
 
     interface SourceItem {
         long getId();

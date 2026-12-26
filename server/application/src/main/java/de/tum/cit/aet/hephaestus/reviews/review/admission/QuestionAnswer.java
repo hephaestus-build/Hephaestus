@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  * What a guarded review kept of one practice question: the answer and the lines it cites, or the host check that
  * stopped the review at this question. It keeps no quoted text: a reader sees where the answer looked, not the work.
  *
- * @param corrected whether the answer came after the practice's one correction
+ * @param corrected whether the answer came after the one correction of its review
  * @param refused the check that the last answer failed; set only when the review stopped here, and then no answer
  */
 public record QuestionAnswer(

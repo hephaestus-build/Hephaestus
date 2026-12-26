@@ -216,6 +216,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspace())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.REQUEST)
                 .versionKind(ReviewVersionKind.ITEM_REVISION)
@@ -242,6 +243,8 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .reviewId(review.getId())
                 .practiceId(scenario.practice().getId())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
+                .itemPath(scenario.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .jobId(boundJob)
                 .detail(detail)
@@ -284,6 +287,7 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                         .id(UUID.randomUUID())
                         .workspaceId(workspace())
                         .itemId(scenario.item().getId())
+                        .itemKind(scenario.item().getKind().value())
                         .kind(ReviewKind.ITEM)
                         .origin(ReviewOrigin.REQUEST)
                         .versionKind(ReviewVersionKind.ITEM_REVISION)
@@ -335,6 +339,8 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 .reviewId(reviewId)
                 .practiceId(practice.getId())
                 .itemId(scenario.item().getId())
+                .itemKind(scenario.item().getKind().value())
+                .itemPath(scenario.item().getPath())
                 .itemVersion("retained-work-version")
                 .state(state == ReviewItemState.JUDGED ? ReviewItemState.LISTED : state)
                 .reason(reason)
@@ -345,9 +351,9 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
         if (state == ReviewItemState.JUDGED) {
             var result = UUID.randomUUID();
             jdbc.sql("""
-                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,
+                INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,person_account_id,
                     outcome,evidence,coverage,recorded_at)
-                VALUES(:id,:ws,:review,:practice,:version,:item,:itemVersion,:developer,'MET','{}'::jsonb,'{}'::jsonb,now())
+                VALUES(:id,:ws,:review,:practice,:version,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),(SELECT path FROM item WHERE id=:item AND workspace_id=:ws),:itemVersion,:developer,'MET','{}'::jsonb,'{}'::jsonb,now())
                 """)
                     .param("id", result)
                     .param("ws", workspace())
@@ -754,11 +760,16 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
 
     /** The scan's listed member for one more file, attributed to nobody as a scan's members are. */
     private void scanMember(ScanReportTestData.Scenario scan, Review review, long fileId) {
+        var workItem = productItems
+                .findByIdAndWorkspaceId(fileId, review.getWorkspaceId())
+                .orElseThrow();
         items.saveAndFlush(ReviewItem.builder()
                 .workspaceId(review.getWorkspaceId())
                 .reviewId(review.getId())
                 .practiceId(scan.owner().practice().getId())
                 .itemId(fileId)
+                .itemKind(workItem.getKind().value())
+                .itemPath(workItem.getPath())
                 .itemVersion(ScanReportTestData.version())
                 .detail(json.createObjectNode().putNull("developerId"))
                 .build());

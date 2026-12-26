@@ -17,28 +17,51 @@ VALUES (978513, 978510, 978512, 1, '{
 DO $$
 DECLARE
     converted boolean := EXISTS (SELECT FROM databasechangelog WHERE id = '1798273079099-1');
+    records_item_kind boolean := EXISTS (
+        SELECT FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'review' AND column_name = 'item_kind');
     queued uuid := '00000000-0000-4000-8000-000000978514';
+    seeded record;
+    status text;
+    detail jsonb;
 BEGIN
-    INSERT INTO review (id, workspace_id, item_id, item_version, kind, origin, ordered_at, version_kind, audience,
-                        status, stop_reason, completed_at)
-    VALUES (queued, 978510, 978511, 'v1', 'ITEM', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL',
-            CASE WHEN converted THEN 'CANCELLED' ELSE 'QUEUED' END, CASE WHEN converted THEN 'CANCELLED' END,
-            CASE WHEN converted THEN now() END),
-           ('00000000-0000-4000-8000-000000978515', 978510, 978511, 'v1', 'ITEM', 'REQUEST', now(),
-            'ITEM_REVISION', 'PERSONAL', 'COMPLETE', NULL, now()),
-           ('00000000-0000-4000-8000-000000978516', 978510, 978511, 'v1',
-            CASE WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798241034458-1')
-                 THEN 'TRIAL' ELSE 'ITEM' END,
-            'TRIAL', now(), 'ITEM_REVISION', 'OPERATIONAL',
-            CASE WHEN converted THEN 'CANCELLED' ELSE 'QUEUED' END, CASE WHEN converted THEN 'CANCELLED' END,
-            CASE WHEN converted THEN now() END);
+    FOR seeded IN
+        SELECT * FROM (VALUES
+            (queued, 'ITEM', 'REQUEST', 'PERSONAL', false),
+            ('00000000-0000-4000-8000-000000978515', 'ITEM', 'REQUEST', 'PERSONAL', true),
+            ('00000000-0000-4000-8000-000000978516',
+             CASE WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798241034458-1')
+                  THEN 'TRIAL' ELSE 'ITEM' END, 'TRIAL', 'OPERATIONAL', false)
+        ) AS reviews(id, kind, origin, audience, complete)
+    LOOP
+        status := CASE WHEN seeded.complete THEN 'COMPLETE' WHEN converted THEN 'CANCELLED' ELSE 'QUEUED' END;
+        IF records_item_kind THEN
+            INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, kind, origin, ordered_at,
+                                version_kind, audience, status, stop_reason, completed_at)
+            VALUES (seeded.id, 978510, 978511, 'scm.pull_request', 'v1', seeded.kind, seeded.origin, now(),
+                    'ITEM_REVISION', seeded.audience, status, CASE WHEN status = 'CANCELLED' THEN status END,
+                    CASE WHEN status <> 'QUEUED' THEN now() END);
+        ELSE
+            INSERT INTO review (id, workspace_id, item_id, item_version, kind, origin, ordered_at,
+                                version_kind, audience, status, stop_reason, completed_at)
+            VALUES (seeded.id, 978510, 978511, 'v1', seeded.kind, seeded.origin, now(),
+                    'ITEM_REVISION', seeded.audience, status, CASE WHEN status = 'CANCELLED' THEN status END,
+                    CASE WHEN status <> 'QUEUED' THEN now() END);
+        END IF;
+    END LOOP;
     INSERT INTO review_practice (review_id, workspace_id, practice_id, practice_version_id, level, status, reason)
     VALUES (queued, 978510, 978512, 978513, 'ITEM', CASE WHEN converted THEN 'WITHHELD' ELSE 'QUEUED' END,
             CASE WHEN converted THEN 'CANCELLED' END);
-    INSERT INTO review_item (review_id, workspace_id, practice_id, item_id, item_version, state, reason, attempted_at, detail)
-    VALUES (queued, 978510, 978512, 978511, 'v1', CASE WHEN converted THEN 'WITHHELD' ELSE 'LISTED' END,
-            CASE WHEN converted THEN 'CANCELLED' END, CASE WHEN converted THEN now() END,
-            CASE WHEN converted THEN '{"developerId":42,"withholdingMessage":"The review ended before this practice was measured."}'::jsonb
-                 ELSE '{"developerId":42}'::jsonb END);
+    detail := CASE WHEN converted THEN '{"developerId":42,"withholdingMessage":"The review ended before this practice was measured."}'::jsonb
+                   ELSE '{"developerId":42}'::jsonb END;
+    IF records_item_kind THEN
+        INSERT INTO review_item (review_id, workspace_id, practice_id, item_id, item_kind, item_version, state, reason, attempted_at, detail)
+        VALUES (queued, 978510, 978512, 978511, 'scm.pull_request', 'v1', CASE WHEN converted THEN 'WITHHELD' ELSE 'LISTED' END,
+                CASE WHEN converted THEN 'CANCELLED' END, CASE WHEN converted THEN now() END, detail);
+    ELSE
+        INSERT INTO review_item (review_id, workspace_id, practice_id, item_id, item_version, state, reason, attempted_at, detail)
+        VALUES (queued, 978510, 978512, 978511, 'v1', CASE WHEN converted THEN 'WITHHELD' ELSE 'LISTED' END,
+                CASE WHEN converted THEN 'CANCELLED' END, CASE WHEN converted THEN now() END, detail);
+    END IF;
 END
 $$;

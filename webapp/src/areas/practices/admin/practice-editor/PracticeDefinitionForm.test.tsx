@@ -375,8 +375,12 @@ describe("a change that is undone", () => {
 		["the otherwise text", /^Otherwise/u],
 		["a review limit", /^Description for limit 1/u],
 	])("gives back the saved definition after %s", async (_field, name) => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const onSubmit = vi.fn<Submit>();
 		await renderEditForm(onSubmit, saved);
+		// UI SDK reports a field that kept another value a second later, and that report fails the run.
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		vi.useRealTimers();
 		changeAndUndo(name);
 		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
 	});

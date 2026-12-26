@@ -838,7 +838,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         newSender().send(workspaceId, feedbackId);
 
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
-        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.REVIEWED_VERSION_CHANGED);
+        assertThat(children().get(1).getStopReason()).isEqualTo(FeedbackStopReason.WORK_CHANGED);
         assertThat(provider.noteCreates).isEqualTo(1);
     }
 
