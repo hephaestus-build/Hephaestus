@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeScriptRunDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScriptQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -137,6 +138,7 @@ public class ReviewSummaryQueryService {
         var ids = page.stream()
                 .filter(TeamAudience::shown)
                 .filter(review -> review.getKind() == ReviewKind.ITEM
+                        && review.getOrigin() != ReviewOrigin.TRIAL
                         && review.getStatus().isTerminal())
                 .map(Review::getId)
                 .toList();
