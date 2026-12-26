@@ -222,7 +222,9 @@ After the writes, each alias must resolve to its verified digest. The registry c
 Any other digest means that another writer moved the alias, and the job fails at once.
 
 Version-commit reverts are no longer part of recovery, but their exemption remains.
-`verify-changesets` normally freezes released text in feature PRs, except for its docs URLs (`.changeset/README.md`).
+`verify-changesets` normally freezes released text in feature PRs, except for docs links.
+You can update a docs site URL or pin a decision on `main` to a full commit hash.
+The file and path must stay the same (`.changeset/README.md`).
 It also prevents deletion of pending changesets or migration fragments, and a pending changeset under a released slug.
 A **verified revert** lifts these restrictions.
 

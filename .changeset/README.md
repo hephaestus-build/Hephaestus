@@ -53,7 +53,10 @@ The version process assembles and consumes fragments in filename order.
 
 **Released text:** `CHANGELOG.md`, `MIGRATION.md`, and the released changesets in `.changeset/pre/`.
 Never edit them in a feature PR.
-The one exception is a docs URL: point it at the page and heading that own its content today.
+
+You can update a docs URL to the page and heading that own its content.
+For a decision on `main`, you can replace the branch with the full commit hash.
+The commit must contain the same file at the same path. Use the current repository address.
 Change nothing else on the line.
 
 A PR that removes or renames a chart value must name the old value in backticks, such as `` `config.gitlab.workspaceCreation` ``, in its changeset or fragment.

@@ -25,3 +25,16 @@ void test("a changed upgrade step fails, even with the same docs URLs", () => {
 void test("an added line fails", () => {
 	assert.equal(changeIsLinkOnly(before, `${before}\n- Restart the server.`), false);
 });
+
+void test("a released decision link can pin the same record without changing its text", () => {
+	const path = "docs/decisions/0025-agent-job-queue-on-postgresql.md";
+	const url = "https://github.com/hephaestus-build/Hephaestus/blob";
+	const link = `[ADR 0025](${url}/main/${path})`;
+	const pinned = link.replace("/main/", `/${"a".repeat(40)}/`);
+	assert.equal(changeIsLinkOnly(link, pinned), true);
+	assert.equal(changeIsLinkOnly(link.replace("hephaestus-build", "ls1intum"), pinned), true);
+	assert.equal(changeIsLinkOnly(link, pinned.replace("0025-", "0026-")), false);
+	assert.equal(changeIsLinkOnly(link, pinned.replace("ADR 0025", "ADR 0026")), false);
+	assert.equal(changeIsLinkOnly(link, pinned.replace("hephaestus-build", "other")), false);
+	assert.equal(changeIsLinkOnly(pinned, link), false);
+});

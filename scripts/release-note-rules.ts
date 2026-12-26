@@ -37,19 +37,31 @@ function changesetName(cwd: string): string {
 
 const DOCS_URL = /https:\/\/docs\.hephaestus\.build\/[^\s)\]>"'`]*/gu;
 
-const maskedLines = (text: string) =>
-	text.split("\n").map((line) => line.replaceAll(DOCS_URL, "<docs-url>"));
+const decisionOnMain =
+	/https:\/\/github\.com\/(?:ls1intum|hephaestus-build)\/Hephaestus\/blob\/main\/(?<record>docs\/decisions\/\d{4}-[\w-]+\.md)\)/gu;
+const pinnedDecision =
+	/https:\/\/github\.com\/hephaestus-build\/Hephaestus\/blob\/(?<commit>[0-9a-f]{40})\/(?<record>docs\/decisions\/\d{4}-[\w-]+\.md)\)/gu;
 
 /**
- * Whether a change to released text only rewrites docs.hephaestus.build URLs: the same number of lines, and each line
- * identical once its docs URLs are masked. Released text is CHANGELOG.md, MIGRATION.md and the consumed changesets
+ * A release can update docs site URLs or pin a decision from main to the same file in Git history.
+ * Released text is CHANGELOG.md, MIGRATION.md and the consumed changesets
  * under `.changeset/pre/` (`.changeset/README.md`). It never changes, but readers follow its links: the docs site's
  * upgrade page renders MIGRATION.md, and the stable release's notes repeat the consumed changesets.
  */
 export function changeIsLinkOnly(before: string, after: string): boolean {
-	const old = maskedLines(before);
-	const next = maskedLines(after);
-	return old.length === next.length && old.every((line, index) => line === next[index]);
+	const old = before.replaceAll(DOCS_URL, "<docs-url>").split("\n");
+	const next = after.replaceAll(DOCS_URL, "<docs-url>").split("\n");
+	return (
+		old.length === next.length &&
+		old.every((line, index) => {
+			const changed = next[index];
+			return (
+				line === changed ||
+				line.replaceAll(decisionOnMain, "<pin>/$<record>)") ===
+					changed?.replaceAll(pinnedDecision, "<pin>/$<record>)")
+			);
+		})
+	);
 }
 
 /** The Markdown files at the top of `.changeset/` that `@changesets/read` skips. */
@@ -173,16 +185,32 @@ export function releaseNoteProblems(base: string, cwd = process.cwd()): string[]
 	}).trim();
 	const linkOnly = (file: string) => {
 		const [before, after] = [show(mergeBase, file), show("HEAD", file)];
-		return before !== "" && after !== "" && changeIsLinkOnly(before, after);
+		if (!before || !after || !changeIsLinkOnly(before, after)) {
+			return false;
+		}
+		for (const match of after.matchAll(pinnedDecision)) {
+			if (before.includes(match[0])) {
+				continue;
+			}
+			const { commit, record } = match.groups ?? {};
+			if (commit === undefined || record === undefined) {
+				return false;
+			}
+			const original = show(mergeBase, record);
+			if (!original || show(commit, record) !== original) {
+				return false;
+			}
+		}
+		return true;
 	};
 	if (changed("ACDMRT", "CHANGELOG.md").length > 0 && !linkOnly("CHANGELOG.md")) {
 		problems.push(
-			`Do not edit CHANGELOG.md in a feature PR, except to rewrite a docs URL: versioning writes it from the changesets. Restore it with \`git checkout ${base} -- CHANGELOG.md\`, and put the release note in a changeset.`,
+			`Do not edit CHANGELOG.md in a feature PR, except to rewrite a docs URL or pin the same decision to a commit: versioning writes it from the changesets. Restore it with \`git checkout ${base} -- CHANGELOG.md\`, and put the release note in a changeset.`,
 		);
 	}
 	if (changed("ACDMRT", "MIGRATION.md").length > 0 && !linkOnly("MIGRATION.md")) {
 		problems.push(
-			`Do not edit MIGRATION.md in a feature PR. Restore it with \`git checkout ${base} -- MIGRATION.md\`, and put the upgrade step in .migration/<changeset-slug>.md (.changeset/README.md has the format).`,
+			`Do not edit MIGRATION.md in a feature PR except to update a docs URL or pin the same decision to a commit. Restore it with \`git checkout ${base} -- MIGRATION.md\`, and put the upgrade step in .migration/<changeset-slug>.md (.changeset/README.md has the format).`,
 		);
 	}
 	const fragmentsRemoved = changed("DR", ".migration/*.md");
@@ -194,7 +222,7 @@ export function releaseNoteProblems(base: string, cwd = process.cwd()): string[]
 	const releasedChanged = changed("AM", ".changeset/pre/*.md").filter((file) => !linkOnly(file));
 	if (releasedChanged.length > 0) {
 		problems.push(
-			`Released changesets may change only their docs URLs: ${releasedChanged.join(", ")}. Restore them with \`git checkout ${base} -- ${releasedChanged.join(" ")}\`, and put the new release note in a new changeset.`,
+			`Released changesets may change only their docs URLs or pin the same decision to a commit: ${releasedChanged.join(", ")}. Restore them with \`git checkout ${base} -- ${releasedChanged.join(" ")}\`, and put the new release note in a new changeset.`,
 		);
 	}
 	const changesetsRemoved = removedChangesets(base, cwd);
