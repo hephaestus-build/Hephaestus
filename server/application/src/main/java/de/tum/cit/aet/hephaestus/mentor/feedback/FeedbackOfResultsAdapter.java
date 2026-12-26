@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;

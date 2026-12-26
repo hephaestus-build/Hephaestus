@@ -256,15 +256,8 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         var unavailable = mock(FeedbackOfResults.class);
         when(unavailable.forStaff(anyLong(), any(), anyCollection()))
                 .thenThrow(new IllegalStateException("The feedback cannot be read"));
-        var service = new ReviewTraceService(
-                reviews,
-                results,
-                resultRows,
-                evidence,
-                unavailable,
-                teamContent,
-                json,
-                meters);
+        var service =
+                new ReviewTraceService(reviews, results, resultRows, evidence, unavailable, teamContent, json, meters);
 
         var content = Objects.requireNonNull(service.forStaff(
                         result.getWorkspaceId(),

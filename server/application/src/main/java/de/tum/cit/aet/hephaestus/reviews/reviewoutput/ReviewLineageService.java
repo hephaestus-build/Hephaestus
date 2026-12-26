@@ -133,9 +133,7 @@ public class ReviewLineageService {
             String itemKey = key(LineageKind.ITEM, item.id()), reviewKey = key(LineageKind.REVIEW, id);
             nodes.put(itemKey, new ReviewLineageNodeDTO(itemKey, LineageKind.ITEM, item, null, null, null, null));
             nodes.put(
-                    reviewKey,
-                    new ReviewLineageNodeDTO(
-                            reviewKey, LineageKind.REVIEW, null, review, null, null, null));
+                    reviewKey, new ReviewLineageNodeDTO(reviewKey, LineageKind.REVIEW, null, review, null, null, null));
             edges.add(new ReviewLineageEdgeDTO(itemKey, reviewKey, "REVIEWED_BY"));
             resultIds.addAll(lineage.findResultsOfReview(ws, id, LIMIT));
             lineage.findFeedbackIdsOfReview(ws, id, teams, ended).stream()

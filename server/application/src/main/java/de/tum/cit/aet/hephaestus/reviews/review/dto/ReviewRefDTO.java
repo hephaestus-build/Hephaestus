@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
-import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
