@@ -65,14 +65,15 @@ Some interfaces need more than their name:
 - **Access Changes.** The adapter reports that a provider refuses our access, accepts it again, or has removed our app.
 - **Connection Events.** Other modules hear three facts.
   - Access began or works again (`ConnectionAccessRestoredEvent`). Work starts the first sync of GitHub, GitLab or Outline, or reads what it missed during a gap.
-    A new credential without a gap only refreshes the status page.
+    A new credential refreshes the status page. It starts a sync only if it ends a gap, after the check of the webhooks.
   - The connection ended (`ConnectionLifecycleEvent.Deactivated`). Work closes its sync job in the same transaction.
     If the workspace lost access to the work of the tool, Reviews stops its open reviews in that transaction too.
     The Mentor tells running conversations to check their access and removes personal Slack grants when Slack data waits for erasure.
   - An admin needs to act, or the problem ended (`ConnectionProblemChangedEvent`). Delivery selects the admins who subscribed before the transaction commits.
     It checks the problem again before it sends an email.
 
-The same transaction stores the requests for the sync and for each email in `event_publication`.
+The transaction that announces a fact also stores the requests for the sync and for each email in `event_publication`.
+A request for a sync stays open until its sync ran.
 A retry reads the current connection. A later connect has a different lifecycle generation.
 Activation checks, credential replacement and provider cleanup stay inside Connections.
 See [how the server retries](./ingest-durability.mdx).

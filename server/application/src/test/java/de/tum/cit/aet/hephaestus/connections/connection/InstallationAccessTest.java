@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
@@ -74,14 +75,18 @@ class InstallationAccessTest extends BaseUnitTest {
         assertThat(workspace.getSuspendedByProviderAt()).isNull();
     }
 
+    /** Such a connection has a token of its own, so its end does not remove the access of the workspace. */
     @Test
-    void shouldLeaveTheWorkspaceUnchangedWhenTheEventIsAboutAnotherProvider() {
+    void shouldLeaveTheWorkspaceUnchangedWhenTheConnectionIsNoInstallation() {
+        var token = new Connection(WORKSPACE, IntegrationKind.GITHUB, new GitHubPatConfig(null));
+        when(connections.findByIdAndWorkspaceId(CONNECTION, WORKSPACE)).thenReturn(Optional.of(token));
+        ConnectionFixtures.reachState(token, ConnectionState.ACTIVE);
+        reported(true);
         listener.onRemovedAtProvider(
-                new ConnectionLifecycleEvent.RemovedAtProvider(CONNECTION, WORKSPACE, IntegrationKind.SLACK));
-        listener.onDeactivated(
-                new ConnectionLifecycleEvent.Deactivated(CONNECTION, WORKSPACE, IntegrationKind.GITLAB, 2, true));
-        listener.onSuspensionReported(
-                new ConnectionLifecycleEvent.SuspensionReported(CONNECTION, WORKSPACE, IntegrationKind.GITLAB, true));
+                new ConnectionLifecycleEvent.RemovedAtProvider(CONNECTION, WORKSPACE, IntegrationKind.GITHUB));
+        token.end();
+        listener.onDeactivated(new ConnectionLifecycleEvent.Deactivated(
+                CONNECTION, WORKSPACE, IntegrationKind.GITHUB, token.getLifecycleGeneration(), true));
         verifyNoInteractions(workspaceRepository, events);
     }
 

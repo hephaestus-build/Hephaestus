@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
+import java.util.concurrent.Semaphore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.task.TaskRejectedException;
@@ -21,11 +22,20 @@ import org.springframework.transaction.annotation.Propagation;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ConnectionSync {
+    /** A provider that answers again can end the gap of many workspaces at once. */
+    private static final int READS_OF_A_GAP = 4;
+
     private final SyncStatusService syncs;
+    private final Semaphore gapReads = new Semaphore(READS_OF_A_GAP);
 
     @Async("monitoringExecutor")
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ConnectionAccessRestoredEvent event) {
+        // Someone waits for a first read, so it never waits for a place.
+        boolean readsGap = !event.initial() && event.readAfter() != null;
+        if (readsGap && !gapReads.tryAcquire()) {
+            throw new TaskRejectedException("Too many syncs after a gap already run");
+        }
         try {
             syncs.syncAfterConnection(event);
         } catch (SyncJobConflictException
@@ -41,6 +51,8 @@ public class ConnectionSync {
                     event.workspaceId(),
                     event.connectionId(),
                     failure.getClass().getSimpleName());
+        } finally {
+            if (readsGap) gapReads.release();
         }
     }
 }

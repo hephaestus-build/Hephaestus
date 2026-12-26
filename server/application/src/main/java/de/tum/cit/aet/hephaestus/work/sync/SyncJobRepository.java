@@ -43,13 +43,14 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
-    /** A later read of this connection already covers the change, also after a server restart. */
+    /** Whether a later read of this connection reached its end. One that failed or was cancelled covers nothing. */
     @Query("""
         SELECT COUNT(j) > 0 FROM SyncJob j
         WHERE j.workspaceId = :workspaceId AND j.connectionId = :connectionId AND j.type = :type
-          AND j.createdAt >= :since AND j.startedAt IS NOT NULL
+          AND j.createdAt >= :since AND j.status IN :successful
         """)
-    boolean hasReadSince(long workspaceId, long connectionId, SyncJobType type, Instant since);
+    boolean hasReadSince(
+            long workspaceId, long connectionId, SyncJobType type, Instant since, Collection<SyncJobStatus> successful);
 
     /** Most recent job that has actually finished — the source for connection health derivation. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(

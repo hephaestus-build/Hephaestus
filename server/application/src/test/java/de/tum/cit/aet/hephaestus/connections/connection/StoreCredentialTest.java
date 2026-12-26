@@ -91,6 +91,7 @@ class StoreCredentialTest extends BaseUnitTest {
         verify(events)
                 .publishEvent(new ConnectionCredentialsReplacedEvent(
                         11L, 7L, IntegrationKind.GITLAB, problem, Instant.EPOCH));
+        verify(events).publishEvent(connection.accessRestored(false, null));
     }
 
     /** A renewal of a working token, a first token and the token of a connect start no sync of their own. */

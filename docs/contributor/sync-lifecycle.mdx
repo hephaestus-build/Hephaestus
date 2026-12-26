@@ -126,7 +126,7 @@ A replaced credential clears the problem.
 For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job, if the workspace is active.
 `ConnectionUpkeep` checks the webhooks first and then publishes `ConnectionAccessRestoredEvent`, so one job also reads what a missing webhook did not deliver.
 If a webhook is confirmed only later, that starts a job of its own.
-When the provider accepts the same token again, the server also requests a sync to read what it missed. While the problem is open, `ConnectionUpkeep` asks GitLab about the token every 5 minutes.
+If a later call with the same GitLab or Outline token is accepted, the server also requests a sync to read what it missed. While the problem is open, `ConnectionUpkeep` asks GitLab about the token every 5 minutes.
 
 Webhook events that need the refused credential [wait in the inbox](./ingest-durability.mdx#an-event-that-waits-for-a-credential).
 

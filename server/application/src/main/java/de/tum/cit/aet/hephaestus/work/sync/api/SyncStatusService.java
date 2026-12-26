@@ -244,7 +244,11 @@ public class SyncStatusService {
         }
     }
 
-    /** A connection read already runs on the monitoring executor. Its publication waits for the job. */
+    /**
+     * A connection read already runs on the monitoring executor. Its publication waits for the job.
+     *
+     * @throws TaskRejectedException if the job ended before its sync ran, so the publication stays open
+     */
     void syncAfterConnection(ConnectionAccessRestoredEvent event) {
         if (event.readAfter() == null) return;
         // A channel starts at its consent announcement. Connecting the workspace gives no such consent.
@@ -258,10 +262,11 @@ public class SyncStatusService {
         var type = event.initial() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION;
         var trigger = event.initial() ? SyncJobTrigger.LIFECYCLE : SyncJobTrigger.SYSTEM;
         var request = new SyncJobRequest(event.workspaceId(), event.connectionId(), event.kind(), type, trigger, null);
-        syncJobService
-                .beginJob(request, event)
-                .ifPresent(started ->
-                        syncJobService.executeBody(started, handle -> run(source.toRef(), runner, type, handle)));
+        var started = syncJobService.beginJob(request, event).orElse(null);
+        if (started == null) return;
+        if (!syncJobService.executeBody(started, handle -> run(source.toRef(), runner, type, handle))) {
+            throw new TaskRejectedException("The server could not run the sync of connection " + event.connectionId());
+        }
     }
 
     private void run(

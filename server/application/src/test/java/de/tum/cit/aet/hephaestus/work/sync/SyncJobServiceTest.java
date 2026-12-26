@@ -294,7 +294,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     void executeBody_normalReturn_marksSucceeded() {
         SyncJobService.Started started = beginTestJob();
 
-        service.executeBody(started, handle -> {});
+        assertThat(service.executeBody(started, handle -> {})).isTrue();
 
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(started.job().getFinishedAt()).isNotNull();
@@ -441,10 +441,30 @@ class SyncJobServiceTest extends BaseUnitTest {
         AtomicBoolean bodyInvoked = new AtomicBoolean();
         service.stop();
 
-        service.executeBody(started, handle -> bodyInvoked.set(true));
+        assertThat(service.executeBody(started, handle -> bodyInvoked.set(true)))
+                .isFalse();
 
         assertThat(bodyInvoked).isFalse();
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
+    }
+
+    @Test
+    void shouldLeaveTheRequestOpenWhenAStopOfTheServerInterruptsTheSync() {
+        assertThat(service.executeBody(beginTestJob(), handle -> {
+                    service.stop();
+                    handle.reportCancelled();
+                }))
+                .isFalse();
+    }
+
+    @Test
+    void shouldAnswerTheRequestWhenAnAdminCancelsTheSyncOrItFails() {
+        assertThat(service.executeBody(beginTestJob(), SyncJobHandle::reportCancelled))
+                .isTrue();
+        assertThat(service.executeBody(beginTestJob(), handle -> {
+                    throw new IllegalStateException("provider error");
+                }))
+                .isTrue();
     }
 
     @Test

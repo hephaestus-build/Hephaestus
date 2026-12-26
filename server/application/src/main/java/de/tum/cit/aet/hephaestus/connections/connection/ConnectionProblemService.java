@@ -102,12 +102,21 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 && connection.fencingToken().equals(fencingToken);
     }
 
-    /** The first read after a gap must start after the check of the webhooks. */
+    /** The webhooks deliver again. A new credential since the check changes nothing about that, but a reconnect does. */
     @Transactional
     public void reportRestoredAccess(ConnectionFencingToken token, long workspaceId) {
-        lockUnchanged(token, workspaceId).ifPresent(this::publishRestored);
+        connections.acquireLifecycleLock(token.connectionId(), workspaceId);
+        connections
+                .findByIdAndWorkspaceId(token.connectionId(), workspaceId)
+                .filter(row -> row.getState() == ConnectionState.ACTIVE
+                        && row.getLifecycleGeneration() == token.lifecycleGeneration())
+                .ifPresent(this::publishRestored);
     }
 
+    /**
+     * Call it after the check of the webhooks. Only a read that starts after that check also finds what a missing webhook
+     * did not deliver, so a read since the replacement alone is not enough.
+     */
     @Transactional
     public void reportRestoredAccess(ConnectionCredentialsReplacedEvent event) {
         connections.acquireLifecycleLock(event.connectionId(), event.workspaceId());
@@ -117,8 +126,7 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 .filter(row -> row.getActivatedAt() == null
                         || event.replacedAt() == null
                         || !row.getActivatedAt().isAfter(event.replacedAt()))
-                .ifPresent(row -> events.publishEvent(
-                        row.accessRestored(false, event.replacedAt() == null ? clock.instant() : event.replacedAt())));
+                .ifPresent(this::publishRestored);
     }
 
     private void publishRestored(Connection connection) {
@@ -291,8 +299,6 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                 .filter(connection -> {
                     var reported = connection.getProblems().get(event.problem());
                     // An end stores no revision, so the alerts about two ends in a row are both sent.
-                    if (connection.getActivatedAt() != null
-                            && event.occurredAt().isBefore(connection.getActivatedAt())) return false;
                     return event.recovered()
                             ? reported == null
                             : reported != null && reported.revision() == event.revision();

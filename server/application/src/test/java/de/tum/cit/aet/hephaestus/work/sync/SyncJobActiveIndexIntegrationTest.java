@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -235,7 +236,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         var ran = new AtomicBoolean();
 
         try (var _ = RunningMigration.start(dataSource)) {
-            syncJobService.executeBody(reserved, handle -> ran.set(true));
+            assertThat(syncJobService.executeBody(reserved, handle -> ran.set(true)))
+                    .isFalse();
             SyncJob job = syncJobRepository.findById(reserved.job().getId()).orElseThrow();
             assertThat(job.getStatus())
                     .as("a sync reserved before the migration is not left PENDING")
@@ -265,7 +267,8 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
             ddl.setAutoCommit(false);
             statement.execute("LOCK TABLE sync_job IN ACCESS EXCLUSIVE MODE");
             try {
-                syncJobService.executeBody(started, handle -> ran.set(true));
+                assertThat(syncJobService.executeBody(started, handle -> ran.set(true)))
+                        .isFalse();
             } finally {
                 ddl.rollback();
             }
@@ -278,6 +281,25 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         SyncJob job = syncJobRepository.findById(started.job().getId()).orElseThrow();
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
         assertThat(job.getErrorSummary()).isEqualTo(SyncJobService.DATABASE_BUSY);
+    }
+
+    @Test
+    void shouldCountOnlyASuccessfulSyncAsARead() {
+        var since = Instant.EPOCH;
+        syncJobService.run(reconciliation(), handle -> {
+            throw new IllegalStateException("provider error");
+        });
+        syncJobService.run(reconciliation(), SyncJobHandle::reportCancelled);
+        assertThat(hasReadSince(since)).isFalse();
+
+        syncJobService.run(reconciliation(), handle -> {});
+        assertThat(hasReadSince(since)).isTrue();
+        assertThat(hasReadSince(Instant.now().plusSeconds(60))).isFalse();
+    }
+
+    private boolean hasReadSince(Instant since) {
+        return syncJobRepository.hasReadSince(
+                workspace.getId(), connection.getId(), SyncJobType.RECONCILIATION, since, SyncJobStatus.SUCCESSFUL);
     }
 
     /** A sync that ran keeps its success when its progress and its outcome had to wait for a table lock. */

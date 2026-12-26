@@ -194,11 +194,13 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                 connection.getKind(),
                 ConnectionProblemType.CREDENTIAL_REFUSED,
                 Instant.EPOCH.plusSeconds(1));
+        var checked = Instant.now();
         recorder.reportRestoredAccess(replacement);
         assertThat(restored(connection.getId()))
                 .singleElement()
-                .extracting(ConnectionAccessRestoredEvent::readAfter)
-                .isEqualTo(replacement.replacedAt());
+                .satisfies(event -> assertThat(event.readAfter())
+                        .as("a sync between the replacement and the end of the check misses what no webhook delivered")
+                        .isAfterOrEqualTo(checked));
         transactions.executeWithoutResult(tx -> {
             var stored = current(connection);
             stored.end();
@@ -206,6 +208,20 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         });
         recorder.reportRestoredAccess(connection.fencingToken(), connection.getWorkspaceId());
         recorder.reportRestoredAccess(replacement);
+        assertThat(restored(connection.getId())).hasSize(1);
+    }
+
+    @Test
+    void shouldAnnounceThatWebhooksDeliverAgainWhenATokenWasRenewedDuringTheCheck() {
+        var connection = active(IntegrationKind.GITLAB);
+        var checked = connection.fencingToken();
+        var stored = current(connection);
+        stored.setCredentials(new BearerToken("renewed", null), converter);
+        connections.save(stored);
+        assertThat(current(connection).fencingToken()).isNotEqualTo(checked);
+
+        recorder.reportRestoredAccess(checked, connection.getWorkspaceId());
+
         assertThat(restored(connection.getId())).hasSize(1);
     }
 
@@ -409,26 +425,6 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
                         .map(ConnectionProblemChangedEvent::problem))
                 .containsExactlyInAnyOrder(
                         ConnectionProblemType.WEBHOOK_UNAVAILABLE, ConnectionProblemType.CREDENTIAL_REFUSED);
-    }
-
-    @Test
-    void shouldWithholdAnEarlierRecoveryAfterAReconnect() {
-        var connection = connection();
-        move(connection, ConnectionState.ACTIVE);
-        refuse(connection);
-        end(connection, ConnectionProblemType.CREDENTIAL_REFUSED);
-        var recovered = events.of(
-                        ConnectionProblemChangedEvent.class,
-                        ConnectionProblemChangedEvent::connectionId,
-                        connection.getId())
-                .getLast();
-        assertThat(problems.isCurrent(recovered)).isTrue();
-        transactions.executeWithoutResult(tx -> {
-            var stored = current(connection);
-            stored.end();
-            stored.connect(recovered.occurredAt().plusSeconds(1));
-        });
-        assertThat(problems.isCurrent(recovered)).isFalse();
     }
 
     @Test

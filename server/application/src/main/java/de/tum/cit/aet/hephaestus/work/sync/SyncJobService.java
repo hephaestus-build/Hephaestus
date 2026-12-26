@@ -164,7 +164,11 @@ public class SyncJobService implements SmartLifecycle {
                                 || event.kind() != connection.kind()
                                 || event.readAfter() == null
                                 || syncJobRepository.hasReadSince(
-                                        workspaceId, connectionId, request.type(), event.readAfter()))) return null;
+                                        workspaceId,
+                                        connectionId,
+                                        request.type(),
+                                        event.readAfter(),
+                                        SyncJobStatus.SUCCESSFUL))) return null;
                 Optional<SyncJob> active =
                         syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
                                 workspaceId, connectionId, SyncJobStatus.ACTIVE);
@@ -217,8 +221,11 @@ public class SyncJobService implements SmartLifecycle {
      * <p>Cancellation is therefore a <em>request</em>, not an outcome: {@code cancel_requested} asks the
      * runner to stop, and only the runner's own report decides whether it did. The end of the connection is the
      * exception ({@link #onConnectionEnded}): it closes the job itself, and a later report changes nothing.
+     *
+     * @return whether the request for this sync is answered. It is not if the body never ran, or if a stop of the server
+     *     interrupted it
      */
-    public void executeBody(Started started, Consumer<? super SyncJobHandle> body) {
+    public boolean executeBody(Started started, Consumer<? super SyncJobHandle> body) {
         long jobId = started.job().getId();
         SyncJobHandle handle = started.handle();
         boolean registered = false;
@@ -230,15 +237,15 @@ public class SyncJobService implements SmartLifecycle {
                 // The claim could not be written, as while a migration holds the table: nothing was attempted.
                 log.warn("Sync job {} could not start: {}", jobId, e.getClass().getName());
                 settle(jobId, SyncJobStatus.CANCELLED, DATABASE_BUSY, handle);
-                return;
+                return false;
             }
             if (start.barred()) {
                 // A database migration ran, so nothing was attempted: the honest record is CANCELLED, as at shutdown.
                 settle(jobId, SyncJobStatus.CANCELLED, MIGRATION_RAN, handle);
-                return;
+                return false;
             }
             if (!start.started()) {
-                return;
+                return false;
             }
             // Register only once the job is RUNNING, so a rejected dispatch cannot keep a PENDING
             // lease alive and the reaper's local-ownership skip only covers bodies that really started.
@@ -250,7 +257,7 @@ public class SyncJobService implements SmartLifecycle {
                 // honestly report CANCELLED itself — no interrupt, no outcome written by a canceller.
                 handle.refreshCancellation(true);
                 settle(jobId, SyncJobStatus.CANCELLED, null, handle);
-                return;
+                return false;
             }
             SyncJobStatus outcome;
             @Nullable String summary = null;
@@ -275,6 +282,9 @@ public class SyncJobService implements SmartLifecycle {
             // The runner's outcome, kept apart from the write that records it: a refused write is retried, never
             // turned into a failure of the sync.
             settle(jobId, outcome, summary, handle);
+            // A stop of the server can end a sync early, and that one starts again. A failure or an admin's cancel does
+            // not.
+            return SyncJobStatus.SUCCESSFUL.contains(outcome) || running.get();
         } finally {
             if (registered) {
                 activeHandles.remove(jobId);
