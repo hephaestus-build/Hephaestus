@@ -161,6 +161,10 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls$Prompt",
             "de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle",
             "de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery",
+            "de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination",
+            "de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode",
+            "de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery",
+            "de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces",
             // What the attempt that wrote an answer read. It writes to no log, meter or span.
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",
