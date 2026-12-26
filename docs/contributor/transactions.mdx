@@ -189,6 +189,7 @@ Add it when a transaction takes it together with a lock that is.
 | 21 | The row of the feedback settings (`FeedbackSettings`), after the workspace | Changed by its version | A new workspace, and a pause or a resume of sending by an admin, which holds the workspace row `FOR UPDATE` first |
 | 22 | The public address row (`connection_public_address`), after the admin account for a decision. If the recovery transaction writes both the instance settings and the public address, it locks the instance settings first. | `FOR UPDATE` for a decision, conditional update at startup or a webhook check | `PublicAddressService`, `ProviderChangesAdapter`, `RestoreBarrierEngagement` and `restore-clone-lockdown.sql` |
 | 23 | The row of the review settings (`ReviewSettings`), after the workspace | `FOR UPDATE` | An admin changes the review scope or generated paths. `ReviewSettingsService.update` locks the workspace row `FOR UPDATE` first. |
+| 24 | The key of a person's daily limit of reports (`ProductFeedbackRepository.lockSubmission`), after the workspace, if the report has one, and the write fence of the person | Exclusive | A report from **Send feedback**, unless an instance admin sends it (`FeedbackService.add`) |
 
 Before the erasure steps start, the preparation cancels active review jobs.
 It settles each selected job that still needs settlement in a separate transaction.
