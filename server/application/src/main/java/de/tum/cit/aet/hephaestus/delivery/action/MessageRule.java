@@ -94,7 +94,7 @@ final class MessageRule {
         if (leasedUntil != null && leasedUntil.isAfter(message.now()))
             return new Step.Wait(
                     Duration.between(message.now(), leasedUntil), message.writeStarted(), true, message.seen(), false);
-        if (message.wanted() == Wanted.NOT_SENT) return withdrawn(message.seen());
+        if (message.wanted() == Wanted.NOT_SENT) return withdrawn(message, message.seen());
         if (message.checkPending()) return new Step.Check(Duration.ZERO, message.writeStarted(), message.seen());
         Instant startBefore = message.startBefore();
         boolean expired = startBefore != null && !startBefore.isAfter(message.now());
@@ -118,7 +118,7 @@ final class MessageRule {
     static @Nullable Step after(Message message, ActionResult result) {
         // The message has no mark, so the attempt wrote nothing. It can have found the effect of an earlier revision.
         if (message.wanted() == Wanted.NOT_SENT && !(result instanceof ActionResult.Abandoned))
-            return withdrawn(result instanceof ActionResult.Done ? Seen.UNKNOWN : message.seen());
+            return withdrawn(message, result instanceof ActionResult.Done ? Seen.UNKNOWN : message.seen());
         return switch (result) {
             case ActionResult.Done _ ->
                 new Step.End(ActionState.DONE, ActionStopReason.COMPLETED, Seen.confirmed(message.wanted()));
@@ -159,7 +159,9 @@ final class MessageRule {
         return new ActionResult.Reread(limit != null && limit.compareTo(backoff) > 0 ? limit : backoff);
     }
 
-    private static Step withdrawn(Seen seen) {
+    private static Step withdrawn(Message message, Seen seen) {
+        if (message.slackRetry() == SlackRetry.REPEATED)
+            return new Step.End(ActionState.CANCELLED, ActionStopReason.WRITE_UNCONFIRMED, Seen.UNKNOWN);
         return new Step.End(ActionState.CANCELLED, ActionStopReason.WITHDRAWN, seen);
     }
 

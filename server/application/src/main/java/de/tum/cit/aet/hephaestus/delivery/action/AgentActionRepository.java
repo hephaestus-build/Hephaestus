@@ -517,16 +517,24 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     int withdraw(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** A Slack deletion can race the readback or the next write. Lock before deciding which one to stop. */
+    String LIVE_SLACK_ANSWER = """
+             workspace_id = :workspaceId AND kind = 'SLACK_POST' AND wanted = 'PRESENT' AND ended_at IS NULL
+             AND payload #>> '{reply,team}' = :team AND payload #>> '{reply,channel}' = :channel
+             AND payload #>> '{reply,kind}' = 'ANSWER' AND payload->>'turnId' IS NOT NULL
+             AND (write_started_at IS NOT NULL OR slack_retry_block = 'REPEATED')
+             AND (CAST(:deliveryKey AS text) IS NULL OR delivery_key = :deliveryKey)
+            """;
+
+    /** Read the owners without locking actions. A delete without metadata can name several answers. */
     @Query(value = """
-            SELECT id FROM agent_action
-             WHERE workspace_id = :workspaceId AND delivery_key = :deliveryKey
-               AND kind = 'SLACK_POST' AND wanted = 'PRESENT' AND ended_at IS NULL
-               AND payload #>> '{reply,team}' = :team AND payload #>> '{reply,channel}' = :channel
-               AND payload #>> '{reply,kind}' = 'ANSWER'
-             FOR UPDATE
-            """, nativeQuery = true)
-    Optional<UUID> lockSlackAnswer(long workspaceId, String team, String channel, String deliveryKey);
+            SELECT id, workspace_id AS "workspaceId", kind, idempotency_key AS "idempotencyKey"
+              FROM agent_action WHERE\s""" + LIVE_SLACK_ANSWER + " ORDER BY id", nativeQuery = true)
+    List<RefRow> slackAnswers(long workspaceId, String team, String channel, @Nullable String deliveryKey);
+
+    /** Recheck after the owner locks. A readback can have reserved the next post or ended in the meantime. */
+    @Query(value = WITHDRAWN + " id IN (:ids) AND " + LIVE_SLACK_ANSWER + " ORDER BY id FOR UPDATE", nativeQuery = true)
+    List<WithdrawnRow> lockSlackAnswers(
+            long workspaceId, String team, String channel, @Nullable String deliveryKey, Collection<UUID> ids);
 
     @Modifying
     @Query(value = """
@@ -535,6 +543,17 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                AND slack_retry_block IS NULL
             """, nativeQuery = true)
     int blockRemovedAnswer(long workspaceId, UUID id);
+
+    /** Cancel the second post. The first one's delivery remains unknown. */
+    @Query(value = """
+            WITH ended AS (
+              UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WRITE_UNCONFIRMED', seen = 'UNKNOWN',
+                     payload = NULL, ended_at = clock_timestamp(), updated_at = clock_timestamp()
+               WHERE workspace_id = :workspaceId AND id = :id AND state = 'ADMITTED'
+                 AND slack_retry_block = 'REPEATED' AND restore_outcome IS DISTINCT FROM 'PENDING'
+              RETURNING id, workspace_id, kind, idempotency_key, wanted, state, stop_reason, readback_ref)
+            """ + ENDED, nativeQuery = true)
+    Optional<SettledRow> cancelSlackRepeat(long workspaceId, UUID id);
 
     /** The most attempts of a live action of these kinds; 0 when none is live. */
     @WorkspaceAgnostic("One instance-wide maximum; it reads no content or identifiers")

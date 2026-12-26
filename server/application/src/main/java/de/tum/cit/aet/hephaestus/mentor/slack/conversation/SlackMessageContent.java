@@ -591,7 +591,8 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 var seen = reply.shownIn(
                         SlackConversationPosts.shownText(reply.text(), linkHosts.forWorkspace(workspace)));
                 completion.recordDelivery(workspace, turn.getId(), seen.whole(), seen.partly());
-            } else if (ended.state() == ActionState.UNCERTAIN) completion.recordUncertain(workspace, turn.getId());
+            } else if (ended.state() == ActionState.UNCERTAIN || ended.reason() == ActionStopReason.WRITE_UNCONFIRMED)
+                completion.recordUncertain(workspace, turn.getId());
             else {
                 if (ended.state() != ActionState.DONE) messages.forgetDestination(workspace, entry);
                 if (ended.reason() == ActionStopReason.SILENCED) completion.recordSilenced(workspace, turn.getId());

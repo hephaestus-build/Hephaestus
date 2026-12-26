@@ -86,7 +86,7 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner, ActionVariants v
         if (attempt.writeStarted() || post.checkEarlierKeys()) {
             var found = post.history().read(kind == ActionKind.SLACK_CONSENT ? 20 : 1);
             if (found != null) return found;
-            if (attempt.writeStarted()) return new ActionResult.Failed(ActionStopReason.REJECTED);
+            if (attempt.writeStarted()) return new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
         } else if (attempt.lookFirst()) {
             // A new revision may post when this best-effort look for the previous revision fails.
             var found = post.history().read(LOOK_PAGES);

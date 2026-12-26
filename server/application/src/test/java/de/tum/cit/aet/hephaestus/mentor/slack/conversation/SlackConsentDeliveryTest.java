@@ -223,6 +223,17 @@ class SlackConsentDeliveryTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldLeaveAnAnnouncementUnconfirmedAfterAnEmptyHistoryOfAStartedWrite() {
+        when(client.isConnected(WS)).thenReturn(true);
+        when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))
+                .thenReturn(new SlackMessageService.Matches(List.of(), false));
+
+        assertThat(adapter.execute(attempt(true, false)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+        verify(client, never()).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
     void explicitRetryPostsOnlyAfterReadableHistoryProvesThePreviousAnnouncementAbsent() {
         when(client.isConnected(WS)).thenReturn(true);
         when(client.readWorkspaceMessages(eq(WS), eq(CHANNEL), any(), eq("100.0"), any(), eq(20)))

@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,6 +61,8 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
      * So intake gives up a lock quickly, and Slack's retry admits the event.
      */
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
+
+    private static final Pattern ANSWER_KEY = Pattern.compile("slack:v1:[0-9a-f]{40}");
 
     private static final Answer AS_IT_CAME = new Answer.Later(null);
 
@@ -139,12 +142,15 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     private void removedAnswer(long workspace, SlackMentorEvent event, JsonNode metadata) {
         var payload = metadata.path("event_payload");
         String key = payload.path("key").asString("");
-        if (DeliveryKeys.SLACK_EVENT_TYPE.equals(metadata.path("event_type").asString(""))
-                && DeliveryKeys.SlackKind.ANSWER
-                        .value()
-                        .equals(payload.path("kind").asString(""))
-                && payload.path("v").asInt(0) == 1
-                && key.startsWith("slack:v1:")) deletions.removed(workspace, event.teamId(), event.channelId(), key);
+        // Slack does not guarantee metadata on previous_message. Only a known key narrows the deletion.
+        boolean identified =
+                DeliveryKeys.SLACK_EVENT_TYPE.equals(metadata.path("event_type").asString(""))
+                        && DeliveryKeys.SlackKind.ANSWER
+                                .value()
+                                .equals(payload.path("kind").asString(""))
+                        && payload.path("v").asInt(0) == 1
+                        && ANSWER_KEY.matcher(key).matches();
+        deletions.removed(workspace, event.teamId(), event.channelId(), identified ? key : null);
     }
 
     /** Every message that Slack does not mark as one in a DM with the app. */

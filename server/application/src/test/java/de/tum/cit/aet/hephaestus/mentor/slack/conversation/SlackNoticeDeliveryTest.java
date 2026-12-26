@@ -199,7 +199,8 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         when(client.readWorkspaceMessages(eq(WORKSPACE), eq(CHANNEL), any(), eq("100.1"), any(), eq(1)))
                 .thenReturn(new SlackMessageService.Matches(List.of(), false));
 
-        assertThat(adapter.execute(attempt(true, true))).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+        assertThat(adapter.execute(attempt(true, true)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
         verify(client, never()).postAdmitted(any(Long.class), any(), any());
     }
 
@@ -262,7 +263,8 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
         }));
 
         assertThat(adapter.execute(repeated(false))).isInstanceOf(ActionResult.Reread.class);
-        assertThat(adapter.execute(repeated(true))).isEqualTo(new ActionResult.Failed(ActionStopReason.REJECTED));
+        assertThat(adapter.execute(repeated(true)))
+                .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
         verify(client, times(1)).postAdmitted(eq(WORKSPACE), any(), any());
     }
 

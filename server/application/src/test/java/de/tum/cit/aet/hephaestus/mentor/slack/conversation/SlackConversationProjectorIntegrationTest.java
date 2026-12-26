@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -2219,6 +2220,41 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback))
                 .isEqualTo("DELIVERED");
         verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSettleTheFeedbackOfADeletedAnswerWhetherTheRepeatWaitsOrRuns(boolean claimed) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        UUID feedback = endWithFeedback(running);
+        ActionTestSupport.due(jdbc, key(asked));
+        var first =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        assertThat(first.fence().beginWrite()).isTrue();
+        ActionTestSupport.record(context, first, new ActionResult.Reread(Duration.ZERO));
+        var read =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        ActionTestSupport.record(context, read, new ActionResult.Absent(Duration.ZERO, true));
+        var retry = claimed
+                ? ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow()
+                : null;
+
+        transactions.executeWithoutResult(
+                _ -> context.getBean(SlackAnswerDeletions.class).removed(workspace.getId(), "T1", "D9", null));
+        if (retry != null)
+            ActionTestSupport.record(context, retry, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
+
+        ConversationReceipts.awaitSettled(jdbc);
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
+        assertThat(jdbc.queryForObject("""
+                SELECT f.state || '/' || c.state || '/' || (c.last_error IS NOT NULL)
+                FROM feedback f JOIN feedback_copy c ON c.feedback_id=f.id AND c.workspace_id=f.workspace_id
+                WHERE f.id=?
+                """, String.class, feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/true");
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, key(asked), context))
+                .isEmpty();
     }
 
     @Test

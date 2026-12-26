@@ -493,8 +493,8 @@ class WaitingWorkTest extends BaseUnitTest {
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(ActionKind.SLACK_NOTICE, "slack_notice:<workspace>:<source>")
-                            .notFound(new ActionResult.Failed(ActionStopReason.REJECTED))
-                            .lost(0, REJECTED)
+                            .notFound(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED))
+                            .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(ActionKind.MENTOR_EFFECT, "slack:<team>:<channel>:<source>")
                             .notFound(new ActionResult.Absent(WAIT, false))
@@ -506,8 +506,8 @@ class WaitingWorkTest extends BaseUnitTest {
                             .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(ActionKind.SLACK_CONSENT, "slack_consent:<workspace>:<request>")
-                            .notFound(new ActionResult.Failed(ActionStopReason.REJECTED))
-                            .lost(0, REJECTED)
+                            .notFound(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED))
+                            .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     // Its adapter does not tell a refusal of GitHub from a failure, so it spends every attempt on one.
                     new Sent(ActionKind.PUBLISH_REPORT, "publish_report:<report>:<asked at>")

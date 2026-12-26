@@ -266,12 +266,10 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                 conversationIngestEnabled);
     }
 
-    @Test
-    void shouldStopRepeatingOnlyTheInstalledBotsAnswerThatSlackDeleted() {
-        String key = DeliveryKeys.key(DeliveryKeys.Kind.SLACK, workspaceId, TEAM, CHANNEL, "question");
+    private UUID answer(String channel, String key, boolean written) {
         String lane = "slack_reply:" + UUID.randomUUID();
         var body = mapper.createObjectNode().put("turnId", UUID.randomUUID().toString());
-        body.putObject("reply").put("team", TEAM).put("channel", CHANNEL).put("kind", "ANSWER");
+        body.putObject("reply").put("team", TEAM).put("channel", channel).put("kind", "ANSWER");
         UUID id = actions.enqueue(new ActionRequest(
                 ActionKind.SLACK_POST,
                 workspaceId,
@@ -285,26 +283,52 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                 null,
                 new RestoreScope.SourceTime(Instant.now())));
         var first = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
-        assertThat(first.fence().beginWrite()).isTrue();
+        if (written) assertThat(first.fence().beginWrite()).isTrue();
+        return id;
+    }
+
+    private String answerKey(String source) {
+        return DeliveryKeys.key(DeliveryKeys.Kind.SLACK, workspaceId, TEAM, CHANNEL, source);
+    }
+
+    private String answerState(UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT wanted || '/' || state || '/' || coalesce(slack_retry_block, '-') FROM agent_action WHERE id = ?
+                """, String.class, id));
+    }
+
+    @Test
+    void shouldRestrictTheDeletionToTheBotsAnswerOrToStartedAnswersInItsDmWithoutMetadata() {
+        String key = answerKey("question");
+        UUID first = answer(CHANNEL, key, true);
+        UUID second = answer(CHANNEL, answerKey("second"), true);
+        UUID third = answer(CHANNEL, answerKey("third"), true);
+        UUID newAnswer = answer(CHANNEL, answerKey("new"), false);
+        UUID other = answer("DOTHER", answerKey("elsewhere"), true);
         String ts = SlackTs.ofInstant(Instant.now().minusSeconds(10));
         var deletion = deletion(ts);
         var previous = message(ts).put("user", "UOTHER");
+        deletion.set("previous_message", previous);
+        accept(delivery("EvOtherAuthor", deletion));
+        assertThat(answerState(first)).isEqualTo("PRESENT/EXECUTING/-");
+
+        previous.put("user", "UHEPHAESTUS");
         previous.putObject("metadata")
                 .put("event_type", DeliveryKeys.SLACK_EVENT_TYPE)
                 .putObject("event_payload")
                 .put("v", 1)
                 .put("kind", "answer")
                 .put("key", key);
-        deletion.set("previous_message", previous);
-        accept(delivery("EvOtherBot", deletion));
-        assertThat(jdbc.queryForObject("SELECT slack_retry_block FROM agent_action WHERE id = ?", String.class, id))
-                .isNull();
+        accept(delivery("EvKeyed", deletion));
+        assertThat(answerState(first)).isEqualTo("PRESENT/EXECUTING/REMOVED");
+        assertThat(answerState(second)).isEqualTo("PRESENT/EXECUTING/-");
 
-        previous.put("user", "UHEPHAESTUS");
-        accept(delivery("EvOurBot", deletion));
-
-        assertThat(jdbc.queryForObject("SELECT slack_retry_block FROM agent_action WHERE id = ?", String.class, id))
-                .isEqualTo("REMOVED");
+        previous.remove("metadata");
+        accept(delivery("EvWithoutMetadata", deletion));
+        assertThat(answerState(second)).isEqualTo("PRESENT/EXECUTING/REMOVED");
+        assertThat(answerState(third)).isEqualTo("PRESENT/EXECUTING/REMOVED");
+        assertThat(answerState(newAnswer)).isEqualTo("PRESENT/EXECUTING/-");
+        assertThat(answerState(other)).isEqualTo("PRESENT/EXECUTING/-");
     }
 
     @AfterEach

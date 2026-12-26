@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
@@ -125,6 +126,7 @@ public class ConversationSlackReplies {
     /** How a post stands, as its action shows it; {@code null} without an action, and once it is taken back. */
     public static ConversationEntry.@Nullable SlackDelivery delivery(@Nullable LaneAction post) {
         if (post == null || post.wanted() == Wanted.GONE) return null;
+        if (post.stopReason() == ActionStopReason.WRITE_UNCONFIRMED) return ConversationEntry.SlackDelivery.UNCERTAIN;
         return switch (post.state()) {
             case ADMITTED -> ConversationEntry.SlackDelivery.PENDING;
             case EXECUTING ->
