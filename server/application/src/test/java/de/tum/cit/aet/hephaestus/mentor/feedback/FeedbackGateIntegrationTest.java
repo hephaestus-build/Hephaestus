@@ -37,6 +37,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsService;
@@ -45,6 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
@@ -52,6 +55,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -67,8 +71,6 @@ import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -170,6 +172,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             UPDATE workspace SET practices_enabled=true WHERE id=?
             """, workspace.getId());
         PracticeSettingsFixtures.automaticWithWorkCopy(workspace.getId());
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         piece = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
@@ -835,6 +838,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldRefuseFeedbackOfAReviewFromBeforeSendingWasPaused() {
+        ReviewSettingsFixtures.row(PostgreSQLTestContainer.ownerJdbc(), workspace.getId());
         FeedbackSettingsFixtures.pauses(workspace.getId(), 5);
         var check = gate.evaluate(piece, FeedbackCheckStage.EGRESS);
         assertThat(check.reason()).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
@@ -850,7 +854,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Test
     void shouldRefuseUnselectedDeveloperWhenNativeMembershipLeavesSelectedScope() {
-        jdbc.update("UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?", workspace.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?",
+                        workspace.getId());
         jdbc.update(
                 "UPDATE membership SET review_selected=false WHERE workspace_id=? AND account_id=?",
                 workspace.getId(),
@@ -859,19 +866,15 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
     }
 
-    /**
-     * Each review setting stops only what it is about. Generated paths need a monitored repository, so
-     * {@code PracticeReviewSettingsServiceTest} covers them.
-     */
+    /** Each review setting stops only what it is about. */
     @ParameterizedTest
     @CsvSource(
             delimiter = '|',
             value = {
-                "/practices/review-settings | {\"cooldownMinutes\":45} | - | -",
                 "/practice-settings | {\"defaultFeedbackMode\":\"ON_REQUEST\"} | - | FEEDBACK_ON_REQUEST",
                 "/practice-settings | {\"workCopyEnabled\":false} | - | WORK_COPY_OFF",
                 "/feedback-settings | {\"deliveryStatus\":\"PAUSED\"} | - | WORKSPACE_DELIVERY_PAUSED",
-                "/practices/review-settings | {\"reviewScope\":{\"repositories\":\"SELECTED\",\"people\":\"ALL\",\"selectedRepositories\":[],\"accountIds\":[]}}"
+                "/admin/review-settings | {\"reviewScope\":{\"repositories\":\"SELECTED\",\"people\":\"ALL\",\"selectedRepositories\":[],\"accountIds\":[]}}"
                         + " | OUTSIDE_REVIEW_SCOPE | OUTSIDE_CURRENT_SCOPE"
             })
     void shouldStopOnlyWhatTheChangedReviewSettingIsAbout(

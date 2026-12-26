@@ -42,10 +42,6 @@ Mentor team_message_source database-reads x3
 Mentor team_message_source database-writes x3
 Practices AppliesWhen x2
 Practices AppliesWhenClause x2
-Practices FeedbackDestination x2
-Practices FeedbackMode x10
-Practices FeedbackModeQuery x6
-Practices FeedbackPlaces x2
 Practices GroupRefDTO x5
 Practices PracticeDefinition x24
 Practices PracticeGuidance x2
@@ -61,11 +57,7 @@ Practices ScanDefinition x3
 Practices UncapturableReads x2
 Practices UnofferedItemCapabilities x2
 Practices practice reads x1
-Practices practice_version database-reads x2
 Work commit_contributor reads x1
 Work git_commit reads x1
-Work item database-reads x3
 Work item reads x6
 Work item_event reads x1
-Work team_item database-reads x1
-Work team_item_version database-reads x1

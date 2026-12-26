@@ -8,8 +8,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The workspace of an account at a provider that installed our app: which one it is, a new one, its name, and its
  * closing after the app was removed. A command that changes an existing workspace locks its row, and all but
- * {@link #renameAccount} need the caller's transaction. The pause of a provider is not here: {@link WorkspaceRoots} has
- * it.
+ * {@link #renameAccount} need the caller's transaction.
  *
  * <p>A closed workspace is suspended and keeps its data. It reopens when the same account installs the app again:
  * {@link #lockForOrganization} does that for an organization, and {@link #reopen} for a personal account.
@@ -26,7 +25,7 @@ public interface AccountWorkspaces {
 
     /**
      * The one workspace that binds the organization, locked, for a new installation on the organization. A workspace
-     * that an earlier uninstall closed reopens; an admin or provider pause stays. While an owner's deletion runs, the
+     * that an earlier uninstall closed reopens; an admin pause stays. While an owner's deletion runs, the
      * workspace does not reopen.
      */
     Optional<State> lockForOrganization(long organizationId);
@@ -59,7 +58,7 @@ public interface AccountWorkspaces {
     boolean close(long workspaceId);
 
     /**
-     * Ends the closing, because a new installation asks for the workspace. An admin or provider pause stays, and a
+     * Ends the closing, because a new installation asks for the workspace. An admin pause stays, and a
      * workspace that is not closed stays as it is.
      */
     void reopen(long workspaceId);

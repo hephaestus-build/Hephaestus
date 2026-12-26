@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.composer.Js.isRecord;
 import static de.tum.cit.aet.hephaestus.mentor.composer.Js.listOf;
 import static de.tum.cit.aet.hephaestus.mentor.composer.Js.string;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;

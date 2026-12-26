@@ -95,7 +95,7 @@ class AttemptCallGuardTest extends BaseUnitTest {
     private final ReviewJob job = RuntimeReviewTestData.job();
     private ReviewSnapshot scan;
     private static final PracticeReviewProperties PRACTICE_REVIEW =
-            new PracticeReviewProperties(15, 5, null, 36, 48_000, 342_000, Duration.ofMinutes(10));
+            new PracticeReviewProperties(5, null, 36, 48_000, 342_000, Duration.ofMinutes(10));
     private final AttemptCallGuard guard = new AttemptCallGuard(
             CallOwnerFixtures.owners(
                     ReviewCallFixtures.limits(

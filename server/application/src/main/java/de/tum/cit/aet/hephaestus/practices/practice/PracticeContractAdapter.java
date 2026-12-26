@@ -113,6 +113,7 @@ class PracticeContractAdapter implements PracticeVersions {
                 practice.getState() != PracticeState.DRAFT,
                 practice.getState().name(),
                 chosen == null ? null : chosen.name(),
+                practice.getStoppedAt(),
                 facts(practice, practice.getCurrentVersion()));
     }
 

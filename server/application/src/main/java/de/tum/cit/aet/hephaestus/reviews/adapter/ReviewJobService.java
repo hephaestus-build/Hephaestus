@@ -107,7 +107,8 @@ public class ReviewJobService implements ReviewQueue {
 
     /**
      * The claim band of a review's run. A person waits for a requested review or a trial, so it goes first. Scheduled and
-     * backfilled reviews wait behind event reviews. The model calls of a review keep their {@link ReviewRunKind#band}.
+     * backfilled reviews wait behind event reviews. The model calls of a review have a band of their own, which
+     * {@code ReviewAttemptCalls} gives.
      */
     private static AgentRunBand runBand(ReviewOrigin origin) {
         return switch (origin) {

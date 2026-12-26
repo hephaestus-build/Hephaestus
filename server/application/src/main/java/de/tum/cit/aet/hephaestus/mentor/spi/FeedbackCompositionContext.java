@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;

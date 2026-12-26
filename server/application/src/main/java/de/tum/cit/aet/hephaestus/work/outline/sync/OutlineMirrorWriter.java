@@ -106,8 +106,8 @@ public class OutlineMirrorWriter {
     }
 
     /** See {@link OutlineMirrorTransactions#endEvents}. */
-    public void endEvents(WorkspaceConnectionRef source, String header, String id, EventAttempt attempt) {
-        transactions.endEvents(source, header, id, attempt);
+    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventAttempt attempt) {
+        transactions.endEvents(source, resource, id, attempt);
     }
 
     /**

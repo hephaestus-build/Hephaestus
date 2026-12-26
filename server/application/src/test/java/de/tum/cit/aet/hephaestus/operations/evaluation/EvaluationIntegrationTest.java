@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
@@ -217,8 +218,8 @@ class EvaluationIntegrationTest {
                         "github.evaluation.repo.scenario",
                         delivery,
                         false,
-                        Map.of("workspace", Long.toString(workspace), "item", Long.toString(item)),
-                        "{}".getBytes(StandardCharsets.UTF_8)))))
+                        ProviderEvents.details(),
+                        ("{\"workspace\":" + workspace + ",\"item\":" + item + "}").getBytes(StandardCharsets.UTF_8)))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
                 .param("delivery", delivery)
@@ -302,7 +303,7 @@ class EvaluationIntegrationTest {
                         "github.evaluation.installation.scenario",
                         delivery,
                         false,
-                        Map.of(),
+                        ProviderEvents.details(),
                         "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
@@ -507,10 +508,8 @@ class EvaluationIntegrationTest {
 
                 @Override
                 public void handle(JsonNode payload, EventAttempt attempt) {
-                    long workspace = Long.parseLong(
-                            Objects.requireNonNull(attempt.stored().header("workspace")));
-                    long item = Long.parseLong(
-                            Objects.requireNonNull(attempt.stored().header("item")));
+                    long workspace = payload.path("workspace").asLong();
+                    long item = payload.path("item").asLong();
                     var _ = events.record(new ItemEventInput(
                             workspace,
                             item,

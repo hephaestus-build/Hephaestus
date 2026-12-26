@@ -1,0 +1,142 @@
+package de.tum.cit.aet.hephaestus.reviews.adapter;
+
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private PeopleRegistryService people;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private PracticeModelTestFixtures fixtures;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Account.Status.class,
+            names = {"ACTIVE", "BLOCKED"})
+    void shouldHoldBothAccountsWhenReviewsStartsToMoveResults(Account.Status targetStatus) throws Exception {
+        var link = link(Account.Status.UNCLAIMED, targetStatus);
+        var claim = verifiedClaim(link.target(), link.source(), link.identity());
+        var claiming = new AtomicInteger();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var move = Objects.requireNonNull(transactions.execute(status -> {
+                // Hold just the review. The first statement of the Reviews contributor must wait here.
+                int holder = Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT pg_backend_pid() FROM review WHERE id=? AND workspace_id=? FOR UPDATE",
+                        Integer.class,
+                        link.review(),
+                        link.workspace()));
+                var pending = executor.submit(() -> transactions.executeWithoutResult(tx -> {
+                    claiming.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    people.absorbUnclaimed(claim);
+                }));
+                await().pollInSameThread()
+                        .atMost(Duration.ofSeconds(15))
+                        .until(() -> claiming.get() != 0
+                                && Boolean.TRUE.equals(jdbc.queryForObject(
+                                        "SELECT ? = ANY(pg_blocking_pids(?))", Boolean.class, holder, claiming.get())));
+                assertThat(owner(link)).isEqualTo(link.source());
+                assertThat(jdbc.queryForList(
+                                "SELECT id FROM account WHERE id IN (?, ?) FOR NO KEY UPDATE SKIP LOCKED",
+                                Long.class,
+                                link.source(),
+                                link.target()))
+                        .isEmpty();
+                return pending;
+            }));
+            move.get(30, TimeUnit.SECONDS);
+        }
+        assertThat(owner(link)).isEqualTo(link.target());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "ACTIVE,ACTIVE",
+        "BLOCKED,ACTIVE",
+        "DELETING,ACTIVE",
+        "DELETED,ACTIVE",
+        "UNCLAIMED,UNCLAIMED",
+        "UNCLAIMED,DELETING",
+        "UNCLAIMED,DELETED"
+    })
+    void shouldRefuseOtherAccountStatesBeforeTheResultMoves(Account.Status source, Account.Status target) {
+        var link = link(source, target);
+        var claim = verifiedClaim(link.target(), link.source(), link.identity());
+        assertThatThrownBy(() -> people.absorbUnclaimed(claim))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Only an unclaimed account can be absorbed by its verified owner.");
+        assertThat(owner(link)).isEqualTo(link.source());
+    }
+
+    private record Link(long workspace, UUID review, UUID result, long source, long target, PersonIdentity identity) {}
+
+    private Link link(Account.Status sourceStatus, Account.Status targetStatus) {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(provider.getId()), UUID.randomUUID().toString(), null);
+        long source = people.ensureHuman(identity, "Roster member").requireAccountId();
+        long target = Objects.requireNonNull(accounts.saveAndFlush(AccountFixtures.withStatus("Owner", targetStatus))
+                .getId());
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("link-" + UUID.randomUUID()));
+        var work = fixtures.work(workspace, "check-links", "chat.thread", 1L);
+        var result = fixtures.result(work, source, "Before the accounts were joined");
+        var roster = accounts.findById(source).orElseThrow();
+        AccountFixtures.moveTo(roster, sourceStatus);
+        accounts.saveAndFlush(roster);
+        return new Link(workspace.getId(), work.review().getId(), result.getId(), source, target, identity);
+    }
+
+    private long owner(Link link) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT person_account_id FROM result WHERE id=? AND workspace_id=?",
+                Long.class,
+                link.result(),
+                link.workspace()));
+    }
+}

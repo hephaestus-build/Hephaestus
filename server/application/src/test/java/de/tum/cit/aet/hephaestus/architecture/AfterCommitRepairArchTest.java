@@ -188,6 +188,13 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
                             true)),
             Map.entry(
+                    "work.scm.github.workspace.GitHubConnectionStateListener.onSuspensionChanged",
+                    new Repair(
+                            RepairKind.POLL,
+                            "GitHubDataSyncScheduler.syncDataCron reads the connection again, because its provider no longer suspends it.",
+                            "work.scm.github.sync.GitHubDataSyncScheduler.syncDataCron",
+                            true)),
+            Map.entry(
                     "work.scm.github.workspace.GitHubConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,

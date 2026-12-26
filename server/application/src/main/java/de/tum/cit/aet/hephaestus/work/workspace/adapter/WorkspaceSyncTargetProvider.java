@@ -97,23 +97,20 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.workspaceCommands = workspaceCommands;
     }
 
-    /**
-     * A credential its provider refused pauses every sync of the scope until it is replaced or accepted
-     * again: each call would only repeat the refusal. {@code ConnectionProblemService} logs the change.
-     */
-    private boolean credentialRefused(long workspaceId) {
-        return sourceConnection.credentialRefused(workspaceId);
-    }
-
+    /** Whether the source connection lets the scope sync. {@code ConnectionProblemService} logs the change. */
     private boolean syncable(Workspace workspace, IntegrationKind kind) {
-        if (!credentialRefused(workspace.getId())) return true;
+        var pause = sourceConnection.syncPause(workspace.getId());
+        if (pause.isEmpty()) return true;
         meterRegistry
                 .counter(
                         MonitoredRepositoryMetrics.WORKSPACE_SYNC_PAUSED,
                         "kind",
                         kind.name().toLowerCase(Locale.ROOT),
                         "reason",
-                        "credential_revoked")
+                        switch (pause.get()) {
+                            case PROVIDER_SUSPENDED -> "provider_suspended";
+                            case CREDENTIAL_REFUSED -> "credential_revoked";
+                        })
                 .increment();
         return false;
     }
@@ -155,7 +152,8 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     public boolean activeForSync(Long scopeId) {
         return workspaces
                 .find(scopeId)
-                .map(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE && !credentialRefused(ws.getId()))
+                .map(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE
+                        && sourceConnection.syncPause(ws.getId()).isEmpty())
                 .orElse(false);
     }
 

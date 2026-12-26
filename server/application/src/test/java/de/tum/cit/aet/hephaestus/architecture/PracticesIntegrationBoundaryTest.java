@@ -8,6 +8,17 @@ import org.junit.jupiter.api.Test;
 
 class PracticesIntegrationBoundaryTest extends HephaestusArchitectureTest {
     @Test
+    void shouldKeepWorkspacesIndependentOfPractices() {
+        noClasses()
+                .that()
+                .resideInAPackage(BASE_PACKAGE + ".workspaces..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(BASE_PACKAGE + ".practices..")
+                .check(classes);
+    }
+
+    @Test
     void shouldReachIntegrationItemsOnlyThroughNeutralPorts() {
         noClasses()
                 .that(PRACTICE_CODE)

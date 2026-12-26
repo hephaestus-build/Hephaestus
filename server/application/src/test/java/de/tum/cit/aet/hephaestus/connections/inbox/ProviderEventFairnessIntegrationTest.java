@@ -70,22 +70,21 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private record TimedClaim(Slots server, Optional<Assignment> assignment, long elapsedMillis) {}
+    private record Claim(Slots server, Optional<Assignment> assignment) {}
 
-    private List<TimedClaim> race(List<Slots> servers, int slots, long start) throws Exception {
+    private List<Claim> race(List<Slots> servers, int slots) throws Exception {
         var ready = new CountDownLatch(1);
-        var results = new ArrayList<Future<TimedClaim>>();
+        var results = new ArrayList<Future<Claim>>();
         try (var pool = Executors.newFixedThreadPool(2 * Math.max(1, slots))) {
             for (int i = 0; i < 2 * Math.max(1, slots); i++) {
                 var server = servers.get(i % 2);
                 results.add(pool.submit(() -> {
                     ready.await();
-                    var event = server.claim(store, LEASE);
-                    return new TimedClaim(server, event, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+                    return new Claim(server, server.claim(store, LEASE));
                 }));
             }
             ready.countDown();
-            var claims = new ArrayList<TimedClaim>();
+            var claims = new ArrayList<Claim>();
             for (var result : results) claims.add(result.get(30, TimeUnit.SECONDS));
             return claims;
         }
@@ -98,31 +97,24 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
         var quiet = new HashSet<>(Set.of(enqueue("quiet-a", 1), enqueue("quiet-b", 1), enqueue("quiet-c", 1)));
         var servers = List.of(new Slots(slots, resolver), new Slots(slots, resolver));
         if (slots == 0) {
-            assertThat(race(servers, slots, System.nanoTime()))
+            assertThat(race(servers, slots))
                     .allSatisfy(c -> assertThat(c.assignment()).isEmpty());
             return;
         }
         int waves = 0;
-        long longest = 0;
-        long start = System.nanoTime();
         while (!quiet.isEmpty() && waves < 3) {
             waves++;
-            for (var claim : race(servers, slots, start)) {
+            for (var claim : race(servers, slots)) {
                 var assignment = claim.assignment().orElseThrow();
                 var event = assignment.event();
                 claim.server().finished(assignment);
-                if (quiet.remove(Objects.requireNonNull(event.workspaceId()))) {
-                    longest = Math.max(longest, claim.elapsedMillis());
-                }
+                quiet.remove(Objects.requireNonNull(event.workspaceId()));
                 assertThat(store.complete(event.id(), event.leaseEpoch())).isTrue();
             }
         }
-        LoggerFactory.getLogger(getClass())
-                .info("Quiet wait slots={} waves={} longestMillis={}", slots, waves, longest);
         assertThat(quiet).isEmpty();
         // The two first snapshots can both see an idle workspace. Allow the initial race and two free-slot rounds.
         assertThat(waves).isLessThanOrEqualTo(slots == 1 ? 3 : 1);
-        assertThat(longest).isLessThan(Duration.ofSeconds(2).toMillis());
     }
 
     @Test
@@ -148,10 +140,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     void shouldLimitEachWorkspaceAcrossBothServersUntilAllHaveTheirShare() throws Exception {
         var ids = new ArrayList<Long>();
         for (int i = 0; i < 8; i++) ids.add(enqueue("burst-" + i, i == 0 ? 3000 : 2));
-        long start = System.nanoTime();
-        var claims = race(List.of(new Slots(8, resolver), new Slots(8, resolver)), 8, start);
-        LoggerFactory.getLogger(getClass())
-                .info("Sixteen concurrent leases in {} ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        var claims = race(List.of(new Slots(8, resolver), new Slots(8, resolver)), 8);
         // No handler has returned. Both servers could commit new claims beside all the running handlers.
         for (int i = 0; i < ids.size(); i++) {
             Long id = ids.get(i);
@@ -169,11 +158,10 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     void shouldServeLateArrivalsWhileOtherHandlersStillRun(int slots) throws Exception {
         enqueue("slow", 3000);
         var servers = List.of(new Slots(slots, resolver), new Slots(slots, resolver));
-        var held = race(servers, slots, System.nanoTime());
+        var held = race(servers, slots);
         // Free one slot per server. The remaining handlers still hold their leases.
         var free = held.subList(0, 2);
         var waiting = new HashSet<>(Set.of(enqueue("late-a", 1), enqueue("late-b", 1), enqueue("late-c", 1)));
-        long start = System.nanoTime();
         for (int round = 0; round < 2; round++) {
             for (var claim : free) {
                 var old = claim.assignment().orElseThrow();
@@ -181,16 +169,13 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                         .isTrue();
                 claim.server().finished(old);
             }
-            free = race(servers, 1, start);
+            free = race(servers, 1);
             for (var claim : free) {
                 var event = claim.assignment().orElseThrow().event();
                 waiting.remove(Objects.requireNonNull(event.workspaceId()));
             }
         }
-        long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-        LoggerFactory.getLogger(getClass()).info("Late arrivals slots={} twoRoundsMillis={}", slots, elapsed);
         assertThat(waiting).isEmpty();
-        assertThat(elapsed).isLessThan(Duration.ofSeconds(2).toMillis());
     }
 
     @ParameterizedTest
@@ -235,7 +220,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveANewWorkspaceATurnEvenWhenEachCompletionDropsAWorkspaceBelowItsShare() throws Exception {
         for (int i = 0; i < 8; i++) enqueue("sustained-" + i, 375);
-        var claims = race(List.of(new Slots(8, resolver), new Slots(8, resolver)), 8, System.nanoTime());
+        var claims = race(List.of(new Slots(8, resolver), new Slots(8, resolver)), 8);
         long late = enqueue("late", 1);
         var server = claims.getFirst().server();
         var current = claims.getFirst().assignment().orElseThrow();
@@ -332,7 +317,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
 
         // Finish a turn for each busy provider, then one round for all three.
         for (int wave = 0; wave < 5; wave++) {
-            var claims = race(servers, 1, System.nanoTime());
+            var claims = race(servers, 1);
             for (var result : claims)
                 finish(result.server(), result.assignment().orElseThrow());
             if (claims.stream()

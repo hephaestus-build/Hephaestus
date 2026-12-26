@@ -207,8 +207,15 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
         switch (left) {
             case "repository" ->
-                jdbc.update("UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?", workspace);
-            default -> jdbc.update("UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?", workspace);
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE review_settings SET review_scope_repositories='SELECTED' WHERE workspace_id=?",
+                                workspace);
+            default ->
+                PostgreSQLTestContainer.ownerJdbc()
+                        .update(
+                                "UPDATE review_settings SET review_scope_people='SELECTED' WHERE workspace_id=?",
+                                workspace);
         }
         var stopped = transactions.execute(ignored -> starts.endBeforeStart(workspace, review.getId()));
 

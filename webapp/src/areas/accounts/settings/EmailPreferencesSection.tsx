@@ -88,7 +88,7 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 		<section className="space-y-4" aria-labelledby={`${id}-heading`}>
 			<div className="space-y-1">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-					<h2 id={`${id}-heading`} className="text-xl font-semibold">
+					<h2 id={`${id}-heading`} className="type-display text-xl">
 						Email notifications
 					</h2>
 					<p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">

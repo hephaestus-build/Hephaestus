@@ -9,6 +9,7 @@
             "accounts::person-data",
             "platform::errors",
             "platform::runtime",
+            "platform::security",
             "practices::contract",
             "practices::practice",
             "practices::spi",

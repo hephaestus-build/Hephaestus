@@ -18,11 +18,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -39,7 +40,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 
 /**
- * The consumer-side handler asks Connections which connection takes the delivery and routes on the
+ * The adapter checks the connection and route. Work acts on the
  * body's event name: {@code documents.*} with a payload id → targeted document refresh, without one →
  * whole-workspace reconcile fallback; {@code collections.*} → catalog refresh; anything else is
  * acknowledged without work. A delivery that no connection takes (disconnected between
@@ -53,10 +54,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     private static final OutlineDocumentNotice UNDATED = new OutlineDocumentNotice(null, null, null);
 
     @Mock
-    private OutlineAccess access;
-
-    @Mock
-    private OutlineDeliveries deliveries;
+    private OutlineConnectionResolver deliveries;
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
@@ -65,7 +63,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     private OutlineMirrorRetentionService retention;
 
     private OutlineWebhookEventHandler handler() {
-        return new OutlineWebhookEventHandler(access, deliveries, syncScheduler, retention);
+        return new OutlineWebhookEventHandler(deliveries, new OutlineMirrorChanges(syncScheduler, retention));
     }
 
     private static ProviderEvent message(String subscriptionId, String event, @Nullable String payloadId) {
@@ -97,7 +95,10 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     /** The event of a delivery that the receiver verified on {@link #ROUTE}. */
     private static ProviderEvent routed(String body) {
         return ProviderEvents.event(
-                "outline.sub-1.event", body.getBytes(StandardCharsets.UTF_8), Map.of(ProviderEvent.ROUTE, ROUTE));
+                "outline.sub-1.event",
+                body.getBytes(StandardCharsets.UTF_8),
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription(ROUTE), List.of(), null, null, Map.of()));
     }
 
     private static final Grant GRANT = new Grant(
@@ -193,7 +194,9 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @ValueSource(strings = {"documents.delete", "documents.update", "collections.update"})
     void shouldLeaveTheDeliveryForARetryWhenTheConnectionChangesWhileItIsHandled(String event) {
         admits("sub-1");
-        doThrow(new ConnectionEndedException(GRANT.workspaceId())).when(access).requireCurrent(GRANT);
+        doThrow(new ConnectionEndedException(GRANT.workspaceId()))
+                .when(deliveries)
+                .requireCurrent(GRANT);
 
         assertThatThrownBy(() -> handle(handler(), message("sub-1", event, "id-1")))
                 .isInstanceOf(ConnectionEndedException.class);

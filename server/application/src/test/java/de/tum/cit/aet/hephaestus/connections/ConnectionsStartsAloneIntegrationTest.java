@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Provider
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -48,6 +50,7 @@ import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisionReferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
@@ -113,6 +116,7 @@ class ConnectionsStartsAloneIntegrationTest {
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
             GitLabGraphQlModel.class,
+            OutlineChanges.class,
             ProcessedEventListener.class,
             RestoreBarrierHistory.class,
             SilentModeQuery.class);
@@ -124,6 +128,7 @@ class ConnectionsStartsAloneIntegrationTest {
             MembershipSearch.class,
             NewWorkspaceBudgets.class,
             OperatorStatementQuery.class,
+            ReviewScopeModes.class,
             TeamDecisionReferences.class,
             TeamReviewSetupPractices.class,
             TeamStandingItems.class,
@@ -396,8 +401,9 @@ class ConnectionsStartsAloneIntegrationTest {
         }
 
         @Override
-        public void erase(WorkspaceConnectionRef connection) {
+        public ErasureProgress erase(WorkspaceConnectionRef connection) {
             erasures.calls().add(new Erasure(rows, connection));
+            return ErasureProgress.DONE;
         }
     }
 }

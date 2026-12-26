@@ -688,8 +688,11 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     /** A workspace where the member is a member. */
     private Workspace workspace(long... accounts) {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "host-" + UUID.randomUUID().toString().substring(0, 8)));
+        var workspace = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "host-" + UUID.randomUUID().toString().substring(0, 8)));
         // A team's read lists its items, which a workspace without the team mentor refuses as an unknown team.
         jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", workspace.getId());
         for (long account : accounts) {

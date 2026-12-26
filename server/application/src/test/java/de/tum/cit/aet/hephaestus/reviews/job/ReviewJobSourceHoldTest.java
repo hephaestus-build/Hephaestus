@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart.SourceWait;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;
@@ -89,8 +90,7 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork(boolean composing) {
         if (composing) admittedByAnEarlierAttempt();
-        when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
-                .thenReturn(true);
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.REFUSED);
 
         assertThat(claims.claimLeased(fence)).isEmpty();
 
@@ -115,10 +115,31 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     void shouldStopWaitingForTheToolAfterSevenDays() {
         job.setSubmittedAt(Instant.now().minus(Duration.ofDays(7)).minusSeconds(1));
         lenient()
-                .when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
-                .thenReturn(true);
+                .when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId()))
+                .thenReturn(SourceWait.REFUSED);
 
         assertThat(claims.claimLeased(fence)).isPresent();
+    }
+
+    @Test
+    void shouldWaitForThePausedToolAtAnyAgeAndWithoutSpendingAnAttempt() {
+        job.setSubmittedAt(Instant.now().minus(Duration.ofDays(30)));
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE_PAUSED);
+        verify(starts, never()).start(anyLong(), any());
+    }
+
+    @Test
+    void shouldComposeFromTheStoredResultsWhileTheToolIsPaused() {
+        admittedByAnEarlierAttempt();
+        when(starts.sourceWait(job.getWorkspaceId(), job.getInput().itemId())).thenReturn(SourceWait.PAUSED);
+
+        assertThat(claims.claimLeased(fence))
+                .hasValueSatisfying(claim -> assertThat(claim.withholdOnly()).isNull());
     }
 
     private void admittedByAnEarlierAttempt() {

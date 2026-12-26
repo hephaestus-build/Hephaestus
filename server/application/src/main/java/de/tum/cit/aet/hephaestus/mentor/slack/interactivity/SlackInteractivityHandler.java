@@ -29,7 +29,6 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -181,7 +180,7 @@ public class SlackInteractivityHandler implements ProviderEventAdmission<JsonNod
                 default -> log.debug("slack.interactivity: unhandled action_id {}", actionId);
             }
         }
-        return new Answer.Handled(Map.of(), false);
+        return new Answer.Handled(null, null, null, false);
     }
 
     private void handleChannelMessageOptOut(

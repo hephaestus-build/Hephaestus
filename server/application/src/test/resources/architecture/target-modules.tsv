@@ -108,8 +108,8 @@ reviews.spi.SealedTeamReviewHandoff	Mentor
 reviews.spi.TeamFeedbackPort	Mentor
 work	Work
 workspaces	Workspaces
-workspaces.ProviderSync	Work
-workspaces.ProviderSyncLocks	Work
+workspaces.ProviderSync	Workspaces
+workspaces.ProviderSyncLocks	Workspaces
 workspaces.RepositorySelection	Work
 workspaces.authority.spi.PersonalContextGrants	Mentor
 workspaces.project.TeamDecision	Mentor
@@ -125,11 +125,6 @@ workspaces.project.dto.TeamDecisionProblemDTO	Mentor
 workspaces.resource	Work
 workspaces.review	Reviews
 workspaces.settings	Reviews
-workspaces.spi.FeedbackDestination	Practices
-workspaces.spi.FeedbackMode	Practices
-workspaces.spi.FeedbackModeQuery	Practices
-workspaces.spi.FeedbackModeSource	Practices
-workspaces.spi.FeedbackPlaces	Practices
 workspaces.spi.ReviewAudience	Reviews
 workspaces.spi.ReviewCadence	Reviews
 workspaces.spi.ReviewRepositoryScope	Reviews

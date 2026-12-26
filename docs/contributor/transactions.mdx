@@ -188,6 +188,7 @@ Add it when a transaction takes it together with a lock that is.
 | 20 | The row of the public activity choice (`PublicActivityChoice`), after the account of the admin | `FOR UPDATE` | A change by an instance admin (`PublicActivityPolicyService`) |
 | 21 | The row of the feedback settings (`FeedbackSettings`), after the workspace | Changed by its version | A new workspace, and a pause or a resume of sending by an admin, which holds the workspace row `FOR UPDATE` first |
 | 22 | The public address row (`connection_public_address`), after the admin account for a decision. If the recovery transaction writes both the instance settings and the public address, it locks the instance settings first. | `FOR UPDATE` for a decision, conditional update at startup or a webhook check | `PublicAddressService`, `ProviderChangesAdapter`, `RestoreBarrierEngagement` and `restore-clone-lockdown.sql` |
+| 23 | The row of the review settings (`ReviewSettings`), after the workspace | `FOR UPDATE` | An admin changes the review scope or generated paths. `ReviewSettingsService.update` locks the workspace row `FOR UPDATE` first. |
 
 Before the erasure steps start, the preparation cancels active review jobs.
 It settles each selected job that still needs settlement in a separate transaction.
@@ -337,7 +338,7 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It reads that status under the people's keys, and an erasure admission takes those keys exclusive first.
   A sign-in or a connect also holds these two keys of its identity before it reads or locks a row of that identity.
   A departure writes without a key, but a member-removed event still holds its person's key first.
-- `ProviderSyncLockOrderArchitectureTest` checks the callers of `ProviderSyncLocks` and of the membership listeners.
+- `ProviderSyncLockOrderArchitectureTest` checks the callers of `ProviderSyncLocks` and of the organization and team membership adapters.
   They lock no workspace or account row through `WorkspaceLocks`, a repository or `WorkspaceSummaryQuery`.
   It also checks that no method locks a workspace row after an account row.
   No method waits for the copy fence after a workspace row, a person's key or a connection row.
@@ -453,14 +454,19 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A deletion that Slack reports shares the workspace and the channel row too.
   Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.
   The webhook receiver shares the channel row after the connection, and before it stores the event of a new channel message.
-- The end of a connection erases the rows of several modules in one transaction (`ConnectionErasures`).
-  Each module implements `ConnectionDataErasure` for its own rows, and Connections calls all of them in this order:
-  1. `hold` of each owner. Slack takes its channels. Outline takes its collections, then its documents.
+- After a disconnect, `ConnectionErasures` calls each owner of derived rows before the owner of the source rows.
+  A module can need the source IDs to find its derived rows.
+  Each call to `ConnectionErasureStep#eraseDue` has its own transaction.
+  1. Lock the workspace, then the connection. Check the lifecycle generation and the erasure date again.
+     Another pass can finish and the connection can start and end again between calls.
+  2. Call `ConnectionDataErasure#hold`. Slack takes its channels. Outline takes its collections, then its documents.
      GitHub and GitLab take the removal locks of the repositories.
-  2. The context fence.
-  3. `erase` of the derived rows: the results and their feedback.
-  4. `erase` of the source rows: the mirrored work, documents or messages. Slack then deletes its outbox actions.
+  3. Take the exclusive context fence and call `erase` for this owner.
+     Slack deletes its outbox actions after the rows that they serve.
+     If rows remain, commit the batch and leave the date for the [next pass](./lifecycles.mdx).
 
+  A workspace purge or a restore must finish in the caller's transaction.
+  Call every `hold` before the fence, then erase all batches in the same order.
   `hold` is its own step because a collection removal and a channel erasure hold their source rows while they wait for the fence.
   The results go before the source rows because review admission locks a review before its item.
   Each `erase` refuses to run without the fence.

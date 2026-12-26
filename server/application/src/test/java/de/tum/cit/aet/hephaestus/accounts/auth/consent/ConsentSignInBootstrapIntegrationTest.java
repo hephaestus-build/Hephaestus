@@ -190,8 +190,11 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldGateAHostSessionOnTheNoticeExceptAtPairingRefreshAndLogout() {
         var host = new HostSessionClient(client, cookieName);
-        Workspace course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "host-" + UUID.randomUUID().toString().substring(0, 8)));
+        Workspace course = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                WorkspaceTestFixtures.activeWorkspace(
+                        "host-" + UUID.randomUUID().toString().substring(0, 8)));
         jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", course.getId());
         UUID team = UUID.randomUUID();
         jdbc.update(

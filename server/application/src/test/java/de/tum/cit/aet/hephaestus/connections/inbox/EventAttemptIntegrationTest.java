@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -12,7 +13,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -224,7 +224,8 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void handle(long event, Consumer<EventAttempt> work) {
-        var stored = new ProviderEvent("github.acme.repo.issues", Map.of(), "{}".getBytes(StandardCharsets.UTF_8), NOW);
+        var stored = new ProviderEvent(
+                "github.acme.repo.issues", ProviderEvents.details(), "{}".getBytes(StandardCharsets.UTF_8), NOW);
         var key = new EventTypeKey(IntegrationKind.GITHUB, "repository.issues");
         StoredEventHandling.dispatch(inbox, event, 1, stored, StoredEventHandling.handler(key, work));
     }
@@ -237,7 +238,7 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 "github.acme.repo-" + delivery + ".issues",
                 delivery,
                 false,
-                Map.of(),
+                ProviderEvents.details(),
                 "{}".getBytes(StandardCharsets.UTF_8))));
         long id = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));

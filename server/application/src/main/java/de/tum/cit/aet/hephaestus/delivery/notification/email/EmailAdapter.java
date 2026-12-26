@@ -228,6 +228,7 @@ public class EmailAdapter implements ActionAdapter {
             case ActionResult.Retry retry -> Outcome.UNAVAILABLE;
             case ActionResult.NotWritten refused -> Outcome.RATE_LIMITED;
             case ActionResult.Defer defer -> Outcome.RATE_LIMITED;
+            case ActionResult.ToolPaused paused -> Outcome.UNAVAILABLE;
             case ActionResult.Uncertain uncertain -> Outcome.UNCONFIRMED;
             case ActionResult.Reread reread -> Outcome.UNCONFIRMED;
             case ActionResult.Absent absent -> Outcome.UNCONFIRMED;

@@ -1,11 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Webhook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -42,38 +38,6 @@ public record GitLabWebhookRoute(
 
     public Webhook sender() {
         return new Webhook(providerOrigin, workspaceId, connectionId, groupId, registration, hook, projectId);
-    }
-
-    /** The headers a delivery verified for this route is published with. */
-    public Map<String, String> headers() {
-        var headers = new LinkedHashMap<String, String>();
-        headers.put(ProviderEvent.ROUTE_WORKSPACE, Long.toString(workspaceId));
-        headers.put(ProviderEvent.ROUTE_ORIGIN, providerOrigin);
-        headers.put(ProviderEvent.ROUTE_GROUP_ID, Long.toString(groupId));
-        headers.put(ProviderEvent.ROUTE_REGISTRATION, registration.toString());
-        headers.put(ProviderEvent.ROUTE_HOOK, hook.toString());
-        if (projectId != null) headers.put(ProviderEvent.ROUTE_PROJECT_ID, Long.toString(projectId));
-        return headers;
-    }
-
-    /**
-     * The route that {@link #subject} and {@link #headers()} wrote on {@code event}. It throws when a part is absent or
-     * malformed.
-     */
-    public static GitLabWebhookRoute of(ProviderEvent event) {
-        String project = event.header(ProviderEvent.ROUTE_PROJECT_ID);
-        return new GitLabWebhookRoute(
-                Long.parseLong(event.subject().split("\\.", -1)[2]),
-                Long.parseLong(required(event, ProviderEvent.ROUTE_WORKSPACE)),
-                required(event, ProviderEvent.ROUTE_ORIGIN),
-                Long.parseLong(required(event, ProviderEvent.ROUTE_GROUP_ID)),
-                canonicalId(required(event, ProviderEvent.ROUTE_REGISTRATION)),
-                canonicalId(required(event, ProviderEvent.ROUTE_HOOK)),
-                project == null ? null : Long.valueOf(project));
-    }
-
-    private static String required(ProviderEvent event, String header) {
-        return Objects.requireNonNull(event.header(header), header);
     }
 
     /**

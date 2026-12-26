@@ -51,7 +51,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
-/** An Outline disconnect ends the access first. Its erasure takes the rows of every owner, or none of them. */
+/** An Outline disconnect ends the access first. Then each owner erases its rows in its own transaction. */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private static final String BLOCK = "test_block_outline_disconnect";
@@ -154,7 +154,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEndAccessAndEraseLaterWhenTheLastErasureFails() {
+    void shouldKeepTheErasureOfTheResultsAndEraseTheRestLaterWhenTheLastErasureFails() {
         Result onDocument = resultOn(document("handbook"));
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
@@ -165,7 +165,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
-        assertThat(exists(onDocument)).isTrue();
+        assertThat(exists(onDocument)).isFalse();
         assertThat(rows("outline_document")).isOne();
         assertThat(rows("outline_collection")).isOne();
         assertThat(facts()).containsExactly("CONNECTION_REMOVED");
@@ -175,7 +175,6 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         dropBlocker();
         sweeper.sweepNow();
 
-        assertThat(exists(onDocument)).isFalse();
         assertThat(rows("outline_document")).isZero();
         assertThat(rows("outline_collection")).isZero();
         assertThat(reloaded().getEraseAfter()).isNull();

@@ -245,7 +245,14 @@ function DrawerFooter({
 }
 
 /** Names the panel and its scrollable body. */
-function DrawerTitle({ className, ...props }: Styled<ComponentProps<typeof DrawerTitlePrimitive>>) {
+function DrawerTitle({
+	className,
+	size = "default",
+	...props
+}: Styled<ComponentProps<typeof DrawerTitlePrimitive>> & {
+	/** `lg` names a record's level, as an `h1` names a page. */
+	size?: "default" | "lg";
+}) {
 	const setTitleId = useContext(DrawerTitleContext)?.setTitleId;
 	return (
 		<DrawerTitlePrimitive
@@ -254,7 +261,11 @@ function DrawerTitle({ className, ...props }: Styled<ComponentProps<typeof Drawe
 				setTitleId?.(title?.id);
 				return () => setTitleId?.(undefined);
 			}}
-			className={cn("text-base font-medium text-foreground", className)}
+			className={cn(
+				"text-foreground",
+				size === "lg" ? "type-display text-2xl break-words" : "text-base font-medium",
+				className,
+			)}
 			{...props}
 		/>
 	);

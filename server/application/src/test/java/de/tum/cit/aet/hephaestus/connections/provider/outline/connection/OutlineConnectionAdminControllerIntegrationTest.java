@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -849,17 +850,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .containsExactly(ConnectionState.ACTIVE, ConnectionState.ACTIVE);
     }
 
-    /** While GitHub suspends the app, an admin cannot resume the workspace. An owner can still delete it. */
     @Test
     @WithAdminUser
     void shouldDeleteTheWorkspaceAndItsDataWhileGitHubSuspendsTheApp() {
         ensureOwnerMembership(workspace);
         mirrorOldDocument();
-        seedSourceConnection(workspace, IntegrationKind.GITHUB);
-        jdbc.update(
-                "UPDATE workspace SET status = 'SUSPENDED', suspended_by_provider_at = now() WHERE id = ?",
-                workspace.getId());
-        statusRequest("ACTIVE").expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody(Void.class);
+        var github = seedSourceConnection(workspace, IntegrationKind.GITHUB);
+        ConnectionFixtures.report(github, ConnectionProblemType.PROVIDER_SUSPENDED, Instant.now());
+        connectionRepository.saveAndFlush(github);
 
         webTestClient
                 .delete()

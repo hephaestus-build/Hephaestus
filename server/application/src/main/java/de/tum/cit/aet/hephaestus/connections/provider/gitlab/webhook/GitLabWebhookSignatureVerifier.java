@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -62,10 +63,7 @@ public class GitLabWebhookSignatureVerifier implements WebhookSignatureVerifier 
                         throw new IllegalArgumentException("A project webhook sends only its own project");
                     }
                     return new VerifiedEvent(
-                            deriver.deriveConnectionSubject(connectionId, payload),
-                            route.sender(),
-                            false,
-                            route.headers());
+                            deriver.deriveConnectionSubject(connectionId, payload), route.sender(), false, List.of());
                 });
     }
 

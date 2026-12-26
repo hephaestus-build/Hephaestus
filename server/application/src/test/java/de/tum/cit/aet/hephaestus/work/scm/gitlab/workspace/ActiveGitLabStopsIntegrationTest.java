@@ -314,7 +314,7 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 mock(ConnectionStrategy.class));
         assertThat(erasures.eraseDue(workspace.getId(), connection.getId()))
                 .as("the second step ran")
-                .isTrue();
+                .isEqualTo(ConnectionErasures.Outcome.DONE);
         return connection;
     }
 

@@ -33,8 +33,8 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 		return (
 			<div className="flex flex-col gap-2" aria-busy="true">
 				<span className="sr-only">Loading sign-in options…</span>
-				<Skeleton className="h-9 w-full" />
-				<Skeleton className="h-9 w-full" />
+				<Skeleton className="h-10 w-full" />
+				<Skeleton className="h-10 w-full" />
 			</div>
 		);
 	}

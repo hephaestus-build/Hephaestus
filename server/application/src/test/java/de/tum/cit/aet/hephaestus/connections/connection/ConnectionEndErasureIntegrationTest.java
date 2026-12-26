@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -11,6 +12,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -41,6 +45,18 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionDataSweeper sweeper;
+
+    @Autowired
+    private ConnectionErasureStep step;
+
+    @Autowired
+    private List<ConnectionDataErasure> owners;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private List<ConnectionStrategy> strategies;
@@ -75,30 +91,94 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEraseTheDataWhenTheActiveConnectionEnds() {
-        var active = connection(IntegrationKind.GITLAB);
+    void shouldResumeAfterAStopBetweenReviewsAndWork() {
+        var ended = endAccess();
+        var reviews = owners.stream()
+                .filter(owner -> owner.covers(ended.getKind()) && owner.rows() == ConnectionDataErasure.Rows.DERIVED)
+                .findFirst()
+                .orElseThrow();
 
-        disconnect(active);
+        // The server stops after the first commit. Only the stored date can start the next pass.
+        step.eraseDue(workspace.getId(), ended.getId(), ended.getLifecycleGeneration(), reviews);
 
-        assertThat(connection(IntegrationKind.GITLAB).getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertOnlyReviewsErased(ended);
+        assertThatThrownBy(() -> ConnectionFixtures.connect(service, connection(IntegrationKind.GITLAB)))
+                .isInstanceOf(ConnectionDataKeptException.class);
+        endAccess();
+        assertOnlyReviewsErased(ended);
+
+        sweeper.sweepNow();
+
+        assertFinished(ended);
+    }
+
+    @Test
+    void shouldKeepTheErasureOfReviewsWhenTheSourceTransactionRollsBack() {
+        var ended = endAccess();
+        var schema = PostgreSQLTestContainer.ownerJdbc();
+        schema.execute("ALTER TABLE connection_audit ADD CONSTRAINT refuse_erasure CHECK (connection_id <> "
+                + ended.getId() + " OR event_type <> 'DATA_ERASED')");
+        try {
+            sweeper.eraseNow(workspace.getId(), ended.getId());
+            assertOnlyReviewsErased(ended);
+        } finally {
+            schema.execute("ALTER TABLE connection_audit DROP CONSTRAINT refuse_erasure");
+        }
+
+        sweeper.sweepNow();
+
+        assertFinished(ended);
+    }
+
+    @Test
+    void shouldFinishOnceWhenTwoServersEraseTheSameConnection() {
+        var ended = endAccess();
+        var race = meetings.meet(
+                Tx.stopping(
+                        () -> erasures.eraseDue(workspace.getId(), ended.getId()),
+                        "DELETE FROM result WHERE workspace_id"),
+                Tx.running(() -> erasures.eraseDue(workspace.getId(), ended.getId())));
+
+        assertThat(race.secondWaited()).isTrue();
+        assertThat(List.of(race.first(), race.second()))
+                .containsExactlyInAnyOrder(ConnectionErasures.Outcome.DONE, ConnectionErasures.Outcome.SKIPPED);
+        assertFinished(ended);
+    }
+
+    private void assertOnlyReviewsErased(Connection ended) {
+        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
+                .isZero();
+        assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);
+        assertThat(repositories.findById(repository)).isPresent();
+        assertThat(connection(IntegrationKind.GITLAB).getEraseAfter()).isEqualTo(ended.getEraseAfter());
+        assertThat(erasuresOf(ended)).isZero();
+    }
+
+    private void assertFinished(Connection ended) {
+        var stored = connection(IntegrationKind.GITLAB);
+        assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(stored.getEraseAfter()).isNull();
         assertThat(monitors.findByWorkspaceId(workspace.getId())).isEmpty();
         assertThat(repositories.findById(repository)).isEmpty();
         assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
                 .isZero();
-        assertThat(erasuresOf(active)).isOne();
+        assertThat(erasuresOf(ended)).isOne();
     }
 
-    private void disconnect(Connection connection) {
-        ConnectionFixtures.disconnect(
-                service,
-                erasures,
+    private Connection endAccess() {
+        var connection = connection(IntegrationKind.GITLAB);
+        service.disconnect(
                 connection,
                 new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
                 strategies.stream()
                         .filter(strategy -> strategy.kind() == connection.getKind())
                         .findFirst()
                         .orElseThrow());
+        var ended = connection(IntegrationKind.GITLAB);
+        assertThat(ended.getEraseAfter()).isNotNull();
+        return ended;
     }
 
     private Connection connection(IntegrationKind kind) {

@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +20,7 @@ class ProviderEventMetricsTest extends BaseUnitTest {
     private final ProviderEventMetrics metrics = new ProviderEventMetrics(registry, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private static ProviderEvent stored(Duration waited) {
-        return new ProviderEvent("github.acme.repo.issues", Map.of(), new byte[0], NOW.minus(waited));
+        return new ProviderEvent("github.acme.repo.issues", ProviderEvents.details(), new byte[0], NOW.minus(waited));
     }
 
     @Test
@@ -51,7 +51,9 @@ class ProviderEventMetricsTest extends BaseUnitTest {
     @Test
     void shouldLabelAnUnknownSubjectWithoutFailing() {
         metrics.handled(
-                new ProviderEvent("unknown", Map.of(), new byte[0], NOW), ProviderEventMetrics.Outcome.COMPLETED, 1);
+                new ProviderEvent("unknown", ProviderEvents.details(), new byte[0], NOW),
+                ProviderEventMetrics.Outcome.COMPLETED,
+                1);
 
         assertThat(registry.get(InboxMetricNames.EVENT_PROCESS_DURATION)
                         .tags("kind", "unknown", "outcome", "completed")

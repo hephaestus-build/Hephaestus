@@ -235,7 +235,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .extracting(Feedback::getId)
                 .contains(shownPage)
                 .doesNotContain(teamPage);
-        assertThat(feedback.findLatestPracticePage(ws, developer, scm.practice().getSlug()))
+        assertThat(feedback.findLatestPracticePage(
+                        ws, developer, scm.practice().getId(), scm.practice().getStoppedAt()))
                 .as("the newer team card is no review job's previous card")
                 .extracting(Feedback::getId)
                 .containsExactly(shownPage);

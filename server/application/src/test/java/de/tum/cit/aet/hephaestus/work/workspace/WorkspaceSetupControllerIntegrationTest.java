@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -104,8 +105,7 @@ class WorkspaceSetupControllerIntegrationTest extends AbstractWorkspaceIntegrati
         var workspace = workspaceWithReaderRole("setup-selected", Membership.WorkspaceRole.ADMIN);
         var provider = ensureGitHubProvider();
         connectActivitySource(workspace, provider);
-        workspace.getReviewSettings().setReviewScopeRepositories(ReviewScopeMode.SELECTED);
-        workspaces.saveAndFlush(workspace);
+        ReviewSettingsFixtures.select(workspace.getId(), ReviewScopeMode.SELECTED, ReviewScopeMode.ALL);
         var repository = new Repository();
         var now = Instant.now();
         repository.setNativeId(workspace.getId());

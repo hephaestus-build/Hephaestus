@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -30,7 +31,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -121,15 +121,15 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 : "{\"user\":\"U42\",\"text\":\"private-" + unique + "\"}";
         String prefix = kind.name().toLowerCase(Locale.ROOT);
         String subject = prefix + ".T1." + unique + ".message";
-        Map<String, String> headers = Map.of(ProviderEvent.SOURCE_SERVER_URL, origin);
-        var held = leased(target, subject, headers, body);
-        var samePersonElsewhere = leased(other, subject, headers, body);
+        var details = ProviderEvents.from(origin);
+        var held = leased(target, subject, details, body);
+        var samePersonElsewhere = leased(other, subject, details, body);
         var otherOrigin = leased(
                 other,
                 prefix + ".T1.another-source-" + unique + ".message",
-                Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://other-" + unique + ".invalid"),
+                ProviderEvents.from("https://other-" + unique + ".invalid"),
                 body);
-        var unrelated = leased(other, prefix + ".T1.other-" + unique + ".message", headers, "{}");
+        var unrelated = leased(other, prefix + ".T1.other-" + unique + ".message", details, "{}");
         var scope = new PersonScope(
                 null,
                 List.of(new PersonIdentity(
@@ -185,9 +185,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                                 samePersonElsewhere.id()))
                         .isZero();
                 assertThat(jdbc.queryForObject(
-                                "SELECT count(*) FROM provider_event WHERE headers->>?=? AND convert_from(payload,'UTF8') LIKE ?",
+                                "SELECT count(*) FROM provider_event WHERE source_server_url=? AND convert_from(payload,'UTF8') LIKE ?",
                                 Long.class,
-                                ProviderEvent.SOURCE_SERVER_URL,
                                 origin,
                                 "%private-" + unique + "%"))
                         .isZero();
@@ -207,17 +206,19 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFindAHandledDirectMessageOfAPersonWithoutItsPayload() {
+    void shouldFindHandledMessagesBySubjectOrAuthorWithoutTheirPayloads() {
         String unique = UUID.randomUUID().toString();
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("handled-" + unique));
         String origin = "https://" + unique + ".invalid";
         var provider = providers.save(new IdentityProvider(IdentityProviderType.SLACK, origin));
-        Map<String, String> headers = Map.of(ProviderEvent.SOURCE_SERVER_URL, origin);
-        var own = leased(workspace, "slack.T1.U42.message_im", headers, "{\"user\":\"U42\"}");
-        var ofAnother = leased(workspace, "slack.T1.U43.message_im", headers, "{\"user\":\"U43\"}");
-        var ofAnotherTeam = leased(workspace, "slack.T2.U42.message_im", headers, "{\"user\":\"U42\"}");
-        for (var event : List.of(own, ofAnother, ofAnotherTeam))
+        var details = ProviderEvents.from(origin);
+        var own = leased(workspace, "slack.T1.U42.message_im", details, "{\"user\":\"U42\"}");
+        var ofAnother = leased(workspace, "slack.T1.U43.message_im", details, "{\"user\":\"U43\"}");
+        var ofAnotherTeam = leased(workspace, "slack.T2.U42.message_im", details, "{\"user\":\"U42\"}");
+        var byAuthor = leased(workspace, "slack.T1.C9.message", details, "{}");
+        for (var event : List.of(own, byAuthor, ofAnother, ofAnotherTeam))
             assertThat(store.complete(event.id(), event.leaseEpoch())).isTrue();
+        jdbc.update("UPDATE provider_event SET author = 'U42' WHERE id IN (?, ?)", byAuthor.id(), ofAnotherTeam.id());
         var scope = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "U42", "T1")), List.of());
         var contributor = catalog.contributors().stream()
@@ -227,8 +228,9 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
 
         Long erased = transactions.execute(status -> contributor.erase(contributor.select(scope), scope));
 
-        assertThat(erased).isEqualTo(1);
+        assertThat(erased).isEqualTo(2);
         assertThat(exists(own.id())).isFalse();
+        assertThat(exists(byAuthor.id())).isFalse();
         assertThat(exists(ofAnother.id())).isTrue();
         assertThat(exists(ofAnotherTeam.id())).isTrue();
     }
@@ -236,7 +238,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectAnOldLeaseEpochBeforeItWrites() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("epoch-" + UUID.randomUUID()));
-        var event = leased(workspace, "github.acme.epoch.issues", Map.of(), "{}");
+        var event = leased(workspace, "github.acme.epoch.issues", ProviderEvents.details(), "{}");
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(
                         inbox,
@@ -260,7 +262,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFenceNestedIndependentWritesWithoutLockingAgainstItsOwnOuterStep() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("nested-" + UUID.randomUUID()));
-        var event = leased(workspace, "github.acme.nested.issues", Map.of(), "{}");
+        var event = leased(workspace, "github.acme.nested.issues", ProviderEvents.details(), "{}");
         var requiresNew = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         StoredEventHandling.dispatch(
@@ -286,7 +288,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @SuppressWarnings("try") // A separate erasure session must not wait for a writer that holds domain locks.
     void shouldRollBackWithoutWaitingWhenErasureOwnsTheCopyFence(boolean namedStep) throws Exception {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-" + UUID.randomUUID()));
-        var event = leased(workspace, "github.acme.busy.issues", Map.of(), "{}");
+        var event = leased(workspace, "github.acme.busy.issues", ProviderEvents.details(), "{}");
         try (var erasure = copyFence.erase();
                 var workers = Executors.newSingleThreadExecutor()) {
             var writing = workers.submit(() -> assertThatThrownBy(() -> StoredEventHandling.dispatch(
@@ -314,7 +316,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecordErasureAfterAConcurrentDeleteCommits() throws Exception {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("deleting-" + UUID.randomUUID()));
-        var event = leased(workspace, "github.acme.deleting.issues", Map.of(), "{}");
+        var event = leased(workspace, "github.acme.deleting.issues", ProviderEvents.details(), "{}");
         var deletion = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("DELETE FROM provider_event WHERE id=?", event.id()));
         var outcome = CompletableFuture.runAsync(() -> assertThatThrownBy(() -> store.assertLease(event.id(), 1))
@@ -328,8 +330,8 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSkipFencedRowsDuringRenewalAndReapingWithoutBlockingOtherLeases() throws Exception {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("renew-" + UUID.randomUUID()));
-        var held = leased(workspace, "github.acme.held.issues", Map.of(), "{}");
-        var other = leased(workspace, "github.acme.other.issues", Map.of(), "{}");
+        var held = leased(workspace, "github.acme.held.issues", ProviderEvents.details(), "{}");
+        var other = leased(workspace, "github.acme.other.issues", ProviderEvents.details(), "{}");
         jdbc.update(
                 "UPDATE provider_event SET leased_until=clock_timestamp()-interval '1 second' WHERE id IN (?,?)",
                 held.id(),
@@ -369,7 +371,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             "slack.T1.C1.message",
                             delivery,
                             false,
-                            Map.of(),
+                            ProviderEvents.details(),
                             "{}".getBytes(StandardCharsets.UTF_8)))))
                     .isEqualTo(1);
         }
@@ -381,7 +383,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPropagateASwallowedWriteFenceFailureToTheConsumerBoundary() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("swallowed-" + UUID.randomUUID()));
-        var event = leased(workspace, "github.acme.swallowed.issues", Map.of(), "{}");
+        var event = leased(workspace, "github.acme.swallowed.issues", ProviderEvents.details(), "{}");
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, event.id(), 1, Instant.now(), attempt -> {
                     try {
@@ -403,7 +405,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRecognizeOnlyCommittedSelfErasureAsSuccessfulHandling() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("self-" + UUID.randomUUID()));
-        var event = leased(workspace, "slack.T1.C1.channel_deleted", Map.of(), "{}");
+        var event = leased(workspace, "slack.T1.C1.channel_deleted", ProviderEvents.details(), "{}");
         boolean erased = StoredEventHandling.dispatch(
                 inbox,
                 event.id(),
@@ -423,7 +425,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     void shouldCompleteSlackChannelDeletedWhenItErasesItsOwnInboxRow() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("deleted-" + UUID.randomUUID()));
         String subject = "slack.T1.C1.channel_deleted";
-        var event = leased(workspace, subject, Map.of(), """
+        var event = leased(workspace, subject, ProviderEvents.details(), """
                 {"team_id":"T1","event":{"type":"channel_deleted","channel":"C1","event_ts":"1700000000.123456"}}
                 """);
         var handler = StoredEventHandling.handler(
@@ -456,7 +458,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheEventWhenSelfErasureRollsBack() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("rollback-" + UUID.randomUUID()));
-        var event = leased(workspace, "slack.T1.C1.channel_deleted", Map.of(), "{}");
+        var event = leased(workspace, "slack.T1.C1.channel_deleted", ProviderEvents.details(), "{}");
         assertThatThrownBy(() -> StoredEventHandling.dispatch(
                         inbox,
                         event.id(),
@@ -478,7 +480,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRecheckTheEpochAtCommitAfterAnEarlierStepClaim() throws Exception {
         Workspace workspace =
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace("commit-epoch-" + UUID.randomUUID()));
-        var event = leased(workspace, "github.acme.epoch.issues", Map.of(), "{}");
+        var event = leased(workspace, "github.acme.epoch.issues", ProviderEvents.details(), "{}");
         var writing = new CountDownLatch(1);
         var finish = new CountDownLatch(1);
         try (var workers = Executors.newSingleThreadExecutor()) {
@@ -517,7 +519,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRecognizeSelfErasureWithoutANamedStep() {
         Workspace workspace =
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace("natural-erase-" + UUID.randomUUID()));
-        var event = leased(workspace, "slack.T1.C1.channel_deleted", Map.of(), "{}");
+        var event = leased(workspace, "slack.T1.C1.channel_deleted", ProviderEvents.details(), "{}");
         assertThat(StoredEventHandling.dispatch(
                         inbox,
                         event.id(),
@@ -537,7 +539,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 accounts.save(new Account("Other person")).getId());
         Workspace workspace =
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace("replay-actor-" + UUID.randomUUID()));
-        var event = leased(workspace, "github.acme.replay.issues", Map.of(), "{}");
+        var event = leased(workspace, "github.acme.replay.issues", ProviderEvents.details(), "{}");
         jdbc.update("UPDATE provider_event SET replayed_by=? WHERE id=?", person, event.id());
         var scope = new PersonScope(person, List.of(), List.of());
         var contributor = catalog.contributors().stream()
@@ -577,7 +579,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderEventStore.Claimed leased(
-            Workspace workspace, String subject, Map<String, String> headers, String body) {
+            Workspace workspace, String subject, ProviderEvent.Details details, String body) {
         String delivery = UUID.randomUUID().toString();
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
         store.store(List.of(new InboxArrivals.Arrival(
@@ -587,7 +589,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 subject,
                 delivery,
                 false,
-                headers,
+                details,
                 payload)));
         long id = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, delivery));
@@ -595,7 +597,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                 "UPDATE provider_event SET state='LEASED',lease_epoch=1,leased_until=clock_timestamp()+interval '5 minutes' WHERE id=?",
                 id);
         return new ProviderEventStore.Claimed(
-                id, workspace.getId(), new ProviderEvent(subject, headers, payload, Instant.now()), 1, 0, 1, null);
+                id, workspace.getId(), new ProviderEvent(subject, details, payload, Instant.now()), 1, 0, 1, null);
     }
 
     private boolean exists(long id) {

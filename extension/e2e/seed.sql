@@ -50,6 +50,9 @@ WHERE NOT EXISTS (SELECT 1 FROM workspace existing WHERE existing.id = w.column1
 INSERT INTO practice_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
 ON CONFLICT DO NOTHING;
+INSERT INTO review_settings (workspace_id, version)
+VALUES (20, 0), (21, 0)
+ON CONFLICT DO NOTHING;
 
 INSERT INTO feedback_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)

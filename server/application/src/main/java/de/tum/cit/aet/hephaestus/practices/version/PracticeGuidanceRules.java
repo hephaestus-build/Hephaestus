@@ -27,7 +27,6 @@ import org.commonmark.node.SourceSpan;
 import org.commonmark.node.Text;
 import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
-import org.springframework.modulith.NamedInterface;
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -38,7 +37,6 @@ import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
 // Inline SVG runs with page privileges; allow only shapes and text. Guides may link only to web pages.
-@NamedInterface(name = "version", propagate = false)
 public final class PracticeGuidanceRules {
 
     public static final int MAX_SVG_BYTES = 64 * 1024;

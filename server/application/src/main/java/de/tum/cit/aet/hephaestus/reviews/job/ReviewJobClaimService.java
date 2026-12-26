@@ -115,6 +115,8 @@ public class ReviewJobClaimService {
         BUDGET_HELD,
         /** The tool refuses this server's access to the work for now; the wait spends no retry. */
         SOURCE_HELD,
+        /** The provider paused this server's access to the tool of the work; the wait spends no retry. */
+        SOURCE_PAUSED,
         /** The team AI rule could not be read; the run waits and spends a retry, so the wait has an end. */
         TEAM_CHECK_FAILED
     }
@@ -191,6 +193,12 @@ public class ReviewJobClaimService {
                             runs.requeue(fence, AgentRuns.Charge.SPEND, TEAM_CHECK_RETRY_INTERVAL, null);
                         case SOURCE_HELD ->
                             runs.requeue(fence, AgentRuns.Charge.FREE, ReviewSourceHold.INTERVAL, AgentRunHold.SOURCE);
+                        case SOURCE_PAUSED ->
+                            runs.requeue(
+                                    fence,
+                                    AgentRuns.Charge.FREE,
+                                    ReviewSourceHold.INTERVAL,
+                                    AgentRunHold.SOURCE_PAUSED);
                         case BUDGET_HELD ->
                             runs.requeue(fence, AgentRuns.Charge.FREE, BUDGET_HOLD_INTERVAL, AgentRunHold.BUDGET);
                     }
@@ -303,7 +311,9 @@ public class ReviewJobClaimService {
 
         // Before retries, budget and model: an attempt could read no source, and a composition would withhold its
         // feedback for a refusal that passes.
-        if (ReviewSourceHold.waits(job, reviewStart)) return ClaimOutcome.SOURCE_HELD;
+        AgentRunHold sourceHold = ReviewSourceHold.reason(job, reviewStart);
+        if (sourceHold != null)
+            return sourceHold == AgentRunHold.SOURCE_PAUSED ? ClaimOutcome.SOURCE_PAUSED : ClaimOutcome.SOURCE_HELD;
 
         boolean retained = assignments.hasStaged(job);
         // Past the retry limit, the run still offers a lost attempt a few times, so that a review with staged results

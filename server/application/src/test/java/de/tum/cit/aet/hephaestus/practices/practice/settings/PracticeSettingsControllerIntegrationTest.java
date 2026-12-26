@@ -18,7 +18,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
     private static final String PRACTICES = "/practice-settings";
-    private static final String REVIEWS = "/practices/review-settings";
+    private static final String REVIEWS = "/admin/review-settings";
 
     @Autowired
     ReviewIntegrationData data;
@@ -84,12 +84,26 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        patch(admin, REVIEWS, reviews, Map.of("cooldownMinutes", 45))
+        patch(
+                        admin,
+                        REVIEWS,
+                        reviews,
+                        Map.of(
+                                "reviewScope",
+                                Map.of(
+                                        "repositories",
+                                        "SELECTED",
+                                        "people",
+                                        "ALL",
+                                        "selectedRepositories",
+                                        List.of(),
+                                        "accountIds",
+                                        List.of())))
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.cooldownMinutesOverride")
-                .isEqualTo(45);
+                .jsonPath("$.reviewScope.repositories")
+                .isEqualTo("SELECTED");
 
         assertStoredMode("ON_REQUEST");
     }
@@ -136,7 +150,7 @@ class PracticeSettingsControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody(Void.class);
         patch(admin, REVIEWS, etag(REVIEWS), Map.of("reset", List.of("DEFAULT_FEEDBACK_MODE")))
                 .expectStatus()
-                .isBadRequest()
+                .isOk()
                 .expectBody(Void.class);
 
         assertStoredMode("ON_REQUEST");

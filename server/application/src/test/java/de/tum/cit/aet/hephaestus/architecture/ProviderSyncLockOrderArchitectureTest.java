@@ -30,13 +30,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
@@ -53,7 +53,7 @@ import org.junit.jupiter.api.Test;
  * person holds the person's key and then locks the person's and the administrator's account rows. A class that makes a
  * provider sync must therefore lock no account or workspace row itself, and admit no human itself. Otherwise it can
  * hold the administrator's row while it waits for the person's key, and deadlock with that erasure (#6190). A member
- * event handler runs a membership listener, which makes a provider sync in the same transaction, so the same holds for
+ * event handler runs a membership adapter, which makes a provider sync in the same transaction, so the same holds for
  * it: a workspace row that it locked first would come before the people's keys and accounts (#6803).
  */
 class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
@@ -83,15 +83,15 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
 
     private static final DescribedPredicate<JavaClass> MAKES_A_PROVIDER_SYNC =
-            new DescribedPredicate<>("make a provider sync or run a membership listener") {
+            new DescribedPredicate<>("make a provider sync or run a membership adapter") {
                 @Override
                 public boolean test(JavaClass input) {
                     return !input.isEquivalentTo(ProviderSyncLocks.class)
                             && input.getMethodCallsFromSelf().stream().anyMatch(call -> {
                                 JavaClass owner = call.getTargetOwner();
                                 return owner.isEquivalentTo(ProviderSyncLocks.class)
-                                        || owner.isEquivalentTo(OrganizationMembershipListener.class)
-                                        || owner.isEquivalentTo(TeamMembershipListener.class);
+                                        || owner.isEquivalentTo(WorkspaceOrganizationMembershipAdapter.class)
+                                        || owner.isEquivalentTo(WorkspaceTeamMembershipAdapter.class);
                             });
                 }
             };
@@ -114,7 +114,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
             };
 
     @Test
-    @DisplayName("a class that makes a provider sync or runs a membership listener locks no account or workspace row")
+    @DisplayName("a class that makes a provider sync or runs a membership adapter locks no account or workspace row")
     void shouldLockNoRowBesideAProviderSync() {
         ArchRule rule = noClasses()
                 .that(MAKES_A_PROVIDER_SYNC)

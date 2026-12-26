@@ -3,10 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventResources;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -24,8 +23,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -177,14 +174,11 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
                 .filter(ignored -> !isForEarlierConnection(binding.workspaceId(), event));
         // A disconnect erases the mentor's rows by the producer, and a person's erasure by the author. Only a captured
         // question keeps its message.
-        var headers = new LinkedHashMap<String, String>();
-        headers.put(ProviderEvent.PRODUCER, Producer.MENTOR.name());
-        if (actor.isEmpty()) return new Answer.Handled(headers, false);
-        headers.put(SlackEventHeaders.SOURCE, source(event));
-        headers.put(SlackEventHeaders.SOURCE_AUTHOR, Objects.requireNonNull(event.author()));
+        if (actor.isEmpty()) return new Answer.Handled(Producer.MENTOR.name(), null, null, false);
         boolean captured = admit(binding, audience, event, actor.get(), arrival) instanceof Admission.Admitted admitted
                 && admitted.request() != null;
-        return new Answer.Handled(headers, captured);
+        return new Answer.Handled(
+                Producer.MENTOR.name(), source(event), Objects.requireNonNull(event.author()), captured);
     }
 
     private boolean isForEarlierConnection(long workspaceId, SlackMentorEvent event) {
@@ -210,10 +204,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
      */
     private static @Nullable String author(SlackMentorEvent event, EventArrival arrival) {
         if (event.author() != null) return event.author();
-        return arrival.earlierHeader(
-                        Map.of(ProviderEvent.PRODUCER, Producer.MENTOR.name(), SlackEventHeaders.SOURCE, source(event)),
-                        SlackEventHeaders.SOURCE_AUTHOR)
-                .orElse(null);
+        return arrival.earlierAuthor(Producer.MENTOR.name(), source(event)).orElse(null);
     }
 
     private Optional<VerifiedActor> linkedActor(SlackMentorEvent event, @Nullable String author) {
@@ -238,6 +229,6 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     }
 
     private static String source(SlackMentorEvent event) {
-        return SlackEventHeaders.source(event.channelId(), event.sourceTs());
+        return SlackEventResources.source(event.channelId(), event.sourceTs());
     }
 }

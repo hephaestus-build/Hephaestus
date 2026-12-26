@@ -18,7 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
-import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
+import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -111,7 +112,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     List<ResearchDatasetSource> sources;
 
     @Autowired
-    ResearchPractices practices;
+    Practices practices;
 
     @Autowired
     WorkItems workItems;
@@ -209,7 +210,11 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 read.cutoff(),
                 read.question(),
                 read.grants(),
-                read.rows().withBundled(Map.of()));
+                read.rows()
+                        .withBundle(new BundleMatch(
+                                read.rows().bundle().practices(),
+                                read.rows().bundle().versions(),
+                                Map.of())));
         UUID id = UUID.randomUUID();
         var assembled = ResearchDatasetAssembler.assemble(
                 snapshot,

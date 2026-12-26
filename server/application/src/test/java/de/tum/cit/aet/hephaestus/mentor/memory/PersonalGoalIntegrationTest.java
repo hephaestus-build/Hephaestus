@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -516,8 +517,11 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private Workspace joined(long account) {
-        var workspace = workspaces.save(TestEntities.activeWorkspace(
-                "goal-" + UUID.randomUUID().toString().substring(0, 8)));
+        var workspace = WorkspaceTestFixtures.saveWithSettings(
+                workspaces,
+                jdbc,
+                TestEntities.activeWorkspace(
+                        "goal-" + UUID.randomUUID().toString().substring(0, 8)));
         memberships.createMembership(workspace, account, Membership.WorkspaceRole.MEMBER);
         return workspace;
     }
