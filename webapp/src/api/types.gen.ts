@@ -26528,7 +26528,7 @@ export type ReorderPracticeGroupsData = {
 		workspaceSlug: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/practice-groups/reorder";
+	url: "/workspaces/{workspaceSlug}/practice-groups/order";
 };
 
 export type ReorderPracticeGroupsErrors = {

@@ -16849,8 +16849,8 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - practice-group
-  /workspaces/{workspaceSlug}/practice-groups/reorder:
-    patch:
+  /workspaces/{workspaceSlug}/practice-groups/order:
+    put:
       operationId: reorderPracticeGroups
       parameters:
       - description: Workspace slug
