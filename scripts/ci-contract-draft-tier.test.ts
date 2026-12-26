@@ -14,6 +14,7 @@ import {
 	type Completion,
 	numberedIntegrationJobs,
 	bashRunsRunnerSteps,
+	databaseChecksRun,
 	expandExpressions,
 	jobRuns,
 	jobsOf,
@@ -369,10 +370,16 @@ function stepRuns(workflow: Document, job: string, name: string, inputs: Record<
 /** The steps of Webapp Storybook build that need a browser. The job itself still runs, to build Storybook. */
 const STORY_BROWSER_CHECKS = ["Check the generated assets", "Check affected story renders"];
 
+/** The two sets of checks in Database migrations, by the variable of the job that selects each. */
+const DATABASE_CHECKS = {
+	"Database tests": "RUN_DATABASE_TESTS",
+	"PostgreSQL drills": "RUN_DRILLS",
+} as const;
+
 /**
  * The legs that one pull-request run starts, every job it needs succeeding, as display names. A
- * caller of an expanded reusable workflow is its jobs, and Webapp Storybook build also names its browser
- * checks, which its steps select.
+ * caller of an expanded reusable workflow is its jobs. Webapp Storybook build also names its browser checks,
+ * and Database migrations its two sets of checks, which their steps select.
  */
 function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_request") {
 	const outputs = detect(pullRequest, change, eventName);
@@ -411,6 +418,13 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 			inner[job] = { result: selected ? "success" : "skipped" };
 			if (selected) {
 				legs.push(`${display} / ${String(workflow.getIn(["jobs", job, "name"]))}`);
+				if (job === "server-database") {
+					legs.push(
+						...Object.entries(DATABASE_CHECKS)
+							.filter(([, selector]) => databaseChecksRun(workflow, selector, eventName, inputs))
+							.map(([checks]) => `${display} / Database migrations / ${checks}`),
+					);
+				}
 				if (job === "webapp-storybook-build") {
 					legs.push(
 						...STORY_BROWSER_CHECKS.filter((check) => stepRuns(workflow, job, check, inputs)).map(
@@ -443,8 +457,7 @@ const DRAFT_TIER = [
 	"Quality / Extension",
 	"Quality / Server",
 	"Quality / Tooling and docs",
-	"Quality / Tooling and docs tests (1 of 2)",
-	"Quality / Tooling and docs tests (2 of 2)",
+	"Quality / Tooling and docs tests",
 	"Quality / Clean install",
 	"Quality / Webapp",
 	"Quality / Webapp Storybook build",
@@ -479,14 +492,18 @@ const READY_ONLY = [
  * the merged result, so a same-repository pull request leaves them to it. `ci:full`, a failed read and a
  * ready fork pull request run them.
  */
-const FULL_INTEGRATION = ["Build / Database migrations", ...numberedIntegrationJobs];
+const FULL_INTEGRATION = [
+	"Build / Database migrations",
+	"Build / Database migrations / Database tests",
+	...numberedIntegrationJobs,
+];
 
 /** What `ci:full` adds to a ready pull request: the queue tier's browser suites and drills. */
 const QUEUE_ONLY = [
 	"Browser tests / Extension",
 	"Browser tests / Restarts",
 	"Browser tests / Webapp",
-	"Build / PostgreSQL drills",
+	"Build / Database migrations / PostgreSQL drills",
 ];
 
 /** The legs of a ready layer of a stack that package, test or run the server. */
@@ -582,7 +599,11 @@ void describe("ci-contract: draft tier", () => {
 		]);
 		assert.equal(change.migrations, "true");
 		assert.equal(change["postgres-drill"], "true");
-		const heavy = ["Build / Database migrations", "Build / PostgreSQL drills"];
+		const heavy = [
+			"Build / Database migrations",
+			"Build / Database migrations / Database tests",
+			"Build / Database migrations / PostgreSQL drills",
+		];
 		const draft = simulate({ draft: true, full: "false" }, change).legs;
 		assert.ok(draft.includes("Build / Generated API"), "the migration chain is still replayed");
 		assert.deepEqual(
@@ -597,10 +618,7 @@ void describe("ci-contract: draft tier", () => {
 	});
 
 	void test("a pull request whose only tooling paths are added or edited pending changesets skips the tooling tests", () => {
-		const halves = [
-			"Quality / Tooling and docs tests (1 of 2)",
-			"Quality / Tooling and docs tests (2 of 2)",
-		];
+		const whole = ["Quality / Tooling and docs", "Quality / Tooling and docs tests"];
 		const page = "webapp/src/components/practice/PracticeCard.tsx";
 		const changeset = filterOutputs([".changeset/brave-owls-read.md"]);
 
@@ -623,7 +641,7 @@ void describe("ci-contract: draft tier", () => {
 				filterOutputs([file]),
 				filterOutputs([file, ".changeset/brave-owls-read.md"]),
 			]) {
-				assert.deepEqual(toolingLegs(change), ["Quality / Tooling and docs", ...halves], file);
+				assert.deepEqual(toolingLegs(change), whole, file);
 			}
 		}
 		// paths-filter reports a rename as a deletion and an addition, so the counts differ there too.
@@ -631,7 +649,6 @@ void describe("ci-contract: draft tier", () => {
 			workflowSource,
 			/^ {12}pending-changesets:\n {14}- added\|modified: '[^']+'\n {12}\S/mu,
 		);
-		const whole = ["Quality / Tooling and docs", ...halves];
 		assert.deepEqual(toolingLegs({ ...changeset, "pending-changesets_count": "0" }), whole);
 		assert.deepEqual(toolingLegs({ tooling: "true" }), whole);
 		// A push to `main` starts the quality legs only when it bumps the version.
@@ -642,7 +659,7 @@ void describe("ci-contract: draft tier", () => {
 	});
 
 	// The skip above is right only while no tooling test reads a pending changeset. The step takes the read
-	// permission from these files, so such a test fails in the halves unless it handles the read error.
+	// permission from these files, so such a test fails unless it handles the read error.
 	void test(
 		"the tooling tests run without read access to the pending changesets",
 		{ skip: process.platform === "win32" ? "Windows has no POSIX file modes" : false },
@@ -759,7 +776,7 @@ void describe("ci-contract: draft tier", () => {
 			] as const) {
 				const { legs } = simulate(pullRequest, change, event);
 				const reads = legs.some((leg) =>
-					/^(?:Server tests \/|Build \/ Database migrations$)/u.test(leg),
+					/^(?:Server tests \/|Build \/ Database migrations \/ Database tests$)/u.test(leg),
 				);
 				seen.add(reads);
 				assert.equal(

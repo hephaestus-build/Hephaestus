@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -38,6 +40,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final ProblemRepository problems;
+    private final PracticeVersions practices;
 
     @Override
     @Transactional(readOnly = true)
@@ -85,15 +88,31 @@ public class SealedReviewReadsService implements SealedReviewReads {
             }
         }
         var places = places(workspaceId, refs, snapshots);
+        var names = practiceNames(workspaceId, snapshots.values());
         return linked.stream()
-                .map(result -> new SealedTeamResult(
-                        Objects.requireNonNull(snapshots.get(result.getId())),
-                        Objects.requireNonNull(refs.get(result.getId())).teamItemId(),
-                        Objects.requireNonNull(refs.get(result.getId())).versionId(),
-                        result.getRecordedAt(),
-                        identities.getOrDefault(result.getId(), Map.of()),
-                        places.getOrDefault(result.getId(), List.of())))
+                .map(result -> {
+                    var snapshot = Objects.requireNonNull(snapshots.get(result.getId()));
+                    return new SealedTeamResult(
+                            snapshot,
+                            names.get(snapshot.candidate().practiceVersionId()),
+                            Objects.requireNonNull(refs.get(result.getId())).teamItemId(),
+                            Objects.requireNonNull(refs.get(result.getId())).versionId(),
+                            result.getRecordedAt(),
+                            identities.getOrDefault(result.getId(), Map.of()),
+                            places.getOrDefault(result.getId(), List.of()));
+                })
                 .toList();
+    }
+
+    /** The name of each practice version that made one of the results, by the version's id. */
+    private Map<Long, String> practiceNames(long workspaceId, Collection<AdmittedResultSnapshot> snapshots) {
+        var ids = snapshots.stream()
+                .map(snapshot -> snapshot.candidate().practiceVersionId())
+                .collect(Collectors.toSet());
+        return practices.versions(workspaceId, ids).values().stream()
+                .collect(Collectors.toMap(
+                        VersionFacts::id,
+                        version -> Objects.requireNonNullElse(version.title(), version.practiceSlug())));
     }
 
     @Override

@@ -62,7 +62,7 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
         listener = new GitHubConnectionStateListener(
                 sources,
                 workspaces,
-                new WorkspaceRootsAdapter(workspaceRepository, mock(), mock()),
+                new WorkspaceRootsAdapter(workspaceRepository, mock()),
                 dataSyncTrigger,
                 monitoringExecutor);
         lenient()

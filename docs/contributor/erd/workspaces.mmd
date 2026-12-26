@@ -220,14 +220,11 @@ erDiagram
         BOOLEAN practices_enabled "NOT NULL"
         BOOLEAN practice_review_event_enabled "NOT NULL"
         BOOLEAN practice_review_request_enabled "NOT NULL"
-        BOOLEAN practice_deliver_to_merged
         INTEGER practice_cooldown_minutes
         NUMERIC(10,2) monthly_llm_budget_usd
         NUMERIC(10,2) monthly_byo_llm_budget_usd
         VARCHAR(24) review_scope_repositories "NOT NULL"
         VARCHAR(24) review_scope_people "NOT NULL"
-        VARCHAR(16) practice_delivery_status "NOT NULL"
-        BIGINT practice_rollout_revision "NOT NULL"
         BIGINT practice_config_version "NOT NULL"
         BOOLEAN public_activity_enabled "NOT NULL"
         BOOLEAN public_activity_search_engines "NOT NULL"

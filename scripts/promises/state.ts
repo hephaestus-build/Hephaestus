@@ -129,6 +129,7 @@ export async function teamWorkspace(
 		[slug],
 	);
 	await query("INSERT INTO practice_settings (workspace_id, version) VALUES ($1, 0)", [id]);
+	await query("INSERT INTO feedback_settings (workspace_id, version) VALUES ($1, 0)", [id]);
 	const native = String(100_000_000 + Number(id));
 	await query(
 		`INSERT INTO identity_provider (type, server_url, created_at) VALUES ('GITLAB', $1, now())

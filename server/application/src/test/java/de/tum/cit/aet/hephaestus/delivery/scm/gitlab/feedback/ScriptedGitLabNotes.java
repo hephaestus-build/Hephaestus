@@ -78,7 +78,8 @@ public final class ScriptedGitLabNotes {
     private final Map<Integer, String> branches = new ConcurrentHashMap<>();
     private boolean failDelete;
     private int loseDraftAnswer;
-    private int gatewayTimeoutDraft;
+    private int unansweredDraft;
+    private int unansweredStatus;
     private boolean publishOnDraftRead;
     private boolean losePublish;
     private boolean limitPublish;
@@ -156,9 +157,10 @@ public final class ScriptedGitLabNotes {
         failDraft = call;
     }
 
-    /** The draft creation of this call is saved, but a proxy answers it with a 504. */
-    void gatewayTimeoutOnDraft(int call) {
-        gatewayTimeoutDraft = call;
+    /** The draft creation of this call is saved, but a proxy answers it with this status. */
+    void proxyAnswersDraft(int call, int status) {
+        unansweredDraft = call;
+        unansweredStatus = status;
     }
 
     /** The draft creation of this call is saved, but its answer is lost. */
@@ -459,8 +461,8 @@ public final class ScriptedGitLabNotes {
             draft.put("discussion_id", fields.get("in_reply_to_discussion_id"));
             draft.put("position", fields.get("position") == null ? UNPOSITIONED : fields.get("position"));
             drafts.add(draft);
-            if (draftCalls == gatewayTimeoutDraft)
-                return ScriptedGitLabRest.respond(504, Map.of("message", "Gateway Timeout"));
+            if (draftCalls == unansweredDraft)
+                return ScriptedGitLabRest.respond(unansweredStatus, Map.of("message", "Timeout"));
             if (draftCalls == loseDraftAnswer)
                 return Mono.error(new IllegalStateException("Response lost after the draft was saved"));
             return ScriptedGitLabRest.respond(201, draft);

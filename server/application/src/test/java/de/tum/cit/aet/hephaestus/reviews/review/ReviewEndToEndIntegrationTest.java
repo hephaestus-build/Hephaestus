@@ -1655,7 +1655,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID trial = reviews.request(ReviewRequest.builder()
                 .workspaceId(workspace)
                 .itemId(work.item().itemId())
-                .kind(ReviewKind.ITEM)
+                .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(account)
                 .practiceIds(List.of(practice.getId()))

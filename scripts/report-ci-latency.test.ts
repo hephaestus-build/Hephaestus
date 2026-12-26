@@ -110,7 +110,7 @@ void test("a stacked layer's server run is not in the fast-tier cohort", () => {
 });
 
 void test("PR latency includes the shards and database checks while browser runs stay excluded", () => {
-	const database = [{ name: "Build / Database migrations" }, { name: "Build / PostgreSQL drills" }];
+	const database = [{ name: "Build / Database migrations" }];
 	const review = { name: "Server tests / Integration (review)" };
 	const unit = { name: "Server tests / Unit" };
 	assert.equal(isFastTier([review, ...database]), true, "migration-only PRs have no Unit job");
@@ -218,7 +218,7 @@ void test("the revert criterion counts groups a queue-tier job failed, apart fro
 			conclusion: "failure",
 			failedJobs: ["Browser tests / Extension", "CI Status Gate"],
 		},
-		{ conclusion: "failure", failedJobs: ["Build / PostgreSQL drills"] },
+		{ conclusion: "failure", failedJobs: ["Build / Database migrations"] },
 		// A fast-tier failure, and a hung prerequisite, are not the queue tier's catch.
 		{ conclusion: "failure", failedJobs: ["Security / Dependencies, secrets and policy"] },
 		{ conclusion: "failure", failedJobs: ["Detect changes", "CI Status Gate"] },

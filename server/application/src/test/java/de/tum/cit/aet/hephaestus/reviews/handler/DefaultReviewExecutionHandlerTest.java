@@ -1085,7 +1085,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         assignment.id().reviewId(),
                         1,
                         assignment.item(),
-                        ReviewKind.ITEM,
+                        ReviewKind.TRIAL,
                         assignment.version(),
                         ReviewOrigin.TRIAL,
                         1,

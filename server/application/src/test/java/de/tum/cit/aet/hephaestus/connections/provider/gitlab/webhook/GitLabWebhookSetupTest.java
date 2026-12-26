@@ -410,7 +410,6 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     mock(),
                     connections,
                     workspaces,
-                    installation,
                     installation);
             installation.becomeUndecided();
             storeHookWithoutOwnership(8944L, releaseCandidateUrl(KEY, ROUTE));

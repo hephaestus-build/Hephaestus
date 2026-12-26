@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.review;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.Map;
@@ -22,14 +21,8 @@ public record PracticeReviewSettingsDTO(
         @NonNull @Schema(description = "Strong entity tag to send in If-Match when updating this rollout")
         String etag,
 
-        @NonNull @Schema(description = "Effective: deliver feedback to merged PRs/MRs")
-        Boolean deliverToMerged,
-
         @NonNull @Schema(description = "Effective: minimum minutes between reviews for the same PR")
         Integer cooldownMinutes,
-
-        @Schema(description = "Raw override; null = inheriting the fleet default") @Nullable
-        Boolean deliverToMergedOverride,
 
         @Schema(description = "Raw override; null = inheriting the fleet default") @Nullable
         Integer cooldownMinutesOverride,
@@ -37,9 +30,6 @@ public record PracticeReviewSettingsDTO(
         @NonNull
         @Schema(description = "Explicit all-or-selected repository and person coverage. Selected-empty means nobody.")
         WorkspaceReviewScopeDTO reviewScope,
-
-        @NonNull @Schema(description = "Whether new external practice feedback may be sent")
-        PracticeDeliveryStatus deliveryStatus,
 
         @NonNull PracticeReviewScopeSummaryDTO scopeSummary,
 

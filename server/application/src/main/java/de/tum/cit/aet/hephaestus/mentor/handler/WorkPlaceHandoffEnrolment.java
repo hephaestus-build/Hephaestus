@@ -184,7 +184,6 @@ public class WorkPlaceHandoffEnrolment {
                 .orElseThrow();
         var review = assignments.review(job);
         if (review.kind() != ReviewKind.ITEM
-                || review.origin() == ReviewOrigin.TRIAL
                 || review.origin() == ReviewOrigin.BACKFILL
                 || !FeedbackProducerSelection.PULL_REQUEST.equals(review.item().kind()))
             return Built.skipped(Decision.INELIGIBLE);

@@ -11,12 +11,12 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
@@ -90,7 +90,7 @@ public final class WebhookRegistrarFixture {
 
     private final WorkspaceConnectionRef ref;
     private final HeldResources resources;
-    private final ProviderChangesQuery providerChanges;
+    private final InstanceWebhooks providerChanges;
     private final ConnectionService connections = mock();
     private final ConnectionResources named = mock();
     private final WorkspaceProviderAccounts accounts = mock();
@@ -106,7 +106,7 @@ public final class WebhookRegistrarFixture {
             WorkspaceConnectionRef ref,
             ConnectionConfig config,
             HeldResources resources,
-            ProviderChangesQuery providerChanges) {
+            InstanceWebhooks providerChanges) {
         this.ref = ref;
         this.config = config;
         this.resources = resources;

@@ -44,6 +44,9 @@ public record CatalogAdoptionPlan(
                 .addNullable(group == null ? null : group.icon())
                 .addNullable(group == null ? null : group.color())
                 .addInt(position)
+                .add(inheritedMode.name())
+                .add(inheritedSource.name())
+                .addInt(inheritedWorkCopy ? 1 : 0)
                 .hex();
         return new CatalogAdoptionPlan(
                 slug,

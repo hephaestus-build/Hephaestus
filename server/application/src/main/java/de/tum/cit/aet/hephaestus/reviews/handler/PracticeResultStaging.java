@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore.StagedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import java.time.Instant;
@@ -96,7 +95,8 @@ public class PracticeResultStaging {
                             original,
                             copy,
                             expires);
-                    if (!candidates.isEmpty() && assignments.review(owned).kind() == ReviewKind.ITEM) {
+                    if (!candidates.isEmpty()
+                            && assignments.review(owned).kind().checksOneItem()) {
                         var pinned = new LinkedHashMap<String, byte[]>();
                         catalog.inject(pinned, List.of(assignment), Map.of());
                         evidence.set(
@@ -115,7 +115,7 @@ public class PracticeResultStaging {
                     var questions = request.questions();
                     if (questions != null
                             && !questions.isEmpty()
-                            && assignments.review(owned).origin() == ReviewOrigin.TRIAL)
+                            && assignments.review(owned).kind() == ReviewKind.TRIAL)
                         evidence.set(
                                 "questions",
                                 CredentialForm.withoutValues(mapper.<JsonNode>valueToTree(questions.getFirst())));
@@ -249,7 +249,7 @@ public class PracticeResultStaging {
             List<StagedPractice> staged,
             FeedbackProducerSelection.TeamHold team) {
         var review = assignments.review(job);
-        boolean handsOff = review.kind() == ReviewKind.ITEM && review.origin() != ReviewOrigin.TRIAL;
+        boolean handsOff = review.kind() == ReviewKind.ITEM;
         // The producer is chosen before the seal keeps any input, so a later unit can keep less for a new producer.
         if (handsOff) {
             var choice = producers.choose(job, review, digest, team);
@@ -303,7 +303,7 @@ public class PracticeResultStaging {
     private void retainCompositionInputs(AdmissionIdentity identity, ReviewJob job) {
         var review = assignments.review(job);
         // A trial never composes, so it keeps no work text for composition.
-        if (review.kind() != ReviewKind.ITEM || review.origin() == ReviewOrigin.TRIAL) return;
+        if (review.kind() != ReviewKind.ITEM) return;
         Instant now = Instant.now();
         Instant expiresAt = now.plus(ReviewCompositionBasis.RETENTION);
         var occasionExpiry = review.evidenceExpiresAt();

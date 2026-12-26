@@ -11,7 +11,7 @@ import { comments, release } from "./stand-in.ts";
 
 void test("off means silent", async () => {
 	const [off, paused, running] = await Promise.all([readyToSend(), readyToSend(), readyToSend()]);
-	const settings = `${off.place}/practices/review-settings`;
+	const settings = `${off.place}/feedback-settings`;
 	await Promise.all([off, paused].map(send));
 
 	await off.owner.change(settings, { deliveryStatus: "PAUSED" });

@@ -6,13 +6,14 @@ DO $$ BEGIN
         RAISE EXCEPTION 'Refusing a database with non-synthetic workspaces or accounts';
     END IF;
 END $$;
-INSERT INTO workspace (id, account_login, account_type, display_name, slug, status, public_activity_enabled, practice_delivery_status)
-SELECT 986600, 'capacity-bench', 'ORG', 'Synthetic capacity course', 'capacity-bench-course', 'ACTIVE', false, 'PAUSED'
+INSERT INTO workspace (id, account_login, account_type, display_name, slug, status, public_activity_enabled)
+SELECT 986600, 'capacity-bench', 'ORG', 'Synthetic capacity course', 'capacity-bench-course', 'ACTIVE', false
 WHERE NOT EXISTS (SELECT FROM workspace WHERE id = 986600)
 ON CONFLICT DO NOTHING;
 INSERT INTO practice_settings (workspace_id, version) VALUES (986600, 0) ON CONFLICT DO NOTHING;
+INSERT INTO feedback_settings (workspace_id, version, delivery_status) VALUES (986600, 0, 'PAUSED') ON CONFLICT DO NOTHING;
 DO $$ BEGIN
-    IF NOT EXISTS (SELECT FROM workspace WHERE id = 986600 AND slug = 'capacity-bench-course' AND account_login = 'capacity-bench' AND practice_delivery_status = 'PAUSED') THEN
+    IF NOT EXISTS (SELECT FROM workspace w JOIN feedback_settings s ON s.workspace_id = w.id WHERE w.id = 986600 AND w.slug = 'capacity-bench-course' AND w.account_login = 'capacity-bench' AND s.delivery_status = 'PAUSED') THEN
         RAISE EXCEPTION 'Synthetic workspace missing';
     END IF;
 END $$;

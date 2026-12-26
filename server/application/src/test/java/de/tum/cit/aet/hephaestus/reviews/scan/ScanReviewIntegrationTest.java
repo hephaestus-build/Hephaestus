@@ -10,6 +10,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
@@ -53,6 +56,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -214,12 +218,56 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review SET status='RUNNING' WHERE id=? AND workspace_id=?",
                 cancelled.getReviewId(),
                 workspace.getId());
+        var queue = advanceWithAnotherFile(cancelled, workspace.getId());
+        verify(queue, never()).enqueue(any(), anyLong(), any());
+        assertThat(jdbc.queryForMap(
+                        "SELECT status, stop_reason FROM review WHERE id=? AND workspace_id=?",
+                        cancelled.getReviewId(),
+                        workspace.getId()))
+                .containsEntry("status", "CANCELLED")
+                .containsEntry("stop_reason", "NO_SANDBOX_ROOM");
+    }
+
+    @Test
+    void shouldQueueTheNextFileWhenThePreviousJobWasRemoved(@Autowired AgentPersonDataCatalog catalog) {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scan-next-file"));
+        var first = job(workspace.getId(), UUID.randomUUID());
+        RuntimeJobTestData.persistParent(jdbc, first, ReviewKind.SCAN);
+        jobs.saveAndFlush(first);
+        jdbc.update(
+                "UPDATE review SET status='RUNNING' WHERE id=? AND workspace_id=?",
+                first.getReviewId(),
+                workspace.getId());
+        var store = catalog.contributors().stream()
+                .filter(entry -> entry.store().equals("review_job"))
+                .findFirst()
+                .orElseThrow();
+        var selection = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
+                Map.of("id", first.getId().toString(), "workspace_id", Long.toString(workspace.getId())))));
+        var person = new PersonScope(null, List.of(), List.of());
+        store.prepareErasure(selection, person);
+        assertThat(jdbc.queryForObject(
+                        "SELECT processing_status FROM review_job WHERE id=?", String.class, first.getId()))
+                .isEqualTo("FAILED");
+        transactions.executeWithoutResult(status -> store.erase(selection, person));
+        assertThat(jdbc.queryForList("SELECT id FROM review_job WHERE id=?", first.getId()))
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM review WHERE id=? AND workspace_id=?",
+                        String.class,
+                        first.getReviewId(),
+                        workspace.getId()))
+                .isEqualTo("RUNNING");
+        var queue = advanceWithAnotherFile(first, workspace.getId());
+        verify(queue).enqueue(any(), anyLong(), any());
+    }
+
+    private ReviewQueue advanceWithAnotherFile(ReviewJob previous, long workspaceId) {
         var file = RuntimeReviewTestData.assignment(null, null);
         var review = new ReviewSnapshot(
-                cancelled.getReviewId(),
-                workspace.getId(),
-                new ItemRef(
-                        workspace.getId(), cancelled.getInput().itemId(), new ItemKind("test.item"), 1L, null, null),
+                previous.getReviewId(),
+                workspaceId,
+                new ItemRef(workspaceId, previous.getInput().itemId(), new ItemKind("test.item"), 1L, null, null),
                 ReviewKind.SCAN,
                 new ItemVersion("test:1", null),
                 ReviewOrigin.REQUEST,
@@ -259,13 +307,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 0,
                 1)));
 
-        verify(queue, never()).enqueue(any(), anyLong(), any());
-        assertThat(jdbc.queryForMap(
-                        "SELECT status, stop_reason FROM review WHERE id=? AND workspace_id=?",
-                        cancelled.getReviewId(),
-                        workspace.getId()))
-                .containsEntry("status", "CANCELLED")
-                .containsEntry("stop_reason", "NO_SANDBOX_ROOM");
+        return queue;
     }
 
     @ParameterizedTest

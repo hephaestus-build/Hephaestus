@@ -144,8 +144,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     /** A wake of the token that comes while GitLab still works on the webhook revokes nothing yet. */
     @Test
     void shouldRevokeAGroupAccessTokenBeforeTheOwnersRemovalErasesIt() {
-        // Silent mode holds the revocation, and a row that a test adds has it on.
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
+        // Silent mode would hold the revocation.
+        jdbc.update(
+                "INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, FALSE) ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE");
         Workspace workspace = workspace();
         long project = projectId();
         // Its own server: a token of another test that nobody can read would count as a second holder.

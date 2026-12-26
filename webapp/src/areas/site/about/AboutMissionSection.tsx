@@ -20,7 +20,7 @@ export function AboutMissionSection() {
 					<li>
 						<strong className="text-foreground">Feedback while the work is open.</strong> Feedback
 						can appear on open work when a workspace admin turns on Post on the work. After a merge
-						or close, it can post only if the workspace turns on Post feedback after merge.
+						or close, no new feedback posts there.
 					</li>
 					<li>
 						<strong className="text-foreground">Evidence you can check.</strong> Each piece of

@@ -132,6 +132,7 @@ export const OWN_REVIEW_STATUS_DEFS = {
 export const PARTIAL_REVIEW_SCOPE = {
 	ITEM: "Its observations and feedback cover only the practices it reviewed.",
 	SCAN: "Its observations cover only the work it reached.",
+	TRIAL: "The trial report includes only the answers Hephaestus accepted.",
 } satisfies Record<string, string>;
 
 /** What a partial review covers; a review kind that this build does not know names no scope. */

@@ -301,8 +301,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         throttled.until(),
                         tableTime,
                         before);
-            } else if (reply.signal().status() >= 500) {
-                // An outage says nothing about the email, so it cannot use up the last attempt.
+            } else if (reply.signal().status() >= 500 || reply.signal().status() == 408) {
+                // An outage or a timeout says nothing about the email, so it cannot use up the last attempt.
                 assertThat(row).containsEntry("state", "PENDING").containsEntry("attempts", 4);
                 assertThat(row.get("deferred_until")).isInstanceOf(Timestamp.class);
                 assertDeadline(

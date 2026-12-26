@@ -624,8 +624,6 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # The gate that decides whether an event on reviewed work starts a practice review.
     practice-review:
-        # whether to deliver feedback to already-merged PRs
-        deliver-to-merged: ${PRACTICE_REVIEW_DELIVER_TO_MERGED:false}
         # minimum minutes between reviews for the same PR (0 = no cooldown)
         cooldown-minutes: ${PRACTICE_REVIEW_COOLDOWN_MINUTES:15}
         # How many reviews one person may ask for by hand, per workspace, per hour (0 = no limit).

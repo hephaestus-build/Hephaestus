@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Instant;
 import java.util.Map;
@@ -43,7 +43,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
     private static final String NEW_NAME = "payload-fixture-repo-renamed";
 
     @Mock
-    private GitHubProvisioningAdapter provisioning;
+    private WorkspaceRepositoryMonitorService monitors;
 
     @Mock
     private RepositoryRepository repositoryRepository;
@@ -62,7 +62,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         handler = new GitHubRepositoryEventHandler(
-                provisioning,
+                monitors,
                 repositoryRepository,
                 observations,
                 identityProviders,
@@ -208,6 +208,6 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         handle(handler, archived);
 
         verifyNoInteractions(syncTargetProvider);
-        verify(provisioning, never()).onRepositoriesRemoved(anyLong(), any());
+        verifyNoInteractions(monitors);
     }
 }

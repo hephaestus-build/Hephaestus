@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -130,9 +131,9 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                 Objects.requireNonNull(entities),
                 new PublicApiUrls(AuthPropertiesFixture.defaults()),
                 ignored -> provider,
-                () -> true,
+                changesWhen(() -> true),
                 clock);
-        dispatcher = services.dispatcher(() -> true, new SimpleMeterRegistry());
+        dispatcher = services.dispatcher(changesWhen(() -> true), new SimpleMeterRegistry());
     }
 
     @AfterEach

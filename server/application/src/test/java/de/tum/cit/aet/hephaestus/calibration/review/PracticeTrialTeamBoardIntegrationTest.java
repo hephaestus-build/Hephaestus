@@ -198,7 +198,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                         "SELECT kind, origin, audience, audience_team_id, version_kind, item_version, requested_by_id"
                                 + " FROM review WHERE id = ?",
                         trial.id()))
-                .containsEntry("kind", "ITEM")
+                .containsEntry("kind", "TRIAL")
                 .containsEntry("origin", "TRIAL")
                 .containsEntry("audience", "TEAM")
                 .containsEntry("audience_team_id", team)

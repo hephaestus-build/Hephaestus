@@ -112,7 +112,7 @@ public class ReviewAdmissionData {
                         ? scenario.account().getId()
                         : null,
                 ReviewVersionKind.ITEM_REVISION,
-                NoSetupAudience.of(ReviewKind.ITEM, origin),
+                NoSetupAudience.of(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM),
                 null);
     }
 
@@ -149,6 +149,7 @@ public class ReviewAdmissionData {
                 .lineageSetupId(setup)
                 .workspaceId(scenario.workspace().getId())
                 .itemId(scenario.item().getId())
+                .kind(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM)
                 .origin(origin)
                 .requestedById(requestedBy)
                 .versionKind(versionKind)

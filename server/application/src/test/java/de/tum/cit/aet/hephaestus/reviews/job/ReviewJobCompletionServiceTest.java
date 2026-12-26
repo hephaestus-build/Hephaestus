@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -51,6 +52,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -105,6 +107,52 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 new ReviewJobTelemetry(meters, Tracer.NOOP),
                 new TransactionTemplate(manager),
                 clock);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1", "2"})
+    void shouldPropagateALockFailureOnEitherAttempt(int attempt) {
+        var job = RuntimeReviewTestData.job();
+        var service = service(Clock.systemUTC());
+        var timeout = new CannotAcquireLockException("busy");
+        var read = when(jobs.findByIdAndWorkspaceIdForUpdate(job.getId(), 1));
+        if (attempt == 2) read = read.thenThrow(new IllegalStateException("unavailable"));
+        read.thenThrow(timeout);
+
+        assertThatThrownBy(() -> service.settleBeforeRemoval(1, job.getReviewId(), job.getId()))
+                .isSameAs(timeout);
+        verify(jobs, times(attempt)).findByIdAndWorkspaceIdForUpdate(job.getId(), 1);
+        verifyNoInteractions(reviews, members);
+    }
+
+    @Test
+    void shouldContinueRemovalWhenBothAttemptsFail() {
+        var job = RuntimeReviewTestData.job();
+        var service = service(Clock.systemUTC());
+        when(jobs.findByIdAndWorkspaceIdForUpdate(job.getId(), 1)).thenThrow(new IllegalStateException("unavailable"));
+        service.settleBeforeRemoval(1, job.getReviewId(), job.getId());
+        assertThat(meters.get(AgentMetrics.AGENT_REVIEW_SETTLEMENT_FAILURES)
+                        .counter()
+                        .count())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void shouldEndOnlyTheFileAssignmentsWhenScanSettlementFails() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
+        var service = settling(job, ReviewKind.SCAN);
+        when(assignments.hasStaged(job)).thenThrow(new IllegalStateException("unavailable"));
+        service.settleBeforeRemoval(1, job.getReviewId(), job.getId());
+        assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
+        verify(members)
+                .fail(
+                        eq(1L),
+                        eq(job.getInput().assignments().getFirst()),
+                        eq(job.getId()),
+                        eq(ReviewStopReason.EXECUTION_FAILED),
+                        any());
+        verifyNoInteractions(reviews);
     }
 
     /** A full batch of jobs that cannot settle, all older than the healthy one, must not keep its review open. */

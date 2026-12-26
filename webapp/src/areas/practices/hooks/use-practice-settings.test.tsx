@@ -102,3 +102,25 @@ describe("usePracticeSettingsMutation", () => {
 		}
 	});
 });
+
+it("sends the saved tag with the next queued mode", async () => {
+	const { result, savedMode } = renderMutation();
+	const tags: (string | null)[] = [];
+	server.use(
+		http.patch("*/workspaces/:workspaceSlug/practice-settings", ({ request }) => {
+			tags.push(request.headers.get("If-Match"));
+			return HttpResponse.json({
+				...settings,
+				etag: `"v${tags.length + 1}"`,
+				defaultFeedbackMode: ["OFF", "AUTOMATIC"].at(tags.length - 1),
+			});
+		}),
+	);
+	turnOff(result);
+	act(() => {
+		result.current.mutate({ path, body: { defaultFeedbackMode: "AUTOMATIC" } });
+	});
+	await waitFor(() => expect(result.current.isSuccess).toBe(true));
+	expect(tags).toStrictEqual(['"v1"', '"v2"']);
+	expect(savedMode()).toBe("AUTOMATIC");
+});

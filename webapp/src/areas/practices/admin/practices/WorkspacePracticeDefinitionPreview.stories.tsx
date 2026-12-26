@@ -109,6 +109,9 @@ export const UsedInRepositoryReviews = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Include: **/*.ts, **/*.tsx")).toBeVisible();
 		await expect(canvas.getByText("Exclude: **/*.gen.ts")).toBeVisible();
+		await expect(
+			canvas.queryByText(/Item kind:|Read contract:|scm\.repository\.tree/u),
+		).not.toBeInTheDocument();
 	},
 });
 

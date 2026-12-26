@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
@@ -82,10 +83,10 @@ class ResultMarkFeedbackIntegrationTest extends AbstractFeedbackIntegrationTest 
 
     @Test
     void shouldKeepFeedbackHiddenWhileItsModeIsOffAfterTheMarkIsRemoved() {
-        // The gate asks for the mode of the practice only in a workspace that reviews under its current rollout.
-        jdbc.update(
-                "UPDATE workspace SET practices_enabled=true,practice_rollout_revision=4 WHERE id=?",
-                workspace.getId());
+        // The gate asks for the mode of the practice only in a workspace that reviews whose sending was not paused
+        // since the review.
+        jdbc.update("UPDATE workspace SET practices_enabled=true WHERE id=?", workspace.getId());
+        FeedbackSettingsFixtures.pauses(workspace.getId(), 4);
         jdbc.update("UPDATE review SET rollout_revision=4 WHERE workspace_id=? AND id=?", workspace.getId(), reviewId);
         var parent = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var result = negativeResult();

@@ -143,7 +143,7 @@ public class ReviewAssignmentStoreService
                 throw new IllegalArgumentException("The invocation owns no membership for this practice.");
             if (members.stream().anyMatch(m -> m.getState() != ReviewItemState.LISTED))
                 throw new IllegalStateException("Capture cannot rewrite terminal membership.");
-            if (review.getKind() == ReviewKind.ITEM) {
+            if (review.getKind().checksOneItem()) {
                 assignment.setCaptureDecision(decision.facts());
                 assignment.decideCapture(decision.status(), decision.reason());
             } else if (assignment.getStatus() == ReviewPracticeStatus.QUEUED

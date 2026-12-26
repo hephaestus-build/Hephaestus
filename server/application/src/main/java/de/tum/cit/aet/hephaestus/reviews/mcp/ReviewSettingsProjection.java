@@ -7,21 +7,14 @@ import java.util.List;
  * The workspace's review settings, as {@code get_review_settings} and every tool that changes them return them, under
  * ADR 0110 § Data contract.
  */
-record ReviewSettingsProjection(
-        String etag,
-        String deliveryStatus,
-        boolean deliverToMerged,
-        int cooldownMinutes,
-        Scope reviewScope,
-        Summary scopeSummary) {
+record ReviewSettingsProjection(String etag, int cooldownMinutes, Scope reviewScope, Summary scopeSummary) {
 
     static final String SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["etag", "deliveryStatus", "deliverToMerged", "cooldownMinutes", "reviewScope", "scopeSummary"],
+             "required": ["etag", "cooldownMinutes", "reviewScope", "scopeSummary"],
              "properties": {
                "etag": {"type": "string", "description": "Send this with a change to the settings"},
-               "deliveryStatus": {"type": "string", "description": "ACTIVE, or PAUSED when no new feedback leaves"},
-               "deliverToMerged": {"type": "boolean"}, "cooldownMinutes": {"type": "integer"},
+               "cooldownMinutes": {"type": "integer"},
                "reviewScope": {"type": "object", "required": ["repositories", "people", "selectedRepositories", "accountIds"], "additionalProperties": false,
                  "properties": {"repositories": {"type": "string"}, "people": {"type": "string"},
                    "selectedRepositories": {"type": "array", "items": {"type": "object", "required": ["repositoryItemId", "baseBranches"], "additionalProperties": false,
@@ -37,8 +30,6 @@ record ReviewSettingsProjection(
         var summary = current.scopeSummary();
         return new ReviewSettingsProjection(
                 current.etag(),
-                current.deliveryStatus().name(),
-                current.deliverToMerged(),
                 current.cooldownMinutes(),
                 new Scope(
                         scope.repositories().name(),

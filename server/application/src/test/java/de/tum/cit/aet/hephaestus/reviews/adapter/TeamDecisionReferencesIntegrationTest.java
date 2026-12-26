@@ -248,7 +248,7 @@ class TeamDecisionReferencesIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = replica");
             jdbc.update(
-                    "UPDATE review SET origin = 'TRIAL' WHERE id = ? AND workspace_id = ?",
+                    "UPDATE review SET kind = 'TRIAL', origin = 'TRIAL' WHERE id = ? AND workspace_id = ?",
                     reviewOf(resultOf(problem)),
                     ws());
         });

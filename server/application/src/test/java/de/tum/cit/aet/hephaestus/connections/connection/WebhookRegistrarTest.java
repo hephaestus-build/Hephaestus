@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -47,7 +48,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
             new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, "account", 5L),
             mock(ConnectionConfig.class),
             tool.resources(),
-            () -> providerChangesAllowed);
+            changesWhen(() -> providerChangesAllowed));
 
     @BeforeEach
     void monitorThreeProjects() {

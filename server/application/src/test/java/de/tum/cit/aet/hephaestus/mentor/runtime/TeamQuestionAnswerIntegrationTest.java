@@ -235,6 +235,10 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
 
         assertThat(gateway.sent).hasValue(1);
         assertThat(gateway.inputs.getFirst()).contains(QUESTION).contains(result.toString());
+        assertThat(gateway.inputs.getFirst())
+                .as("the call reads the name that the practice had in the review")
+                .contains("practiceName")
+                .contains(practiceName());
         assertThat(owner.queryForList(
                         "SELECT thread_id FROM team_message WHERE workspace_id = ? AND kind = 'ANSWER'",
                         UUID.class,
@@ -652,6 +656,14 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
     private void feedbackMode(String mode) {
         owner.update(
                 "UPDATE practice SET feedback_mode = ? WHERE workspace_id = ? AND id = ?", mode, workspace, practice);
+    }
+
+    private String practiceName() {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT version.name FROM result JOIN practice_version version"
+                        + " ON version.id = result.practice_version_id WHERE result.id = ?",
+                String.class,
+                result));
     }
 
     private void practiceState(String state) {

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
@@ -60,8 +61,8 @@ class AgentPersonDataCatalogDatabaseTest {
         var plain = jdbc.getJdbcTemplate();
         var mapper = JsonMapper.builder().findAndAddModules().build();
         var cancellation = mock(ReviewJobCancellation.class);
-        var noAcknowledgement =
-                new AgentPersonDataCatalog(jdbc, mapper, List.of(), cancellation, mock(AgentRuns.class));
+        var noAcknowledgement = new AgentPersonDataCatalog(
+                jdbc, mapper, List.of(), cancellation, mock(ReviewJobSettlement.class), mock(AgentRuns.class));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         plain.update("UPDATE review_job SET capture='{}'::jsonb WHERE id=?", job);
@@ -94,7 +95,12 @@ class AgentPersonDataCatalogDatabaseTest {
 
         var runs = mock(AgentRuns.class);
         var runtime = new AgentPersonDataCatalog(
-                jdbc, mapper, List.of(mock(PersonEvidenceErasure.class)), cancellation, runs);
+                jdbc,
+                mapper,
+                List.of(mock(PersonEvidenceErasure.class)),
+                cancellation,
+                mock(ReviewJobSettlement.class),
+                runs);
         var run = plain.queryForObject("SELECT run_id FROM review_job WHERE id=?", UUID.class, job);
         var lateFeedback = mock(FeedbackResultErasure.class);
         var products = new PracticesPersonDataCatalog(
@@ -194,7 +200,12 @@ class AgentPersonDataCatalogDatabaseTest {
         var plain = jdbc.getJdbcTemplate();
         var mapper = JsonMapper.builder().findAndAddModules().build();
         var catalog = new AgentPersonDataCatalog(
-                jdbc, mapper, List.of(), mock(ReviewJobCancellation.class), mock(AgentRuns.class));
+                jdbc,
+                mapper,
+                List.of(),
+                mock(ReviewJobCancellation.class),
+                mock(ReviewJobSettlement.class),
+                mock(AgentRuns.class));
         UUID report = UUID.randomUUID();
         plain.update("""
             INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
@@ -255,6 +266,7 @@ class AgentPersonDataCatalogDatabaseTest {
                 JsonMapper.builder().findAndAddModules().build(),
                 List.of(),
                 mock(ReviewJobCancellation.class),
+                mock(ReviewJobSettlement.class),
                 mock(AgentRuns.class));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
         UUID review = plain.queryForObject("SELECT review_id FROM review_job WHERE id=?", UUID.class, job);
@@ -295,11 +307,13 @@ class AgentPersonDataCatalogDatabaseTest {
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
         var cancellation = mock(ReviewJobCancellation.class);
+        var settlement = mock(ReviewJobSettlement.class);
         var catalog = new AgentPersonDataCatalog(
                 jdbc,
                 JsonMapper.builder().findAndAddModules().build(),
                 List.of(mock(PersonEvidenceErasure.class)),
                 cancellation,
+                settlement,
                 mock(AgentRuns.class));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
@@ -311,6 +325,7 @@ class AgentPersonDataCatalogDatabaseTest {
 
         jobs.prepareErasure(selection, person);
         verify(cancellation, never()).cancel(992101L, job);
+        verify(settlement, never()).settleBeforeRemoval(992101L, job, job);
 
         for (String status : List.of("QUEUED", "RUNNING")) {
             RuntimeJobTestData.updateJobs(
@@ -320,7 +335,8 @@ class AgentPersonDataCatalogDatabaseTest {
                     job);
             jobs.prepareErasure(selection, person);
             verify(cancellation, description(status)).cancel(992101L, job);
-            clearInvocations(cancellation);
+            verify(settlement, description(status)).settleBeforeRemoval(992101L, job, job);
+            clearInvocations(cancellation, settlement);
         }
     }
 

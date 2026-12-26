@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -277,18 +279,18 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotKnowATrialOfAnotherAdminOrAReviewOfAnotherWorkspace() {
-        var result = data.operationalResult(scenario, ResultOutcome.MET, AT);
-        permit(result);
+    void shouldNotKnowATrialOfAnotherAdminOrAReviewOfAnotherWorkspace(@Autowired ReviewAdmissionData admissions) {
+        var trial = admissions.pending(scenario, AT, null, "trial-version", ReviewOrigin.TRIAL);
         long other =
                 Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
-        jdbc.sql("UPDATE review SET origin='TRIAL',requested_by_id=:other WHERE id=:review")
+        jdbc.sql("UPDATE review SET requested_by_id=:other WHERE id=:review AND workspace_id=:workspace")
                 .param("other", other)
-                .param("review", result.getReviewId())
+                .param("review", trial.review().getId())
+                .param("workspace", scenario.workspace().getId())
                 .update();
         var foreign = data.operationalResult(data.scenario(), ResultOutcome.MET, AT);
 
-        read(result.getReviewId()).expectStatus().isNotFound();
+        read(trial.review().getId()).expectStatus().isNotFound();
         read(foreign.getReviewId()).expectStatus().isNotFound();
     }
 

@@ -95,6 +95,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
@@ -2624,13 +2625,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         + " WHERE workspace_id=? AND review_id=?",
                 workspace,
                 owing.review().getId());
-        // A comment at the same version ordered a newer review, which judged that practice.
-        var newer =
-                admissions.pending(scenario, owing.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
+        var newer = admissions.pending(
+                scenario,
+                owing.review().getOrderedAt().plusSeconds(60),
+                scenarioAccountId,
+                version,
+                ReviewOrigin.TRIAL);
         admit(newer, ResultOutcome.MET);
-        // A trial measures nothing for the work: it tries the practice out.
-        jdbcTemplate.update(
-                "UPDATE review SET origin='TRIAL' WHERE id=?", newer.review().getId());
 
         settle(owing);
         service.complete(
@@ -2643,7 +2644,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         owing.review().getOrderedAt()));
 
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND review_id=? AND state='JUDGED'",
+                        "SELECT count(*) FROM review_item WHERE workspace_id=? AND review_id=? AND state='TRIED'",
                         Integer.class,
                         workspace,
                         newer.review().getId()))
@@ -2792,13 +2793,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 """, workspace, workspace, scenario.item().getId());
         });
 
-        jdbcTemplate.update(
-                switch (changed) {
-                    case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
-                    case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
-                    default -> "UPDATE workspace SET practice_rollout_revision=practice_rollout_revision+1 WHERE id=?";
-                },
-                workspace);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        switch (changed) {
+                            case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
+                            case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
+                            default -> "UPDATE feedback_settings SET pause_count=pause_count+1 WHERE workspace_id=?";
+                        },
+                        workspace);
         var receipt = admit(pending, ResultOutcome.MET);
 
         assertThat(receipt.resultIds()).hasSize(reason.isEmpty() ? 1 : 0);

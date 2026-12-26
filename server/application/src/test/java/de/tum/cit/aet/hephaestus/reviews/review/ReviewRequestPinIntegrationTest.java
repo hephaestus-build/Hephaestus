@@ -330,7 +330,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var trial = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
-                .kind(ReviewKind.ITEM)
+                .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(review.request().requestedById())
                 .practiceIds(List.of(review.practice().getId()))
@@ -351,7 +351,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var trial = ReviewRequest.builder()
                 .workspaceId(review.workspace())
                 .itemId(review.ref().itemId())
-                .kind(ReviewKind.ITEM)
+                .kind(ReviewKind.TRIAL)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(review.request().requestedById())
                 .practiceIds(List.of(review.practice().getId()))
@@ -360,6 +360,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var id = service.request(trial);
 
         var row = reviews.findById(id).orElseThrow();
+        assertThat(row.getKind()).isEqualTo(ReviewKind.TRIAL);
         assertThat(row.getOrigin()).isEqualTo(ReviewOrigin.TRIAL);
         assertThat(row.getRequestedById()).isEqualTo(review.request().requestedById());
         assertThat(assignments.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(review.workspace(), id))
@@ -383,7 +384,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
         var trial = reviews.findById(service.request(ReviewRequest.builder()
                         .workspaceId(review.workspace())
                         .itemId(review.ref().itemId())
-                        .kind(ReviewKind.ITEM)
+                        .kind(ReviewKind.TRIAL)
                         .origin(ReviewOrigin.TRIAL)
                         .requestedById(review.request().requestedById())
                         .practiceIds(List.of(review.practice().getId()))
@@ -502,6 +503,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .build();
         doReturn(snapshot).when(productItems).pin(eq(ref), isNull());
         when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
+        when(budget.canRequest(workspace, ReviewKind.TRIAL, null)).thenReturn(true);
         when(models.models(eq(workspace), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",

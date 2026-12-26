@@ -36,12 +36,14 @@ import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryService;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -200,6 +202,35 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     @AfterEach
     void signOut() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldKeepTheSameStandingsAndChangesWhenAnAdminTriesThePractice(@Autowired ReviewAdmissionData admissions) {
+        seed(2 * works.size());
+        var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
+        long workspace = scenario.workspace().getId();
+        var before = standings.getStandings(workspace);
+        var page = overview.getOverview(context);
+        assertThat(before).isNotEmpty();
+        assertThat(page.latestReview()).isNotNull();
+
+        for (String state : List.of("QUEUED", "PARTIAL", "COMPLETE")) {
+            var trial = admissions.pending(
+                    scenario, Instant.now(), scenario.account().getId(), "trial-" + state, ReviewOrigin.TRIAL);
+            jdbc.update("""
+                UPDATE review SET status=?, completed_at=CASE WHEN ?='QUEUED' THEN NULL ELSE now() END,
+                    stop_reason=CASE WHEN ?='PARTIAL' THEN 'RESULT_WITHHELD' END
+                WHERE workspace_id=? AND id=?
+                """, state, state, state, workspace, trial.review().getId());
+        }
+
+        assertThat(standings.getStandings(workspace)).isEqualTo(before);
+        var after = overview.getOverview(context);
+        assertThat(after.latestReview()).isEqualTo(page.latestReview());
+        assertThat(after.changes()).isEqualTo(page.changes());
+        assertThat(after.reviewedItems()).isEqualTo(page.reviewedItems());
+        assertThat(after.activeReview()).isEqualTo(page.activeReview());
+        assertThat(after.finishedWithoutObservations()).isEqualTo(page.finishedWithoutObservations());
     }
 
     @Test

@@ -828,6 +828,10 @@
 		]
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/feedback-settings",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/llm/available-models",
 		"access": "internal"
 	},
@@ -1369,6 +1373,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/feedback-settings",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/llm/connections/{id}",
 		"access": "internal"
 	},
@@ -1390,10 +1398,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/practice-groups/reorder",
 		"access": "internal"
 	},
 	{
@@ -2169,6 +2173,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practice-groups/order",
 		"access": "internal"
 	},
 	{

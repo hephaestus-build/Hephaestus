@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -13,15 +14,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupServices;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.connection.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.PublicAddressAdminController.PublicAddressDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
-import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.PublicAddressDTO;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
@@ -74,7 +75,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ProviderChangesQuery providerChanges;
+    private InstanceWebhooks providerChanges;
 
     @Autowired
     private PlatformTransactionManager manager;
@@ -220,9 +221,9 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         UUID id = requestedRemoval();
         confirm();
         var before = row(id);
-        ProviderChangesQuery unreadable = () -> {
-            throw new IllegalStateException("the settings row cannot be read");
-        };
+        InstanceWebhooks unreadable = changesWhen(() -> {
+            throw new IllegalStateException("the address row cannot be read");
+        });
 
         assertThatThrownBy(() -> dispatcher(unreadable).dispatch(id)).isInstanceOf(IllegalStateException.class);
 
@@ -250,7 +251,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
                 hook -> true);
     }
 
-    private ProviderResourceCleanupDispatcher dispatcher(ProviderChangesQuery query) {
+    private ProviderResourceCleanupDispatcher dispatcher(InstanceWebhooks query) {
         return services.dispatcher(query, new SimpleMeterRegistry());
     }
 

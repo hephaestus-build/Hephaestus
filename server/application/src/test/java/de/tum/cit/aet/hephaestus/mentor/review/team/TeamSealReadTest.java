@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review.team;
 
+import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.named;
 import static de.tum.cit.aet.hephaestus.mentor.review.team.TeamPacketFixtures.result;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -131,7 +132,9 @@ class TeamSealReadTest {
         when(attempts.recordBasis(eq(lease), anyList())).thenReturn(true);
         when(reads.sealedAt(41, team.teamId(), review.reviewId())).thenReturn(Optional.of(AT));
         when(reads.forTeam(41, team.teamId(), review.reviewId()))
-                .thenReturn(List.of(result(SHOWN, ResultOutcome.NOT_MET, "The route has no fallback", version, AT)));
+                .thenReturn(List.of(named(
+                        result(SHOWN, ResultOutcome.NOT_MET, "The route has no fallback", version, AT),
+                        "Plan a fallback")));
         when(feedbackModes.effectivePlaces(41, List.of(SHOWN))).thenReturn(PLACES);
         when(stoppedPractices.ofReview(41, review.reviewId()))
                 .thenReturn(Set.of())
@@ -149,7 +152,10 @@ class TeamSealReadTest {
                 mock(GitProviderRegistry.class),
                 new ObjectMapper());
 
-        assertThat(read.read(lease)).isInstanceOf(TeamSealRead.Packet.class);
+        assertThat(read.read(lease))
+                .isInstanceOfSatisfying(
+                        TeamSealRead.Packet.class,
+                        packet -> assertThat(packet.ready().payload()).contains("Plan a fallback"));
         assertThat(read.read(lease)).isEqualTo(new TeamSealRead.Silent(ReviewOutcome.NOT_ENABLED));
     }
 
@@ -238,7 +244,8 @@ class TeamSealReadTest {
                         null,
                         List.of(),
                         Set.of(),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
         var reply = "{\"body\":\"asmith42's section skips the threat model.\",\"citations\":[\""
                 + row.result().id() + "\"],\"choice\":null,\"revisits\":[]}";
         assertThat(TeamSealReply.check(new ObjectMapper(), reply, packet, List.of(), names))

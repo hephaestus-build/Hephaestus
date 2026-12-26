@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -56,7 +55,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private static final Duration PATIENCE = Duration.ofSeconds(20);
 
     @Autowired
-    private GitHubProvisioningAdapter provisioning;
+    private WorkspaceRepositoryMonitorService monitorService;
 
     @Autowired
     private WorkspaceSyncTargetProvider syncTargets;
@@ -325,7 +324,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         List<RepositoryRemoval> removals =
                 Stream.of(mirrors).map(Mirror::removal).toList();
         transactions.executeWithoutResult(
-                status -> provisioning.onRepositoriesRemoved(tenant.installationId(), removals));
+                status -> monitorService.removeRepositoryMonitorsForInstallation(tenant.installationId(), removals));
     }
 
     private void disconnect(Tenant tenant) {

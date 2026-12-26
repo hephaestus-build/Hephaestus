@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
@@ -62,7 +62,7 @@ public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHub
 
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
-    private final GitHubProvisioningAdapter provisioning;
+    private final WorkspaceRepositoryMonitorService monitors;
     private final RepositoryRepository repositoryRepository;
     private final RepositoryObservationStore observations;
     private final IdentityProviderLookup identityProviders;
@@ -70,13 +70,13 @@ public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHub
     private final GitHubWaitingEvents waitingEvents;
 
     GitHubRepositoryEventHandler(
-            GitHubProvisioningAdapter provisioning,
+            WorkspaceRepositoryMonitorService monitors,
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
             SyncTargetProvider syncTargetProvider,
             GitHubWaitingEvents waitingEvents) {
-        this.provisioning = provisioning;
+        this.monitors = monitors;
         this.repositoryRepository = repositoryRepository;
         this.observations = observations;
         this.identityProviders = identityProviders;
@@ -169,13 +169,17 @@ public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHub
 
         // The event of an installation also reaches a workspace that is connected with a token.
         if (workspaceId != null && nativeId != null) {
-            provisioning.onRepositoryDeleted(
+            monitors.removeDeletedRepository(
                     workspaceId,
+                    IntegrationKind.GITHUB,
                     identityProviders
                             .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                             .orElse(null),
                     nativeId);
-        } else provisioning.onRepositoriesRemoved(installationId, List.of(new RepositoryRemoval(nativeId, fullName)));
+        } else {
+            monitors.removeRepositoryMonitorsForInstallation(
+                    installationId, List.of(new RepositoryRemoval(nativeId, fullName)));
+        }
 
         // The mirror row stays while another workspace monitors the repository. A deleted repository is visible to no
         // one, so the row stops showing it public, which narrows every workspace's monitor in the same write. It comes

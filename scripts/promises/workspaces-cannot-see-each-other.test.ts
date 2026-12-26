@@ -24,7 +24,7 @@ const REFUSED_BY_THE_THING = [
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
 	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
-	"PATCH /workspaces/{workspaceSlug}/practice-groups/reorder body slugs",
+	"PUT /workspaces/{workspaceSlug}/practice-groups/order body slugs",
 	"POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview body accountIds",
 	"POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview body selectedRepositories.repositoryItemId",
 	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds",
@@ -35,6 +35,7 @@ const REFUSED_BY_THE_THING = [
 /** Inputs that name no thing, but need the current value, or the server refuses the request before it reads the rest. */
 const NEEDS: Readonly<Record<string, string>> = {
 	[`PATCH ${HERE}/practices/review-settings header If-Match`]: "reviewSettingsEtag",
+	[`PATCH ${HERE}/feedback-settings header If-Match`]: "feedbackSettingsEtag",
 	[`PATCH ${HERE}/practice-settings header If-Match`]: "practiceSettingsEtag",
 	[`PUT ${HERE}/onboarding/settings body revision`]: "onboardingRevision",
 	...Object.fromEntries(

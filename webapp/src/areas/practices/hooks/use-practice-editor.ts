@@ -21,7 +21,7 @@ export interface PracticeEditor {
 	update: (
 		practice: Practice,
 		request: UpdatePracticeRequest,
-		groupSlug: string | null,
+		groupSlug?: string | null,
 	) => Promise<Practice>;
 	isPending: boolean;
 }
@@ -78,7 +78,7 @@ export function usePracticeEditor(workspaceSlug: string): PracticeEditor {
 			]);
 			const saved = await update.mutateAsync({
 				path,
-				body: { ...request, placement: { groupSlug } },
+				body: groupSlug === undefined ? request : { ...request, placement: { groupSlug } },
 			});
 			await store(saved);
 			toast.success("Practice saved");

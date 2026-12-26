@@ -597,6 +597,22 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(unknown);
     }
 
+    @Test
+    void shouldLeaveACompletedTrialOutOfTheFirstReviewStep() {
+        var token = ReviewIntegrationData.memberToken(scenario);
+        var finished = reviews() + "?size=1&status=COMPLETE&status=PARTIAL&kind=";
+        var before = getJson(finished + "ITEM", token).get("totalElements").asLong();
+        var id = trialEnded("COMPLETE", "DONE", Instant.now()).toString();
+
+        assertThat(getJson(finished + "ITEM", token).get("totalElements").asLong())
+                .isEqualTo(before);
+        assertThat(getJson(finished + "TRIAL", token).at("/content/0/id").asString())
+                .isEqualTo(id);
+        asTheToolsCaller(requester());
+        assertThat(listed(Map.of("kind", "ITEM"))).doesNotContain(id);
+        assertThat(listed(Map.of("kind", "TRIAL"))).contains(id);
+    }
+
     /** The MCP review tools answer another admin as the routes do: the trial is not listed and reads as unknown. */
     @Test
     void shouldLeaveATrialOutOfTheReviewToolsForAnotherAdmin() {

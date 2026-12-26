@@ -13,10 +13,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetE
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import java.time.Duration;
@@ -42,6 +43,7 @@ public class ReviewHealthService {
     private final FeedbackModeQuery feedbackModes;
     private final StoppedPractices stopped;
     private final ObjectProvider<ReviewDispatchHolds> dispatchHolds;
+    private final FeedbackSending sending;
 
     @Transactional(readOnly = true)
     public List<Problem> health(WorkspaceContext context, long readerAccountId) {
@@ -66,12 +68,12 @@ public class ReviewHealthService {
                 .filter(practice -> !practice.stopped())
                 .toList();
         problems.addAll(stopped.problems(workspaceId, practicesInUse));
-        if (config.deliveryStatus() == PracticeDeliveryStatus.PAUSED) {
+        if (sending.of(workspaceId).status() == PracticeDeliveryStatus.PAUSED) {
             problems.add(new Problem(
                     Code.DELIVERY_PAUSED,
                     Severity.WARNING,
-                    new DeliveryEvidenceDTO(config.deliveryStatus()),
-                    "get_review_settings"));
+                    new DeliveryEvidenceDTO(PracticeDeliveryStatus.PAUSED),
+                    "get_feedback_settings"));
         }
         var inUse = practicesInUse.stream().map(PracticeFacts::id).toList();
         var modes = feedbackModes.effectiveModes(workspaceId, inUse);
