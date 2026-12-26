@@ -95,7 +95,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRouteBothWaitingGapsToTheCurrentListenerAndReadAnEarlierEnd() throws Exception {
-        String path = "db/changelog/next/20261226011347-refactor-connection-events.xml";
+        String path = changelog("refactor-connection-events");
         var database = TestDatabaseCleanup.createMigratedDatabase("publication_connection_events");
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());

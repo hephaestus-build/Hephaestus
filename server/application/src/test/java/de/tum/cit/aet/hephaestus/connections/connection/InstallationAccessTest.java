@@ -44,10 +44,7 @@ class InstallationAccessTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         listener = new InstallationAccess(
-                new WorkspaceRootsAdapter(workspaceRepository, mock()),
-                connections,
-                events,
-                Clock.systemUTC());
+                new WorkspaceRootsAdapter(workspaceRepository, mock()), connections, events, Clock.systemUTC());
     }
 
     @Test
