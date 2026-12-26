@@ -16,11 +16,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -34,8 +34,9 @@ import org.springframework.stereotype.Component;
 /**
  * Handles the provider events in the inbox. A claim leases the oldest due event of a scope ({@link
  * ProviderEventStore#claim}), runs its handler under the handler timeout, and ends the lease: done, retried later, or a
- * failed event. {@link ProviderEventClaimers} claim on their own threads. The lease is renewed while the handler runs, so a server that stops loses its leases within {@link
- * #LEASE}, and the reaper gives them to another server.
+ * failed event. {@link ProviderEventClaimers} claim on their own threads. The claimer cancels the periodic renewal
+ * before it records the outcome, so the lease can expire while that write stalls. The reaper takes back an expired lease, but not while a
+ * transaction holds its row lock.
  *
  * <p>A handler that outlives the handler timeout is interrupted. One that stops within {@link #HANDLER_STOP_GRACE}
  * counts as a failed attempt. One that does not stop could keep writing beside the next event of its scope, so this
@@ -133,7 +134,7 @@ public class ProviderEventConsumer {
         return lastFailedAt;
     }
 
-    /** Gives the leases of a stopped server to another; an event that used its attempts becomes a failed event. */
+    /** Returns events with expired leases to the queue. An event that used its attempts becomes a failed event. */
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
     public void reap() {
@@ -215,36 +216,34 @@ public class ProviderEventConsumer {
     }
 
     void handle(ProviderEventStore.Claimed claimed) {
-        ProviderEvent event = claimed.event();
-        metrics.received(event, claimed.attempt());
-        ScheduledFuture<?> renewal = renewals.scheduleAtFixedRate(
-                () -> renew(claimed), RENEWAL.toMillis(), RENEWAL.toMillis(), TimeUnit.MILLISECONDS);
-        try {
-            handleAttempt(claimed, System.nanoTime());
-        } finally {
-            renewal.cancel(false);
-        }
+        handle(
+                claimed,
+                task -> renewals.scheduleAtFixedRate(
+                        task, RENEWAL.toMillis(), RENEWAL.toMillis(), TimeUnit.MILLISECONDS));
     }
 
-    private void handleAttempt(ProviderEventStore.Claimed claimed, long start) {
+    void handle(ProviderEventStore.Claimed claimed, Function<Runnable, Future<?>> scheduleRenewal) {
         ProviderEvent event = claimed.event();
+        metrics.received(event, claimed.attempt());
         AtomicReference<@Nullable Throwable> failure = new AtomicReference<>();
         AtomicReference<@Nullable Dispatch> handled = new AtomicReference<>();
-        BoundedRun run = new BoundedRun(() -> traceContext.process(event, () -> {
+        Runnable handler = () -> traceContext.process(event, () -> {
             try {
                 handled.set(dispatch(claimed));
             } catch (Throwable thrown) {
                 if (thrown instanceof VirtualMachineError && !(thrown instanceof StackOverflowError)) throw thrown;
                 failure.set(thrown);
             }
-        }));
+        });
+        Future<?> renewal = scheduleRenewal.apply(() -> renew(claimed));
+        long start = System.nanoTime();
         try {
-            run.await(properties.handlerTimeout());
-        } catch (TimeoutException timedOut) {
-            boolean stopped = run.stop();
-            timedOut(claimed, stopped);
-            // A handler that would not stop keeps its lease, so no server handles the event beside the stuck thread.
-            if (!stopped) run.awaitEnd();
+            try {
+                new BoundedRun(handler).await(claimed);
+            } finally {
+                renewal.cancel(false);
+            }
+        } catch (TimeoutException ignored) {
             if (dropIfFenced(claimed, start)) return;
             metrics.handled(event, ProviderEventMetrics.Outcome.TIMED_OUT, System.nanoTime() - start);
             lastFailedAt = clock.instant();
@@ -252,10 +251,6 @@ public class ProviderEventConsumer {
             return;
         } catch (InterruptedException stopping) {
             // The server stops: the handler stops with it, and the event goes back without spending an attempt.
-            if (!run.stop()) {
-                breakLiveness();
-                run.awaitEnd();
-            }
             if (!store.release(claimed.id(), claimed.leaseEpoch())) dropIfFenced(claimed, start);
             Thread.currentThread().interrupt();
             return;
@@ -500,8 +495,21 @@ public class ProviderEventConsumer {
             });
         }
 
-        void await(Duration bound) throws TimeoutException, InterruptedException, ExecutionException {
-            future.get(bound.toMillis(), TimeUnit.MILLISECONDS);
+        void await(ProviderEventStore.Claimed claimed)
+                throws TimeoutException, InterruptedException, ExecutionException {
+            try {
+                future.get(properties.handlerTimeout().toMillis(), TimeUnit.MILLISECONDS);
+            } catch (TimeoutException | InterruptedException interrupted) {
+                boolean stopped = stop();
+                try {
+                    if (interrupted instanceof TimeoutException) timedOut(claimed, stopped);
+                    else if (!stopped) breakLiveness();
+                } finally {
+                    // Keep renewing until the handler can no longer write beside another server.
+                    if (!stopped) awaitEnd();
+                }
+                throw interrupted;
+            }
         }
 
         /** Interrupts the handler and waits the stop grace for its thread to end; true when no thread runs it. */

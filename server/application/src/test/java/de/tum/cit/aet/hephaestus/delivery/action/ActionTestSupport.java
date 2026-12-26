@@ -207,7 +207,8 @@ public final class ActionTestSupport {
                 null,
                 check.barrierHeldSince(),
                 token,
-                1);
+                1,
+                check.mayHaveWritten());
         var result = adapter.check(check);
         var owners = new AdapterOwners(Map.of(adapter.kind(), adapter));
         return () -> {
@@ -246,7 +247,8 @@ public final class ActionTestSupport {
                 null,
                 Instant.now(),
                 token,
-                1);
+                1,
+                false);
         return context.getBean(RestoreCheckStore.class)
                 .settle(claim, decision, () -> {}, owners(context))
                 .isPresent();

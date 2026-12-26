@@ -270,6 +270,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
         UUID getToken();
 
         int getChecks();
+
+        boolean getMayHaveWritten();
     }
 
     /**
@@ -297,7 +299,8 @@ interface RestoreBarrierRepository extends Repository<AgentAction, UUID> {
               c.idempotency_key AS "idempotencyKey", c.delivery_key AS "deliveryKey",
               c.payload::text AS "payload", c.readback_ref AS "readbackRef",
               c.native_recipient::text AS "nativeRecipient", c.restore_barrier_at AS "barrierHeldSince",
-              c.check_token AS "token", c.checks AS "checks"
+              c.check_token AS "token", c.checks AS "checks",
+              (c.write_started_at IS NOT NULL OR c.seen = 'UNKNOWN') AS "mayHaveWritten"
             """, nativeQuery = true)
     List<CheckRow> claim(
             @Param("limit") int limit,

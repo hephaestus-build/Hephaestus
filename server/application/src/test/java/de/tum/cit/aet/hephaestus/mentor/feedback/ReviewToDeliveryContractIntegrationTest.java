@@ -284,6 +284,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
@@ -3877,6 +3878,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         var conversion = new ApplicationConversionService();
                         application.getEnvironment().setConversionService(conversion);
                         application.getBeanFactory().setConversionService(conversion);
+                        // The child stages one result and renews its lease. It never serves a request.
+                        application.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor());
                     })
                     .withInitializer(new ConfigDataApplicationContextInitializer())
                     .withInitializer(application -> configuration
@@ -3886,7 +3889,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .withPropertyValues(
                             "spring.profiles.active=test",
                             "spring.config.import=classpath:application-test.yml",
-                            "spring.main.lazy-initialization=false",
+                            "spring.data.jpa.repositories.bootstrap-mode=lazy",
                             "spring.liquibase.enabled=false",
                             "spring.datasource.url=" + System.getenv("LOST_SERVER_JDBC_URL"),
                             "spring.datasource.username=" + System.getenv("LOST_SERVER_JDBC_USER"),
