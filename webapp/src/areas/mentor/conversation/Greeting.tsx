@@ -35,7 +35,7 @@ export function Greeting({ onAsk }: GreetingProps) {
 			<div className="mb-4 flex flex-col items-start gap-4 sm:flex-row">
 				<HephaestusMark size={64} />
 				<div className="flex min-w-0 flex-col gap-2">
-					<p className="text-2xl font-semibold">Ask Hephaestus about your work</p>
+					<p className="type-display text-2xl">Ask Hephaestus about your work</p>
 					<p className="max-w-prose text-sm text-muted-foreground">
 						Ask why you got feedback, what a practice means, or what to try next.
 					</p>

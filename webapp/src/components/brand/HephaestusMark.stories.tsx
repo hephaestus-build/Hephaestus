@@ -11,14 +11,14 @@ const meta = preview.meta({
 	argTypes: { size: { control: { type: "range", min: 12, max: 96, step: 2 } } },
 });
 
-/** Beside its name, the mark is decoration. */
+/** Without a `label`, the mark is decoration and stays out of the accessibility tree. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).not.toBeInTheDocument();
 	},
 });
 
-/** From the smallest size to the largest, on both grounds. */
+/** The sizes from 14 to 64 pixels, on the light and the dark theme. */
 export const Sizes = meta.story({
 	render: () => (
 		<div className="grid overflow-hidden rounded-2xl border">
@@ -36,16 +36,19 @@ export const Sizes = meta.story({
 	),
 });
 
-/** The mark stands alone, so it has a name. */
-export const Informative = meta.story({
+/** With a `label`, the mark is an image with that name. Use it where the mark stands alone. */
+export const Labelled = meta.story({
 	args: { label: "Ask Hephaestus" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img", { name: "Ask Hephaestus" })).toBeVisible();
 	},
 });
 
-/** It moves twice when the work starts and then rests. With reduced motion it is still. */
-export const WorkStates = meta.story({
+/**
+ * `rest`, `working` and `quiet`. On `working`, the mark moves twice and then rests. `quiet` dims it.
+ * With reduced motion it does not move.
+ */
+export const States = meta.story({
 	args: { size: 48 },
 	render: ({ size }) => (
 		<div className="flex gap-4">

@@ -108,10 +108,10 @@ const fixtures: Fixture[] = [
 	{
 		path: "src/lint-contract-scale-steps.tsx",
 		code: null,
-		// `text-2xs`, `tracking-display` and `ease-drawer` exist only in `styles.css`; the fixture fails
+		// `text-2xs`, `type-display` and `ease-drawer` exist only in our stylesheets; the fixture fails
 		// if the plugin lints against Tailwind's defaults alone.
 		source:
-			'export const good = <span className="text-2xs rounded-xs tracking-display ease-drawer" />;',
+			'export const good = <span className="text-2xs rounded-xs type-display ease-drawer" />;',
 	},
 	{
 		path: "src/components/ui/lint-contract-shadow.tsx",
@@ -589,7 +589,7 @@ void test("extension inherits the complete application test and compiler policy"
 
 void test("formatting agrees at the repository, webapp and extension entry points", () => {
 	const source =
-		'export const example = <div className="text-2xs tracking-display ease-drawer text-foreground p-4 flex bg-background" />;\n';
+		'export const example = <div className="text-2xs ease-drawer text-foreground p-4 flex bg-background" />;\n';
 	const outputs = [
 		["fmt", "--stdin-filepath", "extension/src/toolchain.tsx"],
 		["-C", "extension", "fmt", "--stdin-filepath", "src/toolchain.tsx"],

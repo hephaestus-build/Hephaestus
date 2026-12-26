@@ -47,8 +47,8 @@ const SCHEMES = {
 	dark: {
 		dark: true,
 		primary: "#e3e3e3",
-		background: "#09090b",
-		ours: "#09090b",
+		background: "#0c0b0a",
+		ours: "#0c0b0a",
 		ext: "#2a2d33",
 		admin: "#3b2f0b",
 	},

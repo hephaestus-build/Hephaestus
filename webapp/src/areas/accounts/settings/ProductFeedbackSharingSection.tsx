@@ -42,7 +42,7 @@ export function ProductFeedbackSharingSection({ state }: ProductFeedbackSharingS
 			className="scroll-mt-20 space-y-4"
 			aria-labelledby="product-feedback-heading"
 		>
-			<h2 id="product-feedback-heading" className="text-xl font-semibold">
+			<h2 id="product-feedback-heading" className="type-display text-xl">
 				Product feedback
 			</h2>
 			{state.status === "loading" && <Skeleton className="h-10 rounded-lg" />}

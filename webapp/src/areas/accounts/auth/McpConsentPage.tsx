@@ -124,7 +124,7 @@ export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
 				aria-busy={state.status === "loading"}
 				className="space-y-4"
 			>
-				<h1 id={`${id}-heading`} className="text-2xl font-semibold">
+				<h1 id={`${id}-heading`} className="type-display text-3xl">
 					Connect an MCP client
 				</h1>
 				<AlertRegion>{state.status === "gone" && <Body state={state} />}</AlertRegion>

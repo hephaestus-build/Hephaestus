@@ -31,6 +31,9 @@
 		"allowUnusedLabels": false,
 		"paths": {
 			"@/brand/*": ["./brand/*"],
+			"@/public/*": ["./public/*"],
+			"@docs-brand/*": ["../docs/public/img/brand/*"],
+			"@extension-icon/*": ["../extension/public/icon/*"],
 			"@/*": ["./src/*"],
 			"@bundled-practices": [
 				"../server/application/src/main/resources/practices/default-catalog.json"

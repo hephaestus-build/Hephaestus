@@ -231,7 +231,7 @@ export function PasskeySection({
 					</div>
 				)}
 				{credentials.length === 0 ? (
-					<p>No passkeys yet. Register a passkey to protect admin access.</p>
+					<p className="text-sm">No passkeys yet. Register a passkey to protect admin access.</p>
 				) : (
 					<ul className="space-y-2">
 						{credentials.map((credential) => (
@@ -420,7 +420,7 @@ export function PasskeySection({
 	}
 	return (
 		<section aria-busy={loading || pending} aria-labelledby={`${id}-heading`} className="space-y-4">
-			<h2 id={`${id}-heading`} className="text-xl font-semibold">
+			<h2 id={`${id}-heading`} className="type-display text-xl">
 				Passkeys
 			</h2>
 			{content}

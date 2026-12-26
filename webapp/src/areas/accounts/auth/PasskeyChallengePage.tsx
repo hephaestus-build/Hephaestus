@@ -80,7 +80,7 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 		return (
 			<>
 				<CardHeader>
-					<h1 className="text-xl font-semibold tracking-tight">Confirm with a passkey</h1>
+					<h1 className="type-display text-2xl">Confirm with a passkey</h1>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<Alert variant="destructive">
@@ -115,7 +115,7 @@ function ChallengeBody({ state, onAdd, onConfirm, onLeave }: PasskeyChallengePag
 	return (
 		<>
 			<CardHeader className="space-y-2">
-				<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+				<h1 className="type-display text-2xl">{title}</h1>
 				<p className="text-sm text-muted-foreground">{description}</p>
 			</CardHeader>
 			<CardContent>

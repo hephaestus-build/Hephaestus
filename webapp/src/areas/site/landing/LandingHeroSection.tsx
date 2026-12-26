@@ -1,14 +1,8 @@
-import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
-import { ArrowRight, CircleDot, Lightbulb } from "lucide-react";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { DocLink } from "@/components/common/DocLink";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
-import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
-import { Badge } from "@/components/ui/badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
 import styles from "./LandingIllustration.module.css";
 
 const PROVIDERS = [
@@ -16,128 +10,48 @@ const PROVIDERS = [
 	{ name: "GitLab", Icon: GitLabIcon },
 ];
 
-/** The shipped example's change. Lines 41–42 are its cited quote; the lines around them frame it. */
-const BEFORE = { line: 40, text: "  const subtotal = sum(items);" };
-const CITED = [
-	{ line: 41, text: "  const discounted = subtotal * (1 - discount);" },
-	{ line: 42, text: "  return Math.round(discounted * 100) / 100;" },
-];
-const AFTER = { line: 43, text: "}" };
-
-/** Testing your changes, the example practice's group, in the icon it has in the product. */
-const testing = getGroupVisual("TestTube", "amber");
-
-function CodeLine({ line, text }: { line: number; text: string }) {
+export function LandingConversation() {
 	return (
-		<p className="flex gap-3 px-4">
-			<span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">{line}</span>
-			<span className={styles.codeText}>{text}</span>
-		</p>
-	);
-}
-
-/**
- * The reader's work with the mentor's note on it: one pull request, the lines Hephaestus looked at
- * ringed in the brand blue, and the note with its next step. Neutral work, blue mentor.
- */
-export function LandingWorkIllustration() {
-	const GroupIcon = testing.Icon;
-	return (
-		<figure className={styles.work}>
-			<figcaption className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-				<span className="size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
-				Illustration · example work and feedback
-				<span className="sr-only">
-					: an open pull request, #34, “Fix rounding of discounts in the cart total”. Hephaestus
-					rings lines 41 and 42 of src/cart/total.ts and notes: no test covers a discounted total.
-					The bug report’s case, 15% off 9.99, appears in no test. Next step: add a test that takes
-					15% off 9.99 and expects 8.49.
-				</span>
+		<figure className="mx-auto flex w-full max-w-lg flex-col gap-4">
+			<figcaption className="flex items-center gap-2 text-sm text-muted-foreground">
+				<span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />
+				Example conversation
 			</figcaption>
-
-			<div aria-hidden="true">
-				<Card flush>
-					<div className="flex flex-col gap-1.5 border-b border-border px-4 py-3">
-						<span className="flex items-center gap-2 text-sm text-muted-foreground">
-							<Badge variant="outline">
-								<CircleDot />
-								Open
-							</Badge>
-							<span className="font-mono">example/web-shop #34</span>
-						</span>
-						<p className="text-base font-semibold">Fix rounding of discounts in the cart total</p>
-					</div>
-					<p className="border-b border-border bg-muted/50 px-4 py-1.5 font-mono text-sm text-muted-foreground">
-						src/cart/total.ts
-					</p>
-					<div className={cn(styles.code, "py-2 font-mono")}>
-						<CodeLine {...BEFORE} />
-						<div className={styles.cited}>
-							{CITED.map((line) => (
-								<CodeLine key={line.line} {...line} />
-							))}
-							<svg
-								className={styles.ring}
-								viewBox="0 0 400 60"
-								preserveAspectRatio="none"
-								aria-hidden="true"
-							>
-								<path
-									pathLength={1}
-									d="M14 4 C 120 1, 300 2, 388 4 C 396 5, 397 12, 397 30 C 397 47, 396 55, 386 56 C 280 59, 120 58, 14 57 C 5 56, 3 49, 3 30 C 3 13, 5 6, 16 4"
-								/>
-							</svg>
-						</div>
-						<CodeLine {...AFTER} />
-					</div>
-				</Card>
-
-				<div className={styles.note}>
-					<div className="flex items-center gap-2.5">
-						<HephaestusMark size={36} />
-						<p className="flex flex-col">
-							<span className="text-base leading-tight font-semibold">Hephaestus</span>
-							<span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
-								<GroupIcon className="size-3.5 shrink-0" />
-								Include tests with the change
-							</span>
-						</p>
-					</div>
-					<p className="mt-3 text-lg leading-snug font-bold">No test covers a discounted total</p>
-					<p className="mt-1 text-base leading-relaxed text-muted-foreground">
-						The bug report’s case, 15% off 9.99, appears in no test. If the old rounding comes back,
-						nothing fails.
-					</p>
-					<p className="mt-3 flex items-start gap-2 rounded-lg border border-highlight/40 bg-highlight-wash px-3 py-2 text-base">
-						<Lightbulb className="mt-1 size-4 shrink-0 text-highlight" />
-						<span>
-							<span className="font-semibold">Next step:</span> Add a test that takes 15% off 9.99
-							and expects 8.49.
-						</span>
+			<Bubble variant="muted" align="end" className="max-w-[90%]">
+				<BubbleContent>
+					<span className="sr-only">You said </span>
+					I say yes too quickly. Can we practice pushing back on a deadline?
+				</BubbleContent>
+			</Bubble>
+			<div className="flex items-start gap-3">
+				<HephaestusMark size={40} />
+				<div className="space-y-1">
+					<p className="font-semibold">Hephaestus</p>
+					<p>
+						I’ll play your teammate. “Can you get the dashboard done today? I promised the customer
+						a demo.”
 					</p>
 				</div>
 			</div>
-		</figure>
-	);
-}
-
-/**
- * The mentor's voice above the fold on a phone, where the full illustration falls below it: the
- * example's finding in one line. Hidden where the illustration sits beside the copy.
- */
-function PhoneMentorLine() {
-	return (
-		<Bubble variant="speech" className="mt-6 w-full max-w-full lg:hidden" aria-hidden="true">
-			<BubbleContent className="w-full">
-				<div className="flex items-start gap-3">
+			<Bubble variant="muted" align="end" className="max-w-[90%]">
+				<BubbleContent>
+					<span className="sr-only">You said </span>
+					I can finish the charts today. The filters will take until Friday.{" "}
+					<span className="mt-2 block text-muted-foreground">Let’s pause. How did I do?</span>
+				</BubbleContent>
+			</Bubble>
+			<div className={styles.note}>
+				<p className="flex items-center gap-2 font-semibold">
 					<HephaestusMark size={36} />
-					<p className="text-base leading-snug">
-						<span className="font-semibold">No test covers a discounted total.</span>{" "}
-						<span className="text-muted-foreground">Add one that takes 15% off 9.99.</span>
-					</p>
-				</div>
-			</BubbleContent>
-		</Bubble>
+					Hephaestus
+				</p>
+				<p className="mt-2 leading-relaxed">
+					You were clear about what you can finish today. Now find out which part the customer needs
+					to see.
+				</p>
+				<p className="mt-2 text-lg font-semibold">How would you ask your teammate?</p>
+			</div>
+		</figure>
 	);
 }
 
@@ -153,34 +67,37 @@ export function LandingHeroSection() {
 						<p className="text-base font-medium text-muted-foreground">Open source · from TUM</p>
 						<h1
 							id="landing-hero-heading"
-							className="mt-3 text-4xl font-bold tracking-display text-balance sm:text-5xl lg:text-6xl"
+							className="mt-3 type-display text-4xl text-balance sm:text-5xl lg:text-6xl"
 						>
 							Your personal <span className={styles.underlined}>AI mentor.</span>
 						</h1>
 						<p className="mt-7 max-w-xl text-lg leading-relaxed text-pretty sm:text-xl">
-							<strong>Get better at the work you already do.</strong> Hephaestus reads your pull
-							requests and issues, and it can tell you what matters, why, and what to try next.
+							<strong className="mb-2 block">
+								Hephaestus gets to know you and helps you grow.
+							</strong>{" "}
+							Set a goal, talk through a decision, or practice a difficult conversation.
 						</p>
 
 						<div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-							<Button
-								size="lg"
-								variant="highlight"
-								render={<Link to="/example" />}
-								className="w-full sm:w-auto"
+							<DocLink
+								doc="conversationExamples"
+								className={buttonVariants({
+									size: "lg",
+									className:
+										"w-full no-underline hover:text-primary-foreground hover:no-underline sm:w-auto",
+								})}
 							>
-								See an example of feedback
-								<ArrowRight data-icon="inline-end" />
-							</Button>
+								What can I ask?
+							</DocLink>
 							<DocLink doc="firstSteps" className="self-center py-0.5 text-base font-medium">
 								Run it yourself
 							</DocLink>
 						</div>
-
-						<PhoneMentorLine />
-
-						<p className="mt-6 text-base text-muted-foreground">
-							In a course or team? Ask them for its Hephaestus address, then sign in.
+					</div>
+					<LandingConversation />
+					<div className="lg:col-start-1">
+						<p className="text-base text-muted-foreground">
+							Ask your team or course for its Hephaestus address to sign in.
 						</p>
 
 						<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-base text-muted-foreground">
@@ -198,8 +115,6 @@ export function LandingHeroSection() {
 							</ul>
 						</div>
 					</div>
-
-					<LandingWorkIllustration />
 				</div>
 			</div>
 		</section>

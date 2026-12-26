@@ -1,7 +1,7 @@
 import { Link, useMatchRoute } from "@tanstack/react-router";
-import { Activity, Compass, Milestone } from "lucide-react";
+import { Activity, Compass, MessageCircle, Milestone } from "lucide-react";
 
-import { ASK_HEPHAESTUS_LABEL, HephaestusMark } from "@/components/brand/HephaestusMark";
+import { ASK_HEPHAESTUS_LABEL } from "@/components/brand/HephaestusMark";
 import {
 	SidebarGroup,
 	SidebarGroupLabel,
@@ -65,7 +65,7 @@ export function NavYou({
 							isActive={Boolean(matchRoute({ to: "/w/$workspaceSlug/conversation", fuzzy: true }))}
 							render={<Link to="/w/$workspaceSlug/conversation" params={{ workspaceSlug }} />}
 						>
-							<HephaestusMark size={16} />
+							<MessageCircle aria-hidden />
 							<span>{ASK_HEPHAESTUS_LABEL}</span>
 						</SidebarMenuButton>
 					</SidebarMenuItem>

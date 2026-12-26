@@ -90,7 +90,7 @@ export function ConversationPanel({
 						>
 							<HephaestusMark size={24} />
 							{unread && (
-								<span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-highlight ring-2 ring-background" />
+								<span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-brand ring-2 ring-background" />
 							)}
 						</DrawerTrigger>
 					}

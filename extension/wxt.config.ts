@@ -35,10 +35,17 @@ export default defineConfig({
 			config.build.license = { fileName: `THIRD_PARTY_NOTICES/${group}.md` };
 		},
 		"build:publicAssets": (_wxt, files) => {
-			files.push({
-				relativeDest: "LICENSE",
-				contents: readFileSync(new URL("../LICENSE", import.meta.url), "utf8"),
-			});
+			const notice = "THIRD_PARTY_NOTICES/funnel-display-OFL.txt";
+			files.push(
+				{
+					relativeDest: "LICENSE",
+					contents: readFileSync(new URL("../LICENSE", import.meta.url), "utf8"),
+				},
+				{
+					relativeDest: notice,
+					contents: readFileSync(new URL(`../webapp/public/${notice}`, import.meta.url), "utf8"),
+				},
+			);
 		},
 		"build:manifestGenerated": (wxt, manifest) => {
 			if (wxt.config.command === "serve" && manifest.manifest_version === 3) {
@@ -61,7 +68,7 @@ export default defineConfig({
 		return {
 			name: "Hephaestus",
 			description:
-				"See what Hephaestus found on the pull request, merge request or issue you are viewing.",
+				"Bring your AI mentor to GitHub and GitLab. Request a review and find the comments Hephaestus left for you.",
 			// WXT derives the numeric `version` that Chrome requires from `version_name`, and drops the name when they are equal.
 			version_name: development ? `${rootPackage.version}-${mode}` : rootPackage.version,
 			// Chrome 130 serves `use_dynamic_url` resources through `runtime.getURL`.

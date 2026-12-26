@@ -15,8 +15,9 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "You" })).toBeVisible();
-		const mark = canvas.getByRole("link", { name: "Ask Hephaestus" }).querySelector("img");
-		await expect(mark).toHaveAttribute("alt", "");
+		const conversation = canvas.getByRole("link", { name: "Ask Hephaestus" });
+		await expect(conversation).toHaveAttribute("href", "/w/aet/conversation");
+		await expect(conversation.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
 	},
 });
 export const PracticesOff = meta.story({

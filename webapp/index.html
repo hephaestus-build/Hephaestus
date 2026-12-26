@@ -6,31 +6,33 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- Follow the reader's system text size where the browser supports it; rem sizes make that safe. -->
     <meta name="text-scale" content="scale" />
+    <!-- Fetch the heading face before the app lays out controls beside page titles. -->
+    <link rel="preload" href="/src/styles/funnel-display.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
-    <meta name="theme-color" content="#315FDC" />
+    <meta name="theme-color" content="#ffffff" />
     <meta
       name="description"
-      content="An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues."
+      content="Hephaestus gets to know you and helps you grow. Talk through decisions and practice conversations with your personal AI mentor."
     />
     <meta property="og:title" content="Hephaestus" />
     <meta
       property="og:description"
-      content="An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues."
+      content="Hephaestus gets to know you and helps you grow. Talk through decisions and practice conversations with your personal AI mentor."
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/hephaestus-social-card.png" />
     <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:alt" content="Hephaestus: Get better at the work you already do. An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues." />
+    <meta property="og:image:alt" content="Your personal AI mentor. Hephaestus gets to know you and helps you grow." />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Hephaestus" />
     <meta
       name="twitter:description"
-      content="An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues."
+      content="Hephaestus gets to know you and helps you grow. Talk through decisions and practice conversations with your personal AI mentor."
     />
     <meta name="twitter:image" content="/hephaestus-social-card.png" />
-    <meta name="twitter:image:alt" content="Hephaestus: Get better at the work you already do. An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues." />
+    <meta name="twitter:image:alt" content="Your personal AI mentor. Hephaestus gets to know you and helps you grow." />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <!--
       Zod probes for eval with `new Function` when it builds an object schema, and the page's policy reports the refused probe.

@@ -27,41 +27,37 @@ Every public surface uses them, shortened to fit its space.
 | Name | Text |
 | --- | --- |
 | **Headline** | Your personal AI mentor. |
-| **Tagline** | Get better at the work you already do. |
-| **Lead** | Hephaestus reads your pull requests and issues, and it can tell you what matters, why, and what to try next. |
+| **Tagline** | Hephaestus gets to know you and helps you grow. |
+| **Lead** | Set a goal, talk through a decision, or practice a difficult conversation. |
 | **Scope line** | Open source, from the Technical University of Munich. Works with GitHub and GitLab today. Short label: Open source · from TUM |
 | **Category line** | An open-source AI mentor for learning through real project work |
-| **Description** | An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues. |
+| **Description** | Hephaestus gets to know you and helps you grow. Talk through decisions and practice conversations with your personal AI mentor. |
 | **Practice, first use** | A practice is a way of working that your team agrees on, such as writing an issue someone can act on or testing a change. |
 
 **Naming rule**
 
-In short places and page paragraphs, describe the product in one order: the category line, then one benefit that software engineers get today.
-Software engineering is the first supported use case, and public copy claims no other.
+Lead with what the person wants to learn.
+Show how Hephaestus can help before, during or after the work.
+Software engineering is the first supported use case.
+Use a review as one example of mentoring.
 
-- In the site description, share previews, an about text and other short places, use the **Description**.
-- In a page paragraph, write: Hephaestus is an open-source AI mentor for learning through real project work.
-  Then write: It gives evidence-backed feedback on pull requests and issues.
-- On the README, the docs home and the landing page, start with the headline. The lead opens with the tagline.
-  The scope line, or its short label, stands above the headline or after the lead.
+- Start the README, docs home and landing page with the headline, tagline and lead.
+  Put the scope line or short label above the headline or after the lead.
+- Use the headline and tagline on share images. Use the description in page metadata.
+- Start guide introductions with the category line and a concrete example for that reader.
+- For an integration, say what the person can do there and what they do in the app.
 - Define *practice* on first use on every first-contact surface.
 - A browser title can be shorter. So can a place that cannot hold the description.
 - A page description describes its page.
 - Wording about developers is audience copy. Never use it to define the product.
 - The [intended purpose](/admin/intended-purpose) is a narrower statement of permitted use, not a product description.
 
-**Paragraph lead** (About and docs overview pages)
-
-> Developers grow by doing real work and getting feedback from people who know the craft: senior developers, reviewers, teachers and team leads.
-> Hephaestus gives you feedback alongside them, on the practices your team chose, such as writing clear issues or testing a change.
-> When a review finds a problem it can point to in your work, it can suggest a next step.
-> You can ask about the feedback in a conversation, and you decide what to do with it.
-
 **How it works**
 
-1. **It reads your work.** It reads pull requests, merge requests, issues and reviews from connected repositories. It can also use selected Outline collections and messages in Slack channels where it has announced monitoring.
-2. **It gives feedback on your team's practices.** When a review finds a problem it can point to in your work, it can suggest a next step. Feedback can appear on your work, on your Practice profile, or in a conversation.
-3. **It helps you take the next step.** Ask Hephaestus why, ask for an example, or disagree. Your Practice profile shows recurring feedback and what is going well.
+1. **You choose what to work on.** Save a private goal or start with a question.
+2. **You can practice.** Talk through a decision or rehearse a conversation. Come back afterwards to discuss how it went.
+3. **Hephaestus can draw on your work.** It can use connected project work and show you how it relates to the practices your team chose.
+4. **You decide what to do.** Ask why, ask for another example or disagree. Your Practice profile shows recurring feedback and what is going well.
 
 **Guarantees**
 
@@ -80,7 +76,7 @@ These are the guarantees:
 
 | Audience | First line | Start here |
 | --- | --- | --- |
-| Developers | Get feedback on your own work, see what is going well, and ask why. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
+| Developers | Set a goal, talk through a decision, or practice a difficult conversation. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
 | Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on practice reviews. |
 | Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and decides whether feedback also posts on the work. | Set up your workspace. |
 | Researchers | Hephaestus is the research platform for a study at TUM of whether and how AI-generated feedback improves how developers apply engineering practices. | Run a research program. Participants choose separately whether to allow research use of their data. |
@@ -111,21 +107,24 @@ Change that line when the state changes. Remove it when the pilot ends.
 
 ### What the category claims
 
-An AI mentor gives one function of mentoring: coaching through feedback on how a person applies a practice in real work.
-The mentoring relationship stays with people.
-In code review, experienced colleagues give this coaching when they explain why a change is needed, which research calls implicit mentoring ([Feng et al., 2022](https://doi.org/10.1145/3540250.3549167)).
+The [Foundations](/user/foundations) describe the purpose of Hephaestus.
+Use these examples to explain what personal mentoring means in the product.
 
-Product text can claim three behaviours, because the product does each of them:
-
-1. **Assess.** Hephaestus checks real work against the practices that the team chose, and records observations.
-2. **Decide when to speak.** The review checks the evidence before feedback can go out. When it cannot capture the evidence it needs, it records no observation for that practice.
-3. **Support uptake.** Feedback names a next step. The person can talk it through, ask for an example, or disagree. A later review sees a fix.
+- People can [set a goal](/user/our-work#your-goal) and choose one workspace where private answers in the app can use it.
+  Reviews and Slack answers do not use that goal.
+- In the app, people can [practice a conversation or consider a decision](/user/ask-hephaestus#try-something-out).
+  They can return to the conversation in that workspace and say how it went.
+- A workspace admin can publish a [Mentoring Plan](/user/your-mentoring-plans).
+  Each person can adjust their own milestones.
+- A review can check a practice, show the evidence and suggest a next step.
+  A person can ask why or disagree, then request another review.
+  [Feng et al. (2022)](https://doi.org/10.1145/3540250.3549167) call this kind of coaching in code review implicit mentoring.
 
 Product text does not claim what only a person can do: sponsor, advocate, protect, or befriend.
 It claims no outcome that research has not established.
 Do not write that Hephaestus is proven to improve practice, that it makes people learn faster, or give a learning gain.
 Do not write "your mentor", "has your back", or "cares about you".
-The one exception is the product headline, "Your personal AI mentor."
+Keep “AI” in the phrase “your AI mentor” and in the product headline.
 Hephaestus adds to reviewers and human mentors.
 
 Every first-contact surface says that Hephaestus is software and can be wrong ([ADR 0124](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md), Consequences).

@@ -23,19 +23,17 @@ import { usePendingSpinner } from "@/lib/use-pending-spinner";
  * 3. `size="inline"`, a button that sits inside a sentence.
  * 4. The `shape` axis.
  * 5. `data-pressed` styles a held action, and the toggle that takes a button's look (`toggle.tsx`).
- * 6. `highlight`, the accent a practice surface carries at most one of — `webapp/DESIGN.md`
- *    § Practice surfaces palette owns when a surface may wear it.
- * 7. The transition lists the colour and shadow properties that change on hover and focus, and the
+ * 6. The transition lists the colour and shadow properties that change on hover and focus, and the
  *    `scale` of the press, not `all`. `all` also transitions `visibility` and `opacity`, so a button
  *    inside a container that turns visible stays hidden for one frame, and a button that becomes
  *    disabled fades to it.
- * 8. `pending`, for a button whose action is in flight. Upstream leaves a caller to disable the
+ * 7. `pending`, for a button whose action is in flight. Upstream leaves a caller to disable the
  *    button and render a `<Spinner />` in it, so each call site timed its own spinner or flashed it
  *    for a quick action. `webapp/DESIGN.md` § Loading and errors owns the rule; see `Button`.
- * 9. `action` shares its primary treatment with a tracking toggle.
- * 10. `tabIndex={0}`, which a caller can override. Safari's default Tab order skips a `<button>`
+ * 8. `action` shares its primary treatment with a tracking toggle.
+ * 9. `tabIndex={0}`, which a caller can override. Safari's default Tab order skips a `<button>`
  *    or a link without it (only Option-Tab reaches them).
- * 11. The press scales the button to 0.97 (`webapp/DESIGN.md` § Motion), except under reduced motion.
+ * 10. The press scales the button to 0.97 (`webapp/DESIGN.md` § Motion), except under reduced motion.
  */
 const OUTLINE_REST = "border-button-outline-edge bg-button-outline";
 
@@ -62,7 +60,6 @@ const buttonVariants = cva(
 				"warning-outline":
 					"border-warning/30 bg-background text-warning hover:bg-warning/10 hover:text-warning focus-visible:ring-warning/20 dark:bg-input/30 dark:hover:bg-warning/20 dark:focus-visible:ring-warning/40",
 				link: "text-primary underline-offset-4 hover:underline",
-				highlight: "bg-highlight text-highlight-foreground hover:bg-highlight/90",
 			},
 			size: {
 				default:

@@ -46,7 +46,7 @@ export const withPageBehind: Decorator = (Story) => (
 				<header className="flex items-start gap-3">
 					<ListChecks className="size-6 shrink-0 text-muted-foreground" aria-hidden />
 					<div className="space-y-1">
-						<h1 className="text-2xl font-semibold tracking-tight">Practice setup</h1>
+						<h1 className="type-display text-3xl">Practice setup</h1>
 						<p className="max-w-2xl text-sm text-muted-foreground">
 							Organize this workspace’s practices and add suggestions from the instance catalog.
 						</p>

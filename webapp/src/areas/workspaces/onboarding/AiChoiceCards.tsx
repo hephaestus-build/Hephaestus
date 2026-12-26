@@ -62,7 +62,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 			className="min-w-0 gap-3 md:grid-cols-3"
 		>
 			{AI_CHOICES.map((value) => {
-				const { label, description, facts, icon: Icon, ceiling } = MEMBER_AI_CHOICE_DEFS[value];
+				const { label, description, facts, icon: Icon } = MEMBER_AI_CHOICE_DEFS[value];
 				return (
 					<RadioGroupCard
 						key={value}
@@ -70,14 +70,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 						className={cn("md:grid-rows-subgrid", workspace ? "md:row-span-5" : "md:row-span-4")}
 					>
 						<span data-slot="ai-choice-header" className="flex items-start gap-3 p-1 pe-7">
-							<span
-								className={cn(
-									"inline-flex size-10 shrink-0 items-center justify-center rounded-lg",
-									ceiling === null
-										? "bg-muted-foreground/10 text-muted-foreground"
-										: "bg-highlight/10 text-highlight",
-								)}
-							>
+							<span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted-foreground/10 text-foreground">
 								<Icon aria-hidden="true" className="size-5" />
 							</span>
 							<span className="grid min-w-0 gap-0.5">
@@ -103,10 +96,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 									: fact.text;
 							const { icon: ToneIcon, className } = TONES[tone];
 							return (
-								<span
-									key={dimension}
-									className="grid content-start gap-1 border-t border-border px-1 pt-2.5 pb-1"
-								>
+								<span key={dimension} className="grid content-start gap-1 px-1 py-1">
 									<span className="text-xs text-muted-foreground">{dimension}</span>
 									<span
 										className={cn(

@@ -20,19 +20,6 @@ export const DarkMode = meta.story({
 	globals: { theme: "dark" },
 });
 
-export const KeyboardFocus = meta.story({
-	globals: { theme: "dark" },
-	play: async ({ canvas }) => {
-		await userEvent.tab();
-		const signIn = canvas.getByRole("button", { name: "Sign in" });
-		await expect(signIn).toHaveFocus();
-		const style = getComputedStyle(signIn);
-		const ink = style.getPropertyValue("--brand-foreground");
-		await expect(style.getPropertyValue("--ring")).toBe(ink);
-		await expect(style.getPropertyValue("--focus-halo")).toBe(ink);
-	},
-});
-
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 });

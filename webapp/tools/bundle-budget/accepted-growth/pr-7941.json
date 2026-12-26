@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/components/brand/flame/flame.ts",
+			"growthBytes": 22200,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7941",
+			"reason": "The About page shows the still figure immediately and adds a pause control when the animation starts. The separate WebGL download adds pointer reactions and animated tips only when the figure comes into view and the reader permits motion."
+		},
+		{
+			"load": "src/routes/about.tsx?tsr-split=component",
+			"growthBytes": 3015,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7941",
+			"reason": "The About page shows the still figure immediately and adds a pause control when the animation starts. The separate WebGL download adds pointer reactions and animated tips only when the figure comes into view and the reader permits motion."
+		}
+	]
+}

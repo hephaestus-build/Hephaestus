@@ -131,6 +131,7 @@ void test("rejects missing packaged icons and empty extension pages", () => {
 		"action.html": Buffer.from("confirmation"),
 		LICENSE: Buffer.from("MIT License"),
 		"THIRD_PARTY_NOTICES/background.md": Buffer.from("worker dependencies"),
+		"THIRD_PARTY_NOTICES/funnel-display-OFL.txt": Buffer.from("Funnel Display license"),
 		"THIRD_PARTY_NOTICES/provider.md": Buffer.from("content script dependencies"),
 		"THIRD_PARTY_NOTICES/action+inline+options.md": Buffer.from("UI dependencies"),
 		"THIRD_PARTY_NOTICES/wxt-LICENSE": Buffer.from("WXT copyright and permission"),
@@ -143,6 +144,10 @@ void test("rejects missing packaged icons and empty extension pages", () => {
 		"icon/128.png": Buffer.from("icon"),
 	};
 	assert.deepEqual(missingPackageAssets(Buffer.from(zipSync(assets))), []);
+	const { "THIRD_PARTY_NOTICES/funnel-display-OFL.txt": _font, ...withoutFontNotice } = assets;
+	assert.deepEqual(missingPackageAssets(Buffer.from(zipSync(withoutFontNotice))), [
+		"THIRD_PARTY_NOTICES/funnel-display-OFL.txt",
+	]);
 	assert.deepEqual(unexpectedPackageAssets(Buffer.from(zipSync(assets))), []);
 	const { LICENSE: _license, ...withoutLicense } = assets;
 	assert.deepEqual(missingPackageAssets(Buffer.from(zipSync(withoutLicense))), ["LICENSE"]);

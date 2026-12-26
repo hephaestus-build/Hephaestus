@@ -70,7 +70,7 @@ function GitHubSetupPage() {
 			<div className="mb-6 flex items-center gap-3">
 				<GitHubIcon className="size-8" />
 				<div>
-					<h1 className="text-2xl font-semibold tracking-tight">Connect GitHub</h1>
+					<h1 className="type-display text-3xl">Connect GitHub</h1>
 					<p className="text-muted-foreground">
 						GitHub workspaces are created through the Hephaestus GitHub App.
 					</p>
