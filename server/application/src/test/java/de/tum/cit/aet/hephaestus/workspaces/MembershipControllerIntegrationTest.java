@@ -396,6 +396,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         var deleting = persistUser("charlie-login");
         var deleted = persistUser("delta-login");
         var people = List.of(first, second, deleting, deleted);
+        var accountIds = new ArrayList<Long>();
         var joined = Instant.parse("2025-03-01T00:00:00Z");
         for (int i = 0; i < people.size(); i++) {
             var actor = people.get(i);
@@ -403,17 +404,19 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             membership.setJoinedAt(joined.plusSeconds(i));
             workspaceMembershipRepository.saveAndFlush(membership);
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
-            var account = accounts.findById(accountId(actor)).orElseThrow();
+            long accountId = Objects.requireNonNull(membership.getAccountId());
+            accountIds.add(accountId);
+            var account = accounts.findById(accountId).orElseThrow();
             account.setDisplayName(i < 2 ? "Equal names" : "A removed name");
             if (i == 0 && account.getStatus() == Account.Status.UNCLAIMED) account.claim();
             if (i >= 2) account.startDeletion(Instant.now());
             if (i == 3) account.markDeleted();
             accounts.saveAndFlush(account);
         }
-        long a = accountId(first);
-        long b = accountId(second);
-        long c = accountId(deleting);
-        long d = accountId(deleted);
+        long a = accountIds.get(0);
+        long b = accountIds.get(1);
+        long c = accountIds.get(2);
+        long d = accountIds.get(3);
         long teamId = Objects.requireNonNull(team.getId());
         var equalNames = List.of(Math.min(a, b), Math.max(a, b));
         var unnamed = List.of(Math.min(c, d), Math.max(c, d));
