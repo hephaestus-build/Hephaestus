@@ -250,7 +250,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(history.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var grant = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 0L, 0L);
-        when(teams.findActive(workspaceId)).thenReturn(Optional.of(new MessageTeam(TEAM, null, grant)));
+        when(teams.findActive(workspaceId))
+                .thenReturn(Optional.of(new MessageTeam(workspaceId, TEAM, null, grant, null)));
         ConnectionLocks locks = mock(ConnectionLocks.class);
         when(locks.holdActive(workspaceId, IntegrationKind.SLACK))
                 .thenReturn(Optional.of(new LockedConnection(grant, 1L)));

@@ -532,10 +532,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(connectionQuery.hasProblem(workspace.getId(), connection.getId()))
                 .isFalse();
-        assertThat(connectionQuery.removedAt(workspace.getId(), IntegrationKind.GITHUB))
-                .isEmpty();
-        assertThat(connectionQuery.findErasureDate(workspace.getId(), connection.getId()))
-                .isEmpty();
+        assertThat(connectionQuery.find(workspace.getId(), connection.getId())).isEmpty();
     }
 
     @Test

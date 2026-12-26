@@ -15,8 +15,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
@@ -44,16 +44,13 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     private IdentityProviderLookup identityProviders;
 
     @Mock
-    private ConnectionQueries connectionQueries;
-
-    @Mock
     private ConnectionRepository connections;
 
     private WorkspaceSourceConnectionAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceSourceConnectionAdapter(sources, identityProviders, connectionQueries, connections);
+        adapter = new WorkspaceSourceConnectionAdapter(sources, identityProviders, connections);
     }
 
     @Test
@@ -185,7 +182,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @Test
     void anActiveGitLabConnectionSyncsMembers() {
-        when(connectionQueries.findByWorkspaceId(WORKSPACE))
+        when(connections.findViewsByWorkspaceId(WORKSPACE))
                 .thenReturn(List.of(view(IntegrationKind.GITLAB, ConnectionState.ACTIVE)));
 
         assertThat(adapter.syncsMembers(WORKSPACE)).isTrue();
@@ -193,7 +190,7 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @Test
     void anUninstalledSourceAndAnActiveSlackConnectionSyncNoMembers() {
-        when(connectionQueries.findByWorkspaceId(WORKSPACE))
+        when(connections.findViewsByWorkspaceId(WORKSPACE))
                 .thenReturn(List.of(
                         view(IntegrationKind.GITHUB, ConnectionState.DISCONNECTED),
                         view(IntegrationKind.SLACK, ConnectionState.ACTIVE)));

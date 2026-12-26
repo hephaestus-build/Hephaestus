@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -34,8 +35,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
 
     private final ConnectionProblemQuery problems;
-    private final ConnectionQueries connections;
-    private final ConnectionQueries.Removed removed;
+    private final EndedConnections endedConnections;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
     private final NotificationSubscriptionService subscriptions;
@@ -98,12 +98,12 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             return Prepared.withhold(Outcome.EXPIRED);
         }
         var tool = Tool.of(change.kind());
-        boolean ended = hasEnded(change, tool);
+        var ended = findEnd(change, tool);
         var rendered = renderer.render(
                 EmailKind.WORKSPACE_ALERT,
                 Map.of(
                         "alert",
-                        subject(change, tool, ended) + (change.recovered() ? ".RECOVERED" : ""),
+                        subject(change, tool, ended.isPresent()) + (change.recovered() ? ".RECOVERED" : ""),
                         "integration",
                         tool.name(),
                         "description",
@@ -138,11 +138,14 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     }
 
     private String description(
-            ConnectionProblemChangedEvent change, ConnectionProblemAction action, Tool tool, boolean ended) {
+            ConnectionProblemChangedEvent change,
+            ConnectionProblemAction action,
+            Tool tool,
+            Optional<EndedConnection> ended) {
         String text;
         if (change.recovered()) text = closed(change.problem(), tool);
-        else if (!ended) text = problem(change.problem(), tool) + " " + repair(action, tool);
-        else text = keepsData(change) ? tool.ended() + tool.afterReconnect() : tool.erased();
+        else if (ended.isEmpty()) text = problem(change.problem(), tool) + " " + repair(action, tool);
+        else text = keepsData(ended.get()) ? tool.ended() + tool.afterReconnect() : tool.erased();
         return text.formatted(tool.name());
     }
 
@@ -150,19 +153,15 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
      * A tool that can end the connection itself has words for it. That end also starts the erasure of its data. Until
      * then, a refused token starts no erasure.
      */
-    private boolean hasEnded(ConnectionProblemChangedEvent change, Tool tool) {
-        return !tool.ended().isEmpty()
-                && change.problem() == ConnectionProblemType.CREDENTIAL_REFUSED
-                && connections.findByWorkspaceId(change.workspaceId()).stream()
-                        .anyMatch(connection -> connection.id() == change.connectionId()
-                                && connection.state() == ConnectionState.DISCONNECTED);
+    private Optional<EndedConnection> findEnd(ConnectionProblemChangedEvent change, Tool tool) {
+        return tool.ended().isEmpty() || change.problem() != ConnectionProblemType.CREDENTIAL_REFUSED
+                ? Optional.empty()
+                : endedConnections.find(change.workspaceId(), change.connectionId());
     }
 
     /** Asked at the moment of sending: an admin can erase the data before its date, and then nothing brings it back. */
-    private boolean keepsData(ConnectionProblemChangedEvent change) {
-        return removed.findErasureDate(change.workspaceId(), change.connectionId())
-                .filter(date -> date.isAfter(clock.instant()))
-                .isPresent();
+    private boolean keepsData(EndedConnection ended) {
+        return ended.eraseAfter() != null && ended.eraseAfter().isAfter(clock.instant());
     }
 
     private static String problem(ConnectionProblemType problem, Tool tool) {

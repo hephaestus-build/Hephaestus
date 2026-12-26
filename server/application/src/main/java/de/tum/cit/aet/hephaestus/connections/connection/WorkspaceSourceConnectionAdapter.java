@@ -20,17 +20,12 @@ import org.springframework.stereotype.Component;
 class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection, WorkspaceSourceKinds {
     private final ActiveConnections sources;
     private final IdentityProviderLookup identityProviders;
-    private final ConnectionQueries connectionQueries;
     private final ConnectionRepository connections;
 
     WorkspaceSourceConnectionAdapter(
-            ActiveConnections sources,
-            IdentityProviderLookup identityProviders,
-            ConnectionQueries connectionQueries,
-            ConnectionRepository connections) {
+            ActiveConnections sources, IdentityProviderLookup identityProviders, ConnectionRepository connections) {
         this.sources = sources;
         this.identityProviders = identityProviders;
-        this.connectionQueries = connectionQueries;
         this.connections = connections;
     }
 
@@ -79,7 +74,7 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection, Wor
 
     @Override
     public boolean syncsMembers(long workspaceId) {
-        return connectionQueries.findByWorkspaceId(workspaceId).stream()
+        return connections.findViewsByWorkspaceId(workspaceId).stream()
                 .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
                         && connection.state() == ConnectionState.ACTIVE);
     }

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
@@ -31,7 +31,6 @@ class SlackConversationWrites {
 
     private final MessageTeams teams;
     private final MessageHistory history;
-    private final ConnectionQueries connections;
     private final ConnectionLocks locks;
     private final WorkspaceLocks workspaces;
     private final StoredEvents events;
@@ -40,7 +39,6 @@ class SlackConversationWrites {
     SlackConversationWrites(
             MessageTeams teams,
             MessageHistory history,
-            ConnectionQueries connections,
             ConnectionLocks locks,
             WorkspaceLocks workspaces,
             StoredEvents events,
@@ -48,7 +46,6 @@ class SlackConversationWrites {
         this.events = events;
         this.teams = teams;
         this.history = history;
-        this.connections = connections;
         this.locks = locks;
         this.workspaces = workspaces;
         this.transactions = transactions;
@@ -66,14 +63,14 @@ class SlackConversationWrites {
 
     /** What a developer wrote before the current connection gets no answer, also when it is handled only now. */
     boolean predatesConnection(long workspaceId, String ts) {
-        return connections
-                .activeSince(workspaceId, IntegrationKind.SLACK)
+        return teams.findActive(workspaceId)
+                .map(MessageTeam::since)
                 .filter(activated -> EarlierConnection.owns(ts, activated))
                 .isPresent();
     }
 
     boolean refusesToken(long workspaceId) {
-        return teams.refusesToken(workspaceId);
+        return teams.findUse(workspaceId).tokenRefused();
     }
 
     /** A change that Slack sent before the app was removed still applies while the removed app's data is stored. */

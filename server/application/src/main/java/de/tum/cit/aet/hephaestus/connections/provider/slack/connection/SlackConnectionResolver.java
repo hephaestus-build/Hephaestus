@@ -3,12 +3,17 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.AccountWorkspace;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -27,11 +32,21 @@ import org.springframework.transaction.annotation.Transactional;
 class SlackConnectionResolver implements MessageTeams, MessageHistory {
 
     private final StoredConnectionQuery stored;
+    private final StoredCredentials credentials;
 
     @Override
-    public boolean refusesToken(long workspaceId) {
-        return stored.findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK)
-                .isPresent();
+    public MessageUse findUse(long workspaceId) {
+        if (refusedSince(workspaceId).isPresent()) return new MessageUse(null, true);
+        return new MessageUse(
+                stored.findActive(workspaceId, IntegrationKind.SLACK)
+                        .filter(connection -> credentials.admits(connection, ConnectionPurpose.WORK))
+                        .flatMap(SlackConnectionResolver::teamOf)
+                        .orElse(null),
+                false);
+    }
+
+    private Optional<Instant> refusedSince(long workspaceId) {
+        return stored.findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK);
     }
 
     @Override
@@ -42,7 +57,12 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
     private static Optional<MessageTeam> teamOf(StoredConnection connection) {
         return settings(connection)
                 .flatMap(config -> Optional.ofNullable(config.teamId())
-                        .map(teamId -> new MessageTeam(teamId, config.botUserId(), connection.fencingToken())));
+                        .map(teamId -> new MessageTeam(
+                                connection.workspaceId(),
+                                teamId,
+                                config.botUserId(),
+                                connection.fencingToken(),
+                                connection.activatedAt())));
     }
 
     @Override
@@ -52,15 +72,30 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
     }
 
     @Override
-    public Optional<String> findStoredTeamId(long workspaceId) {
-        return storedConfig(workspaceId).map(SlackConfig::teamId);
+    public List<StoredTeam> findStored(long workspaceId) {
+        return stored.findWithData(workspaceId, IntegrationKind.SLACK).stream()
+                .flatMap(connection -> Optional.ofNullable(connection.providerAccountId())
+                        .filter(teamId -> !teamId.isBlank())
+                        .map(teamId -> new StoredTeam(
+                                workspaceId, connection.id(), teamId, connection.displayName(), !connection.active()))
+                        .stream())
+                .toList();
     }
 
     @Override
     public Optional<Long> findStoredWorkspaceId(String teamId) {
         if (teamId.isBlank()) return Optional.empty();
-        return stored.findActiveWorkspaceId(IntegrationKind.SLACK, teamId)
-                .or(() -> stored.findWorkspaceIdAwaitingErasure(IntegrationKind.SLACK, teamId));
+        return stored.findWorkspaceIdWithData(IntegrationKind.SLACK, teamId);
+    }
+
+    @Override
+    public List<Long> findStoredWorkspaceIds() {
+        return stored.findWorkspaceIdsWithData(IntegrationKind.SLACK);
+    }
+
+    @Override
+    public Optional<Instant> removedAt(long workspaceId) {
+        return refusedSince(workspaceId).or(() -> stored.findRemovedAt(workspaceId, IntegrationKind.SLACK));
     }
 
     @Override
@@ -74,13 +109,10 @@ class SlackConnectionResolver implements MessageTeams, MessageHistory {
 
     @Override
     public int retentionDays(long workspaceId) {
-        return storedConfig(workspaceId)
+        return stored.findStored(workspaceId, IntegrationKind.SLACK)
+                .flatMap(SlackConnectionResolver::settings)
                 .map(SlackConfig::retentionDaysOrDefault)
                 .orElse(SlackConfig.DEFAULT_RETENTION_DAYS);
-    }
-
-    private Optional<SlackConfig> storedConfig(long workspaceId) {
-        return stored.findStored(workspaceId, IntegrationKind.SLACK).flatMap(SlackConnectionResolver::settings);
     }
 
     private static Optional<SlackConfig> settings(StoredConnection connection) {

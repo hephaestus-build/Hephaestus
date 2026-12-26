@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.Docu
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -12,7 +13,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * The active connections of a workspace, without credentials. The source control methods select GitHub or GitLab.
+ * The active connections of a workspace, without credentials. The source control methods select GitHub or GitLab. Only
+ * {@link #findActiveId} answers for every tool.
  * {@link RecordedConnections} answers for the ended connections too.
  */
 @SourceControlContract
@@ -56,6 +58,9 @@ public interface ActiveConnections {
      * @throws CredentialUnreadableException if the keys of this server cannot read the token
      */
     boolean hasToken(long workspaceId, IntegrationKind kind);
+
+    /** The number of the active connection of this tool. {@link ConnectionLocks#shareActive} asks again before a write. */
+    Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
 
     /** Whether the connection stores a webhook. A disconnected one keeps its webhooks until they are removed. */
     boolean hasWebhook(long workspaceId, long connectionId);
@@ -111,10 +116,24 @@ public interface ActiveConnections {
         Optional<Long> findWorkspaceId(String teamId);
 
         /**
-         * Whether the provider refuses the token of the active connection without saying that it ended. Then {@link
-         * ConnectionQueries#findActiveRefs} names no connection, but a later answer of the provider can bring it back.
+         * Whether a sync, a review or an answer may use the stored messages now. {@link #findActive} also names the team
+         * when the answer here is no.
          */
-        boolean refusesToken(long workspaceId);
+        MessageUse findUse(long workspaceId);
+    }
+
+    /**
+     * @param team the connected team; null while nothing may use its messages: no team is connected, the workspace is not
+     *     active, or the provider refuses the token
+     * @param tokenRefused whether the provider refuses the token without saying that the connection ended. A later answer
+     *     of the provider can allow the use again, so a caller that can wait does not treat the messages as gone
+     */
+    @NamedInterface(name = "connection", propagate = false)
+    record MessageUse(@Nullable MessageTeam team, boolean tokenRefused) {
+        /** The team whose stored messages may be used now. */
+        public Optional<MessageTeam> allowed() {
+            return Optional.ofNullable(team);
+        }
     }
 
     /**
@@ -122,9 +141,19 @@ public interface ActiveConnections {
      *
      * @param botUserId the user ID of the app's bot; null when the connection does not know it
      * @param connection the connection as it is now, for a write that {@link ConnectionLocks#share} admits later
+     * @param since when it last became active; null when no record names the time
      */
     @NamedInterface(name = "connection", propagate = false)
-    record MessageTeam(String teamId, @Nullable String botUserId, ConnectionFencingToken connection) {}
+    record MessageTeam(
+            long workspaceId,
+            String teamId,
+            @Nullable String botUserId,
+            ConnectionFencingToken connection,
+            @Nullable Instant since) {
+        public WorkspaceConnectionRef ref() {
+            return new WorkspaceConnectionRef(connection.kind(), workspaceId, teamId, connection.connectionId());
+        }
+    }
 
     /**
      * Access for a call to the message provider. Nothing here asks the provider. While the workspace is not active, there

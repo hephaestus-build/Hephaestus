@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.retention;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CopyingSourceRetention;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -51,20 +48,14 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
     public static final int MAX_RETENTION_DAYS = 180;
 
     private final SlackMessageRepository slackMessageRepository;
-    private final ConnectionQueries connectionQueries;
-    private final ConnectionQueries.Removed removedConnections;
     private final MessageHistory history;
     private final SlackRetentionPurger retentionPurger;
 
     public SlackRetentionSweeper(
             SlackMessageRepository slackMessageRepository,
-            ConnectionQueries connectionQueries,
-            ConnectionQueries.Removed removedConnections,
             MessageHistory history,
             SlackRetentionPurger retentionPurger) {
         this.slackMessageRepository = slackMessageRepository;
-        this.connectionQueries = connectionQueries;
-        this.removedConnections = removedConnections;
         this.history = history;
         this.retentionPurger = retentionPurger;
     }
@@ -108,9 +99,7 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
     @Override
     public Map<Long, Duration> retentionByWorkspace() {
         Set<Long> workspaceIds = new TreeSet<>(slackMessageRepository.findDistinctWorkspaceIds());
-        workspaceIds.addAll(
-                connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.SLACK, ConnectionState.ACTIVE));
-        workspaceIds.addAll(removedConnections.findRemovedWorkspaceIds(IntegrationKind.SLACK));
+        workspaceIds.addAll(history.findStoredWorkspaceIds());
         Map<Long, Duration> retention = new TreeMap<>();
         workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(workspaceId)));
         return retention;
