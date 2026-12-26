@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository.PersonalCaps;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -48,19 +49,24 @@ public class InstanceLlmSettingsService {
         return saved;
     }
 
-    /** The row as it is now, locked for the rest of the caller's transaction, as every personal dispatch grant needs it. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public InstanceLlmSettings lock() {
-        return lockedRow();
+    @Transactional(readOnly = true)
+    public PersonalCaps personalCaps() {
+        return settingsRepository.personalCaps().orElse(PersonalCaps.NONE);
     }
 
-    /** Replaces the two budgets of personal conversations; {@code null} leaves them not set up. */
+    /** Serialize changes to the models and their limits before reading either choice. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public InstanceLlmSettings setPersonalBudgets(@Nullable BigDecimal shared, @Nullable BigDecimal person) {
+    public PersonalCaps lockPersonalSettings() {
+        lockedRow();
+        return personalCaps();
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PersonalCaps setPersonalBudgets(@Nullable BigDecimal shared, @Nullable BigDecimal person) {
         InstanceLlmSettings settings = lockedRow();
-        settings.setPersonalMonthlyBudgetUsd(shared);
-        settings.setPersonalAccountMonthlyBudgetUsd(person);
-        return stamped(settings);
+        settingsRepository.setPersonalCaps(shared, person);
+        stamped(settings);
+        return new PersonalCaps(shared, person);
     }
 
     /**

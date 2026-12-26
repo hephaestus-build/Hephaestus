@@ -70,8 +70,9 @@ class PersonalDispatchGrant {
         if (consent != null) return refused(consent);
 
         // One personal debit at a time: every edit of the slots and the caps locks this row too.
-        var caps = settings.lockPersonalCaps(InstanceLlmSettingsService.SINGLETON_ID)
-                .orElse(null);
+        if (settings.findByIdForUpdate(InstanceLlmSettingsService.SINGLETON_ID).isEmpty())
+            return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
+        var caps = settings.personalCaps().orElse(InstanceLlmSettingsRepository.PersonalCaps.NONE);
         // The frozen model and its connection, against an operator edit, a disable or a price change.
         boolean held = assignments
                 .shareModelAndConnection(route.modelId(), route.connectionId())
@@ -87,8 +88,8 @@ class PersonalDispatchGrant {
                         route,
                         assignments.slotModel(route.tier().name()).orElse(null),
                         current(route, model),
-                        caps == null ? null : caps.getShared(),
-                        caps == null ? null : caps.getAccount())) return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
+                        caps.shared(),
+                        caps.account())) return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
 
         // The sign before the rounding: a negative fraction of a microdollar rounds up to zero.
         if (boundUsd == null || boundUsd.signum() < 0) return refused(PersonalGrant.Reason.UNBOUNDED);
@@ -101,6 +102,8 @@ class PersonalDispatchGrant {
                     .orElse(null);
             if (reused == null) return refused(PersonalGrant.Reason.UNBOUNDED);
         }
+
+        if (settings.lockPersonalBudget().isEmpty()) return refused(PersonalGrant.Reason.OPERATOR_STOPPED);
 
         // One clock, after every lock: it sets the month, the reuse rule's month and the row's date. now() is the
         // transaction's start, which can lie before midnight while the locks waited.
@@ -130,8 +133,8 @@ class PersonalDispatchGrant {
                 increment,
                 spend.getShared(),
                 spend.getAccount(),
-                Objects.requireNonNull(Objects.requireNonNull(caps).getShared()),
-                Objects.requireNonNull(caps.getAccount()))) return refused(PersonalGrant.Reason.CAPACITY);
+                Objects.requireNonNull(caps.shared()),
+                Objects.requireNonNull(caps.account()))) return refused(PersonalGrant.Reason.CAPACITY);
 
         if (sameMonth != null) {
             // The resend's hold is the earlier send's, raised by the increment that was checked.

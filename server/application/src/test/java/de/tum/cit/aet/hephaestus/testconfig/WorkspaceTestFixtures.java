@@ -33,10 +33,11 @@ public final class WorkspaceTestFixtures {
 
     private WorkspaceTestFixtures() {}
 
-    /** A direct save skips the event that gives a new workspace its three settings rows. */
+    /** A direct save skips the event that gives a new workspace its three settings rows and its two budgets. */
     public static Workspace saveWithSettings(WorkspaceRepository workspaces, JdbcTemplate jdbc, Workspace workspace) {
         var saved = workspaces.saveAndFlush(workspace);
         insertSettings(jdbc, saved.getId());
+        chooseTestBudgets(jdbc, saved.getId());
         return saved;
     }
 
@@ -46,7 +47,7 @@ public final class WorkspaceTestFixtures {
         ReviewSettingsFixtures.row(jdbc, workspaceId);
     }
 
-    /** Unsaved active workspace with conventional defaults, both budgets chosen as no limit. */
+    /** Unsaved active workspace with conventional defaults. */
     public static Workspace activeWorkspace(String slug) {
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug(slug);
@@ -55,19 +56,6 @@ public final class WorkspaceTestFixtures {
         workspace.setAccountType(AccountType.ORG);
         workspace.setPublicActivityEnabled(true);
         workspace.resume();
-        return withBudgetsChosen(workspace);
-    }
-
-    /**
-     * Chooses no limit for each budget of {@code workspace} that nobody chose, as an admin of a running deployment
-     * has. A budget that nobody chose refuses paid model calls, so a test that makes them starts from here. A test of
-     * the unchosen state creates its workspace without this.
-     */
-    public static Workspace withBudgetsChosen(Workspace workspace) {
-        if (workspace.getMonthlyLlmBudgetUsd() == null && workspace.getMonthlyLlmBudgetUnlimitedOrigin() == null)
-            workspace.chooseInstanceLlmBudget(null);
-        if (workspace.getMonthlyByoLlmBudgetUsd() == null && workspace.getMonthlyByoLlmBudgetUnlimitedOrigin() == null)
-            workspace.chooseOwnProviderLlmBudget(null);
         return workspace;
     }
 
@@ -233,6 +221,16 @@ public final class WorkspaceTestFixtures {
         }
     }
 
+    /** A test that pays for a call needs a choice. Keep any limit that creation already set. */
+    public static void chooseTestBudgets(JdbcTemplate jdbc, long workspaceId) {
+        WorkspaceTestFixtures.inWorkspace(jdbc, workspaceId, bound -> bound.update("""
+                INSERT INTO llm_budget(id, workspace_id, purse, origin, version)
+                VALUES (gen_random_uuid(), ?, 'INSTANCE', 'ADMIN', 0), (gen_random_uuid(), ?, 'WORKSPACE', 'ADMIN', 0)
+                ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE SET origin = 'ADMIN'
+                WHERE llm_budget.monthly_usd IS NULL AND llm_budget.origin IS NULL
+                """, workspaceId, workspaceId));
+    }
+
     /** Runs {@code write} on one connection that carries the account rules of the workspace. */
     public static void inWorkspace(JdbcTemplate jdbc, Object workspaceId, Consumer<JdbcTemplate> write) {
         jdbc.execute((ConnectionCallback<Boolean>) connection -> {
@@ -304,7 +302,7 @@ public final class WorkspaceTestFixtures {
         }
 
         public Workspace build() {
-            return withBudgetsChosen(workspace);
+            return workspace;
         }
     }
 
@@ -335,7 +333,7 @@ public final class WorkspaceTestFixtures {
         }
 
         public Workspace build() {
-            return withBudgetsChosen(workspace);
+            return workspace;
         }
     }
 }

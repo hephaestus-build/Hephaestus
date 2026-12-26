@@ -50,7 +50,6 @@ import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamStandingItems;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudgets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisionReferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
@@ -128,7 +127,6 @@ class ConnectionsStartsAloneIntegrationTest {
             ContentAudienceGuard.class,
             MemberAiReadiness.class,
             MembershipSearch.class,
-            NewWorkspaceBudgets.class,
             OperatorStatementQuery.class,
             ReviewScopeModes.class,
             TeamDecisionReferences.class,

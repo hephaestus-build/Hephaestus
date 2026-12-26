@@ -2,23 +2,21 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
@@ -44,10 +42,10 @@ class LlmBudgetServiceTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 42L;
 
     @Mock
-    private LlmUsageEventRepository usageRepository;
+    private LlmBudgetRepository totals;
 
     @Mock
-    private WorkspaceRepository workspaceRepository;
+    private WorkspaceBudgets balances;
 
     @Mock
     private ModelCharges modelCharges;
@@ -56,40 +54,40 @@ class LlmBudgetServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        budgetService =
-                new LlmBudgetService(usageRepository, WorkspacePortFixtures.queries(workspaceRepository), modelCharges);
+        budgetService = new LlmBudgetService(totals, balances, modelCharges);
     }
 
-    private Workspace workspaceWithBudgets(@Nullable BigDecimal instanceBudget, @Nullable BigDecimal byoBudget) {
-        Workspace workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        workspace.chooseInstanceLlmBudget(instanceBudget);
-        workspace.chooseOwnProviderLlmBudget(byoBudget);
-        return workspace;
-    }
+    private BigDecimal sharedSpend = BigDecimal.ZERO;
+    private BigDecimal ownSpend = BigDecimal.ZERO;
+    private boolean sharedUnknown;
+    private boolean ownUnknown;
 
     private LlmBudgetDecision decideWithBudgets(@Nullable BigDecimal instanceBudget, @Nullable BigDecimal byoBudget) {
-        when(workspaceRepository.findById(WORKSPACE_ID))
-                .thenReturn(Optional.of(workspaceWithBudgets(instanceBudget, byoBudget)));
+        when(balances.read(WORKSPACE_ID))
+                .thenReturn(new WorkspaceBudgets.Pair(
+                        balance("INSTANCE", instanceBudget, sharedSpend, BigDecimal.ZERO, sharedUnknown),
+                        balance("WORKSPACE", byoBudget, ownSpend, BigDecimal.ZERO, ownUnknown)));
         return budgetService.decide(WORKSPACE_ID);
     }
 
-    /** Every ledger read stubbed leniently, so a single test can vary one purse at a time. */
+    private static LlmBudget.Balance balance(
+            String purse, @Nullable BigDecimal limit, BigDecimal spent, BigDecimal open, boolean unknown) {
+        return new LlmBudget.Balance(
+                purse,
+                limit,
+                limit == null ? "ADMIN" : null,
+                spent.subtract(open),
+                open,
+                open,
+                open.signum() == 0 ? 0 : 1,
+                unknown);
+    }
+
     private void stubLedger(String instanceSpend, boolean instanceUnpriced, String byoSpend, boolean byoUnpriced) {
-        lenient()
-                .when(usageRepository.sumCost(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(new BigDecimal(instanceSpend));
-        lenient()
-                .when(usageRepository.existsUnpricedInstanceFunded(
-                        eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(instanceUnpriced);
-        lenient()
-                .when(usageRepository.sumByoCost(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(new BigDecimal(byoSpend));
-        lenient()
-                .when(usageRepository.existsUnpricedWorkspaceFunded(
-                        eq(WORKSPACE_ID), any(Instant.class), any(Instant.class)))
-                .thenReturn(byoUnpriced);
+        sharedSpend = new BigDecimal(instanceSpend);
+        ownSpend = new BigDecimal(byoSpend);
+        sharedUnknown = instanceUnpriced;
+        ownUnknown = byoUnpriced;
     }
 
     private static @Nullable BigDecimal cap(@Nullable String value) {
@@ -131,26 +129,9 @@ class LlmBudgetServiceTest extends BaseUnitTest {
         }
 
         @Test
-        @DisplayName("an uncapped purse asks the ledger nothing, and EXHAUSTED never probes for unpriced usage")
-        void theLedgerReadsAreLazy() {
+        void shouldIgnoreUnknownSpendWithoutALimit() {
             stubLedger("999999.00", true, "999999.00", true);
-
             assertThat(decideWithBudgets(null, null)).isEqualTo(LlmBudgetDecision.ALLOWED);
-            verify(usageRepository, never()).sumCost(any(), any(), any());
-            verify(usageRepository, never()).sumByoCost(any(), any(), any());
-
-            decideWithBudgets(new BigDecimal("10.00"), new BigDecimal("10.00"));
-            // Both purses are provably exhausted from the priced sums alone.
-            verify(usageRepository, never()).existsUnpricedInstanceFunded(any(), any(), any());
-            verify(usageRepository, never()).existsUnpricedWorkspaceFunded(any(), any(), any());
-        }
-
-        @Test
-        @DisplayName("an unknown workspace id is allowed on both purses")
-        void unknownWorkspaceIdIsNeverBlocked() {
-            when(workspaceRepository.findById(99L)).thenReturn(Optional.empty());
-
-            assertThat(budgetService.decide(99L)).isEqualTo(LlmBudgetDecision.ALLOWED);
         }
     }
 
@@ -273,9 +254,10 @@ class LlmBudgetServiceTest extends BaseUnitTest {
     }
 
     @Nested
-    @DisplayName("the hold: a call opens only while its purse holds its bound, read under the workspace's lock")
+    @DisplayName("the hold: a call opens only while its purse holds its bound, read under the budget lock")
     class Hold {
-        private static final Instant DECEMBER = Instant.parse("2026-12-20T12:00:00Z");
+        private @Nullable BigDecimal sharedLimit;
+        private @Nullable BigDecimal ownLimit;
 
         private LlmBudgetHold hold(UsageFundingSource purse, @Nullable String boundUsd) {
             return hold(UsageSourceType.REVIEW_JOB, purse, UsagePricingState.PRICED, boundUsd);
@@ -291,8 +273,8 @@ class LlmBudgetServiceTest extends BaseUnitTest {
         }
 
         private void caps(@Nullable String instanceCap, @Nullable String ownProviderCap) {
-            when(workspaceRepository.findById(WORKSPACE_ID))
-                    .thenReturn(Optional.of(workspaceWithBudgets(cap(instanceCap), cap(ownProviderCap))));
+            sharedLimit = cap(instanceCap);
+            ownLimit = cap(ownProviderCap);
         }
 
         private void spend(
@@ -302,41 +284,22 @@ class LlmBudgetServiceTest extends BaseUnitTest {
                 String ownProviderUsd,
                 String ownProviderOpenUsd,
                 boolean ownProviderUnknown) {
-            lenient().when(usageRepository.databaseClock()).thenReturn(DECEMBER);
-            var window = LlmBudgetService.MonthWindow.of(YearMonth.of(2026, 12));
             lenient()
-                    .when(usageRepository.purseSpend(WORKSPACE_ID, window.from(), window.to()))
-                    .thenReturn(new LlmUsageEventRepository.PurseSpend() {
-                        @Override
-                        public BigDecimal getInstanceUsd() {
-                            return new BigDecimal(instanceUsd);
-                        }
-
-                        @Override
-                        public BigDecimal getInstanceOpenUsd() {
-                            return new BigDecimal(instanceOpenUsd);
-                        }
-
-                        @Override
-                        public boolean getInstanceUnknown() {
-                            return instanceUnknown;
-                        }
-
-                        @Override
-                        public BigDecimal getOwnProviderUsd() {
-                            return new BigDecimal(ownProviderUsd);
-                        }
-
-                        @Override
-                        public BigDecimal getOwnProviderOpenUsd() {
-                            return new BigDecimal(ownProviderOpenUsd);
-                        }
-
-                        @Override
-                        public boolean getOwnProviderUnknown() {
-                            return ownProviderUnknown;
-                        }
-                    });
+                    .when(balances.lock(WORKSPACE_ID, UsageFundingSource.INSTANCE))
+                    .thenReturn(balance(
+                            "INSTANCE",
+                            sharedLimit,
+                            new BigDecimal(instanceUsd),
+                            new BigDecimal(instanceOpenUsd),
+                            instanceUnknown));
+            lenient()
+                    .when(balances.lock(WORKSPACE_ID, UsageFundingSource.WORKSPACE))
+                    .thenReturn(balance(
+                            "WORKSPACE",
+                            ownLimit,
+                            new BigDecimal(ownProviderUsd),
+                            new BigDecimal(ownProviderOpenUsd),
+                            ownProviderUnknown));
         }
 
         @ParameterizedTest(name = "spent {0} with {1} open, unknown {2}, bound {3} under $1.00: {4}")
@@ -358,51 +321,35 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             assertThat(hold(UsageFundingSource.INSTANCE, boundUsd)).isEqualTo(expected);
         }
 
-        /** The lock first, then the clock, then a new statement that reads the spend the previous holder committed. */
         @Test
-        void shouldReadTheMonthAndTheSpendOnlyAfterTheLock() {
-            caps("1.00", null);
-            spend("0", "0", false, "0", "0", false);
-
-            assertThat(hold(UsageFundingSource.INSTANCE, "0.10")).isEqualTo(LlmBudgetHold.FITS);
-
-            var order = inOrder(usageRepository);
-            order.verify(usageRepository).lockPurse(WORKSPACE_ID);
-            order.verify(usageRepository).databaseClock();
-            order.verify(usageRepository).purseSpend(eq(WORKSPACE_ID), any(Instant.class), any(Instant.class));
+        void shouldReadTheBalanceAfterTheLock() {
+            var service = new WorkspaceBudgets(
+                    totals,
+                    mock(InstanceLlmSettingsService.class),
+                    mock(WorkspaceLocks.class),
+                    mock(WorkspaceLookup.class),
+                    mock(OwnerScope.class));
+            when(totals.lockBudget(WORKSPACE_ID, "INSTANCE")).thenReturn(Optional.of("INSTANCE"));
+            when(totals.balance(WORKSPACE_ID, "INSTANCE")).thenReturn(Optional.of(LlmBudget.Balance.empty("INSTANCE")));
+            service.lock(WORKSPACE_ID, UsageFundingSource.INSTANCE);
+            var order = inOrder(totals);
+            order.verify(totals).lockBudget(WORKSPACE_ID, "INSTANCE");
+            order.verify(totals).balance(WORKSPACE_ID, "INSTANCE");
         }
 
         @Test
-        void shouldTakeTheMonthFromTheDatabaseClock() {
-            caps("1.00", null);
-            when(usageRepository.databaseClock()).thenReturn(Instant.parse("2027-01-01T00:00:01Z"));
-            var january = LlmBudgetService.MonthWindow.of(YearMonth.of(2027, 1));
-            when(usageRepository.purseSpend(WORKSPACE_ID, january.from(), january.to()))
-                    .thenThrow(new IllegalStateException("read"));
-
-            assertThatThrownBy(() -> hold(UsageFundingSource.INSTANCE, "0.10")).hasMessage("read");
-        }
-
-        @Test
-        void shouldTakeNoLockForAPurseWithoutACap() {
+        void shouldAllowAnUnboundedCallWhenAnAdminChoseNoLimit() {
             caps(null, "1.00");
-
+            spend("0", "0", false, "0", "0", false);
             assertThat(hold(UsageFundingSource.INSTANCE, null)).isEqualTo(LlmBudgetHold.FITS);
-            assertThat(hold(UsageFundingSource.INSTANCE, "100.00")).isEqualTo(LlmBudgetHold.FITS);
-            verify(usageRepository, never()).lockPurse(anyLong());
-            verify(usageRepository, never()).purseSpend(anyLong(), any(), any());
         }
 
-        /**
-         * Nobody chose the shared models' budget. A paid call waits for the choice whether its price is known or not. A
-         * free call and an admin's capability probe open. None of them waits for the lock.
-         */
         @Test
-        void shouldRefuseAPaidCallOnAPurseThatNobodyChoseWithoutTheLock() {
-            Workspace workspace = new Workspace();
-            workspace.setId(WORKSPACE_ID);
-            workspace.chooseOwnProviderLlmBudget(null);
-            when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        void shouldRefuseAPaidCallOnAPurseThatNobodyChose() {
+            when(balances.lock(WORKSPACE_ID, UsageFundingSource.INSTANCE))
+                    .thenReturn(LlmBudget.Balance.empty("INSTANCE"));
+            when(balances.lock(WORKSPACE_ID, UsageFundingSource.WORKSPACE))
+                    .thenReturn(balance("WORKSPACE", null, BigDecimal.ZERO, BigDecimal.ZERO, false));
             var shared = UsageFundingSource.INSTANCE;
 
             assertThat(hold(UsageSourceType.REVIEW_JOB, shared, UsagePricingState.PRICED, "0.10"))
@@ -415,25 +362,13 @@ class LlmBudgetServiceTest extends BaseUnitTest {
                     .isEqualTo(LlmBudgetHold.FITS);
             assertThat(hold(UsageSourceType.REVIEW_JOB, UsageFundingSource.WORKSPACE, UsagePricingState.PRICED, "0.10"))
                     .isEqualTo(LlmBudgetHold.FITS);
-            verify(usageRepository, never()).lockPurse(anyLong());
-            verify(usageRepository, never()).purseSpend(anyLong(), any(), any());
         }
 
-        @Test
-        void shouldTakeNoLockForAWorkspaceThatIsGone() {
-            when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.empty());
-
-            assertThat(hold(UsageFundingSource.INSTANCE, "0.10")).isEqualTo(LlmBudgetHold.FITS);
-            verify(usageRepository, never()).lockPurse(anyLong());
-        }
-
-        /** Nobody can say what an unbounded call adds, so a capped purse refuses it before it waits for the lock. */
         @Test
         void shouldRefuseACallWithoutABoundOnACappedPurse() {
             caps(null, "1.00");
-
+            spend("0", "0", false, "0", "0", false);
             assertThat(hold(UsageFundingSource.WORKSPACE, null)).isEqualTo(LlmBudgetHold.UNBOUNDED);
-            verify(usageRepository, never()).lockPurse(anyLong());
         }
 
         @Test
@@ -471,7 +406,7 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             } finally {
                 TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(null);
             }
-            verifyNoInteractions(usageRepository, workspaceRepository);
+            verifyNoInteractions(totals, balances);
         }
 
         /** A transaction that declares READ COMMITTED, or no isolation and so the connection's default, is held. */
@@ -487,7 +422,7 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             } finally {
                 TransactionSynchronizationManager.setCurrentTransactionIsolationLevel(null);
             }
-            verify(usageRepository).lockPurse(WORKSPACE_ID);
+            verify(balances).lock(WORKSPACE_ID, UsageFundingSource.INSTANCE);
         }
 
         @Test
@@ -499,7 +434,7 @@ class LlmBudgetServiceTest extends BaseUnitTest {
                             UsagePricingState.PRICED,
                             BigDecimal.ONE))
                     .isInstanceOf(IllegalArgumentException.class);
-            verifyNoInteractions(usageRepository, workspaceRepository);
+            verifyNoInteractions(totals, balances);
         }
     }
 

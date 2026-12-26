@@ -266,15 +266,16 @@ Without a default, a new workspace has no shared-model budget, and its row shows
 The provider cap of a new workspace has no default.
 It shows **Not chosen** until a workspace admin chooses it.
 
-The upgrade keeps every amount, including $0, and every explicit choice of **No limit**.
+An upgrade keeps the amount and the choice of each budget, including **Not chosen**.
 It does not apply the instance default to existing workspaces.
-Each empty shared-model budget and provider cap keeps **No limit (not chosen by a person)**.
+A budget that shows **No limit (not chosen by a person)** keeps the unlimited spend that an earlier release allowed.
 Save an amount, or select **No limit** to confirm it.
 
-During a rolling upgrade, the previous release can create a workspace or remove a cap after the migration.
-Paid calls for a budget that still shows **Not chosen** wait until an admin chooses it.
+The budget counts a call in the UTC month when it started.
+When retention removes the call details, the cost still counts for that month.
+Thus, the tables by use and by day can show less than the budget total.
+For earlier months, the report shows only the calls that still have details.
 
-The API changes in the same way.
 Send `{"monthlyBudgetUsd": 50}` for a limit, or `{"unlimited": true}` for no limit.
 A request with a null or missing amount and without `"unlimited": true` gets 422 `budget-choice-required`, and nothing changes.
 To stop all AI work of a workspace, turn off its practice reviews and conversation models, not its budget.

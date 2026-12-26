@@ -26,6 +26,7 @@ import { MoneyCell } from "./MoneyCell";
 import { PurseHeading } from "./PurseHeading";
 import {
 	averageSpend,
+	breakdownSpend,
 	FIRST_COLUMN,
 	formatTokens,
 	formatUsageDay,
@@ -196,8 +197,8 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 		report == null || rows == null || rows.length < 2
 			? null
 			: {
-					instanceTotalCostUsd: report.instanceTotalCostUsd,
-					ownProviderTotalCostUsd: report.ownProviderTotalCostUsd,
+					instanceTotalCostUsd: breakdownSpend(rows, "SHARED"),
+					ownProviderTotalCostUsd: breakdownSpend(rows, "OWN_PROVIDER"),
 					runs: sumBy(rows, (row) => row.events),
 					unpriced: report.unpricedEventCount,
 					inputTokens: sumBy(rows, (row) => row.inputTokens),
@@ -285,7 +286,6 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 	);
 }
 
-// Use server month totals; a run with usage on two days must still count once.
 function TotalHead() {
 	return (
 		<TableHead scope="row" className={cn(FIRST_COLUMN, TOTAL_CELL)}>
@@ -309,8 +309,8 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 		report == null || rows == null || rows.length < 2
 			? null
 			: {
-					instanceTotalCostUsd: report.instanceTotalCostUsd,
-					ownProviderTotalCostUsd: report.ownProviderTotalCostUsd,
+					instanceTotalCostUsd: breakdownSpend(rows, "SHARED"),
+					ownProviderTotalCostUsd: breakdownSpend(rows, "OWN_PROVIDER"),
 					runs: sumBy(rows, (row) => row.events),
 					unpriced: report.unpricedEventCount,
 				};

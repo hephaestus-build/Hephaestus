@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.UpdateLlmModelPriceRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
@@ -54,14 +53,14 @@ class MoneyWirePrecisionTest extends BaseUnitTest {
      * or a typo becomes a database error instead of a 400, or an accepted cap renders differently in
      * the browser.
      *
-     * <p>Kills {@code @Digits(integer = 9)} on the request (past the column) and
+     * <p>Kills {@code @Digits(integer = 11)} on the request (past the column) and
      * {@code precision = 9} on the column (under the request).
      */
     @Test
     void theBudgetCapFitsBothItsValidatorAndItsColumn() throws NoSuchMethodException, NoSuchFieldException {
         Digits accepted =
                 UpdateLlmBudgetRequestDTO.class.getMethod("monthlyBudgetUsd").getAnnotation(Digits.class);
-        Column stored = Workspace.class.getDeclaredField("monthlyLlmBudgetUsd").getAnnotation(Column.class);
+        Column stored = LlmBudget.class.getDeclaredField("monthlyUsd").getAnnotation(Column.class);
 
         assertThat(accepted)
                 .as("the cap's width must stay declared, or nothing bounds it")

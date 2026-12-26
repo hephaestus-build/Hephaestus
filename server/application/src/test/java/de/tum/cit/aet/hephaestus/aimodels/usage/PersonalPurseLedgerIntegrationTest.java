@@ -65,7 +65,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldSumOneMonthOfThePersonalPurseForItsSharedCapAndForEachAccount() {
-        YearMonth month = YearMonth.of(2031, 3);
+        YearMonth month = YearMonth.now(ZoneOffset.UTC);
         long ada = accountId(persistUser("purse-ada"));
         long bob = accountId(persistUser("purse-bob"));
         personal(ada, "ENDED", "PRICED", "1.00", null, at(month, 2));
@@ -83,7 +83,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldFlagAPersonalCallWhoseCostNobodyKnows() {
-        YearMonth month = YearMonth.of(2031, 4);
+        YearMonth month = YearMonth.now(ZoneOffset.UTC);
         long ada = accountId(persistUser("purse-unknown"));
         personal(ada, "ENDED", "UNPRICED", null, null, at(month, 2));
 
@@ -229,7 +229,7 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldDetachAnErasedAccountsPersonalCallsAndKeepTheirCostInThePurse() {
-        YearMonth month = YearMonth.of(2031, 5);
+        YearMonth month = YearMonth.now(ZoneOffset.UTC);
         long ada = accountId(persistUser("purse-erased"));
         long bob = accountId(persistUser("purse-kept"));
         UUID ended = personal(ada, "ENDED", "PRICED", "1.00", null, at(month, 2));

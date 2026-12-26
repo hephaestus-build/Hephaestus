@@ -71,6 +71,11 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
+    public Optional<Workspace> lockTeamBySlug(String slug) {
+        return workspaces.findByWorkspaceSlugForUpdate(slug);
+    }
+
+    @Override
     public Optional<Workspace> lock(long workspaceId) {
         return workspaces.findByIdForUpdate(workspaceId);
     }

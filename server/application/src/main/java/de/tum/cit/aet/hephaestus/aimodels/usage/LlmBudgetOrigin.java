@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.spi;
+package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 /**
  * Who chose that a monthly LLM budget of a workspace has no limit. A budget with an amount needs no origin: the amount

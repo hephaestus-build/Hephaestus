@@ -2831,6 +2831,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'MEMBER', 'PERSON')",
                 personalSpace,
                 targetAccount.getId());
+        WorkspaceTestFixtures.chooseTestBudgets(jdbc, Objects.requireNonNull(personalSpace));
         long administratorId = Objects.requireNonNull(administrator.getId());
         long targetId = Objects.requireNonNull(targetAccount.getId());
         long recoveryWorkspaceId = Objects.requireNonNull(nonceWorkspace.getId());
@@ -3115,6 +3116,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(preservedSourceRows);
         var receipt = personData.get(requestId).request();
         assertThat(receipt.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(ownerJdbc.queryForList("SELECT id FROM llm_budget WHERE workspace_id = ?", personalSpace))
+                .isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace WHERE id = ?", Long.class, personalSpace))
                 .isZero();
         assertThat(receipt.getScopeJson()).isNull();

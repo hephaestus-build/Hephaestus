@@ -9,6 +9,9 @@ import java.util.Optional;
  * for reading and for handing on; only {@link WorkspaceRoots} changes it.
  */
 public interface WorkspaceLocks {
+    /** Locks the team workspace in the lookup itself so a waiting caller reads the status after the lock. */
+    Optional<Workspace> lockTeamBySlug(String slug);
+
     /** The workspace, locked. */
     Optional<Workspace> lock(long workspaceId);
 

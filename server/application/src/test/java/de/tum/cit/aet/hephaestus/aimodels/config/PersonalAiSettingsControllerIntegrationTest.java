@@ -96,8 +96,7 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
     @BeforeEach
     void setUpAnAdminAndAPersonWhoAllowedIt() {
         assignments.deleteAll();
-        jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL,"
-                + " personal_account_monthly_budget_usd = NULL");
+        jdbc.update("UPDATE llm_budget SET monthly_usd = NULL," + " account_limit_usd = NULL WHERE purse = 'PERSONAL'");
         admin = accountId(persistUser("admin"));
         account = accountId(persistUser("testuser"));
         jdbc.update(

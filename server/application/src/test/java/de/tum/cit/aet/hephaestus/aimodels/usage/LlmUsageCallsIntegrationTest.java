@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ServerAnswerFixture;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -446,7 +447,12 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldCountEachOpenOrUnmeasuredCallAtItsUpperBoundAgainstTheMonthlyCap() {
         AgentRunLease lease = leasedRun("calls-bound-cap");
-        jdbc.update("UPDATE workspace SET monthly_llm_budget_usd = 1.00 WHERE id = ?", lease.workspaceId());
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                lease.workspaceId(),
+                boundJdbc -> boundJdbc.update(
+                        "UPDATE llm_budget SET monthly_usd = 1.00, origin = NULL WHERE workspace_id = ? AND purse = 'INSTANCE'",
+                        lease.workspaceId()));
         UUID unmeasured = open(lease, lease.epoch(), PRICED, new BigDecimal("0.400000"));
         complete(lease, unmeasured, null);
         UUID measured = open(lease, lease.epoch(), PRICED, new BigDecimal("0.900000"));
@@ -471,7 +477,12 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldBlockTheCapWhenAnUnmeasuredCallHasNoUpperBound() {
         AgentRunLease lease = leasedRun("calls-no-bound-cap");
-        jdbc.update("UPDATE workspace SET monthly_llm_budget_usd = 1.00 WHERE id = ?", lease.workspaceId());
+        WorkspaceTestFixtures.inWorkspace(
+                jdbc,
+                lease.workspaceId(),
+                boundJdbc -> boundJdbc.update(
+                        "UPDATE llm_budget SET monthly_usd = 1.00, origin = NULL WHERE workspace_id = ? AND purse = 'INSTANCE'",
+                        lease.workspaceId()));
         UUID call = open(lease, lease.epoch(), PRICED);
         complete(lease, call, null);
 
@@ -844,7 +855,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldHoldOnlyOneConcurrentDraftAndReportItsBoundApartFromMeasuredSpend() throws Exception {
-        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 0.27, 'ADMIN', 0)");
+        BudgetFixtures.installation(jdbc, new BigDecimal("0.27"));
         UUID probe = openProbe(null, Instant.now().plusSeconds(60));
         transactions.executeWithoutResult(
                 tx -> recorder.complete(probe, null, new LlmUsageRecorder.CallUsage(10_000, 0, 0, 0, 0, 0)));
@@ -884,7 +895,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRefuseABoundedDraftWhenAnEarlierProbeHasUnknownCost() {
-        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 10, 'ADMIN', 0)");
+        BudgetFixtures.installation(jdbc, new BigDecimal("10"));
         openUnpricedProbe();
         var call = draftRequest().row();
         transactions.executeWithoutResult(

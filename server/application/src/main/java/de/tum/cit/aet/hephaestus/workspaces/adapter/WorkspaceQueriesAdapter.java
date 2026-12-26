@@ -82,18 +82,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
-    public Optional<LlmBudgets> llmBudgets(long workspaceId) {
-        return workspaces
-                .findById(workspaceId)
-                .map(workspace -> new LlmBudgets(
-                        workspace.getId(),
-                        workspace.getMonthlyLlmBudgetUsd(),
-                        workspace.getMonthlyLlmBudgetUnlimitedOrigin(),
-                        workspace.getMonthlyByoLlmBudgetUsd(),
-                        workspace.getMonthlyByoLlmBudgetUnlimitedOrigin()));
-    }
-
-    @Override
     public @Nullable IdentityProviderType scmProviderType(long workspaceId) {
         return workspaces.findById(workspaceId).map(metadata::scmProviderType).orElse(null);
     }

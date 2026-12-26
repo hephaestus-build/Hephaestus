@@ -84,6 +84,14 @@ A person-data request keeps its account binding across workspaces.
 For another person's feedback it returns only the keys.
 When erasure deletes either the page or the copy, the foreign key deletes the command.
 
+The two global rows of `llm_budget` have no workspace. Other rows require the bound workspace.
+A workspace creation, a budget edit and a team workspace purge bind the workspace before they write.
+The foreign key removes the budgets of a personal space when its account goes.
+
+The function `llm_workspace_budgets` reads the budgets of one workspace or locks its paying row.
+This lets a call keep its person or team binding. The function refuses a different bound workspace.
+The usage triggers update the totals from the changed calls, also during recovery across workspaces.
+
 For `feedback_copy_location`, each writer and reader crosses the workspace policy through an owner function.
 `keep_feedback_copy_locations` locks the feedback and takes the people from it, never from its caller.
 `person_feedback_copy_locations` compares the bound account and the provider identities of the request.

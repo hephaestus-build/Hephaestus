@@ -33,6 +33,13 @@ export function spendOf(row: PurseSpend, purse: Purse): number {
 	return purse === "SHARED" ? row.instanceTotalCostUsd : row.ownProviderTotalCostUsd;
 }
 
+// The ledger stores millionths of a dollar. Sum them before rounding for display.
+export function breakdownSpend(rows: readonly PurseSpend[], purse: Purse): number {
+	return (
+		rows.reduce((total, row) => total + Math.round(spendOf(row, purse) * 1_000_000), 0) / 1_000_000
+	);
+}
+
 export type PurseUnmeasured = Pick<
 	WorkspaceLlmUsageReport,
 	"instanceUnmeasured" | "ownProviderUnmeasured"

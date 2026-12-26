@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -10,14 +10,17 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateLookup;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,12 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 
-/**
- * That the two writers cannot revert each other — the reason both reads are pessimistic — is a
- * property of two transactions racing for one row, so it is asserted where it can actually happen, in
- * {@link LlmBudgetCapConcurrencyIntegrationTest}. Here the locking read is simply the one that is
- * stubbed: a writer that dropped it would find no workspace and 404.
- */
+/** The integration test exercises the lock order. These tests check the choice, audit and release of waiting runs. */
 class LlmBudgetCapWriteTest extends BaseUnitTest {
 
     private static final Long WORKSPACE_ID = 7L;
@@ -62,19 +60,22 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     private LlmUsageService workspaceService;
     private Workspace workspace;
 
+    @Mock
+    private WorkspaceLocks locks;
+
+    @Mock
+    private WorkspaceLookup lookup;
+
     @BeforeEach
     void setUp() {
-        adminService = new LlmUsageAdminService(
-                usageRepository,
-                budgetRepository,
-                WorkspacePortFixtures.commands(workspaceRepository),
-                configAudit,
-                runs,
-                fxRateLookup);
+        var choices = new WorkspaceBudgets(
+                budgetRepository, mock(InstanceLlmSettingsService.class), locks, lookup, mock(OwnerScope.class));
+        adminService =
+                new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, runs, fxRateLookup);
         workspaceService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),
-                WorkspacePortFixtures.commands(workspaceRepository),
+                choices,
                 llmBudgetService,
                 configAudit,
                 runs,
@@ -87,13 +88,11 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     @Test
     @DisplayName("the instance cap write sets the shared-model cap and frees the jobs held on it")
     void theInstanceCapWriteSetsTheSharedModelCapAndFreesTheJobsHeldOnIt() {
-        when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
+        when(locks.lockTeamBySlug(SLUG)).thenReturn(Optional.of(workspace));
 
         adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(new BigDecimal("250.00"), null));
 
-        assertThat(workspace.getMonthlyLlmBudgetUsd()).isEqualByComparingTo("250.00");
-        // The other purse is a different person's money and this write is not about it.
-        assertThat(workspace.getMonthlyByoLlmBudgetUsd()).isNull();
+        verify(budgetRepository).choose(WORKSPACE_ID, "INSTANCE", new BigDecimal("250.00"), null);
 
         // The audit row must name WHICH purse moved and to what. Recording the own-provider entity
         // type here would attribute the host's spending decision to the workspace that pays its own
@@ -112,27 +111,24 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveTheBudgetAndAuditUntouchedWhenTheRequestHasNoChoice() {
-        when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
+        when(locks.lockTeamBySlug(SLUG)).thenReturn(Optional.of(workspace));
         var request = new UpdateLlmBudgetRequestDTO(null, null);
 
         assertThatThrownBy(() -> adminService.updateBudget(SLUG, request))
                 .isInstanceOf(BudgetChoiceRequiredException.class);
 
-        assertThat(workspace.getMonthlyLlmBudgetUsd()).isNull();
-        assertThat(workspace.getMonthlyLlmBudgetUnlimitedOrigin()).isNull();
-        verify(workspaceRepository, never()).save(workspace);
+        verifyNoInteractions(budgetRepository);
         verifyNoInteractions(configAudit, runs);
     }
 
     @Test
     @DisplayName("the own-provider cap write sets the own-provider cap and frees the jobs held on it")
     void theOwnProviderCapWriteSetsTheOwnProviderCapAndFreesTheJobsHeldOnIt() {
-        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        when(locks.lock(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
 
         workspaceService.updateOwnProviderBudget(WORKSPACE_ID, new BigDecimal("40.00"));
 
-        assertThat(workspace.getMonthlyByoLlmBudgetUsd()).isEqualByComparingTo("40.00");
-        assertThat(workspace.getMonthlyLlmBudgetUsd()).isNull();
+        verify(budgetRepository).choose(WORKSPACE_ID, "WORKSPACE", new BigDecimal("40.00"), null);
 
         var entry = ArgumentCaptor.forClass(ConfigAuditEntry.class);
         verify(configAudit).record(entry.capture());
@@ -148,14 +144,11 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
     @Test
     @DisplayName("choosing no limit records a person's choice, and the audit names the choice it replaced")
     void choosingNoLimitRecordsAPersonsChoiceAndTheAuditNamesTheChoiceItReplaced() {
-        when(workspaceRepository.findByWorkspaceSlugForUpdate(SLUG)).thenReturn(Optional.of(workspace));
+        when(locks.lockTeamBySlug(SLUG)).thenReturn(Optional.of(workspace));
 
         adminService.updateBudget(SLUG, new UpdateLlmBudgetRequestDTO(null, true));
 
-        assertThat(workspace.getMonthlyLlmBudgetUsd()).isNull();
-        assertThat(workspace.getMonthlyLlmBudgetUnlimitedOrigin()).isEqualTo(LlmBudgetOrigin.ADMIN);
-        // The other purse stays without a choice: one person's choice never decides the other purse.
-        assertThat(workspace.getMonthlyByoLlmBudgetUnlimitedOrigin()).isNull();
+        verify(budgetRepository).choose(WORKSPACE_ID, "INSTANCE", null, "ADMIN");
         var entry = ArgumentCaptor.forClass(ConfigAuditEntry.class);
         verify(configAudit).record(entry.capture());
         assertThat(entry.getValue().before())

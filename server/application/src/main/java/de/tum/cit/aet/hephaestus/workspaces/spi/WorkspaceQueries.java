@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -15,8 +14,6 @@ public interface WorkspaceQueries {
 
     List<RepositoryTarget> reviewRepositoryTargets(long workspaceId);
 
-    Optional<LlmBudgets> llmBudgets(long workspaceId);
-
     @Nullable
     IdentityProviderType scmProviderType(long workspaceId);
 
@@ -27,17 +24,6 @@ public interface WorkspaceQueries {
 
     record PublishedWorkspace(
             long id, String displayName, boolean contributorsWithoutAccount, boolean allowSearchEngines) {}
-
-    /**
-     * The two monthly budgets of a workspace. A budget is an amount, or no limit when its amount is null and an origin
-     * says who chose it. With neither, nobody chose yet.
-     */
-    record LlmBudgets(
-            long workspaceId,
-            @Nullable BigDecimal instanceBudgetUsd,
-            @Nullable LlmBudgetOrigin instanceUnlimitedOrigin,
-            @Nullable BigDecimal ownProviderBudgetUsd,
-            @Nullable LlmBudgetOrigin ownProviderUnlimitedOrigin) {}
 
     record ReviewWorkspace(WorkspaceContext context, boolean active, ReviewFeatures features) {
         public long id() {
