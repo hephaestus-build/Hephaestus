@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
-import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ public class FeedbackModeQueryAdapter implements FeedbackModeQuery {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, FeedbackPlaces> effectivePlaces(long workspaceId, Collection<Long> practiceIds) {
+    public Map<Long, FeedbackPlaces> effectivePlaces(long workspaceId, List<Long> practiceIds) {
         if (practiceIds.isEmpty()) return Map.of();
         var workspace = defaults.rawDefaultFeedbackMode(workspaceId);
         boolean workspaceWorkCopy = defaults.forWorkspace(workspaceId).workCopyEnabled();

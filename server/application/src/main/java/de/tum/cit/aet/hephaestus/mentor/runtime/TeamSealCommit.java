@@ -151,7 +151,7 @@ class TeamSealCommit {
         }
         // A resume opens the places again, but not for a review that was asked for before the stop.
         if (stoppedPractices.ofReview(workspace, reviewId).stream().anyMatch(practices::contains)) return false;
-        var places = feedbackModes.effectivePlaces(workspace, practices);
+        var places = feedbackModes.effectivePlaces(workspace, List.copyOf(practices));
         return practices.stream()
                 .allMatch(practice -> places.getOrDefault(practice, FeedbackPlaces.of(FeedbackMode.OFF))
                         .allowsUnasked(FeedbackDestination.CONVERSATION));
