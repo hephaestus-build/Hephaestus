@@ -220,7 +220,7 @@ export function WorkspaceUsageReport({
 				{!isCurrentMonth && <CapIsNotMonthScoped subject="cap" />}
 			</Section>
 
-			{hasBreakdown ? (
+			{hasBreakdown && (
 				<>
 					<Section title="By use">
 						<LlmUsageByJobTypeTable report={report} purses={purses} />
@@ -241,7 +241,8 @@ export function WorkspaceUsageReport({
 						)}
 					</Section>
 				</>
-			) : hasUsage ? null : (
+			)}
+			{!hasUsage && (
 				<Empty variant="outlined">
 					<EmptyHeader>
 						<EmptyMedia variant="icon">
