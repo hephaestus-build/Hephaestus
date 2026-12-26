@@ -24,6 +24,8 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -169,5 +171,42 @@ class RecentSignInPolicyTest extends BaseUnitTest {
         Authentication unauthenticated = new TestingAuthenticationToken("42", "n/a");
         assertThatThrownBy(() -> disabled.require(unauthenticated, AuthEvent.EventType.APP_ROLE_CHANGED, null))
                 .isInstanceOf(StepUpRequiredException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true, code, -1, none, 0, true",
+        "true, code, 0, none, 0, false",
+        "true, passkey, 0, none, 0, false",
+        "true, passkey, -1, none, 0, true",
+        "true, code, 1, passkey, -1, true",
+        "true, passkey, 1, code, -1, true",
+        "true, code, 1, code, -1, false",
+        "true, plain, -1, code, -1, false",
+        "true, other, -1, none, 0, false",
+        "true, code, -301, none, 0, true",
+        "false, passkey, -1, none, 0, false"
+    })
+    void shouldUseTheFirstMatchingAuthorityForEachFactor(
+            boolean authenticated, String first, int age, String second, int otherAge, boolean expected) {
+        List<GrantedAuthority> authorities = new ArrayList<>();
+        authorities.add(factor(first, age));
+        if (!second.equals("none")) authorities.add(factor(second, otherAge));
+        var session = new TestingAuthenticationToken("42", "unused", authorities);
+        session.setAuthenticated(authenticated);
+        assertThat(policy.isRecent(session)).isEqualTo(expected);
+    }
+
+    private static GrantedAuthority factor(String kind, int secondsPastExpiry) {
+        if (kind.equals("plain"))
+            return new SimpleGrantedAuthority(FactorGrantedAuthority.AUTHORIZATION_CODE_AUTHORITY);
+        String name = switch (kind) {
+            case "code" -> FactorGrantedAuthority.AUTHORIZATION_CODE_AUTHORITY;
+            case "passkey" -> FactorGrantedAuthority.WEBAUTHN_AUTHORITY;
+            default -> "other";
+        };
+        return FactorGrantedAuthority.withAuthority(name)
+                .issuedAt(NOW.minus(MAX_AGE).minusSeconds(secondsPastExpiry))
+                .build();
     }
 }
