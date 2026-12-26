@@ -11,11 +11,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.activity.adapter.ActivityPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
@@ -41,6 +44,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -99,6 +103,9 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationEventMulticaster multicaster;
+
+    @Autowired
+    private PersonRemovals removals;
 
     private long providerId;
     private String serverUrl;
@@ -196,6 +203,26 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_event WHERE id=?", Long.class, cleared))
                 .as("an event that names nobody can still be the erased person's")
                 .isZero();
+    }
+
+    /** An erasure holds its person before it locks a commit. A correction that holds the commit must not wait for it. */
+    @Test
+    void shouldNotWaitForThePersonWhoKeepsTheCommitWhenTheProviderNamesAnErasedOne() throws Exception {
+        jdbc.update("UPDATE \"user\" SET email=? WHERE id=?", EMAIL, wrong);
+        var erasing = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> removals.holdForErasure(List.of(new PersonIdentity(providerId, "1", null))),
+                () -> erasure.lockForMarks(List.of(commit)));
+        var applied = CompletableFuture.supplyAsync(() -> apply(new Answer.Erased()));
+
+        erasing.commitAfter(
+                applied, () -> assertThat(erasing.blockedStatements()).isEmpty());
+
+        assertThat(applied.get(30, TimeUnit.SECONDS).outcome()).isEqualTo("erased");
+        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id=?", Long.class, commit))
+                .isEqualTo(wrong);
+        assertThat(actor(event)).isEqualTo(wrong);
     }
 
     @Test
