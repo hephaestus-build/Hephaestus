@@ -1,6 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-The server now handles workspace tokens in one place, whether you create a workspace in the form or at startup.
-You can keep your current settings.
+The server creates a workspace that starts with a token in one place, for the form and for the start of the server.
