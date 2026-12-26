@@ -43,11 +43,11 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
             SELECT 1 FROM (
                 SELECT id AS user_id FROM "user" WHERE lower(btrim(email)) = lower(btrim(:address))
                 UNION SELECT author_id FROM git_commit
-                    WHERE author_id IS NOT NULL AND lower(btrim(author_email)) = lower(btrim(:address))
+                    WHERE author_id IS NOT NULL AND lower(author_email) = lower(:address)
                 UNION SELECT committer_id FROM git_commit
-                    WHERE committer_id IS NOT NULL AND lower(btrim(committer_email)) = lower(btrim(:address))
+                    WHERE committer_id IS NOT NULL AND lower(committer_email) = lower(:address)
                 UNION SELECT user_id FROM commit_contributor
-                    WHERE user_id IS NOT NULL AND lower(btrim(email)) = lower(btrim(:address))
+                    WHERE user_id IS NOT NULL AND lower(email) = lower(:address)
             ) held JOIN "user" u ON u.id = held.user_id
             WHERE u.provider_id = :providerId
               AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), ''))

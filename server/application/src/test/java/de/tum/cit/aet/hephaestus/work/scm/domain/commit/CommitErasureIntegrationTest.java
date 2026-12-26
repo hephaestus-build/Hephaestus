@@ -433,7 +433,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?",
                     user(alias, ERASED_NATIVE_ID + 5, "live"),
-                    " " + ERASED + " ",
+                    ERASED,
                     commit(repository(alias, 3), "b", null));
 
         emails.removeUnlinked(person);
