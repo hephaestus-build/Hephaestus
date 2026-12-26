@@ -562,6 +562,7 @@ public class FeedbackSendTransactions {
                 && row.get().getState() == FeedbackState.READY
                 && children.stream().noneMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED)) {
             store.withhold(row.get(), FeedbackStopReason.WORKSPACE_DISABLED);
+            marks.restoreUnmarked(workspaceId, feedbackId);
             return;
         }
         if ((reason == ActionStopReason.EXPIRED || reason == ActionStopReason.RESTORE_HELD)

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
@@ -770,6 +771,22 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
         assertThat(provider.summaryCreates).isZero();
         assertThat(provider.noteCreates).isEqualTo(1);
+    }
+
+    @Test
+    void shouldGiveEveryCopyTheReasonOfTheInactiveWorkspaceWhenTheMarkIsRemovedDuringTheSend() {
+        prepareSeparateSupport(negativeResult());
+        UUID markId = mark(supportingResult.getId());
+        var owner = claimSend(feedbackId);
+
+        remove(markId);
+        ActionTestSupport.record(context, owner, new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE));
+
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        });
     }
 
     @Test
