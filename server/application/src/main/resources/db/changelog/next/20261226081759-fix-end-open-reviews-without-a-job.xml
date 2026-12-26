@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798273079099-1" author="hephaestus">
+        <comment>An item review gets its job before commit. Only a scan can get a job later.</comment>
+        <sql><![CDATA[
+            WITH ended AS (
+                UPDATE public.review r
+                SET status = 'CANCELLED', stop_reason = 'CANCELLED', completed_at = now()
+                WHERE r.kind = 'ITEM'
+                  AND r.status IN ('QUEUED', 'RUNNING')
+                  AND NOT EXISTS (
+                      SELECT FROM public.review_job j
+                      WHERE j.workspace_id = r.workspace_id AND j.review_id = r.id
+                  )
+                RETURNING r.workspace_id, r.id, r.completed_at
+            ), members AS (
+                UPDATE public.review_item i
+                SET state = 'WITHHELD', reason = 'CANCELLED', attempted_at = e.completed_at,
+                    detail = CASE WHEN octet_length((coalesce(i.detail, '{}') || message)::text) <= 8192
+                                  THEN coalesce(i.detail, '{}') || message ELSE i.detail END
+                FROM ended e, (VALUES ('{"withholdingMessage":"The review ended before this practice was measured."}'::jsonb)) m(message)
+                WHERE i.workspace_id = e.workspace_id AND i.review_id = e.id AND i.state IN ('LISTED', 'STAGED')
+            ), decisions AS (
+                -- The statement sees the memberships before the update. A listed or staged pair has no reason yet.
+                SELECT p.workspace_id, p.review_id, p.practice_id,
+                    CASE WHEN i.state IN ('JUDGED', 'TRIED', 'REUSED') OR i.reason IN (
+                        'malformed_candidate', 'outcome_problem_mismatch', 'warrant_outcome_mismatch',
+                        'result_citations_required', 'met_coverage_incomplete', 'coverage_inconsistent',
+                        'example_outcome_mismatch', 'example_overlaps_problem', 'basis_citation_out_of_range',
+                        'duplicate_problem_key', 'basis_state_unsupported', 'basis_revision_unsupported',
+                        'quote_unverified', 'source_unavailable', 'basis_witness_missing',
+                        'duty_quote_unverified', 'consulted_source_unread', 'absence_not_searched',
+                        'absence_hits_unexplained', 'absence_unbounded', 'undeclared_source_cited',
+                        'unfinished_run_cited', 'citation_element_unresolved', 'met_on_incomplete_capture',
+                        'problem_unconfirmed'
+                    ) THEN NULL
+                    WHEN length(i.reason) <= 48 THEN i.reason
+                    ELSE 'CANCELLED' END AS reason
+                FROM ended e JOIN public.review_practice p ON p.workspace_id = e.workspace_id AND p.review_id = e.id
+                LEFT JOIN public.review_item i ON i.workspace_id = p.workspace_id AND i.review_id = p.review_id
+                    AND i.practice_id = p.practice_id
+                WHERE p.status IN ('QUEUED', 'READY', 'RUNNING')
+            ), practices AS (
+                UPDATE public.review_practice p
+                SET status = CASE WHEN d.reason IS NULL THEN 'DONE' ELSE 'WITHHELD' END, reason = d.reason
+                FROM decisions d
+                WHERE p.workspace_id = d.workspace_id AND p.review_id = d.review_id AND p.practice_id = d.practice_id
+            )
+            UPDATE public.review_feedback f
+            SET state = 'SILENT', reason = 'NO_FEEDBACK', changed_at = e.completed_at
+            FROM ended e
+            WHERE f.workspace_id = e.workspace_id AND f.review_id = e.id AND f.state = 'OPEN'
+              AND NOT EXISTS (
+                  SELECT FROM public.mentor_event m WHERE m.workspace_id = e.workspace_id AND m.review_id = e.id
+                    AND m.kind = 'REVIEW_SEALED' AND m.disposition = 'PENDING'
+              )
+              AND NOT EXISTS (
+                  SELECT FROM public.mentor_request m WHERE m.workspace_id = e.workspace_id AND m.review_id = e.id
+                    AND m.kind = 'REVIEW' AND m.state IN ('OPEN', 'RUNNING')
+              )
+        ]]></sql>
+        <rollback>
+            <stop>Restore the verified backup from before the upgrade. The cancelled reviews no longer show which ones were running.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
