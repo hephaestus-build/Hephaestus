@@ -73,6 +73,10 @@ public class GitHubInstallationBinding {
      */
     @Transactional
     public Reported report(InstallationData installation, @Nullable RepositorySelection selection) {
+        return bindReported(installation, selection);
+    }
+
+    private Reported bindReported(InstallationData installation, @Nullable RepositorySelection selection) {
         if (installation.accountLogin() == null) {
             log.debug(
                     "Skipped installation: reason=missingAccountLogin, installationId={}",
@@ -94,7 +98,7 @@ public class GitHubInstallationBinding {
             case "selected" -> RepositorySelection.SELECTED;
             default -> null;
         };
-        return report(installation, selection);
+        return bindReported(installation, selection);
     }
 
     /** GitHub reported an installation that it suspends. It binds no workspace, because a bound one starts to sync. */
