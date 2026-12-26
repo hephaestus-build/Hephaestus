@@ -41,3 +41,12 @@ export const Reflow = meta.story({
 		await expectReachableInlineLinks(reviews.getAllByRole("link", { name: /opens in a new tab/u }));
 	},
 });
+
+export const FeedbackNotWritten = meta.story({
+	args: {
+		reviews: profileReviews.slice(0, 1).map((row) => ({
+			...row,
+			review: { ...row.review, feedbackAfterReview: { work: "FEEDBACK", personal: "NOT_WRITTEN" } },
+		})),
+	},
+});

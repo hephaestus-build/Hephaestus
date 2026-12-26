@@ -96,7 +96,8 @@ class PublishReportAdapter implements ActionAdapter, RestoreFollowUp {
         String key = check.idempotencyKey();
         return follow.checkPublish(
                 mapper.treeToValue(check.payload(), Payload.class).feedbackId(),
-                Instant.ofEpochMilli(Long.parseLong(key.substring(key.lastIndexOf(':') + 1))));
+                Instant.ofEpochMilli(Long.parseLong(key.substring(key.lastIndexOf(':') + 1))),
+                check.mayHaveWritten());
     }
 
     @Override

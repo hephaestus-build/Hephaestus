@@ -8,7 +8,7 @@
  *
  * - `classes`: the integration classes in the package of each changed Java file of the server
  *   application, main or test, comma-separated. The `Integration (affected)` job runs them
- *   (`HEPHAESTUS_INTEGRATION_AFFECTED`). When their recorded time is above `BUDGET_SECONDS`, only
+ *   (`HEPHAESTUS_INTEGRATION_AFFECTED`). When their estimated time is above `BUDGET_SECONDS`, only
  *   the classes that the pull request itself adds or changes stay. When these are above it too, none
  *   does. The merge group runs every class, and a warning on the pull request says how many wait for
  *   it: a green pull request must not hide a skipped class. The log of the step names them.
@@ -34,6 +34,9 @@ const TEST = "server/application/src/test/java/";
 export const BUDGET_SECONDS = 15 * 60;
 /** A class that the durations file does not hold yet, such as a new one, with a boot of its own. */
 const UNRECORDED_SECONDS = 30;
+// Two JVMs share a runner when we record class times. The affected job has the runner to itself
+// in one JVM, so only the recorded class work needs a discount. Context starts are separate.
+const SINGLE_JVM_WORK_FACTOR = 0.81;
 /** Calls each method that the repositories of the application declare, so it can fail for a repository of any package. */
 export const REPOSITORY_CHECK = `${TEST}de/tum/cit/aet/hephaestus/platform/tenancy/RepositoryMethodsTenancyIntegrationTest.java`;
 
@@ -42,7 +45,7 @@ export interface Affected {
 	/** The selected classes that the time budget leaves to the merge group. */
 	readonly leftOut: readonly string[];
 	readonly repository: boolean;
-	/** The recorded seconds of `classes` and `leftOut`, with one boot of each test context they share. */
+	/** The estimated seconds of `classes` and `leftOut`, with one boot of each test context they share. */
 	readonly seconds: number;
 }
 
@@ -55,7 +58,8 @@ export function estimate(classes: readonly string[], durations: Durations): numb
 	const contexts = new Set<string>();
 	let seconds = 0;
 	for (const name of classes) {
-		seconds += durations.seconds[name] ?? UNRECORDED_SECONDS;
+		const recorded = durations.seconds[name];
+		seconds += recorded === undefined ? UNRECORDED_SECONDS : recorded * SINGLE_JVM_WORK_FACTOR;
 		const context = durations.contexts[name];
 		if (context !== undefined) {
 			contexts.add(context);

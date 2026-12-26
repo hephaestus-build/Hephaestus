@@ -21,7 +21,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -86,6 +88,9 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private ResultRetentionService retention;
 
     @Autowired
+    private FeedbackOfResults feedbackOfResults;
+
+    @Autowired
     private FeedbackRetentionProperties properties;
 
     @Autowired
@@ -110,9 +115,27 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     void shouldKeepThePlaceForTheDeveloperAndForEachQuotedPersonWhenRetentionDeletesTheFeedback() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
 
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+        long ws = result.getWorkspaceId();
+        var review = result.getReviewId();
+        owner.update(
+                "INSERT INTO review_feedback(id, workspace_id, review_id, audience, state) VALUES (?, ?, ?, 'WORK', 'FEEDBACK')",
+                UUID.randomUUID(),
+                ws,
+                review);
+        assertThat(Objects.requireNonNull(feedbackOfResults
+                                .afterReviews(ws, List.of(review), false)
+                                .get(review))
+                        .work())
+                .isEqualTo(Outcome.FEEDBACK);
+
+        retention.purgeWorkspace(ws, cutoff());
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(Objects.requireNonNull(feedbackOfResults
+                                .afterReviews(ws, List.of(review), false)
+                                .get(review))
+                        .work())
+                .isEqualTo(Outcome.NO_FEEDBACK);
         var place = new ExternalDelivery(result.getWorkspaceId(), COMMENT);
         assertThat(listed(developer())).containsExactly(place);
         assertThat(listed(quoted(QUOTED))).containsExactly(place);

@@ -191,7 +191,8 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                         jdbc.queryForObject("SELECT payload::text FROM agent_action WHERE id=?", String.class, id))),
                 null,
                 null,
-                Objects.requireNonNull(held));
+                Objects.requireNonNull(held),
+                false);
         var restore = new FeedbackRestoreCheck(lookup, List.of(reader), Optional.of(generationStore), writes);
         var adapter = new FeedbackSendAdapter(
                 ActionKind.DELIVER_FEEDBACK, sendService, transactions, feedback, sourceConnections, restore);

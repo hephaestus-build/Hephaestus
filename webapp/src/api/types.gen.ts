@@ -2703,6 +2703,17 @@ export type FeedbackAccountRef = {
 	id: number;
 };
 
+/**
+ * What the reader can learn about feedback, even for a review with no feedback text.
+ */
+export type FeedbackAfterReview = {
+	/**
+	 * The reader's own feedback, on personal routes only
+	 */
+	personal?: ReviewFeedbackOutcome;
+	work: ReviewFeedbackOutcome;
+};
+
 export type FeedbackBasis = {
 	ordinal: number;
 	problemId: string | null;
@@ -7133,6 +7144,7 @@ export type ProfileReviewDetail = {
 
 export type ProfileReviewRef = {
 	at: Date;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	item: ItemRef;
 	progress: ReviewProgress | null;
 	reviewId: string;
@@ -8099,6 +8111,7 @@ export type Review = {
 	contentState: ReviewContentState;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
@@ -8334,6 +8347,7 @@ export type ReviewDetail = {
 	coverage: Array<ReviewCoverage>;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	generatedPaths: GeneratedPathReview | null;
 	id: string;
 	item: ItemRef;
@@ -8446,6 +8460,11 @@ export type ReviewFeedbackDetail = {
 	unverifiedHistory: boolean;
 	withdrawn: boolean;
 };
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ReviewFeedbackOutcome = string;
 
 export type ReviewFeedbackSort = "NEWEST" | "OLDEST";
 
@@ -8845,6 +8864,7 @@ export type ReviewReadinessBlocker =
 export type ReviewRef = {
 	completedAt?: Date;
 	createdAt: Date;
+	feedbackAfterReview?: FeedbackAfterReview;
 	id: string;
 	item: ItemRef;
 	itemVersion?: string;
@@ -9049,6 +9069,7 @@ export type ReviewSummary = {
 	coverage: Array<ReviewCoverage>;
 	createdAt: Date;
 	feedback: ReviewFeedbackCounts;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
@@ -9182,6 +9203,7 @@ export type ReviewTraceContent = {
 	 * The feedback that rests on the results shown. It never says how a person reacted.
 	 */
 	feedback: ReviewTraceFeedback;
+	feedbackAfterReview: FeedbackAfterReview | null;
 	item: ItemRef;
 	itemVersion: string | null;
 	model: string | null;

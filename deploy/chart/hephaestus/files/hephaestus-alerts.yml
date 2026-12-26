@@ -100,7 +100,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: Product feedback stopped filing to GitHub; the reports wait in Needs action
+          summary: Product feedback stopped filing to GitHub, or GitHub did not confirm an issue; the reports wait in Needs action
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A server that fails before its first scrape shows the counter first at a nonzero value, so increase() has no
       # earlier sample. The second operand counts a series that is new in the window, as for tenancy violations.

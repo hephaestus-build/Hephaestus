@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.profile.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewProgressDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -19,4 +20,7 @@ public record ProfileReviewRefDTO(
         ReviewStatus status,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ReviewProgressDTO progress) {}
+        ReviewProgressDTO progress,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
+        FeedbackAfterReviewDTO feedbackAfterReview) {}

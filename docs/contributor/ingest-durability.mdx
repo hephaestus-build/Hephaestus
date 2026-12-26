@@ -122,14 +122,17 @@ A row whose attempt failed returns to QUEUED with its retry time and stays the o
 
 The claim increments `attempt` and `lease_epoch` and sets `leased_until` from `clock_timestamp()`.
 Every later write of the claimer names the epoch: `complete`, `retry`, `dead`, `renew` and `release` change nothing under a newer lease.
-The lease is 2 minutes. The claimer renews it every 30 seconds while its handler runs, up to `handler-timeout` (default `30m`).
+The lease lasts 2 minutes. The claimer renews it every 30 seconds while the handler runs.
+At `handler-timeout` (default `30m`), the claimer interrupts the handler.
+If the handler ignores the interrupt, the claimer continues to renew the lease until the handler ends or the server stops.
+
 The reaper takes back an expired lease every 30 seconds on each server.
 A row that used `retry.max-attempts` becomes DEAD with `LeaseExpired`, so an event that stops every server cannot stop them in turn.
 The reaper logs and counts that failed event, because no handler failure reports it.
-A stopping server releases its unfinished leases without counting the attempt.
+When the server stops, it tries to release each unfinished lease without counting the attempt.
 
 A lease row, not an advisory lock, holds the scope.
-A handler runs outside a database transaction for up to its timeout.
+A handler runs outside a database transaction between its write steps.
 A session advisory lock would pin a pooled connection for that time and end with the session, not at a fenced expiry.
 
 ## Retries and failed events
@@ -320,7 +323,9 @@ After erasure, a missing event stops further writes and completion.
 The consumer records `erased-during-processing` in `integration.event.dropped` and does not retry the event.
 A replaced lease records `lease-lost` and cannot write under the new lease.
 Renewal and reaping use SKIP LOCKED. They do not wait on a fenced write, and reaping leaves that write's lease alone.
-Renewal continues until the outcome is recorded. Outcome checks hold no domain or global copy lock.
+The claimer stops renewal before it records the outcome. If that write stalls, the lease can expire.
+The reaper cannot take back the lease while the stalled transaction holds the row lock.
+Outcome checks hold no domain or global copy lock.
 A committed handler step that deliberately erases its own event is successful handling.
 A caught write-fence failure still reaches the consumer, which can retry the unfinished work.
 

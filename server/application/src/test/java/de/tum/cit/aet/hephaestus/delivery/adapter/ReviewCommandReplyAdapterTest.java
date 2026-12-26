@@ -324,7 +324,8 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 request.payload(),
                 null,
                 null,
-                Instant.EPOCH);
+                Instant.EPOCH,
+                false);
     }
 
     private ActionAttempt attempt(ActionRequest request, boolean started) {
