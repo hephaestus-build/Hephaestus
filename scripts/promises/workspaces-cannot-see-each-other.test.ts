@@ -24,7 +24,7 @@ const REFUSED_BY_THE_THING = [
 	"POST /workspaces/{workspaceSlug}/practice-trials body itemUrl",
 	"POST /workspaces/{workspaceSlug}/host/reviews body practiceIds",
 	"POST /workspaces/{workspaceSlug}/host/reviews body versionId",
-	"PATCH /workspaces/{workspaceSlug}/practice-groups/reorder body slugs",
+	"PUT /workspaces/{workspaceSlug}/practice-groups/order body slugs",
 	"POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview body accountIds",
 	"POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview body selectedRepositories.repositoryItemId",
 	"PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience body accountIds",
