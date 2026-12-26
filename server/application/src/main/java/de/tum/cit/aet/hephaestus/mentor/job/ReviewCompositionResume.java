@@ -44,15 +44,18 @@ public class ReviewCompositionResume {
         if (pins.pinned(workspaceId, reviewId)
                 .filter(pinned -> pinned != FeedbackProducer.LEGACY)
                 .isPresent()) return false;
-        var resumable = jobs.lockResumableComposition(workspaceId, reviewId, capacity.reviewRetries())
-                .orElse(null);
+        var resumable = jobs.lockResumableComposition(workspaceId, reviewId).orElse(null);
         if (resumable == null) return false;
         AgentRunRef ended = new AgentRunRef(resumable.getRunId(), workspaceId);
+        var endedRun = runs.facts(ended)
+                .filter(run -> run.spentAttempts() <= capacity.reviewRetries())
+                .orElse(null);
+        if (endedRun == null) return false;
         // A review that composed on its review run, before composition had a run of its own, resumes on one. That run
         // ended COMPLETED long ago and does not change, so it is resumed work like any other, not a hand-off.
         // A repair is new work, requested now: it runs under the access of now, not of the review that it resumes.
         AgentRunRef next = runs.resume(
-                ended, resumable.getEpoch(), AgentRunKind.REVIEW_COMPOSE, null, ReviewCompositionBasis.RETENTION);
+                ended, endedRun.leaseEpoch(), AgentRunKind.REVIEW_COMPOSE, null, ReviewCompositionBasis.RETENTION);
         jobs.queueOnRun(resumable.getId(), workspaceId, next.id());
         reviewStart.requeue(workspaceId, reviewId);
         runs.retire(ended);

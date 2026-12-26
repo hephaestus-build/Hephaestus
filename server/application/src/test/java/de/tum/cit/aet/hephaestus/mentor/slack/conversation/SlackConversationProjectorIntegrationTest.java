@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,9 +20,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.MarkdownBlock;
+import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -72,6 +77,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -138,6 +145,15 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private MeetingTransactions meetings;
+
+    @Autowired
+    private PeopleRegistryService people;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private ConversationService conversations;
@@ -1433,6 +1449,72 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         entries.deleteMessage(workspace.getId(), other.question().getId());
         deleteFromSlack(inSlack, new ActionResult.Done(null));
         assertThat(inSlack).containsExactly(third);
+    }
+
+    /** Each end holds the conversation before its action, and links its own answer. */
+    @Test
+    void shouldEndTwoRepliesOfOneConversationThatMeet() {
+        var one = ask(main, ConversationTurn.Surface.SLACK);
+        answer(one);
+        var other = ask(main, ConversationTurn.Surface.SLACK);
+        answer(other);
+
+        meetings.meet(endOfThePost(one, "200.1"), endOfThePost(other, "200.2"));
+
+        assertThat(replies.delivery(workspace.getId(), key(one))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(replies.delivery(workspace.getId(), key(other)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+    }
+
+    /** The claim merges the conversation into the one of the claiming account, and holds both before the action. */
+    @ParameterizedTest(name = "the claim is first: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldEndAReplyThatMeetsTheClaimOfItsAccount(boolean claimFirst) {
+        var identity = identities.findActiveByAccountId(account).getFirst();
+        var verified = PersonIdentity.of(
+                identity.getProviderId(), identity.getProviderUserKey(), identity.getProviderTeamId());
+        var claimer = persistAccount("Claiming developer");
+        long claiming = Objects.requireNonNull(claimer.getId());
+        // A write to a conversation needs the developer's linked sign-in.
+        var signIn = new Identity();
+        signIn.setAccount(claimer);
+        signIn.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
+        signIn.setProviderUserKey("claiming-developer");
+        identities.save(signIn);
+        conversations.findOrCreateMain(workspace.getId(), claiming);
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        answer(asked);
+        Tx<Boolean> end = endOfThePost(asked, "200.1");
+        Tx<Boolean> claim = Tx.stopping(
+                () -> {
+                    people.absorbUnclaimed(verifiedClaim(claiming, account, verified));
+                    return true;
+                },
+                "UPDATE agent_action AS moved");
+
+        if (claimFirst) meetings.meet(claim, end);
+        else meetings.meet(end, claim);
+
+        assertThat(replies.delivery(workspace.getId(), key(asked)))
+                .isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT subject_account_id FROM agent_action WHERE idempotency_key = ?",
+                        Long.class,
+                        key(asked)))
+                .isEqualTo(claiming);
+    }
+
+    private Tx<Boolean> endOfThePost(ConversationTurnService.Submission asked, String ts) {
+        var attempt =
+                ActionTestSupport.claimLane(jdbc, mapper, key(asked), context).orElseThrow();
+        assertThat(attempt.fence().beginWrite()).isTrue();
+        String receipt = mapper.writeValueAsString(new SlackPostAdapter.Receipt("D9", ts, null));
+        return Tx.stopping(
+                () -> {
+                    ActionTestSupport.record(context, attempt, new ActionResult.Done(receipt));
+                    return true;
+                },
+                "ORDER BY c.id FOR SHARE");
     }
 
     /** The later answer read the deleted question, so the app erases it, and Slack never told where it is. */

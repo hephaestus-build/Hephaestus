@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.RepositoryCheck;
@@ -41,7 +42,7 @@ class DestinationService {
     private final ProductFeedbackCleanupRepository cleanups;
     private final ProductFeedbackIssues issues;
     private final TransactionTemplate transactions;
-    private final ProductFeedbackAudit audit;
+    private final AuditLog audit;
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final ProductFeedbackMeters meters;
@@ -54,7 +55,7 @@ class DestinationService {
             ProductFeedbackCleanupRepository cleanups,
             ProductFeedbackIssues issues,
             TransactionTemplate transactions,
-            ProductFeedbackAudit audit,
+            AuditLog audit,
             Clock clock,
             ApplicationEventPublisher events,
             ProductFeedbackMeters meters,
@@ -148,8 +149,13 @@ class DestinationService {
             destination.setUpdatedAt(clock.instant());
             destination.setUpdatedByAccountId(accountId);
             repository.save(destination);
-            if (!audit.recordDestinationsChanged(
-                    accountId, publicName, privateName, keptNativeId, request.paused(), destination.getNoticeVersion()))
+            if (!audit.adminAction(new AdminAction.DestinationsChanged(
+                    accountId,
+                    publicName,
+                    privateName,
+                    keptNativeId,
+                    request.paused(),
+                    destination.getNoticeVersion())))
                 throw new IllegalStateException("The destination change could not be audited");
         });
         // After the save commits: a failure here must not lose the setting, and the repair run tries again.

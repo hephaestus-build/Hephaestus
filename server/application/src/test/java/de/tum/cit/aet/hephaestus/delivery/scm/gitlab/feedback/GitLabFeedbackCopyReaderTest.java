@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -36,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.Exceptions;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 import tools.jackson.databind.json.JsonMapper;
@@ -241,6 +243,17 @@ class GitLabFeedbackCopyReaderTest {
                 .containsOnly(CopyReadback.Status.UNAVAILABLE);
         // Each read asks three times during an outage.
         assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS * 3);
+    }
+
+    @Test
+    void shouldPropagateALimitWhenReactorJoinsPositionReadFailures() {
+        var limit = new ProviderReply.ThrottleException(Instant.parse("2026-01-01T01:00:00Z"));
+        var joined = Exceptions.multiple(new IllegalStateException(), limit);
+        var reader = reader(data(note()), request -> Mono.error(joined));
+
+        assertThatThrownBy(() -> reader.read(target(false), List.of(request(COPY, 1, CITED))))
+                .satisfies(failure -> assertThat(ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class))
+                        .isSameAs(limit));
     }
 
     @Test

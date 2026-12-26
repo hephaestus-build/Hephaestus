@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.practices.settings.PracticeSettingsFixtures;
 import java.security.SecureRandom;
 import java.util.Objects;
 import java.util.UUID;
@@ -15,8 +16,15 @@ public final class PersonalSpaceFixtures {
 
     private PersonalSpaceFixtures() {}
 
-    /** Inserts the owner's personal space and returns its id. */
+    /** Inserts the owner's personal space with its empty practice settings and returns its id. */
     public static long insert(JdbcTemplate jdbc, long ownerId) {
+        long spaceId = insertWithoutSettings(jdbc, ownerId);
+        PracticeSettingsFixtures.row(jdbc, spaceId);
+        return spaceId;
+    }
+
+    /** Inserts the space as its creator has it before it announces the new workspace. */
+    public static long insertWithoutSettings(JdbcTemplate jdbc, long ownerId) {
         String slug = slug();
         Long id = jdbc.queryForObject(
                 "INSERT INTO workspace (slug, display_name, account_login, account_type, status, kind,"

@@ -239,10 +239,9 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .as("the newer team card is no review job's previous card")
                 .extracting(Feedback::getId)
                 .containsExactly(shownPage);
-        assertThat(delivered.findDelivered(ws, developer, teamWork.item().getId()))
-                .isEmpty();
-        assertThat(delivered.findDelivered(ws, developer, scm.item().getId()))
-                .extracting(row -> row.id())
+        assertThat(delivered.delivered(ws, developer, teamWork.item().getId())).isEmpty();
+        assertThat(delivered.delivered(ws, developer, scm.item().getId()))
+                .extracting(row -> row.getId())
                 .contains(shownOnWork)
                 .doesNotContain(restsOnTeam);
 

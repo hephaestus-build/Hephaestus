@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
@@ -125,8 +126,8 @@ public class ReviewSandboxRuns implements SandboxRunKind {
     public Optional<ProxyAttempt> attempt(SandboxRun run) {
         // Every request of the sandbox authenticates here, so it reads the job's attempt, never its capture.
         return jobs.findCallByRun(run.fence().runId(), run.fence().workspaceId())
-                .filter(job ->
-                        job.attempt() == ReviewRunKind.attempt(run.fence().epoch()))
+                .filter(job -> job.isHeldBy(
+                        run.fence().runId(), ReviewRunKind.attempt(run.fence().epoch())))
                 .flatMap(job -> Optional.ofNullable(job.executionStartedAt())
                         .map(started -> new ProxyAttempt(
                                 ProxyAttempt.Caller.REVIEW,
@@ -226,10 +227,9 @@ public class ReviewSandboxRuns implements SandboxRunKind {
      */
     @Override
     public boolean end(SandboxRun run, Outcome outcome, @Nullable String cause) {
-        Optional<ReviewJob> found = job(run);
         String failure = RunnerEnd.programFailure(cause);
         if (failure != null)
-            found.ifPresent(job -> {
+            job(run).ifPresent(job -> {
                 var attempt = ReviewAttemptMeasurements.identity(run, job);
                 // The order of every writer of a review and its job (ReviewRunKind#requeue): the copy fence, the
                 // parent, then the job. The requeue below takes them again in this transaction.
@@ -244,23 +244,24 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                         objectMapper
                                 .createObjectNode()
                                 .put("attempt", attempt.attempt())
-                                .put("spent", job.spentAttempts())
+                                .put("spent", runs.requireFacts(job.run()).spentAttempts())
                                 .put("failure", failure)
                                 .toString());
             });
-        return endAttempt(run, found);
+        return end(run, outcome);
     }
 
     /**
      * Its result already ended the attempt, or handed it on; a run that sent none hands its attempt on, and spends a
-     * retry, as a lost sandbox does.
+     * retry, as a lost sandbox does. A job that ended without the attempt, as a cancelled one, takes no write any more,
+     * but the attempt's inputs and session still go here.
      */
     @Override
     public boolean end(SandboxRun run, Outcome outcome) {
-        return endAttempt(run, job(run));
-    }
-
-    private boolean endAttempt(SandboxRun run, Optional<ReviewJob> job) {
+        AgentRunFence fence = run.fence();
+        Optional<ReviewJob> job = jobs.findByRunIdAndWorkspaceId(fence.runId(), fence.workspaceId())
+                .filter(found ->
+                        found.isHeldBy(fence) || found.endedUnder(fence.runId(), ReviewRunKind.attempt(fence.epoch())));
         if (job.isEmpty()) return true;
         var logScope = new ReviewJobLogScope(job.get(), run.fence());
         try {

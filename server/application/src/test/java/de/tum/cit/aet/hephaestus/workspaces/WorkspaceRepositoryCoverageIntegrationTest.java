@@ -72,6 +72,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -301,6 +302,22 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(RepositoryToMonitor::getNativeId)
                 .containsExactlyInAnyOrder(99L, 100L);
+    }
+
+    @Test
+    void shouldNotAskTheProviderForAPausedWorkspace() {
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        lifecycle.suspendWorkspace(workspace.getWorkspaceSlug());
+        var asked = new AtomicBoolean();
+        repositoryEnumerator.answers(id -> {
+            asked.set(true);
+            return List.of();
+        });
+
+        assertThat(workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(
+                        INSTALLATION_ID, null, true))
+                .isFalse();
+        assertThat(asked).isFalse();
     }
 
     @Test

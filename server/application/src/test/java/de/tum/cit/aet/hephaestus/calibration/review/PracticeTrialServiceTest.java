@@ -18,8 +18,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
@@ -74,7 +75,7 @@ class PracticeTrialServiceTest {
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final ReviewService reviews = mock(ReviewService.class);
     private final TrialTargets targets = mock(TrialTargets.class);
-    private final PracticeVersions versions = mock(PracticeVersions.class);
+    private final PracticeVersions practices = mock(PracticeVersions.class);
     private final TrialReviews trials = mock(TrialReviews.class);
     private final Removals removals = mock(Removals.class);
     private final SourceSuppressions sources = mock(SourceSuppressions.class);
@@ -83,7 +84,7 @@ class PracticeTrialServiceTest {
     private PracticeTrialService serviceWith(TrialTargets trialTargets) {
         return new PracticeTrialService(
                 items,
-                versions,
+                practices,
                 reviews,
                 trials,
                 mock(WorkspaceAdminAssurance.class),
@@ -95,7 +96,7 @@ class PracticeTrialServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(versions.practiceId(WORKSPACE, "cup-return")).thenReturn(Optional.of(7L));
+        when(practices.matching(WORKSPACE, "cup-return", null)).thenReturn(Set.of(7L));
         when(items.require(WORKSPACE, ITEM))
                 .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("team.board"), 9L, null, null));
     }
@@ -123,9 +124,12 @@ class PracticeTrialServiceTest {
         assertThat(loaded.outcomeRemoved()).isTrue();
         assertThat(loaded.outcome()).isNull();
         assertThat(loaded.withheldReason()).isNull();
-        var order = inOrder(trials, versions);
+        assertThat(loaded.practiceVersionNumber()).as("the proposed version").isEqualTo(2);
+        assertThat(loaded.practiceState()).isEqualTo(PracticeState.DRAFT);
+        assertThat(loaded.currentVersion()).isFalse();
+        var order = inOrder(trials, practices);
         order.verify(trials).practices(WORKSPACE, TRIAL);
-        order.verify(versions).find(WORKSPACE, 11L);
+        order.verify(practices).versions(WORKSPACE, Set.of(11L));
         order.verify(trials).items(WORKSPACE, TRIAL);
         verify(targets, never()).readEndedVersion(WORKSPACE, trial);
     }
@@ -241,11 +245,13 @@ class PracticeTrialServiceTest {
     }
 
     private void givenPracticeVersion() {
-        var version = new PracticeVersions.VersionFacts(
-                11L, 1, "cup-return", PracticeState.DRAFT, true, JsonNodeFactory.instance.objectNode());
+        var tried = PracticeContractFixtures.version(11L, 2, "Cup return", null);
+        var current = PracticeContractFixtures.version(10L, 1, "Cups", null);
         when(trials.practices(WORKSPACE, TRIAL))
                 .thenReturn(List.of(new TrialPractice(7L, 11L), new TrialPractice(8L, 12L)));
-        when(versions.find(WORKSPACE, 11L)).thenReturn(Optional.of(version));
+        when(practices.versions(WORKSPACE, Set.of(11L))).thenReturn(Map.of(11L, tried));
+        when(practices.practices(WORKSPACE, Set.of(tried.practiceId())))
+                .thenReturn(Map.of(tried.practiceId(), PracticeContractFixtures.practice(current, false, null)));
     }
 
     /** The team item source refuses every pin with ITEM_REMOVED, so a version that ended in between reads as ended. */

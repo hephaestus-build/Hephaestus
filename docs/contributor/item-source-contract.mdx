@@ -144,6 +144,8 @@ The constraints with direct authoring consequences are:
   A review pins the version by its id. The source refuses every version that is not available, and every version of another item, kind or workspace, with `ITEM_REMOVED`.
   The elements source stages the main snapshot's elements at the line numbers that the submission stored.
   A snapshot that the capturing tool limited makes the source `PARTIAL`, so an absence claim needs a complete source.
+  Its state also names the `extent` of the version: `WHOLE_PAGE` or `PART_OF_PAGE` as the sender gave it, or `NOT_KNOWN` when the version stores none.
+  Older versions store none, and a sender can leave the extent out. `NOT_KNOWN` never reads as the whole page.
   A main snapshot without elements leaves the elements source unavailable, not empty.
   The elements source also stages `board.json`, a [file derived for scripts](./practice-review-glossary.mdx#review-terms).
   It holds the board's elements as typed records, each with its lines in the snapshot's text.
@@ -221,7 +223,8 @@ Only `AVAILABLE` has:
 
 - logical content: `EMPTY` or `NON_EMPTY`.
 - completeness: `COMPLETE`, `PARTIAL`, or `UNKNOWN`.
-- `extent`, only for a source whose sender says how much of the work they sent: `WHOLE_PAGE` or `PART_OF_PAGE`.
+- `extent`: `WHOLE_PAGE`, `PART_OF_PAGE`, or `NOT_KNOWN` when the sender did not say.
+  Only a source whose sender can say how much of the work they sent has it.
 - capture facts: `capturedAt` — the only required one — plus an optional `observedAt`, an optional
   `sourceEffectiveAt` watermark, and an optional pinned identity.
 - captured files.

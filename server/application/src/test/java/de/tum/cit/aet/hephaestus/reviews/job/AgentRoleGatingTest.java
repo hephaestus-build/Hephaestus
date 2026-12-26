@@ -2,15 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.lang.reflect.ParameterizedType;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -48,18 +45,9 @@ class AgentRoleGatingTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAllowSettingsServiceWithoutServerOnlyAuditLogger() {
+    void shouldLoadSettingsOnEveryRole() {
         assertThat(InstanceSettingsService.class.isAnnotationPresent(ConditionalOnServerRole.class))
                 .isFalse();
-        assertThat(InstanceSettingsService.class.getDeclaredConstructors())
-                .singleElement()
-                .satisfies(constructor -> assertThat(constructor.getGenericParameterTypes())
-                        .anySatisfy(type -> {
-                            assertThat(type).isInstanceOf(ParameterizedType.class);
-                            ParameterizedType parameterized = (ParameterizedType) type;
-                            assertThat(parameterized.getRawType()).isEqualTo(Optional.class);
-                            assertThat(parameterized.getActualTypeArguments()).containsExactly(AuthEventLogger.class);
-                        }));
     }
 
     /** Evaluates the type's conditions as component scanning does, without instantiating it. */

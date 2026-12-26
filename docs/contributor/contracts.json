@@ -2,12 +2,38 @@
 	"contracts": [
 		{
 			"module": "Practices",
+			"contract": "DraftErasure",
+			"kind": "port",
+			"calls": ["deleteAll(workspaceId: long, practiceId: long): void"]
+		},
+		{
+			"module": "Practices",
+			"contract": "PracticeLocks",
+			"kind": "call",
+			"calls": [
+				"holdInUse(workspaceId: long, practiceId: long): Optional<PracticeLocks.HeldPractice>"
+			]
+		},
+		{
+			"module": "Practices",
 			"contract": "PracticeVersions",
 			"kind": "call",
 			"calls": [
+				"matching(workspaceId: long, practiceSlug: String?, groupSlug: String?): Set<Long>",
 				"practices(workspaceId: long, practiceIds: Set<Long>): Map<Long, PresentPractice>",
 				"questionChangedAt(workspaceId: long, versionIds: Set<Long>): Map<Long, Instant>",
+				"sameQuestion(workspaceId: long, versionIds: Set<Long>): Map<Long, Set<Long>>",
 				"versions(workspaceId: long, versionIds: Set<Long>): Map<Long, VersionFacts>"
+			]
+		},
+		{
+			"module": "Practices",
+			"contract": "ResearchPractices",
+			"kind": "call",
+			"calls": [
+				"practices(workspaceId: long, practiceIds: Set<Long>): List<ResearchPractices.ResearchPractice>",
+				"shipped(): Map<String, ResearchPractices.ShippedDefinition>",
+				"versions(workspaceId: long, versionIds: Set<Long>): List<ResearchPractices.ResearchVersion>"
 			]
 		},
 		{
@@ -23,6 +49,11 @@
 	"values": [
 		{
 			"module": "Practices",
+			"value": "PracticeLocks.HeldPractice",
+			"parts": ["slug: String", "kind: String"]
+		},
+		{
+			"module": "Practices",
 			"value": "PresentPractice",
 			"parts": [
 				"id: long",
@@ -30,6 +61,7 @@
 				"position: int",
 				"group: PresentPractice.Group?",
 				"inUse: boolean",
+				"state: String",
 				"feedbackMode: String?",
 				"current: VersionFacts"
 			]
@@ -38,6 +70,21 @@
 			"module": "Practices",
 			"value": "PresentPractice.Group",
 			"parts": ["slug: String", "name: String", "position: int"]
+		},
+		{
+			"module": "Practices",
+			"value": "ResearchPractices.ResearchPractice",
+			"parts": ["id: long", "catalogSlug: String?"]
+		},
+		{
+			"module": "Practices",
+			"value": "ResearchPractices.ResearchVersion",
+			"parts": ["id: long", "practiceId: long", "reviewDigest: String"]
+		},
+		{
+			"module": "Practices",
+			"value": "ResearchPractices.ShippedDefinition",
+			"parts": ["reviewDigest: String", "criteria: String"]
 		},
 		{
 			"module": "Practices",
@@ -51,7 +98,8 @@
 				"reviewDigest: String",
 				"about: String?",
 				"whyItMatters: String?",
-				"whatGoodLooksLike: String?"
+				"whatGoodLooksLike: String?",
+				"questions: Map<String, String>"
 			]
 		},
 		{

@@ -104,22 +104,22 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("providerId") long providerId, @Param("nativeIds") Collection<Long> nativeIds);
 
     /**
-     * The human actors behind an account's enabled links to a git provider, oldest link first. A link with a team key or
-     * a non-numeric subject, or one whose actor has not synced yet, has no row. The guarded cast keeps a non-numeric
-     * subject from failing the query, and {@code disabled_at IS NULL} lets the partial index on the account's links
-     * serve it.
+     * The human actors behind an account's enabled links to a git provider, in the order of the link keys. A link with a
+     * team key or a non-numeric subject, or one whose actor has not synced yet, has no row. The guarded cast keeps a
+     * non-numeric subject from failing the query. The view of Accounts holds only enabled links, so the partial index on
+     * the account's links serves it.
      */
     @NativeQuery("""
         SELECT u.id, p.id, p.type, p.server_url, CAST(u.native_id AS text), u.login, COALESCE(u.name, u.login), true
-        FROM identity i
-        JOIN identity_provider p ON p.id = i.provider_id
-        JOIN "user" u ON u.provider_id = i.provider_id
+        FROM standing_link_view l
+        JOIN identity_provider_view p ON p.id = l.provider_id
+        JOIN "user" u ON u.provider_id = l.provider_id
             AND u.native_id = CASE
-                WHEN i.provider_user_key ~ '^[0-9]+$' AND length(i.provider_user_key) <= 18
-                    THEN CAST(i.provider_user_key AS bigint)
+                WHEN l.provider_user_key ~ '^[0-9]+$' AND length(l.provider_user_key) <= 18
+                    THEN CAST(l.provider_user_key AS bigint)
                 END
-        WHERE i.account_id = :accountId AND i.disabled_at IS NULL AND i.provider_team_id = '' AND u.type = 'USER'
-        ORDER BY i.id
+        WHERE l.account_id = :accountId AND l.provider_team_id = '' AND u.type = 'USER'
+        ORDER BY l.link_id
         """)
     List<GitProviderRegistry.ActorProfile> findAccountActors(@Param("accountId") long accountId);
 

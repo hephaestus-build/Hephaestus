@@ -109,6 +109,7 @@ de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java SLACK x1
 de/tum/cit/aet/hephaestus/practices/PracticeFiles.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/mentor/adapter/CopiedIdentityMatch.java OUTLINE x1
+de/tum/cit/aet/hephaestus/mentor/feedback/CommandAnswers.java GITHUB x2 | moved from ReviewCommandListener: the provider's own word for the work and its name
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITHUB x3
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java scm.file x1
@@ -126,7 +127,6 @@ de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.issue x1
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.file x2
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.repository x2
-de/tum/cit/aet/hephaestus/reviews/review/ReviewCommandListener.java GITHUB x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/reviews/review/ReviewScanStoreService.java scm.file x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewTimingRepository.java scm.pull_request x1
