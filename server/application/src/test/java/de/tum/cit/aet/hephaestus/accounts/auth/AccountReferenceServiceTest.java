@@ -7,9 +7,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 
 class AccountReferenceServiceTest extends BaseUnitTest {
     private final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
-    private final AccountDirectory accounts = mock(AccountDirectory.class);
+    private final People accounts = mock(People.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final Removals removals = mock(Removals.class);
     private final AccountReferenceService references =
@@ -31,8 +31,8 @@ class AccountReferenceServiceTest extends BaseUnitTest {
     @Test
     void shouldExposeOnlyIdentityProfilesVisibleInTheRequestedWorkspace() {
         when(accounts.find(42L))
-                .thenReturn(Optional.of(
-                        new AccountDirectory.AccountView(42L, Account.Status.ACTIVE, "Developer", null, null, true)));
+                .thenReturn(
+                        Optional.of(new People.AccountView(42L, Account.Status.ACTIVE, "Developer", null, null, true)));
         when(identities.activeLinksForAccount(42L))
                 .thenReturn(List.of(
                         new AccountIdentityQuery.IdentityView(1L, 10L, "github-native-key", ""),
@@ -62,7 +62,7 @@ class AccountReferenceServiceTest extends BaseUnitTest {
     void shouldKeepUnclaimedAccountIdentityWhenItsVisibleMirrorHasNoProfile() {
         long accountId = 9_007_199_254_740_993L;
         when(accounts.find(accountId))
-                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                .thenReturn(Optional.of(new People.AccountView(
                         accountId, Account.Status.UNCLAIMED, "Roster developer", null, null, true)));
         when(identities.activeLinksForAccount(accountId))
                 .thenReturn(List.of(new AccountIdentityQuery.IdentityView(1L, 10L, "unavailable-profile", "")));
@@ -84,8 +84,8 @@ class AccountReferenceServiceTest extends BaseUnitTest {
 
     @Test
     void shouldResolveOnlyRequestedAccountsInOneBatch() {
-        var first = new AccountDirectory.AccountView(41L, Account.Status.ACTIVE, "First", null, null, true);
-        var second = new AccountDirectory.AccountView(42L, Account.Status.UNCLAIMED, "Second", null, null, true);
+        var first = new People.AccountView(41L, Account.Status.ACTIVE, "First", null, null, true);
+        var second = new People.AccountView(42L, Account.Status.UNCLAIMED, "Second", null, null, true);
         when(accounts.findAll(List.of(41L, 42L))).thenReturn(Map.of(41L, first, 42L, second));
         when(identities.activeLinksForAccounts(List.of(41L, 42L))).thenReturn(Map.of());
         var page = references.references(7L, List.of(41L, 42L));
@@ -97,8 +97,8 @@ class AccountReferenceServiceTest extends BaseUnitTest {
     @Test
     void shouldHideTheProfileWhenAnActiveAccountIsSuppressed() {
         when(accounts.find(42L))
-                .thenReturn(Optional.of(
-                        new AccountDirectory.AccountView(42L, Account.Status.ACTIVE, "Developer", null, null, true)));
+                .thenReturn(
+                        Optional.of(new People.AccountView(42L, Account.Status.ACTIVE, "Developer", null, null, true)));
         when(removals.removedAccounts(List.of(42L))).thenReturn(Set.of(42L));
 
         var reference = references.reference(7L, 42L);

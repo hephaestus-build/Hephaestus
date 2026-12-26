@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -48,6 +49,9 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
 
     @Mock
     private MembershipRepository members;
+
+    @Mock
+    private People people;
 
     @Mock
     private AccountDirectory choices;
@@ -90,6 +94,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
                 workspaces,
                 settings,
                 members,
+                people,
                 choices,
                 memberships,
                 links,
@@ -98,11 +103,11 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
                 audit,
                 connections,
                 reviewRepositories);
-        lenient().when(choices.find(anyLong())).thenAnswer(invocation -> {
+        lenient().when(people.find(anyLong())).thenAnswer(invocation -> {
             var row = savedChoices.get(invocation.<Long>getArgument(0));
             return row == null
                     ? Optional.empty()
-                    : Optional.of(new AccountDirectory.AccountView(
+                    : Optional.of(new People.AccountView(
                             Objects.requireNonNull(row.getId()),
                             row.getStatus(),
                             row.getDisplayName(),
@@ -191,7 +196,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(settings, members, choices, links, availability);
+        verifyNoInteractions(settings, members, people, choices, links, availability);
     }
 
     @Test

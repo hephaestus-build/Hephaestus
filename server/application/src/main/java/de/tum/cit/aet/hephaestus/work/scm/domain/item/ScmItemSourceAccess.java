@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -65,7 +65,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final PersonIdentityResolver identities;
-    private final AccountDirectory accounts;
+    private final People accounts;
     /**
      * Each item's verdict per audience, once per read-only snapshot. A page read checks the same items in several of
      * its parts, and in one snapshot each check reads the same rows. Outside one, every check reads again: a monitor
@@ -288,7 +288,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         abstract Optional<Long> accountFor(PersonIdentity identity);
 
-        abstract Optional<AccountDirectory.AccountView> account(long id);
+        abstract Optional<People.AccountView> account(long id);
 
         abstract boolean accountSuppressed(long id);
     }
@@ -336,7 +336,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         }
 
         @Override
-        public Optional<AccountDirectory.AccountView> account(long id) {
+        public Optional<People.AccountView> account(long id) {
             return accounts.find(id);
         }
 
@@ -361,7 +361,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         private final Map<Long, IdentityProviderLookup.Provider> providerRows = new HashMap<>();
         private final Map<PersonIdentity, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonIdentity, Outcome<Optional<Long>>> owners = new HashMap<>();
-        private final Map<Long, Optional<AccountDirectory.AccountView>> accountRows = new HashMap<>();
+        private final Map<Long, Optional<People.AccountView>> accountRows = new HashMap<>();
         private final Map<Long, Boolean> suppressedAccounts = new HashMap<>();
 
         Read(long workspaceId, List<ItemRef> refs) {
@@ -450,7 +450,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         }
 
         @Override
-        public Optional<AccountDirectory.AccountView> account(long id) {
+        public Optional<People.AccountView> account(long id) {
             return accountRows.computeIfAbsent(id, accounts::find);
         }
 

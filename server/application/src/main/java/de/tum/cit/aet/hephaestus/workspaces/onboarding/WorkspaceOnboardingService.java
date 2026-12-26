@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -39,6 +40,7 @@ class WorkspaceOnboardingService {
     private final WorkspaceRepository workspaces;
     private final WorkspaceOnboardingSettingsRepository settings;
     private final MembershipRepository members;
+    private final People people;
     private final AccountDirectory choices;
     private final AccountMembershipQuery memberships;
     private final WorkspaceOnboardingLinks links;
@@ -56,9 +58,7 @@ class WorkspaceOnboardingService {
     private WorkspaceOnboardingDTO memberState(WorkspaceContext context, long accountId) {
         requireMember(context.id(), accountId);
         var policy = settings.findByWorkspaceId(context.id()).orElseGet(WorkspaceOnboardingSettings::new);
-        var choice = choices.find(accountId)
-                .map(AccountDirectory.AccountView::aiChoice)
-                .orElse(null);
+        var choice = people.find(accountId).map(People.AccountView::aiChoice).orElse(null);
         var linkOptions = links.options(context.id(), accountId, policy.getRequiredConnectionIds());
         var member = members.findByWorkspace_IdAndId_AccountId(context.id(), accountId);
         @Nullable
@@ -114,7 +114,7 @@ class WorkspaceOnboardingService {
 
     @Transactional(readOnly = true)
     public AccountAiChoiceDTO accountChoice(long accountId) {
-        var row = choices.find(accountId).orElse(null);
+        var row = people.find(accountId).orElse(null);
         return new AccountAiChoiceDTO(row == null ? null : row.aiChoice(), row == null ? null : row.aiChoiceAt());
     }
 
@@ -129,9 +129,9 @@ class WorkspaceOnboardingService {
                 model.name(), model.brand(), model.connectionPlatform(), model.dataHandlingTier());
     }
 
-    private AccountDirectory.AccountView writeChoice(long accountId, AiChoice choice, @Nullable String wording) {
+    private People.AccountView writeChoice(long accountId, AiChoice choice, @Nullable String wording) {
         choices.setAiChoice(accountId, choice, wording);
-        return choices.find(accountId).orElseThrow();
+        return people.find(accountId).orElseThrow();
     }
 
     @Transactional
