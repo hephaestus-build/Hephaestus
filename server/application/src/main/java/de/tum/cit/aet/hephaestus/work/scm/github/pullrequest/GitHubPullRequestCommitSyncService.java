@@ -265,6 +265,7 @@ public class GitHubPullRequestCommitSyncService {
                     || !list.head().equals(pullRequest.getHeadRefOid())
                     || !list.base().equals(pullRequest.getBaseRefName())) return false;
             if (list.total() > LONGEST_LIST) {
+                removeErased(repository, list, erased);
                 pullRequest.setCommitsUnlistedHead(list.head());
                 return false;
             }
@@ -314,18 +315,15 @@ public class GitHubPullRequestCommitSyncService {
     }
 
     /**
-     * Removes the erased people from the listed commits. A commit that was stored before can hold them too: a capture can
+     * Removes the erased people from the listed commits that are stored. A commit that was stored before can hold them too: a capture can
      * have stored it after {@link #removeEmails}.
      */
     private void removeErased(Repository repository, Listed list, Set<Long> erased) {
         var found = new TreeMap<Long, GHCommit>();
         for (GHCommit commit : list.commits().values())
             if (isErased(repository, commit.getAuthor(), erased) || isErased(repository, commit.getCommitter(), erased))
-                found.put(
-                        commits.findByShaAndRepositoryId(commit.getOid(), repository.getId())
-                                .map(Commit::getId)
-                                .orElseThrow(),
-                        commit);
+                commits.findByShaAndRepositoryId(commit.getOid(), repository.getId())
+                        .ifPresent(stored -> found.put(stored.getId(), commit));
         erasedActors.lockForRemoval(List.copyOf(found.keySet()));
         found.forEach((id, commit) -> erasedActors.remove(
                 id,

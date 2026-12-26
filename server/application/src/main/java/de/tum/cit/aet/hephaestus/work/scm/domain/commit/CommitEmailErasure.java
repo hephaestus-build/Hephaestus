@@ -60,7 +60,7 @@ public class CommitEmailErasure {
         });
     }
 
-    /** Locks what a mark on these commits changes, in the order of every other writer. Call it before the first mark. */
+    /** Locks the questions of these commits and then the commits, each in the order of their ids, as a correction does. */
     void lock(List<Long> commitIds) {
         if (commitIds.isEmpty()) return;
         erasures.lockQuestions(commitIds);

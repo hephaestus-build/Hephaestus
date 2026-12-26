@@ -365,13 +365,28 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldLeaveTheAddressThatAnotherErasureKept(boolean running) {
         keepForARunningErasure();
+        UUID another = request();
         jdbc.update(
                 "UPDATE identity_restriction SET active_request_id = ? WHERE provider_id = ? AND kind = 'ERASED_ADDRESS'",
-                running ? request() : null,
+                running ? another : null,
                 provider);
         long unlinked = commit(repository, "a", Place.AUTHOR);
 
-        emails.removeUnlinked(scope(user(provider, ERASED_NATIVE_ID, "erased")));
+        // The other erasure owns this identity, which the scope of an erasure can hold for the same person of a team.
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind,active_request_id)"
+                        + " VALUES (?,?,'member','team','ERASED',?)",
+                UUID.randomUUID(),
+                provider,
+                another);
+        long person = user(provider, ERASED_NATIVE_ID, "erased");
+
+        emails.removeUnlinked(new PersonScope(
+                null,
+                List.of(
+                        new PersonIdentity(provider, Long.toString(ERASED_NATIVE_ID), null),
+                        new PersonIdentity(provider, "member", "team")),
+                List.of(person)));
 
         assertThat(emailsOf(unlinked)).contains(ERASED);
     }
@@ -393,6 +408,9 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                     List.of(profile(alias, nativeId)));
             UUID secondRequest = suppress(second);
             emails.removeUnlinked(second);
+            assertThat(emailsOf(here))
+                    .as("the first erasure still owns this row")
+                    .contains(ERASED);
             restrictions.release(secondRequest);
         }
 
@@ -401,6 +419,18 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(emailsOf(here)).containsOnly(OTHER);
         assertThat(emailsOf(there)).containsOnly(OTHER);
+    }
+
+    @Test
+    void shouldLeaveTheAddressOfAPersonWithAProfileAtAnotherRowOfTheProvider() {
+        PersonScope person = scope(profile(provider, ERASED_NATIVE_ID));
+        long unlinked = commit(repository, "a", Place.AUTHOR);
+        suppress(person);
+        profile(alias(), ERASED_NATIVE_ID + 5);
+
+        emails.removeUnlinked(person);
+
+        assertThat(emailsOf(unlinked)).contains(ERASED);
     }
 
     private long profile(long providerId, long nativeId) {

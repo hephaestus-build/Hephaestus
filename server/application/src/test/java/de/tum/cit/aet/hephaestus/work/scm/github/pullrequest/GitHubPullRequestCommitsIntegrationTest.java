@@ -671,12 +671,17 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 .containsOnly(grace.email());
     }
 
-    @Test
-    void shouldRemoveAnErasedPersonWhomAListNamesThatGitHubDoesNotGiveWhole() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRemoveAnErasedPersonWhomAListNamesThatGitHubDoesNotGiveWhole(boolean account) {
         PullRequest huge = pullRequest(1, Issue.State.OPEN, NOW);
         lists.put(1, new Listed(head(huge), "main", 416, List.of(commit("a"))));
         storeAsAClone(commit("a"));
-        databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
+        if (account) databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), Long.toString(ada.id()), null);
+        else {
+            erasedAddresses.keep(Objects.requireNonNull(provider.getId()), ada.email());
+            withoutAccount = ada;
+        }
 
         service.readCommits(workspaceId, repository, null);
 
