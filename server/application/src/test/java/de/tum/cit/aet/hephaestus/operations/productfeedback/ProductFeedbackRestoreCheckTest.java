@@ -16,7 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ProductFeedbackAudit;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
@@ -169,7 +169,7 @@ class ProductFeedbackRestoreCheckTest {
                 mock(ApplicationEventPublisher.class),
                 transactions,
                 mock(ProductFeedbackMeters.class),
-                mock(ProductFeedbackAudit.class),
+                mock(AuditLog.class),
                 mock(FileIssueQueue.class),
                 Clock.systemUTC());
         var adapter = new FileIssueAdapter(issues, filingService, destinations, mapper);
@@ -1515,7 +1515,7 @@ class ProductFeedbackRestoreCheckTest {
                 transactions,
                 mock(ProductFeedbackMeters.class),
                 mock(ApplicationEventPublisher.class),
-                mock(ProductFeedbackAudit.class),
+                mock(AuditLog.class),
                 Clock.systemUTC());
     }
 

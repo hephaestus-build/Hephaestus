@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -45,12 +46,9 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
             @Param("reason") @Nullable String reason,
             @Param("mayCreate") boolean mayCreate);
 
-    /** Whether the review has feedback on the work, in any state. */
-    @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM feedback t WHERE t.workspace_id = :workspaceId AND t.review_id = :reviewId
-          AND t.destination = 'ON_WORK')
-        """, nativeQuery = true)
-    boolean holdsFeedbackOnWork(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    /** The one record of the work or of a team. The caller binds the workspace. */
+    Optional<ReviewFeedback> findByWorkspaceIdAndReviewIdAndAudience(
+            long workspaceId, UUID reviewId, ReviewFeedbackAudience audience);
 
     /** Workspaces with a person's record that {@link #deleteExpired} may delete. */
     @WorkspaceAgnostic("Retention enumerates the workspaces first; each workspace erases in its own transaction")

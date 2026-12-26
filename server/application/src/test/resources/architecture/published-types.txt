@@ -3,7 +3,6 @@
 # No change can add an entry, with or without a reason. Remove a line when the module stops publishing the type.
 
 # A managed row of the owner. Publish a record with the facts that the caller needs, and a command for each change.
-de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent is an entity
 de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider is an entity
 de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest is an entity
 de.tum.cit.aet.hephaestus.delivery.action.AgentAction is an entity
@@ -60,7 +59,6 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugReservation is an entity
 de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository is an entity
 
 # Columns of a managed row. Publish a record with the values, or the ID.
-de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent$Id is a part of an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge$Key is a part of an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge$Key is a part of an entity
 de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation$Id is a part of an entity
@@ -75,7 +73,6 @@ de.tum.cit.aet.hephaestus.workspaces.resource.ResourceReaders is a part of an en
 de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings is a part of an entity
 
 # A repository gives every caller the owner's rows. Publish a query interface of the owner.
-de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository is a repository
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository is a repository
@@ -179,9 +176,6 @@ de.tum.cit.aet.hephaestus.accounts.AccountPreferencesQueryAdapter is a Spring be
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties is a Spring bean
-de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger is a Spring bean
-de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventSequence is a Spring bean
-de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegistry is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitConfig is a Spring bean
 de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties is a Spring bean
@@ -351,7 +345,6 @@ de.tum.cit.aet.hephaestus.accounts.IanaTimeZone$Validator is a class
 de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder is a class
 de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils is a class
 de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext is a class
-de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger$Draft is a class
 de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitBucketSweeper is a class
 de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter is a class
 de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.RateLimitResponse is a class

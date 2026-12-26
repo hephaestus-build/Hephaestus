@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
@@ -41,7 +41,7 @@ public class GitLabRepositorySelectionService {
     private final WorkspaceProviderAccounts providerAccounts;
     private final ActiveConnections sources;
     private final ConnectionLocks locks;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final TransactionTemplate transactionTemplate;
 
     public GitLabRepositorySelectionService(
@@ -51,7 +51,7 @@ public class GitLabRepositorySelectionService {
             WorkspaceProviderAccounts providerAccounts,
             ActiveConnections sources,
             ConnectionLocks locks,
-            ConfigAuditPort audit,
+            AuditLog audit,
             TransactionTemplate transactionTemplate) {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;

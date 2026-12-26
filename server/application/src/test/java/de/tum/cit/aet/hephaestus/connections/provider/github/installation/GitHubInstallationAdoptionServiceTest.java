@@ -8,9 +8,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitHubInstallationDecisionAudit;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -43,7 +43,7 @@ class GitHubInstallationAdoptionServiceTest extends BaseUnitTest {
     private AccountRoleHold roles;
 
     @Mock
-    private GitHubInstallationDecisionAudit audit;
+    private AuditLog audit;
 
     @Mock
     private PlatformTransactionManager transactionManager;

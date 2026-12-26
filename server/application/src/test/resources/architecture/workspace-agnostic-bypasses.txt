@@ -214,10 +214,10 @@ de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.mark(java.tim
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.raise(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.unknown(java.util.UUID, java.util.UUID, long)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks
-de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository.countForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter)
-de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository.deleteOlderThan(int)
-de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository.findForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter, java.time.Instant, java.lang.Long, org.springframework.data.domain.Pageable)
-de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditRetentionJob.sweep()
+de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository.countForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter)
+de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository.deleteOlderThan(int)
+de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditEventRepository.findForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter, java.time.Instant, java.lang.Long, org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.accounts.auditlog.internal.ConfigAuditRetentionJob.sweep()
 de.tum.cit.aet.hephaestus.accounts.auth.AccountBootstrapService
 de.tum.cit.aet.hephaestus.accounts.auth.AccountContactQueryService
 de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService
