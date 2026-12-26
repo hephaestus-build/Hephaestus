@@ -42,8 +42,11 @@ class TableUsesTest {
         assertThat(tables("INSERT INTO account (id) SELECT id FROM practice p, feedback f"))
                 .containsExactlyInAnyOrder(written("account"), read("practice"), read("feedback"));
         assertThat(tables("SELECT f FROM feedback f JOIN f.practice p"))
-                .as("f.practice is a field of an entity, not the table with its name")
+                .as("a field with the name of a table")
                 .containsExactly(read("feedback"));
+        assertThat(tables("SELECT 1 FROM practice account JOIN account.author a"))
+                .as("an alias with the name of a table")
+                .containsExactly(read("practice"));
         assertThat(tables("DELETE FROM \"public\".\"account\" USING practice"))
                 .containsExactlyInAnyOrder(written("account"), read("practice"));
         assertThat(Stream.of(

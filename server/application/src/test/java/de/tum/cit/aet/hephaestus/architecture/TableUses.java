@@ -88,10 +88,11 @@ final class TableUses {
     private static final Set<String> READING = Set.of("from", "join", "using", "lock table");
     /**
      * One table of a list, schema-qualified and quoted or not, with its alias and the comma before the next. Another word
-     * before the point is an alias: JPQL joins a field of an entity that way, and a field can have the name of a table.
+     * before a point is an alias: JPQL joins a field of an entity that way. The alias and the field can both have the name
+     * of a table.
      */
     private static final Pattern LISTED_TABLE = Pattern.compile(
-            "\\s*(?:only\\s+)?(?:\"?(?:public|lifecycle_private)\"?\\s*\\.\\s*)?\"?([a-z_][a-z0-9_]*)\"?"
+            "\\s*(?:only\\s+)?(?:\"?(?:public|lifecycle_private)\"?\\s*\\.\\s*)?\"?([a-z_][a-z0-9_]*+)\"?+(?!\\s*\\.)"
                     + "(?:\\s+(?:as\\s+)?(?!on\\b|where\\b|set\\b|using\\b)[a-z_][a-z0-9_]*)?(\\s*,)?",
             Pattern.CASE_INSENSITIVE);
     /** Row locks, conflict clauses and trigger events name the word but update no table that follows. */
