@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.WaitingConnectionReads;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
@@ -116,6 +117,9 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private WaitingConnectionReads reads;
+
+    @Autowired
     private GitLabWebhookClient provider;
 
     /** The group's webhooks at GitLab, each with the URL that it posts to. */
@@ -168,8 +172,10 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(ConnectionWebhookFixtures.nativeIds(held())).containsExactly(Long.toString(NEW_HOOK));
-            assertThat(syncs()).as("it reads what the refused events said").containsExactly("RECONCILIATION SYSTEM");
+            assertThat(reads.afterAGap(workspaceId)).isNotEmpty();
         });
+        reads.afterAGap(workspaceId).forEach(reads::start);
+        assertThat(syncs()).as("it reads what the refused events said").containsExactly("RECONCILIATION SYSTEM");
         assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
         assertThat(held().registration()).isNotEqualTo(migrated.registration());
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {

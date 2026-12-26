@@ -318,10 +318,7 @@ public final class WebhookRegistrarFixture {
                 })
                 .when(recorder)
                 .reportUnconfirmedWebhooks(any(), eq(ref.workspaceId()), any(), anyBoolean());
-        lenient()
-                .doAnswer(call -> restored++)
-                .when(recorder)
-                .reportRestoredWebhooks(ref.connectionId(), ref.workspaceId());
+        lenient().doAnswer(call -> restored++).when(recorder).reportRestoredAccess(any(), eq(ref.workspaceId()));
         lenient()
                 .doAnswer(call -> {
                     if (!held.equals(call.getArgument(2))) return null;

@@ -116,8 +116,11 @@ public class PracticeGroupController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_GROUP")
     @Operation(operationId = "deletePracticeGroup")
     @ApiResponse(responseCode = "204", description = "Practice group deleted")
-    public ResponseEntity<Void> delete(WorkspaceContext ctx, @PathVariable String groupSlug) {
-        groups.deleteGroup(ctx, groupSlug);
+    public ResponseEntity<Void> delete(
+            WorkspaceContext ctx,
+            @PathVariable String groupSlug,
+            @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
+        groups.deleteGroup(ctx, groupSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
         return ResponseEntity.noContent().build();
     }
 

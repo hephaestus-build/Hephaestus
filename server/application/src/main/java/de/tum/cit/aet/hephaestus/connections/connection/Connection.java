@@ -496,6 +496,10 @@ public class Connection {
         setCredentials(null, converter);
     }
 
+    ConnectionAccessRestoredEvent accessRestored(boolean initial, @Nullable Instant readAfter) {
+        return new ConnectionAccessRestoredEvent(getId(), workspaceId, kind, lifecycleGeneration, initial, readAfter);
+    }
+
     /** What this row authorizes as it was loaded. {@link ConnectionLocks#hold} compares it with the stored row. */
     public ConnectionFencingToken fencingToken() {
         return new ConnectionFencingToken(getId(), kind, lifecycleGeneration, credentialsGeneration);

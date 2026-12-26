@@ -590,6 +590,7 @@ const update = releaseProposal({
 });
 
 const draft: PracticeProposal = {
+	etag: '"draft"',
 	slug: "scope-one-reviewable-change",
 	kind: "scm.pull_request",
 	state: "DRAFT",

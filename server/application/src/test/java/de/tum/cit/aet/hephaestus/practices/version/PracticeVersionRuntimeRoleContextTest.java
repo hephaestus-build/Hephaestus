@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeDeletionTags;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -31,7 +32,10 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
     private final AccountIdentityQuery identities = mock(AccountIdentityQuery.class);
     private final ApplicationContextRunner context = new ApplicationContextRunner()
             .withUserConfiguration(
-                    PracticeVersionService.class, CatalogOriginPresenter.class, AccountReferenceService.class)
+                    PracticeVersionService.class,
+                    CatalogOriginPresenter.class,
+                    PracticeDeletionTags.class,
+                    AccountReferenceService.class)
             .withBean(CatalogService.class, () -> mock(CatalogService.class))
             .withBean(PracticeReviewDigest.class, () -> mock(PracticeReviewDigest.class))
             .withBean(WorkspaceReviewDefaultsProvider.class, () -> mock(WorkspaceReviewDefaultsProvider.class))

@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -103,7 +104,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.ACTIVE, null, 1)));
 
         lenient()
                 .when(syncJobRepository.findAbandonedForConnection(anyLong(), anyLong(), anyLong()))
@@ -211,7 +212,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     void beginJob_connectionNotActive_rejectsBeforeCreatingJob() {
         when(syncConnections.holdForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, null)));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, ConnectionState.DISCONNECTED, null, 1)));
 
         assertThatThrownBy(() -> service.beginJob(defaultRequest()))
                 .isInstanceOf(SyncStateConflictException.class)
@@ -305,7 +306,7 @@ class SyncJobServiceTest extends BaseUnitTest {
     void executeBody_normalReturn_marksSucceeded() {
         SyncJobService.Started started = beginTestJob();
 
-        service.executeBody(started, handle -> {});
+        assertThat(service.executeBody(started, handle -> {})).isTrue();
 
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(started.job().getFinishedAt()).isNotNull();
@@ -452,10 +453,44 @@ class SyncJobServiceTest extends BaseUnitTest {
         AtomicBoolean bodyInvoked = new AtomicBoolean();
         service.stop();
 
-        service.executeBody(started, handle -> bodyInvoked.set(true));
+        assertThat(service.executeBody(started, handle -> bodyInvoked.set(true)))
+                .isFalse();
 
         assertThat(bodyInvoked).isFalse();
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
+    }
+
+    @Test
+    void shouldLeaveTheRequestOpenWhenAStopOfTheServerInterruptsTheSync() {
+        assertThat(service.executeBody(beginTestJob(), handle -> {
+                    service.stop();
+                    handle.reportCancelled();
+                }))
+                .isFalse();
+    }
+
+    @Test
+    void shouldLeaveTheRequestOpenWhenNoTransactionCanStart() {
+        var started = beginTestJob();
+        doThrow(new CannotCreateTransactionException("pool is full"))
+                .when(transactionTemplate)
+                .execute(any());
+        var ran = new AtomicBoolean();
+
+        assertThat(service.executeBody(started, handle -> ran.set(true))).isFalse();
+
+        assertThat(ran).isFalse();
+        assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
+    }
+
+    @Test
+    void shouldAnswerTheRequestWhenAnAdminCancelsTheSyncOrItFails() {
+        assertThat(service.executeBody(beginTestJob(), SyncJobHandle::reportCancelled))
+                .isTrue();
+        assertThat(service.executeBody(beginTestJob(), handle -> {
+                    throw new IllegalStateException("provider error");
+                }))
+                .isTrue();
     }
 
     @Test
@@ -465,8 +500,16 @@ class SyncJobServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(started.job().getId()));
 
         service.executeBody(started, handle -> {
-            service.onConnectionEnded(
-                    new ConnectionLifecycleEvent.Deactivated(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB));
+            when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(Optional.of(new SyncConnections.Source(
+                            WORKSPACE_ID,
+                            CONNECTION_ID,
+                            IntegrationKind.GITHUB,
+                            ConnectionState.DISCONNECTED,
+                            null,
+                            2)));
+            service.onConnectionEnded(new ConnectionLifecycleEvent.Deactivated(
+                    CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB, 2, true));
             assertThat(handle.isCancellationRequested()).isTrue();
         });
     }

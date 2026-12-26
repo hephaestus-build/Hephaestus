@@ -280,7 +280,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(monitored()).containsExactly(login + "/website");
     }
 
-    /** The release finds the workspace paused by its admin and requests no sync, so the admin's resume starts it. */
+    /** The release finds the workspace paused by its admin and starts no sync, so the admin's resume starts it. */
     @Test
     void shouldMonitorTheRepositoriesOfTheInstallationWhenAnAdminResumesTheWorkspaceAfterGitHub() throws Exception {
         event("created", false);
@@ -360,7 +360,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
     }
 
-    /** The initialization records the job of GitLab. The start of the server adds none. */
+    /** The first read records the job of GitLab. The start of the server adds none. */
     @Test
     void shouldInitializeOnceWhenTheServerStartConnectsAWorkspaceWithAGitLabToken() throws Exception {
         Workspace workspace = workspace();
@@ -368,8 +368,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         startServer(new TokenBootstrap(() -> connect.withToken(
                 workspace.getId(), new GitLabConfig(GITLAB, accountId, null), login, "token", "bootstrap-" + login)));
 
-        assertJobs(workspace.getId());
-        verify(gitLabInitialization).initializeAsync(workspace.getId());
+        assertJobs(workspace.getId(), INITIAL);
+        verify(gitLabInitialization).syncNewConnection(eq(workspace.getId()), any());
         verify(dataSync, never()).syncAllRepositories(anyLong(), any());
     }
 

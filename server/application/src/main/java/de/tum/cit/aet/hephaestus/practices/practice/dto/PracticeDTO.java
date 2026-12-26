@@ -10,6 +10,11 @@ import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record PracticeDTO(
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Strong entity tag to send in If-Match for deletion")
+        String etag,
+
         @Schema(pattern = "^[1-9][0-9]*$", requiredMode = Schema.RequiredMode.REQUIRED)
         String id,
 

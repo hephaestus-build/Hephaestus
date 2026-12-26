@@ -1,12 +1,21 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.time.Instant;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * An active connection got a new credential in place of one that the provider refused or the server could not read. A
- * sync could fail in that time, so the owner of the data reads what changed. If the new credential made a check of the
- * webhooks due, that check ran first.
+ * Access began or works again. A first read also follows the end of a provider pause.
+ * A new grant without a gap changes what a page can show but calls for no read.
+ *
+ * @param readAfter a read that began before this time can have missed work, or null if access continued
  */
 @NamedInterface(name = "connection", propagate = false)
-public record ConnectionAccessRestoredEvent(long connectionId, long workspaceId, IntegrationKind kind) {}
+public record ConnectionAccessRestoredEvent(
+        long connectionId,
+        long workspaceId,
+        IntegrationKind kind,
+        long generation,
+        boolean initial,
+        @Nullable Instant readAfter) {}

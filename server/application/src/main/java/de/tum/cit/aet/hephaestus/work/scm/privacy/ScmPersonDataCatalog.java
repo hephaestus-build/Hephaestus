@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitEmailErasure;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -59,6 +60,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final CommitEmailErasure commitEmails;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -254,7 +256,13 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "id",
                         "author_id=NULL,author_email=NULL,message='',message_body=NULL,author_erased=TRUE",
                         250,
-                        unlinkedOrTheirs("t.author_id")),
+                        unlinkedOrTheirs("t.author_id")) {
+                    // No selection names these commits. Every preparation runs before the first step of any store.
+                    @Override
+                    public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+                        commitEmails.removeUnlinked(frozenScope);
+                    }
+                },
                 new CommitPersonDataStore(
                         jdbc,
                         mapper,

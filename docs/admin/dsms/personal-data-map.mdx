@@ -463,7 +463,9 @@ It is included in the person export and retained on erasure, like a suppression 
 An explicit Show me choice clears only currently owned, linked identities.
 
 An `ERASED_ADDRESS` row in `identity_restriction` retains the provider ID and a keyed hash of an email of an erased person.
-It never holds the email, and it names no person, request or time.
+It never holds the email, a person or a time.
+It names the erasure request that kept it only until this erasure is complete.
+
 Hephaestus needs it to recognize the email on a commit that it reads later, when the provider names no account for it.
 Without it, the next sync could store the email, the name and the message of the erased person again.
 The row has no end, because a provider can give the same commit back at any time.
@@ -471,7 +473,7 @@ Hephaestus adds no row for an email that a profile or a linked commit then shows
 
 The hash is a pseudonym, not anonymous data.
 Someone who has the database and the system key can test whether a known email is among the hashes.
-The person export and the preview of an erasure do not show the row, because nothing in it leads to the person.
+The person export and the preview of an erasure do not show the row, because nothing in it leads to the person after the erasure.
 
 `account_public_activity_hidden_by_default` holds only the ids of the accounts that the hidden-until-answered upgrade hid.
 A rollback of that upgrade restores exactly those accounts.
@@ -936,6 +938,10 @@ The job never links an erased person.
 When the provider names an erased person, the job removes the email from every commit and contributor row of that provider.
 It also removes the message and the file list of each commit that the person wrote or co-wrote, and the links beside the email.
 GitHub commit enrichment does the same for the emails that it asks about.
+
+The commit list of a GitHub pull request does the same for each email beside which it names an erased person.
+A person erasure removes the emails whose hashes it keeps from each commit where no link is beside the email.
+
 The commit's line counts stay, without a person.
 Person export and erasure follow the new values from then on, and earlier exports are not recalled.
 

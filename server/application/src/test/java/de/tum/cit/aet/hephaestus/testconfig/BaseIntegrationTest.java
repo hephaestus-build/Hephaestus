@@ -58,6 +58,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     ConversationTurnClaims.class,
     PracticeModelTestFixtures.class,
     DisconnectErasureCheck.class,
+    WaitingConnectionReads.class,
 })
 @Tag("integration")
 @TestPropertySource(

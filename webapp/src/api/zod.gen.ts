@@ -3608,6 +3608,7 @@ export const zPracticeGroup = z.object({
 	color: z.string().nullable(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	description: z.string().nullable(),
+	etag: z.string(),
 	feedbackMode: zFeedbackModeAssignment,
 	icon: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),
@@ -3801,6 +3802,7 @@ export const zChangePracticeStateRequest = z.object({
  */
 export const zPracticeDraft = z.object({
 	current: z.boolean(),
+	etag: z.string(),
 	groupSlug: z.string().optional(),
 	kind: z.string(),
 	name: z.string(),
@@ -6304,6 +6306,7 @@ export const zCreatePracticeRequest = z.object({
  */
 export const zPracticeProposal = z.object({
 	definition: zPracticeDefinition,
+	etag: z.string(),
 	expectedVersionId: z.string(),
 	groupSlug: z.string().optional(),
 	kind: z.string(),
@@ -6352,6 +6355,7 @@ export const zPractice = z.object({
 	catalogOrigin: zCatalogOrigin,
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	currentVersion: zPracticeVersion,
+	etag: z.string(),
 	feedbackMode: zFeedbackModeAssignment,
 	groupSlug: z.string().nullable(),
 	id: z.string().regex(/^[1-9][0-9]*$/),

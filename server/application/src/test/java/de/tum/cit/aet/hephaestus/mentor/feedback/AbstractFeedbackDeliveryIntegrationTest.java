@@ -358,6 +358,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** The on-work feedback of another review of the same work and person, with a summary copy. */
     protected Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
+        var onWork = onAnotherReview(state);
+        summary(onWork, copyState);
+        return onWork;
+    }
+
+    protected Feedback onAnotherReview(FeedbackState state) {
         UUID review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
@@ -368,7 +374,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 itemId,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
-        var onWork = feedback.saveAndFlush(Feedback.builder()
+        return feedback.saveAndFlush(Feedback.builder()
                 .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
@@ -381,8 +387,6 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 .createdAt(AT)
                 .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
                 .build());
-        summary(onWork, copyState);
-        return onWork;
     }
 
     protected UUID mark(UUID resultId) {

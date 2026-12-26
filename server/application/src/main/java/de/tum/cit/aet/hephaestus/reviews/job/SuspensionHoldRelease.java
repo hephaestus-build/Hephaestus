@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -17,7 +18,9 @@ class SuspensionHoldRelease {
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
-    public void onSuspensionChanged(ConnectionLifecycleEvent.SuspensionChanged event) {
-        if (!event.suspended()) runs.releaseHolds(event.workspaceId(), AgentRunHold.SOURCE_PAUSED);
+    public void onAccessRestored(ConnectionAccessRestoredEvent event) {
+        // Only the tool of the reviewed code can hold them. Slack or Outline says nothing about its suspension.
+        if (event.kind().family() == IntegrationFamily.SCM)
+            runs.releaseHolds(event.workspaceId(), AgentRunHold.SOURCE_PAUSED);
     }
 }
