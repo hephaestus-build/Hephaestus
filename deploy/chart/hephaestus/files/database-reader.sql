@@ -394,7 +394,8 @@ BEGIN
                             'diagnosis.review_job_llm_calls(timestamptz)'::regprocedure,
                             'diagnosis.review_composition_times()'::regprocedure,
                             'diagnosis.review_composition_basis_sizes()'::regprocedure,
-                            'diagnosis.model_connection_hosts()'::regprocedure)
+                            'diagnosis.model_connection_hosts()'::regprocedure,
+                            'diagnosis.feedback_sending()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
           AND has_function_privilege(reader, p.oid, 'EXECUTE')

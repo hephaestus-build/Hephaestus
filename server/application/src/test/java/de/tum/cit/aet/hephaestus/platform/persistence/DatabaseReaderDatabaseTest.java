@@ -397,6 +397,7 @@ class DatabaseReaderDatabaseTest {
                             ORDER BY p.proname
                             """, String.class))
                     .containsExactly(
+                            "feedback_sending",
                             "model_connection_hosts",
                             "review_composition_basis_sizes",
                             "review_composition_times",
