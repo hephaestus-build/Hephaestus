@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -49,7 +49,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private LlmBudgetService budgetService;
 
     @Autowired
-    private ConfigAuditPort configAudit;
+    private AuditLog configAudit;
 
     @Autowired
     private AgentRuns runs;

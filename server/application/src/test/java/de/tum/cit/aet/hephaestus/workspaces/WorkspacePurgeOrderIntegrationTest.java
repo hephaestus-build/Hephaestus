@@ -32,7 +32,7 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
         Collections.reverse(reversed);
 
         for (var injected : List.of(contributors, reversed)) {
-            assertThat(names(WorkspaceLifecycleService.purgeOrder(injected)))
+            assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
                     .containsSubsequence(
                             "ConsumerInboxPurge",
                             "ConnectionPurgeContributor",
@@ -42,7 +42,7 @@ class WorkspacePurgeOrderIntegrationTest extends BaseIntegrationTest {
                             "PracticeWorkspacePurgeContributor",
                             "ProjectTeamLifecycleAdapter",
                             "ActionPurgeContributor");
-            assertThat(names(WorkspaceLifecycleService.purgeOrder(injected)))
+            assertThat(names(WorkspaceDataPurge.purgeOrder(injected)))
                     .containsSubsequence("PracticesWorkspacePurgeAdapter", "ItemEventEvidenceErasure");
         }
     }

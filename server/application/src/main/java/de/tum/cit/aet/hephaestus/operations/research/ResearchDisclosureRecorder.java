@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.research;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchDisclosureAudit.Days;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AdminAction.Days;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery.GrantStanding;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -44,7 +45,7 @@ class ResearchDisclosureRecorder {
     private final ResearchDisclosureRepository disclosures;
     private final ResearchDisclosureSubjectRepository subjects;
     private final ResearchParticipationQuery consent;
-    private final ResearchDisclosureAudit audit;
+    private final AuditLog audit;
     private final ResearchProperties research;
     private final RecoveredResearchPeriods periods;
 
@@ -52,7 +53,7 @@ class ResearchDisclosureRecorder {
             ResearchDisclosureRepository disclosures,
             ResearchDisclosureSubjectRepository subjects,
             ResearchParticipationQuery consent,
-            ResearchDisclosureAudit audit,
+            AuditLog audit,
             PrivacyJournal journal,
             ResearchProperties research,
             RecoveredResearchPeriods periods) {
@@ -132,8 +133,8 @@ class ResearchDisclosureRecorder {
                 Objects.requireNonNull(current.get(account)))));
         subjects.saveAll(rows);
         subjects.flush();
-        boolean audited = audit.recordRelease(
-                adminId, release.workspaceId(), release.datasetId(), ResearchDataset.VERSION, research.minPeople());
+        boolean audited = audit.adminAction(new AdminAction.DatasetReleased(
+                adminId, release.workspaceId(), release.datasetId(), ResearchDataset.VERSION, research.minPeople()));
         if (!audited) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The release could not be audited. Nothing was released.");
@@ -275,7 +276,8 @@ class ResearchDisclosureRecorder {
         if (recorded != requested.size()) {
             throw outstandingOnly();
         }
-        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, null));
+        requireAudited(audit.adminAction(
+                new AdminAction.RemovalRecorded(adminId, disclosure.getWorkspaceId(), datasetId, null)));
         journal.record(
                 PrivacyJournalKind.RESEARCH_REMOVAL_RECORDED,
                 Map.of(
@@ -297,7 +299,8 @@ class ResearchDisclosureRecorder {
         ResearchDisclosure disclosure = openForUpdate(datasetId);
         disclosure.close(closure, now);
         int removed = subjects.deleteForDisclosure(disclosure.getWorkspaceId(), datasetId);
-        requireAudited(audit.recordRemoval(adminId, disclosure.getWorkspaceId(), datasetId, closure.name()));
+        requireAudited(audit.adminAction(
+                new AdminAction.RemovalRecorded(adminId, disclosure.getWorkspaceId(), datasetId, closure.name())));
         if (removed > 0) {
             journal.record(
                     PrivacyJournalKind.RESEARCH_MAPPING_ERASED,
@@ -341,7 +344,8 @@ class ResearchDisclosureRecorder {
     public void reserveDays(long workspaceId, Days days, long adminId) {
         disclosures.lockReleases(workspaceId);
         periods.reserve(workspaceId, days.firstDay(), days.lastDay().plusDays(1));
-        requireAudited(audit.recordReservedDays(adminId, workspaceId, null, List.of(days)));
+        requireAudited(
+                audit.adminAction(new AdminAction.ReservedDaysChanged(adminId, workspaceId, null, List.of(days))));
     }
 
     /** Never frees the days of an export that has a record: {@link ResearchDisclosureRepository#overlaps} keeps them. */
@@ -356,7 +360,7 @@ class ResearchDisclosureRecorder {
         for (Days part : keep) {
             periods.reserve(workspaceId, part.firstDay(), part.lastDay().plusDays(1));
         }
-        requireAudited(audit.recordReservedDays(adminId, workspaceId, reserved, keep));
+        requireAudited(audit.adminAction(new AdminAction.ReservedDaysChanged(adminId, workspaceId, reserved, keep)));
     }
 
     private static LocalDate utcDay(Instant midnight) {

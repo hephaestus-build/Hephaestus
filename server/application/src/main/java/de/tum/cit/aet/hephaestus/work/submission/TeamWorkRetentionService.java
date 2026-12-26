@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.submission;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -67,7 +67,7 @@ public class TeamWorkRetentionService {
     private final TeamWorkRetentionProperties properties;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceQueries workspaces;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final PrivacyJournal journal;
     private final Clock clock;
 

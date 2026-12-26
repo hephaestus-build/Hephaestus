@@ -155,9 +155,12 @@ class DatabaseMigrationTest {
         TestDatabase database = PostgreSQLTestContainer.createDatabase("hephaestus_migrate_partial");
         assertThat(DatabaseMigration.run(arguments(database))).isZero();
         var jdbc = jdbc(database);
-        String id = jdbc.queryForObject(
-                "SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1", String.class);
-        jdbc.update("DELETE FROM databasechangelog WHERE id = ?", id);
+        // A change set id can occur in more than one file. Remove exactly one Liquibase identity.
+        String id = jdbc.queryForObject("""
+                DELETE FROM databasechangelog WHERE (id, author, filename) = (
+                    SELECT id, author, filename FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1
+                ) RETURNING id
+                """, String.class);
 
         assertThatThrownBy(() -> awaitSchema(database, Duration.ofSeconds(1)))
                 .rootCause()

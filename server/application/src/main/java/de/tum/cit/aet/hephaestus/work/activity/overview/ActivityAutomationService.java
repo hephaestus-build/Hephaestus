@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation;
@@ -31,7 +31,7 @@ class ActivityAutomationService {
 
     private final ActivityScmFacts scm;
     private final ActivityPeopleQueryRepository people;
-    private final ConfigAuditPort audit;
+    private final AuditLog audit;
     private final PersonDataCopyFence fence;
     private final ActivityPersonWriteAdmission admission;
 
