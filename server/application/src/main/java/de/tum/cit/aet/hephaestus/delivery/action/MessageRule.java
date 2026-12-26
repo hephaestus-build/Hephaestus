@@ -56,7 +56,9 @@ final class MessageRule {
             Instant now) {
         /** A later refusal or withdrawal cannot establish what happened to the first Slack post. */
         Step.End stop(ActionState state, ActionStopReason reason, Seen outcome) {
-            if (kind == ActionKind.SLACK_POST && wanted != Wanted.GONE && seen == Seen.UNKNOWN)
+            if (kind == ActionKind.SLACK_POST
+                    && seen == Seen.UNKNOWN
+                    && (wanted == Wanted.PRESENT || (wanted == Wanted.NOT_SENT && slackRetry == SlackRetry.REPEATED)))
                 return new Step.End(ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, Seen.UNKNOWN);
             return new Step.End(state, reason, outcome);
         }

@@ -1374,6 +1374,10 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
         assertRefused("55000", "UPDATE agent_action SET wanted = 'PRESENT' WHERE id = ?", id);
         assertRefused("23514", "UPDATE agent_action SET write_started_at = now() WHERE id = ?", id);
+        assertRefused("23514", """
+                UPDATE agent_action SET state = 'UNCERTAIN', stop_reason = 'WRITE_UNCONFIRMED', seen = 'UNKNOWN',
+                       payload = NULL, leased_until = NULL, ended_at = now() WHERE id = ?
+                """, id);
         expireLease(id);
         assertRefused(
                 "55000",

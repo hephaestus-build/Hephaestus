@@ -2268,8 +2268,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
         verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
         // The unconfirmed end reopens the same row for removal by key, with no receipt to identify the post.
-        assertThat(jdbc.queryForMap("SELECT wanted, seen FROM agent_action WHERE idempotency_key=?", key(asked)))
-                .isEqualTo(Map.of("wanted", "GONE", "seen", "UNKNOWN"));
+        assertThat(jdbc.queryForList("SELECT wanted, seen FROM agent_action WHERE idempotency_key=?", key(asked)))
+                .containsExactly(Map.of("wanted", "GONE", "seen", "UNKNOWN"));
     }
 
     @ParameterizedTest
