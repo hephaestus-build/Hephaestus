@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.review;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.counts.PeopleCount;
 import io.swagger.v3.oas.annotations.media.Schema;

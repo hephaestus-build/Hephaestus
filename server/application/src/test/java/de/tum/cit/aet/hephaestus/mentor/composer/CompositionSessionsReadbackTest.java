@@ -192,7 +192,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
                     .thenReturn(new FeedbackRepairStatus(FEEDBACK, state, 0, copies));
             sessions = new CompositionSessions(
                     compositionAdmissions,
-                    new PracticeReviewProperties(15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10)),
+                    new PracticeReviewProperties(5, null, 12, 16000, 342_000, Duration.ofMinutes(10)),
                     JSON,
                     repairs,
                     trace,

@@ -15,6 +15,8 @@ VALUES ('restore-probe', 'USER', 'Restore probe', FALSE, 'restore-probe', 'ACTIV
 
 INSERT INTO practice_settings(workspace_id, version)
 SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
+INSERT INTO review_settings(workspace_id, version)
+SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';
 
 INSERT INTO feedback_settings(workspace_id, version)
 SELECT id, 0 FROM workspace WHERE slug = 'restore-probe';

@@ -1,34 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { AlertCircle } from "lucide-react";
-import { useState } from "react";
-import { z } from "zod";
 import type {
 	ModelAssignment,
-	PracticeReviewSettings as PracticeReviewSettingsData,
-	UpdatePracticeReviewSettingsRequest,
+	ReviewSettings,
+	UpdateReviewSettingsRequest,
 	UpdateWorkspaceFeaturesRequest,
 } from "@/api/types.gen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-	Field,
-	FieldContent,
-	FieldDescription,
-	FieldError,
-	FieldLabel,
-} from "@/components/ui/field";
-import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { reviewModelRunnable } from "./review/review-readiness";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
-import { WorkspaceInheritedSettingHint } from "./WorkspaceInheritedSettingHint";
 import {
 	WorkspacePracticeReviewScopeSettings,
 	type WorkspacePracticeReviewScopeSettingsProps,
 } from "./WorkspacePracticeReviewScopeSettings";
 
-export type PracticeReviewField = NonNullable<UpdatePracticeReviewSettingsRequest["reset"]>[number];
 export type PracticeReviewWorkspaceUpdate = Pick<
 	UpdateWorkspaceFeaturesRequest,
 	"practicesEnabled" | "practiceReviewEventEnabled" | "practiceReviewRequestEnabled"
@@ -48,10 +37,9 @@ export interface WorkspacePracticeReviewSettingsProps {
 		onUpdate: (settings: PracticeReviewWorkspaceUpdate) => void;
 	};
 	policy: {
-		settings: PracticeReviewSettingsData;
+		settings: ReviewSettings;
 		pending: boolean;
-		onUpdate: (settings: UpdatePracticeReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
-		onReset: (field: PracticeReviewField) => void;
+		onUpdate: (settings: UpdateReviewSettingsRequest, sourceEtag?: string) => Promise<void>;
 	};
 	scope: Pick<WorkspacePracticeReviewScopeSettingsProps, "preview" | "repositories" | "people">;
 }
@@ -66,7 +54,7 @@ export function WorkspacePracticeReviewSettings({
 	return (
 		<div className="space-y-8">
 			<ReviewStatusSection workspaceSlug={workspaceSlug} model={model} workspace={workspace} />
-			<ReviewTimingSection workspace={workspace} policy={policy} />
+			<ReviewTimingSection workspace={workspace} />
 			<WorkspacePracticeReviewScopeSettings
 				settings={policy.settings}
 				preview={scope.preview}
@@ -190,8 +178,7 @@ function ModelReadiness({
 
 function ReviewTimingSection({
 	workspace,
-	policy,
-}: Pick<WorkspacePracticeReviewSettingsProps, "workspace" | "policy">) {
+}: Pick<WorkspacePracticeReviewSettingsProps, "workspace">) {
 	const noWayIn = workspace.enabled && !workspace.startsFromActivity && !workspace.startsOnRequest;
 
 	return (
@@ -252,67 +239,6 @@ function ReviewTimingSection({
 					}}
 				/>
 			</Field>
-			<CooldownField
-				key={policy.settings.cooldownMinutes}
-				value={policy.settings.cooldownMinutes}
-				overridden={policy.settings.cooldownMinutesOverride != null}
-				policy={policy}
-			/>
 		</section>
-	);
-}
-
-const cooldownSchema = z.coerce.number().int().min(0).max(1440);
-
-function CooldownField({
-	value,
-	overridden,
-	policy,
-}: {
-	value: number;
-	overridden: boolean;
-	policy: WorkspacePracticeReviewSettingsProps["policy"];
-}) {
-	const [draft, setDraft] = useState(String(value));
-	const parsed = cooldownSchema.safeParse(draft.trim() === "" ? undefined : draft);
-	const invalid = !parsed.success;
-
-	return (
-		<Field invalid={invalid}>
-			<FieldLabel>Time between reviews (minutes)</FieldLabel>
-			<NumberInput
-				name="practice-review-cooldown"
-				step={1}
-				value={draft.trim() === "" ? null : Number(draft)}
-				onValueChange={(next) => setDraft(next === null ? "" : String(next))}
-				onValueCommit={(next) => {
-					// `next` is the committed number, and `draft` may not have re-rendered with it yet.
-					const committed = cooldownSchema.safeParse(next ?? undefined);
-					if (committed.success && committed.data !== value) {
-						void policy
-							.onUpdate({ cooldownMinutes: committed.data })
-							.catch(() => setDraft(String(value)));
-					}
-				}}
-				disabled={policy.pending}
-				className="max-w-32"
-			>
-				<NumberInputControl
-					inputMode="numeric"
-					data-agent-confirm="Sets the minimum time between reviews of the same pull or merge request in this workspace."
-				/>
-			</NumberInput>
-			<FieldDescription>
-				Minimum time between reviews of the same pull or merge request, from 0 to 1,440 minutes.
-			</FieldDescription>
-			{invalid && <FieldError match>Enter a whole number from 0 to 1,440.</FieldError>}
-			<WorkspaceInheritedSettingHint
-				label="Time between reviews"
-				overridden={overridden}
-				inheritedValue={`${value} min`}
-				disabled={policy.pending}
-				onReset={() => policy.onReset("COOLDOWN_MINUTES")}
-			/>
-		</Field>
 	);
 }

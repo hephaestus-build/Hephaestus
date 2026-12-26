@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.settings.FeedbackSettingsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessage;
@@ -37,7 +36,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelReposi
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
-import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -874,10 +872,9 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private Fixture fixture(boolean eligibleForSweep) {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
+        var workspace = WorkspaceTestFixtures.saveWithSettings(
+                workspaces, jdbc, WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
-        PracticeSettingsFixtures.row(jdbc, workspaceId);
-        FeedbackSettingsFixtures.row(jdbc, workspaceId);
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);

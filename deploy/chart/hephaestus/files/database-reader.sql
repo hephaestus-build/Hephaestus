@@ -260,6 +260,15 @@ AS $function$
     SELECT s.workspace_id, s.delivery_status::text, s.pause_count FROM public.feedback_settings AS s
 $function$;
 
+-- Only the version that the reader could see on the workspace before the move.
+CREATE OR REPLACE FUNCTION diagnosis.review_settings()
+    RETURNS TABLE (workspace_id bigint, version bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $function$
+    SELECT s.workspace_id, s.version FROM public.review_settings AS s
+$function$;
+
+ALTER FUNCTION diagnosis.review_settings() OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.code(jsonb) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.typed(jsonb, text) OWNER TO hephaestus_owner;
 ALTER FUNCTION diagnosis.numbers(jsonb) OWNER TO hephaestus_owner;
@@ -275,7 +284,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA diagnosis FROM PUBLIC, hephaestus_reader;
 GRANT EXECUTE ON FUNCTION diagnosis.review_job_runner_timing(timestamptz), diagnosis.review_job_limits(timestamptz),
     diagnosis.review_job_script_run_calls(timestamptz), diagnosis.review_job_llm_calls(timestamptz),
     diagnosis.review_composition_times(), diagnosis.review_composition_basis_sizes(),
-    diagnosis.model_connection_hosts(), diagnosis.feedback_sending() TO hephaestus_reader;
+    diagnosis.model_connection_hosts(), diagnosis.feedback_sending(), diagnosis.review_settings() TO hephaestus_reader;
 
 DO $$
 DECLARE
@@ -320,7 +329,7 @@ DECLARE
         "issue": ["id", "issue_type", "repository_id", "state", "is_draft", "is_merged", "head_ref_oid", "closed_at",
             "merged_at", "deleted_at", "last_sync_at"],
         "workspace": ["id", "kind", "status", "practices_enabled", "practice_review_event_enabled",
-            "practice_review_request_enabled", "practice_cooldown_minutes", "practice_config_version"],
+            "practice_review_request_enabled"],
         "workspace_model_assignment": ["id", "workspace_id", "purpose", "enabled", "timeout_seconds",
             "instance_model_id", "workspace_model_id", "data_handling_tier", "created_at", "updated_at"],
         "workspace_llm_connection": ["id", "workspace_id", "slug", "api_protocol", "auth_mode", "connection_platform",
@@ -395,7 +404,7 @@ BEGIN
                             'diagnosis.review_composition_times()'::regprocedure,
                             'diagnosis.review_composition_basis_sizes()'::regprocedure,
                             'diagnosis.model_connection_hosts()'::regprocedure,
-                            'diagnosis.feedback_sending()'::regprocedure)
+                            'diagnosis.feedback_sending()'::regprocedure, 'diagnosis.review_settings()'::regprocedure)
           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
           AND has_schema_privilege(reader, n.oid, 'USAGE')
           AND has_function_privilege(reader, p.oid, 'EXECUTE')

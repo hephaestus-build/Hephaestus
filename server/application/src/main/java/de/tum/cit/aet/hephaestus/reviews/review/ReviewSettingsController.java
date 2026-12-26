@@ -9,9 +9,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspac
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
-import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSettingsDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.UpdatePracticeReviewSettingsRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,23 +30,23 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @ConditionalOnServerRole
 @WorkspaceScopedController
 @TeamOnly
-@RequestMapping("/practices/review-settings")
-@Tag(name = "Practice Review Settings", description = "Workspace-scoped practice-review policy")
+@RequestMapping("/admin/review-settings")
+@Tag(name = "Review Settings", description = "Workspace-scoped review settings")
 @RequiredArgsConstructor
 @Validated
-public class PracticeReviewSettingsController {
+public class ReviewSettingsController {
 
-    private final PracticeReviewSettingsService practiceReviewSettingsService;
+    private final ReviewSettingsService settingsService;
 
     @GetMapping
-    @Operation(summary = "Get the workspace's practice-review policy")
+    @Operation(summary = "Get the workspace's review settings")
     @ApiResponse(
             responseCode = "200",
             description = "Policy returned",
-            content = @Content(schema = @Schema(implementation = PracticeReviewSettingsDTO.class)))
+            content = @Content(schema = @Schema(implementation = ReviewSettingsDTO.class)))
     @RequireAtLeastWorkspaceAdmin
-    public ResponseEntity<PracticeReviewSettingsDTO> getPracticeReviewSettings(WorkspaceContext workspaceContext) {
-        return response(practiceReviewSettingsService.getSettings(workspaceContext));
+    public ResponseEntity<ReviewSettingsDTO> getReviewSettings(WorkspaceContext workspaceContext) {
+        return response(settingsService.getSettings(workspaceContext));
     }
 
     @PostMapping("/scope-preview")
@@ -58,26 +55,26 @@ public class PracticeReviewSettingsController {
     @Operation(operationId = "previewReviewScope")
     public PracticeReviewScopePreviewDTO previewCoverage(
             WorkspaceContext workspaceContext, @Valid @RequestBody WorkspaceReviewScopeDTO proposed) {
-        return practiceReviewSettingsService.previewCoverage(workspaceContext, proposed);
+        return settingsService.previewCoverage(workspaceContext, proposed);
     }
 
     @PatchMapping
-    @Operation(summary = "Update the workspace's practice-review policy")
+    @Operation(summary = "Update the workspace's review settings")
     @ApiResponse(
             responseCode = "200",
             description = "Policy updated",
-            content = @Content(schema = @Schema(implementation = PracticeReviewSettingsDTO.class)))
+            content = @Content(schema = @Schema(implementation = ReviewSettingsDTO.class)))
     @RequireAtLeastWorkspaceAdmin
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_REVIEW_SETTINGS")
-    public ResponseEntity<PracticeReviewSettingsDTO> updatePracticeReviewSettings(
+    public ResponseEntity<ReviewSettingsDTO> updateReviewSettings(
             WorkspaceContext workspaceContext,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) @Nullable String ifMatch,
-            @Valid @RequestBody UpdatePracticeReviewSettingsRequestDTO request) {
-        return response(practiceReviewSettingsService.updatePracticeReview(
+            @Valid @RequestBody UpdateReviewSettingsRequestDTO request) {
+        return response(settingsService.update(
                 workspaceContext, request, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch)));
     }
 
-    private static ResponseEntity<PracticeReviewSettingsDTO> response(PracticeReviewSettingsDTO settings) {
+    private static ResponseEntity<ReviewSettingsDTO> response(ReviewSettingsDTO settings) {
         return ResponseEntity.ok().eTag(settings.etag()).body(settings);
     }
 }

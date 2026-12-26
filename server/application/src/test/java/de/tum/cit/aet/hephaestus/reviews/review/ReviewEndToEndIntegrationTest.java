@@ -1704,7 +1704,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var work = work(IdentityProviderType.GITHUB);
         long workspace = work.workspace().getId();
         var practice = practice(work.workspace(), Reads.THE_WORK);
-        jdbc.update("UPDATE workspace SET practice_cooldown_minutes = 60 WHERE id = ?", workspace);
         jdbc.update(
                 "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
                 accountId(work.developer()));

@@ -200,16 +200,6 @@ de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.ae
 de.tum.cit.aet.hephaestus.reviews.project.HostReviewController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope x4
 de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal$HostTeamScope x1
 
-# Workspaces has no interface with workspaces.review.dto.ReviewScopeRepositoryDTO yet.
-de.tum.cit.aet.hephaestus.reviews.mcp.ReviewSettingsProjection -> de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO x2
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService -> de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO x3
-
-# Workspaces has no interface with workspaces.review.dto.WorkspaceReviewScopeDTO yet.
-de.tum.cit.aet.hephaestus.reviews.mcp.ReviewSettingsProjection -> de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO x4
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService -> de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO x7
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsController -> de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO x1
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsService -> de.tum.cit.aet.hephaestus.workspaces.review.dto.WorkspaceReviewScopeDTO x1
-
 # Workspaces has no interface with workspaces.review.setup.ReviewSetupRepository yet.
 de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x5
 de.tum.cit.aet.hephaestus.reviews.review.setup.TeamReviewRequestService -> de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository x4

@@ -2,7 +2,7 @@ import { AlertCircle, ChevronDownIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type {
 	PracticeReviewScopePreview,
-	PracticeReviewSettings,
+	ReviewSettings,
 	WorkspaceReviewScope,
 } from "@/api/types.gen";
 import { FacetMultiSelect, type FacetOption } from "@/components/common/FacetMultiSelect";
@@ -81,7 +81,7 @@ export function repositoryLabel(
 export type PeopleScopeOptions = ScopeOptionState<FacetOption>;
 
 export interface WorkspacePracticeReviewScopeSettingsProps {
-	settings: PracticeReviewSettings;
+	settings: ReviewSettings;
 	preview: (scope: WorkspaceReviewScope) => Promise<PracticeReviewScopePreview>;
 	onSave: (scope: WorkspaceReviewScope, sourceEtag: string) => Promise<void>;
 	repositories: RepositoryScopeOptions;

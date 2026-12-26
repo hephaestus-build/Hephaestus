@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -737,7 +738,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
         workspace.setAccountLogin(workspaceSlug + "-org");
         workspace.setAccountType(AccountType.ORG);
         workspace.setRepositorySelection(RepositorySelection.ALL);
-        return workspaceRepository.save(workspace);
+        return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
     }
 
     private void join(Workspace workspace, long account, Membership.WorkspaceRole role) {

@@ -322,8 +322,8 @@ class PracticeHistoryDatabaseTest {
         var database = migratedDatabase(context);
         assertThat(column(
                         database,
-                        "SELECT review_scope_repositories || '|' || review_scope_people FROM workspace WHERE"
-                                + " id=992101"))
+                        "SELECT review_scope_repositories || '|' || review_scope_people FROM review_settings WHERE"
+                                + " workspace_id=992101"))
                 .containsExactly("ALL|ALL");
         assertThat(column(
                         database,

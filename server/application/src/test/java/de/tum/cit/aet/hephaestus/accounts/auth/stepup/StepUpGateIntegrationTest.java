@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -285,7 +286,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountLogin("support");
         workspace.setAccountType(AccountType.USER);
         workspace.setRepositorySelection(RepositorySelection.ALL);
-        workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
 
         webTestClient
                 .get()
@@ -816,7 +817,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         workspace.setAccountLogin(slug);
         workspace.setAccountType(AccountType.ORG);
         workspace.setRepositorySelection(RepositorySelection.ALL);
-        return workspaceRepository.save(workspace);
+        return WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
     }
 
     private void join(Workspace workspace, Account account, Membership.WorkspaceRole role) {

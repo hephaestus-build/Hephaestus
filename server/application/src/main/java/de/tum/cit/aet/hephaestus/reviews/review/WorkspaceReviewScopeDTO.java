@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.review.dto;
+package de.tum.cit.aet.hephaestus.reviews.review;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;

@@ -306,6 +306,13 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
     }
 
+    ReviewSetting {
+        BIGINT workspace_id PK,FK
+        VARCHAR(24) review_scope_people "NOT NULL"
+        VARCHAR(24) review_scope_repositories "NOT NULL"
+        BIGINT version "NOT NULL"
+    }
+
     TeamResult {
         UUID result_id PK,FK,UK
         UUID team_id UK "NOT NULL"
@@ -328,6 +335,7 @@ erDiagram
     ReviewJob ||--|| ReviewCompositionBasi : reviewed
     AgentRun ||--|| ReviewJob : handed_off_run_id
     AgentRun ||--|| ReviewJob : run_id
+    Workspace ||--|| ReviewSetting : reviewed
     Result ||--|| TeamResult : has
 
     %% One-to-Many relationships

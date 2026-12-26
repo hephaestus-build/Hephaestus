@@ -38,7 +38,7 @@ public class ReviewHealthService {
 
     private final ReviewQueueService queue;
     private final ReviewTimingService timing;
-    private final PracticeReviewSettingsService settings;
+    private final ReviewSettingsService settings;
     private final ReviewPracticeQueries practices;
     private final FeedbackModeQuery feedbackModes;
     private final StoppedPractices stopped;
