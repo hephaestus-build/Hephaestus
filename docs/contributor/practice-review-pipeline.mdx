@@ -203,8 +203,8 @@ A started review, a person's requested review, a trial, a scheduled or backfill 
 
 An admin can hide each person whose work a queued review would read.
 If neither check ended the review, the claim then ends it (`ReviewStart.endForHiddenPeople`), and no attempt starts.
-If the review was already cancelled, or its cancellation was requested, it keeps that stop, and only its job ends.
 Each practice gets `ROLE_UNAVAILABLE`, and the review ends `PARTIAL` with `READINESS_REFUSED`, as after a run.
+If the review was already cancelled, or its cancellation was requested, it keeps that stop, and only its job ends.
 A review with one other person, or with an assignment that names nobody, runs.
 
 `ReviewPermission` is the one rule that says whether a review may start and go on. The claim, each recheck at a boundary and each model call ask it.
