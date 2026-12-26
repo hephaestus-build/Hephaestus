@@ -199,7 +199,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
     /**
      * Starts a new revision of an action that ended in one of {@code ended}, as {@link #insertAdmitted} would write it,
      * also with its restore check. The row keeps its id, its lease epoch and what was seen, so a late result of an
-     * earlier revision changes nothing, and the new one looks before it writes. A live action stays as it is.
+     * earlier revision changes nothing, and the new one looks before it writes. An issue also keeps its place. A live
+     * action stays as it is.
      */
     @Query(value = """
             WITH reopened AS (
@@ -211,7 +212,8 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                      next_attempt_at = clock_timestamp() + make_interval(secs => :#{#r.delay()}),
                      expires_at = CAST(:#{#r.expiresAt()} AS timestamptz), created_at = clock_timestamp(),
                      updated_at = clock_timestamp(), ended_at = NULL, stop_reason = NULL, write_started_at = NULL,
-                     readback_ref = NULL, restore_barrier_at = b.held_since,
+                     readback_ref = CASE WHEN a.kind = 'FILE_ISSUE' THEN a.readback_ref END,
+                     restore_barrier_at = b.held_since,
                      restore_outcome = CASE WHEN b.held_since IS NOT NULL THEN 'PENDING' END, restore_reason = NULL,
                      check_after = CASE WHEN b.held_since IS NOT NULL THEN clock_timestamp() END,
                      check_leased_until = NULL, check_token = NULL, checks = 0
@@ -930,8 +932,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
 
     /**
      * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and
-     * replay key. A reply that was taken back has no such conversation. A newer build's kind may keep its outcomes
-     * longer or shorter, so this build never decides it.
+     * replay key. A reply that was taken back has no such conversation. The action of a report's issue stays with the
+     * report, and after an erasure until an instance admin finished its step. Only a removal whose search showed that
+     * nothing is left goes. A newer build's kind may keep its outcomes longer or shorter, so this build never decides it.
      */
     @WorkspaceAgnostic("The retention sweep deletes ended actions of every workspace")
     @Modifying
@@ -939,6 +942,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             DELETE FROM agent_action
              WHERE ended_at < clock_timestamp() - make_interval(days => :days)
                AND kind IN (:kinds) AND (kind <> 'SLACK_POST' OR wanted = 'GONE')
+               AND (kind <> 'FILE_ISSUE' OR COALESCE(wanted = 'GONE' AND stop_reason = 'ABSENT', false))
                AND NOT (""" + UNRESOLVED_WORK_WRITE + """
                )
             """, nativeQuery = true)

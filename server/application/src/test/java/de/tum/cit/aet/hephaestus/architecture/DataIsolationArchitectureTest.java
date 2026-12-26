@@ -143,7 +143,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "ProductFeedbackDestination", // Instance product feedback destination singleton
             "ProductFeedbackFiling", // A report's way to GitHub; owned by its product_feedback row, not a workspace
             "ProductFeedbackConsent", // A person's public-issue choices; account-owned, erased with the account
-            "ProductFeedbackCleanup", // GitHub locators left after erasure; no person data
             "InstanceLlmSettings", // Instance LLM settings singleton (egress allowlist + BYO enable + default policy);
             // global
             "PersonalModelAssignment", // The instance model for personal conversations, one per tier; global

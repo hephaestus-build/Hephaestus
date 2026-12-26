@@ -110,9 +110,6 @@ export const ActionKindSchema = {
 		"MENTOR_EFFECT",
 		"SLACK_JOIN",
 		"SLACK_CONSENT",
-		"PUBLISH_REPORT",
-		"CLEANUP_ISSUE",
-		"TRANSFER_ISSUE",
 	],
 } as const;
 

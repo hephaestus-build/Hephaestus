@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
+import de.tum.cit.aet.hephaestus.delivery.action.IssueActions.IssueAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.EditProductFeedbackDraftDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.MyProductFeedbackDTO;
@@ -18,7 +20,9 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -40,8 +44,8 @@ class MyReportsService {
     private final RoutingService routing;
     private final FileIssueQueue fileIssues;
     private final GitHubLogins logins;
-    private final ProductFeedbackIssues issues;
     private final IssueTransfers transfers;
+    private final ReportIssues reports;
     private final TransactionTemplate transactions;
     private final ProductFeedbackMeters meters;
     private final Clock clock;
@@ -54,8 +58,8 @@ class MyReportsService {
             RoutingService routing,
             FileIssueQueue fileIssues,
             GitHubLogins logins,
-            ProductFeedbackIssues issues,
             IssueTransfers transfers,
+            ReportIssues reports,
             TransactionTemplate transactions,
             ProductFeedbackMeters meters,
             Clock clock) {
@@ -66,8 +70,8 @@ class MyReportsService {
         this.routing = routing;
         this.fileIssues = fileIssues;
         this.logins = logins;
-        this.issues = issues;
         this.transfers = transfers;
+        this.reports = reports;
         this.transactions = transactions;
         this.meters = meters;
         this.clock = clock;
@@ -165,9 +169,11 @@ class MyReportsService {
     public List<MyProductFeedbackDTO> mine(long accountId, boolean instanceAdmin) {
         var byId = new HashMap<UUID, ProductFeedbackFiling>();
         filings.findAllByAccount(accountId).forEach(filing -> byId.put(filing.getFeedbackId(), filing));
+        Map<UUID, IssuePlace> current = reports.current(byId.keySet());
         boolean silent = fileIssues.heldBySilentMode();
         return feedback.findAllByAccountIdOrderByCreatedAtDesc(accountId).stream()
-                .map(report -> dto(report, byId.get(report.getId()), instanceAdmin, silent))
+                .map(report ->
+                        dto(report, byId.get(report.getId()), current.get(report.getId()), instanceAdmin, silent))
                 .sorted(Comparator.comparing(MyProductFeedbackDTO::createdAt).reversed())
                 .toList();
     }
@@ -243,51 +249,18 @@ class MyReportsService {
 
     /** Moves the person's own public issue to the private repository. Copies made while it was public can remain. */
     public MyProductFeedbackDTO makePrivate(long accountId, UUID id) {
-        var target = Objects.requireNonNull(transactions.execute(status -> {
-            // First, before the report's tables: a migration that holds one cannot keep the refusal waiting, and no
-            // migration starts until this read commits. The insert of the move's action checks the barrier again.
-            if (!filings.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
-            owned(accountId, id);
-            ProductFeedbackFiling filing =
-                    filings.findById(id).orElseThrow(() -> conflict("This report has no filing."));
-            if (filing.getState() != FilingState.FILED || filing.getRoute() != FilingRoute.PUBLIC)
-                throw conflict("Only a public issue can be made private.");
+        var issue = Objects.requireNonNull(transactions.execute(status -> {
+            var found = movable(accountId, id);
             if (destinations.current().getPrivateRepository() == null)
                 throw conflict("This instance has no private repository to move it to.");
-            return new MoveTarget(
-                    Objects.requireNonNull(filing.getRepository()),
-                    Objects.requireNonNull(filing.getIssueNumber()),
-                    Objects.requireNonNull(filing.getIssueNodeId()),
-                    Objects.requireNonNull(filing.getIssueUrl()),
-                    filing.issueMarker().toString(),
-                    filing.getFirstAttemptAt());
+            return found;
         }));
-        var from =
-                issues.repository(target.from()).orElseThrow(() -> conflict("The public repository is unreachable."));
-        var to = destinations
-                .current()
-                .reachPrivateRepository(issues)
-                .filter(ProductFeedbackIssues.Repository::isPrivate)
-                .orElseThrow(() -> conflict("The private repository is unreachable or not private."));
-        if (from.id() == to.id()) throw conflict("The public and private repositories are the same.");
-        // The move's end takes the filing to the private repository (TransferIssueAdapter.ended).
-        Instant now = clock.instant();
-        var result = transfers
-                .move(new TransferIssueAdapter.Payload(
-                        id,
-                        accountId,
-                        target.marker(),
-                        now,
-                        to,
-                        target.number(),
-                        target.nodeId(),
-                        target.url(),
-                        // GitHub filters by the last update, and an earlier move can have changed the issue at any
-                        // time since it was filed.
-                        target.filedAt() == null ? now.minus(Duration.ofHours(1)) : target.filedAt()))
+        var to = transfers.target(issue.place());
+        UUID move = Objects.requireNonNull(transactions.execute(status -> queueMove(accountId, id, to)))
                 .orElseThrow(
                         () -> conflict("Another change of this report is on its way to GitHub. Try again shortly."));
-        switch (result) {
+        // The move's end takes the filing to the private repository (FilingService.madePrivate).
+        switch (transfers.run(move).orElse(null)) {
             case ActionResult.Done done -> meters.step("transfer", "ok");
             case ActionResult.Failed failed -> throw conflict("GitHub refused to move the issue.");
             case ActionResult.NotWritten held
@@ -295,6 +268,11 @@ class MyReportsService {
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         "Silent mode is on, so nothing goes to GitHub. Hephaestus moves the issue when an admin turns silent mode off.");
+            // Another write about the report may still run, or the outbox takes the move first.
+            case null ->
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "The issue is not private yet. Hephaestus moves it as soon as it can.");
             default ->
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE, "GitHub did not confirm the move. Hephaestus tries again.");
@@ -303,14 +281,43 @@ class MyReportsService {
                 status -> dto(owned(accountId, id), filings.findById(id).orElseThrow())));
     }
 
-    /** @param filedAt when the first attempt to file the report started */
-    private record MoveTarget(
-            String from,
-            long number,
-            String nodeId,
-            String url,
-            String marker,
-            @Nullable Instant filedAt) {}
+    /**
+     * Queues the move, or gives it to the publication that still has to comment on the old private issue and close it.
+     * The reporter's choice comes first, so that rest is left out and the {@code /publish} ends here.
+     */
+    private Optional<UUID> queueMove(long accountId, UUID id, ProductFeedbackIssues.Repository to) {
+        var issue = movable(accountId, id);
+        // A read for the moved issue starts here. GitHub filters by the last update, and a move updates the issue. An
+        // earlier move that GitHub did not confirm can have updated it at any time since the issue exists.
+        Instant since = issue.action().state() == ActionState.DONE
+                ? clock.instant().minus(Duration.ofHours(1))
+                : issue.place().since();
+        var move = new FileIssueAdapter.Move(id, to, since);
+        if (issue.filing().getPublishRequestedBy() != null && reports.replace(issue.action(), move)) {
+            issue.filing().endPublishRequest();
+            return Optional.of(issue.action().id());
+        }
+        return fileIssues.move(
+                issue.action().key(),
+                move,
+                accountId,
+                Objects.requireNonNull(owned(accountId, id).getCreatedAt()));
+    }
+
+    /** The person's own public issue, with the report's filing locked. */
+    private PublicIssue movable(long accountId, UUID id) {
+        // First, before the report's tables: a migration that holds one cannot keep the refusal waiting, and no
+        // migration starts until this read commits.
+        if (!filings.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
+        owned(accountId, id);
+        var filing = filings.lock(id).orElseThrow(() -> conflict("This report has no filing."));
+        var action = reports.currentAction(id).orElse(null);
+        if (filing.getState() != FilingState.FILED || !filing.publicRoute() || action == null)
+            throw conflict("Only a public issue can be made private.");
+        return new PublicIssue(filing, action, Objects.requireNonNull(reports.place(action.place())));
+    }
+
+    private record PublicIssue(ProductFeedbackFiling filing, IssueAction action, IssuePlace place) {}
 
     private ProductFeedback owned(long accountId, UUID id) {
         return feedback.findById(id)
@@ -318,7 +325,7 @@ class MyReportsService {
                 .orElseThrow(() -> new EntityNotFoundException("Product feedback", id.toString()));
     }
 
-    private static ResponseStatusException conflict(String message) {
+    static ResponseStatusException conflict(String message) {
         return new ResponseStatusException(HttpStatus.CONFLICT, message);
     }
 
@@ -337,15 +344,21 @@ class MyReportsService {
     }
 
     MyProductFeedbackDTO dto(ProductFeedback report, @Nullable ProductFeedbackFiling filing) {
-        return dto(report, filing, false, fileIssues.heldBySilentMode());
+        var current = reports.current(report.getId()).orElse(null);
+        return dto(report, filing, current, false, fileIssues.heldBySilentMode());
     }
 
     /**
+     * @param issue the report's current issue
      * @param instanceAdmin the reader administers the instance, so a private issue's address tells them nothing new
      * @param silent whether Silent Mode is on
      */
     MyProductFeedbackDTO dto(
-            ProductFeedback report, @Nullable ProductFeedbackFiling filing, boolean instanceAdmin, boolean silent) {
+            ProductFeedback report,
+            @Nullable ProductFeedbackFiling filing,
+            @Nullable IssuePlace issue,
+            boolean instanceAdmin,
+            boolean silent) {
         String message = report.getMessage().strip();
         if (filing == null)
             return new MyProductFeedbackDTO(
@@ -381,7 +394,8 @@ class MyReportsService {
                 : ReportRoute.valueOf(route.name());
         Draft draft = routing.read(filing.getDraft());
         boolean isPublicIssue = filing.getState() == FilingState.FILED && route == FilingRoute.PUBLIC;
-        boolean showsIssue = isPublicIssue || (instanceAdmin && filing.getState() == FilingState.FILED);
+        IssuePlace shownIssue =
+                isPublicIssue || (instanceAdmin && filing.getState() == FilingState.FILED) ? issue : null;
         FilingReason reason = filing.getReason();
         boolean held = filing.getState() == FilingState.HELD;
         Instant filedAfter = filing.getFiledAfter();
@@ -401,8 +415,8 @@ class MyReportsService {
                 drafting ? DraftingService.deadline(filing) : null,
                 filing.getState() == FilingState.DRAFT_WAITING,
                 silent && (state == ReportState.FILING || holdEnded),
-                showsIssue ? filing.getIssueUrl() : null,
-                showsIssue ? filing.getIssueNumber() : null,
+                shownIssue == null ? null : shownIssue.url(),
+                shownIssue == null ? null : shownIssue.number(),
                 Boolean.FALSE.equals(filing.getIssueOpen()) ? filing.getIssueStateReason() : null,
                 filed ? filing.getIssueTitle() : null,
                 filed ? filing.getIssueText() : null,

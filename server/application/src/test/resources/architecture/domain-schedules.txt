@@ -18,10 +18,10 @@ de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService.purge | Review a
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver.tick | Running batches need a periodic check for completed reviews.
 de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler.tick | The scheduler starts reviews when their cadence falls due.
 de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseJob.release | Due usage releases must run without a new review request.
-de.tum.cit.aet.hephaestus.operations.productfeedback.CleanupService.announceDue | Pending cleanup announcements must reach the operator after a retry.
 de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.keepPrivateRepositoryOutOfWorkspaces | The private feedback repository must stay outside workspace imports.
 de.tum.cit.aet.hephaestus.operations.productfeedback.DestinationService.refreshSnapshot | Routing needs a current snapshot of the public destination.
 de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService.fileDue | The filing queue needs retries that respect the write interval.
 de.tum.cit.aet.hephaestus.operations.productfeedback.FilingService.measureWaiting | The queue alert needs the age of the oldest waiting filing.
 de.tum.cit.aet.hephaestus.operations.productfeedback.FollowService.followDue | Filed feedback needs a follow-up check after the initial write.
+de.tum.cit.aet.hephaestus.operations.productfeedback.IssueRemoval.announceDue | Pending cleanup announcements must reach the operator after a retry.
 de.tum.cit.aet.hephaestus.operations.productfeedback.RoutingService.routeAnswered | Answered routing requests need processing even without another submission.

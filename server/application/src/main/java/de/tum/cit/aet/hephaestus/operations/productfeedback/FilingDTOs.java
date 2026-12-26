@@ -209,7 +209,7 @@ final class FilingDTOs {
      */
     record ProductFeedbackCleanupActionDTO(
             @NonNull UUID id,
-            ProductFeedbackCleanup.@NonNull ManualStep step,
+            @NonNull ManualStep step,
             @NonNull String repository,
             @Nullable Long issueNumber,
             @Nullable String issueUrl,

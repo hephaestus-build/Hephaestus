@@ -39,7 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProductFeedbackDestinationsController {
     private final DestinationService destinations;
     private final FilingService filing;
-    private final CleanupService cleanups;
+    private final IssueRemoval cleanups;
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/destinations")

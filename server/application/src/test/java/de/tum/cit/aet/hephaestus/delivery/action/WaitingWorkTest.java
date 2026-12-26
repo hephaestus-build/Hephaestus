@@ -133,8 +133,8 @@ class WaitingWorkTest extends BaseUnitTest {
             EMAIL,      PRESENT, 1, NONE,    LOST, NONE,   NONE,    write
             EMAIL,      PRESENT, 1, EARLIER, LOST, NONE,   NONE,    UNCERTAIN LEASE_LOST_AFTER_WRITE
             # A removal deletes again, but never after its last time
-            CLEANUP_ISSUE, GONE, 1, EARLIER, LOST, AHEAD,  NONE, read
-            CLEANUP_ISSUE, GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
+            FILE_ISSUE,    GONE, 1, EARLIER, LOST, AHEAD,  NONE, read
+            FILE_ISSUE,    GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
             MENTOR_EFFECT, GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
             MENTOR_EFFECT, PRESENT, 1, EARLIER, LOST, PASSED, NONE, read
             # Its owner withdrew it before the write, so no attempt follows
@@ -199,7 +199,6 @@ class WaitingWorkTest extends BaseUnitTest {
     @ParameterizedTest(name = "{0} attempt {1}, mark {2}, before {3}, {4}")
     @CsvSource(textBlock = """
             FILE_ISSUE,          1, NOW,     NOTHING, DONE,         PRESENT
-            CLEANUP_ISSUE,       1, NOW,     NOTHING, DONE,         GONE
             RETRACT_FEEDBACK,    1, NOW,     NOTHING, DONE,         PRESENT
             # The provider refused the only write, so nothing is there
             FILE_ISSUE,          1, NOW,     NOTHING, RETRY,        NOTHING
@@ -227,7 +226,7 @@ class WaitingWorkTest extends BaseUnitTest {
             ActionKind kind, int attempts, Mark mark, Seen before, Answer answer, Seen expected) {
         var message = new MessageRule.Message(
                 kind,
-                kind.wanted(),
+                Wanted.PRESENT,
                 attempts,
                 MAX_ATTEMPTS,
                 mark != Mark.NONE,
@@ -347,7 +346,7 @@ class WaitingWorkTest extends BaseUnitTest {
     }
 
     private static MessageRule.Message message(ActionKind kind, int attempts, Mark mark) {
-        return message(kind, kind.wanted(), attempts, mark, null, null, Restore.NONE);
+        return message(kind, Wanted.PRESENT, attempts, mark, null, null, Restore.NONE);
     }
 
     private static MessageRule.Message message(
@@ -434,8 +433,10 @@ class WaitingWorkTest extends BaseUnitTest {
                     new Sent(ActionKind.EMAIL, "email:<notice>:<address>")
                             .lost(0, "UNCERTAIN LEASE_LOST_AFTER_WRITE")
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.FILE_ISSUE, "file_issue:<report>:<generation>")
-                            .lost(1, COMPLETED)
+                    new Sent(ActionKind.FILE_ISSUE, "issue:<marker>")
+                            // A read that finds nothing proves nothing, so the next attempt reads again.
+                            .notFound(new ActionResult.Reread(WAIT))
+                            .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     // Its copies record a refusal and an absence. The action only says that the send is over.
                     new Sent(ActionKind.DELIVER_FEEDBACK, "work:v1:<developer>:<work>:<problems>:<generation>")
@@ -478,17 +479,6 @@ class WaitingWorkTest extends BaseUnitTest {
                     new Sent(ActionKind.SLACK_CONSENT, "slack_consent:<workspace>:<request>")
                             .notFound(new ActionResult.Failed(ActionStopReason.REJECTED))
                             .lost(0, REJECTED)
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    // Its adapter does not tell a refusal of GitHub from a failure, so it spends every attempt on one.
-                    new Sent(ActionKind.PUBLISH_REPORT, "publish_report:<report>:<asked at>")
-                            .lost(1, COMPLETED)
-                            .never(new ActionResult.Reread(WAIT), UNCONFIRMED),
-                    new Sent(ActionKind.CLEANUP_ISSUE, "cleanup:<record>")
-                            .repeats()
-                            .lost(1, COMPLETED)
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.TRANSFER_ISSUE, "transfer_issue:<report>:<issue>:<asked at>")
-                            .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED))
             .map(Sent::row)
             .toList();
