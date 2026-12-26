@@ -368,6 +368,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practices/{practiceSlug}/guidance",
                     "PracticeGuidanceDTO: the practice definition's authored guide."),
             Map.entry(W + "/repositories", "Repository names."),
+            Map.entry(W + "/setup", "WorkspaceSetupDTO: one flag."),
             Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
             Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
             Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),

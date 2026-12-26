@@ -415,8 +415,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                         copies,
                         source(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github, repositories),
                         context.getBean(ActiveConnections.class),
-                        transactions,
-                        List.of()));
+                        transactions));
     }
 
     private WorkspaceProvisioningHook service(
@@ -448,8 +447,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                         copies,
                         source(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab, List.of()),
                         context.getBean(ActiveConnections.class),
-                        transactions,
-                        List.of()));
+                        transactions));
     }
 
     /** Confirms every token without a provider, and connects as the real one does. */

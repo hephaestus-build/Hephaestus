@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -15,7 +14,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -25,7 +23,6 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -183,15 +180,6 @@ public class Workspace {
     @Column(name = "personal_account_id", unique = true, updatable = false)
     @Setter(AccessLevel.NONE)
     private @Nullable Long personalAccountId;
-
-    // Repository Monitoring
-
-    @OneToMany(
-            mappedBy = "workspace",
-            cascade = {CascadeType.PERSIST, CascadeType.REMOVE},
-            orphanRemoval = true)
-    @ToString.Exclude
-    private Set<RepositoryToMonitor> repositoriesToMonitor = new HashSet<>();
 
     // Git Provider Account
 

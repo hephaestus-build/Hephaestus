@@ -100,6 +100,7 @@ At server startup, the GitHub and GitLab adapters read their settings in that or
 Each adapter with a default workspace enabled asks Connection to start it through `WorkspaceProvisioningService`.
 If the workspace is necessary, Connections checks the token from the server settings.
 It asks the tool for any missing owner and for the repositories that the settings name.
+It leaves out a repository that no workspace may follow. Work says which ones through Connected Repositories.
 
 Connections takes the [copy fence](./transactions.mdx#people-and-workspaces) first.
 For a default workspace, it then checks again if the workspace already exists.

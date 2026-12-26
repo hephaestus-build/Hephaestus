@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.LongSupplier;
@@ -37,7 +35,6 @@ public class WorkspaceProvisioningService {
     private final WorkspaceTokens tokens;
     private final ActiveConnections sources;
     private final TransactionTemplate writes;
-    private final List<WorkspaceRepositoryExclusion> exclusions;
 
     WorkspaceProvisioningService(
             NewWorkspaces workspaces,
@@ -49,10 +46,8 @@ public class WorkspaceProvisioningService {
             PersonDataCopyFence copies,
             WorkspaceTokens tokens,
             ActiveConnections sources,
-            PlatformTransactionManager transactions,
-            List<WorkspaceRepositoryExclusion> exclusions) {
+            PlatformTransactionManager transactions) {
         this.writes = new TransactionTemplate(transactions);
-        this.exclusions = List.copyOf(exclusions);
         this.workspaces = workspaces;
         this.lookup = lookup;
         this.followed = followed;
@@ -88,19 +83,16 @@ public class WorkspaceProvisioningService {
                     Objects.requireNonNullElse(user.login(), accountLogin),
                     Objects.requireNonNullElse(user.name(), accountLogin));
         });
-        List<ExcludedRepository> excluded = exclusions.stream()
-                .flatMap(exclusion -> exclusion.current().stream())
-                .toList();
         List<SelectedRepository> repositories = paths.stream()
                 .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(name -> !name.isBlank())
-                .filter(name -> excluded.stream().noneMatch(repository -> repository.hasName(name)))
+                .filter(name -> !followed.isExcluded(name, null))
                 .map(name -> tokens.findRepository(source, name)
                         .filter(found -> found.nativeId() > 0 && name.equalsIgnoreCase(found.nameWithOwner()))
                         .orElseThrow(() -> new IllegalStateException("We could not verify the " + kind.displayName()
                                 + " repository ID. Check the repository name and token access.")))
-                .filter(identity -> excluded.stream().noneMatch(repository -> repository.hasId(identity.nativeId())))
+                .filter(found -> !followed.isExcluded(found.nameWithOwner(), found.nativeId()))
                 .toList();
         writes.executeWithoutResult(status -> {
             // An erasure takes the copy fence before the owner's identity key and login lock.
