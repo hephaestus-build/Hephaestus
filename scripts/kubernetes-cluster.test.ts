@@ -64,6 +64,7 @@ import {
 import { asArray, asRecord, isRecord } from "./lib/json.ts";
 import {
 	awaitSlackReply,
+	slackFailureEvidence,
 	receivedCalls,
 	type ReceivedCall,
 	slackDeliveryFailure,
@@ -751,6 +752,7 @@ await test("the drill reads what the Slack fake received, and the state of the S
 		receivedCalls(
 			JSON.stringify([
 				{
+					at: "2026-01-01T00:00:00.000Z",
 					method: "chat.postMessage",
 					authorized: true,
 					channel: "D1",
@@ -764,6 +766,7 @@ await test("the drill reads what the Slack fake received, and the state of the S
 		),
 		[
 			{
+				at: "2026-01-01T00:00:00.000Z",
 				method: "chat.postMessage",
 				authorized: true,
 				channel: "D1",
@@ -875,6 +878,7 @@ await test("the drill ends its wait for the Slack reply when the server records 
 });
 
 const accepted: ReceivedCall = {
+	at: "2026-01-01T00:00:00.000Z",
 	method: "chat.postMessage",
 	authorized: true,
 	channel: "D1",
@@ -947,6 +951,28 @@ await test("the drill's wait fails at once on a failed turn, and on a post that 
 		0,
 		"a refused post ends the wait before the server's record is read",
 	);
+});
+
+await test("a failed Slack reply names each call and the outbox row, never a text, also when one read fails", async () => {
+	const refused = { ...accepted, ts: null, error: "invalid_blocks" };
+	const stored = '[{"state":"FAILED","stop_reason":"REJECTED"}]';
+	const [calls, action] = await slackFailureEvidence({
+		calls: async () => [refused],
+		action: async () => `${stored}\n`,
+	});
+	assert.equal(
+		calls,
+		'turn roll: the fake Slack received: [{"at":"2026-01-01T00:00:00.000Z","method":"chat.postMessage","authorized":true,"error":"invalid_blocks"}]',
+	);
+	assert.equal(action, `turn roll: the reply's agent_action: ${stored}`);
+	const [unread, still] = await slackFailureEvidence({
+		calls: async () => {
+			throw new Error("the fake is gone");
+		},
+		action: async () => stored,
+	});
+	assert.equal(unread, "turn roll: the fake Slack received: not read: the fake is gone");
+	assert.equal(still, `turn roll: the reply's agent_action: ${stored}`);
 });
 
 await test("the drill's wait returns once the fake accepted the post and the server committed its ts", async () => {
@@ -1492,6 +1518,7 @@ await test("the team proof fails on an unscripted model request or an unused tur
 });
 
 const slackCall = (method: string) => ({
+	at: "2026-01-01T00:00:00.000Z",
 	method,
 	authorized: true,
 	channel: null,
