@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @PersonDataStores({"github_installation", "github_installation_adopted", "github_installation_decider"})
-public class GitHubInstallationPersonDataCatalog implements PersonDataCatalog {
+public class GitHubInstallationPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

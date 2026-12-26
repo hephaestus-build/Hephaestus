@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -307,7 +308,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(resolution(thread).getActor()).isEqualTo(Threads.BOT);
 
         var scope = new PersonScope(tokenOwner, List.of(), List.of());
-        assertThat(actors.export(actors.select(scope), scope))
+        assertThat(PersonDataBundles.records(actors, actors.select(scope), scope))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("actor").asString()).isEqualTo(Threads.BOT));
         assertThat(eraseActors(actors, tokenOwner)).isEqualTo(1);

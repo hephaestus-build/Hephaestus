@@ -11,9 +11,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Current;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.time.Clock;
-import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -64,12 +63,6 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Autowired
-    private AccountConversationExport conversations;
-
-    @Autowired
-    private AccountFeedbackExport feedback;
-
     @ParameterizedTest
     @EnumSource(names = {"DELETING", "DELETED"})
     void shouldStopQueuedGenerationWhileErasureHoldsTheAccountLock(Account.Status status) throws Exception {
@@ -77,7 +70,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 accountRepository.save(new Account("Inactive export subject")).getId());
         long exportId = seedExport(accountId);
         setAccountStatus(accountId, status);
-        var assembler = mock(ExportBundleAssembler.class);
+        var assembler = mock(ExportRunner.class);
         var registry = new SimpleMeterRegistry();
 
         var erasure = HeldTransaction.holdIn(
@@ -133,8 +126,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 accountId,
                 registry,
                 () -> assertThatIllegalStateException()
-                        .isThrownBy(() -> worker(mock(ExportBundleAssembler.class), registry)
-                                .generate(exportId, accountId))
+                        .isThrownBy(
+                                () -> worker(mock(ExportRunner.class), registry).generate(exportId, accountId))
                         .withMessage("Export generation is already in progress."));
 
         assertThat(readExport(exportId, accountId).getStatus()).isEqualTo(AccountExport.Status.READY);
@@ -151,8 +144,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 accountRepository.save(new Account("Export successor")).getId());
         long exportId = seedExport(accountId);
         var registry = new SimpleMeterRegistry();
-        var failing = mock(ExportBundleAssembler.class);
-        when(failing.assemble(accountId)).thenThrow(new IllegalStateException("assembly broke"));
+        var failing = mock(ExportRunner.class);
+        when(failing.render(new Current(accountId), null)).thenThrow(new IllegalStateException("assembly broke"));
         var rolledBack = new CompletableFuture<Void>();
         var successorAssembling = new CompletableFuture<Void>();
         var release = new CompletableFuture<Void>();
@@ -169,11 +162,11 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 super.ofJob(account);
             }
         };
-        var succeeding = mock(ExportBundleAssembler.class);
-        when(succeeding.assemble(accountId)).thenAnswer(invocation -> {
+        var succeeding = mock(ExportRunner.class);
+        when(succeeding.render(new Current(accountId), null)).thenAnswer(invocation -> {
             successorAssembling.complete(null);
             release.get(30, TimeUnit.SECONDS);
-            return bundle(accountId);
+            return objectMapper.createObjectNode();
         });
 
         try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -213,15 +206,18 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         long exportId = seedExport(accountId);
         var assemblyStarted = new CompletableFuture<Void>();
         var resume = new CompletableFuture<Void>();
-        var assembler = mock(ExportBundleAssembler.class);
-        when(assembler.assemble(accountId)).thenAnswer(invocation -> {
+        var assembler = mock(ExportRunner.class);
+        when(assembler.render(new Current(accountId), null)).thenReturn(objectMapper.createObjectNode());
+        var beforeLock = mock(AccountRepository.class);
+        when(beforeLock.findById(accountId)).thenAnswer(invocation -> {
+            var account = accountRepository.findById(accountId);
             jdbc.execute("SET LOCAL lock_timeout = '1ms'");
             assemblyStarted.complete(null);
             resume.get(30, TimeUnit.SECONDS);
-            return bundle(accountId);
+            return account;
         });
         var registry = new SimpleMeterRegistry();
-        var worker = worker(assembler, registry);
+        var worker = worker(assembler, registry, ownerScope, beforeLock);
 
         try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
             var generation = jobs.submit(() -> worker.generate(exportId, accountId));
@@ -255,15 +251,18 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
             throws Exception {
         var assembling = new CompletableFuture<Void>();
         var release = new CompletableFuture<Void>();
-        var assembler = mock(ExportBundleAssembler.class);
-        when(assembler.assemble(accountId)).thenAnswer(invocation -> {
-            var bundle = bundle(accountId);
+        var assembler = mock(ExportRunner.class);
+        when(assembler.render(new Current(accountId), null)).thenReturn(objectMapper.createObjectNode());
+        var beforeLock = mock(AccountRepository.class);
+        when(beforeLock.findById(accountId)).thenAnswer(invocation -> {
+            var account = accountRepository.findById(accountId);
             assembling.complete(null);
             release.get(30, TimeUnit.SECONDS);
-            return bundle;
+            return account;
         });
         try (var jobs = Executors.newVirtualThreadPerTaskExecutor()) {
-            var generation = jobs.submit(() -> worker(assembler, registry).generate(exportId, accountId));
+            var generation = jobs.submit(
+                    () -> worker(assembler, registry, ownerScope, beforeLock).generate(exportId, accountId));
             try {
                 assembling.get(30, TimeUnit.SECONDS);
                 concurrent.run();
@@ -272,7 +271,7 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
             }
             generation.get(30, TimeUnit.SECONDS);
         }
-        verify(assembler).assemble(accountId);
+        verify(beforeLock).findById(accountId);
     }
 
     @Test
@@ -280,8 +279,8 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         Long accountId = Objects.requireNonNull(
                 accountRepository.save(new Account("Failed export subject")).getId());
         Long exportId = seedExport(accountId);
-        ExportBundleAssembler assembler = mock(ExportBundleAssembler.class);
-        when(assembler.assemble(accountId)).thenAnswer(invocation -> {
+        ExportRunner assembler = mock(ExportRunner.class);
+        when(assembler.render(new Current(accountId), null)).thenAnswer(invocation -> {
             jdbc.execute("SELECT 1 / 0");
             throw new AssertionError("PostgreSQL must abort the transaction");
         });
@@ -297,15 +296,15 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
                 .save(new Account("Export commit failure subject"))
                 .getId());
         Long exportId = seedExport(accountId);
-        ExportBundleAssembler assembler = mock(ExportBundleAssembler.class);
-        when(assembler.assemble(accountId)).thenAnswer(invocation -> {
+        ExportRunner assembler = mock(ExportRunner.class);
+        when(assembler.render(new Current(accountId), null)).thenAnswer(invocation -> {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void beforeCommit(boolean readOnly) {
                     jdbc.update("UPDATE account_export SET failure_reason = ? WHERE id = ?", "x".repeat(129), exportId);
                 }
             });
-            return bundle(accountId);
+            return objectMapper.createObjectNode();
         });
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
@@ -314,25 +313,20 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
         assertFailureCommitted(exportId, accountId, registry, "assembly_failed", 1);
     }
 
-    private ExportGenerationWorker worker(ExportBundleAssembler assembler, SimpleMeterRegistry registry) {
+    private ExportGenerationWorker worker(ExportRunner assembler, SimpleMeterRegistry registry) {
         return worker(assembler, registry, ownerScope);
     }
 
+    private ExportGenerationWorker worker(ExportRunner assembler, SimpleMeterRegistry registry, OwnerScope scope) {
+        return worker(assembler, registry, scope, accountRepository);
+    }
+
     private ExportGenerationWorker worker(
-            ExportBundleAssembler assembler, SimpleMeterRegistry registry, OwnerScope scope) {
+            ExportRunner assembler, SimpleMeterRegistry registry, OwnerScope scope, AccountRepository beforeLock) {
         return new ExportGenerationWorker(
                 repository,
-                accountRepository,
+                beforeLock,
                 assembler,
-                new ErasableExportSources(
-                        conversations,
-                        accountId -> List.of(),
-                        feedback,
-                        ignored -> null,
-                        ignored -> List.of(),
-                        ignored -> List.of(),
-                        ignored -> List.of(),
-                        ignored -> List.of()),
                 objectMapper,
                 new AccountExportWriter(repository, accountRepository, clock),
                 new PrivacyJobMetrics(registry),
@@ -343,33 +337,6 @@ class ExportGenerationWorkerIntegrationTest extends BaseIntegrationTest {
     private void setAccountStatus(long accountId, Account.Status status) {
         jdbc.update(
                 "UPDATE account SET status = ?, deleted_at = CURRENT_TIMESTAMP WHERE id = ?", status.name(), accountId);
-    }
-
-    private ExportBundle bundle(long accountId) {
-        var profile = new ExportBundle.Profile(
-                Long.toString(accountId), "User", null, null, "ACTIVE", clock.instant(), false);
-        return new ExportBundle(
-                ExportBundle.SCHEMA_VERSION,
-                clock.instant(),
-                profile,
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                List.of(),
-                null,
-                null,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                null,
-                null,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of());
     }
 
     private long seedExport(long accountId) {

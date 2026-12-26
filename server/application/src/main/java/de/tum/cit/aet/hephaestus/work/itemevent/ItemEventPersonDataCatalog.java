@@ -16,7 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"item_event", "item_event_evidence", "item_event_requester"})
-public class ItemEventPersonDataCatalog implements PersonDataCatalog {
+public class ItemEventPersonDataCatalog implements PersonDataCatalog.WorkStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 

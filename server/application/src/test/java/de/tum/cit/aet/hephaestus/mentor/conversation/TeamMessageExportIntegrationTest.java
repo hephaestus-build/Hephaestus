@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.TeamMessageExportAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import java.nio.charset.StandardCharsets;
@@ -22,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class TeamMessageExportIntegrationTest extends AbstractTeamDiscussionStorageIntegrationTest {
 
     @Autowired
-    private AccountTeamMessageExport export;
+    private TeamMessageExportAdapter export;
 
     @Autowired
     private ExportGenerationWorker worker;
@@ -58,9 +58,9 @@ class TeamMessageExportIntegrationTest extends AbstractTeamDiscussionStorageInte
 
         assertThat(export.messages(author))
                 .extracting(
-                        AccountTeamMessageExport.Message::workspace,
-                        AccountTeamMessageExport.Message::reviewId,
-                        AccountTeamMessageExport.Message::text)
+                        TeamMessageExportAdapter.Message::workspace,
+                        TeamMessageExportAdapter.Message::reviewId,
+                        TeamMessageExportAdapter.Message::text)
                 .containsExactly(
                         tuple(place.workspace().getWorkspaceSlug(), reviewOf(thread), "We keep the route"),
                         tuple(elsewhere.workspace().getWorkspaceSlug(), reviewOf(discussion), "We ask at the desk"));
