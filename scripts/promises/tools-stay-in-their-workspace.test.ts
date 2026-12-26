@@ -53,6 +53,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"kind",
 		"check_practice_files slug",
 		"create_practice slug",
+		"try_practice requestKey",
 	],
 	"The instance's catalog: every workspace has the same.": [
 		"adopt_catalog_group slug",

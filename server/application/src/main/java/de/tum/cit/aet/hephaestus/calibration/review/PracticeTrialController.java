@@ -55,7 +55,8 @@ public class PracticeTrialController {
             content = @Content(schema = @Schema(implementation = TrialDTO.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The workspace has too many active trials",
+            description = "The workspace is inactive, has too many active trials or is busy with an update or erasure."
+                    + " The work may also have changed, or the practice may now need another source.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",

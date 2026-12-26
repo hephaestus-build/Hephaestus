@@ -27063,7 +27063,7 @@ export type StartPracticeTrialErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The workspace has too many active trials
+	 * The workspace is inactive, has too many active trials or is busy with an update or erasure. The work may also have changed, or the practice may now need another source.
 	 */
 	409: ProblemDetail;
 	/**
