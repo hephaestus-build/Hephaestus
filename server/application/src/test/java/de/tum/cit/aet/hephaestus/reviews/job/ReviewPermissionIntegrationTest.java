@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountDirectoryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
@@ -18,8 +21,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ConnectionResultErasure;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission.Decision;
@@ -34,16 +39,21 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.hibernate.SessionFactory;
@@ -53,6 +63,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -276,6 +287,113 @@ class ReviewPermissionIntegrationTest extends AbstractResultAdmissionIntegration
                 .as("the caller waits for nothing")
                 .isFalse();
         assertThat(writerFirst.second()).isEqualTo(new Later(WaitReason.BUSY));
+    }
+
+    /** Who may take a review its right to call a model, with the lock at which each of them comes before a send. */
+    private enum Writer {
+        LEAVES("for no key update"),
+        PAUSES("for no key update"),
+        CHOOSES_NO_AI("for no key update"),
+        ERASES("ORDER BY v.id FOR UPDATE");
+
+        private final String lock;
+
+        Writer(String lock) {
+            this.lock = lock;
+        }
+    }
+
+    /** The request leaves before the writer commits, or never. */
+    @ParameterizedTest
+    @EnumSource(Writer.class)
+    void shouldSendACallBeforeAWriterOfItsRightOrNever(Writer writer) {
+        long member = Objects.requireNonNull(data.member(workspace).getId());
+        var pending = review(member);
+        var sent = new AtomicInteger();
+        Tx<AttemptCallFence.Sent> send = Tx.stopping(() -> send(pending, sent), LAST_LOCK);
+        Tx<Boolean> write = Tx.stopping(
+                () -> {
+                    write(writer, member);
+                    return true;
+                },
+                writer.lock);
+
+        var writerFirst = meetings.meet(write, Tx.running(send.work()));
+        assertThat(writerFirst.secondWaited()).as("the send waits for nothing").isFalse();
+        assertThat(writerFirst.second()).isEqualTo(AttemptCallFence.Sent.BUSY);
+        assertThat(send(pending, sent)).as("after the writer").isEqualTo(AttemptCallFence.Sent.ENDED);
+        assertThat(sent).hasValue(0);
+
+        scenario = data.scenario();
+        workspace = Objects.requireNonNull(scenario.workspace().getId());
+        long another = Objects.requireNonNull(data.member(workspace).getId());
+        var other = review(another);
+        var sendFirst = meetings.meet(Tx.stopping(() -> send(other, sent), LAST_LOCK), Tx.running(() -> {
+            write(writer, another);
+            return sent.get();
+        }));
+        assertThat(sendFirst.secondWaited()).as("the writer waits").isTrue();
+        assertThat(sendFirst.first()).isEqualTo(AttemptCallFence.Sent.SENT);
+        assertThat(sendFirst.second()).as("sent before the writer ended").isEqualTo(1);
+        assertThat(send(other, sent)).isEqualTo(AttemptCallFence.Sent.ENDED);
+        assertThat(sent).hasValue(1);
+    }
+
+    @Test
+    void shouldSendTwoCallsOfOneReviewBesideEachOther() {
+        var pending = review(author);
+        var sent = new AtomicInteger();
+
+        var both =
+                meetings.meet(Tx.stopping(() -> send(pending, sent), LAST_LOCK), Tx.running(() -> send(pending, sent)));
+
+        assertThat(both.secondWaited()).isFalse();
+        assertThat(both.first()).isEqualTo(AttemptCallFence.Sent.SENT);
+        assertThat(both.second()).isEqualTo(AttemptCallFence.Sent.SENT);
+        assertThat(sent).hasValue(2);
+    }
+
+    private void write(Writer writer, long member) {
+        switch (writer) {
+            case LEAVES -> context.getBean(MembershipService.class).leave(workspace, member);
+            case PAUSES ->
+                context.getBean(WorkspaceLifecycleService.class)
+                        .suspendWorkspace(scenario.workspace().getWorkspaceSlug());
+            case CHOOSES_NO_AI ->
+                context.getBean(AccountDirectoryService.class).setAiChoice(member, AiChoice.NO_AI, null);
+            case ERASES ->
+                transactions.executeWithoutResult(status -> {
+                    context.getBean(ConversationContextLocks.class).exclude(List.of(workspace));
+                    context.getBean(ConnectionResultErasure.class)
+                            .erase(new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace, null, 1L));
+                });
+        }
+    }
+
+    /** The send of a model call, over the real rule and the real run. Only the kind of the model is given. */
+    private AttemptCallFence.Sent send(ReviewAdmissionData.Pending pending, AtomicInteger sent) {
+        var job = jobs.findById(pending.jobId()).orElseThrow();
+        var model = new ModelTarget(UsageFundingSource.WORKSPACE, 1L, 2L, workspace);
+        var routes = mock(RunModelRoutes.class);
+        when(routes.kindOf(workspace, model)).thenReturn(Optional.of(DataHandlingTier.CLOUD));
+        var fence = (AttemptCallFence) ReviewCallFixtures.calls(
+                jobs,
+                agentRuns,
+                permission,
+                routes,
+                mock(ReviewJobLifecycleService.class),
+                mock(AttemptCopyReceipts.class),
+                context.getBean(ReviewRunKind.class),
+                context.getBean(PlatformTransactionManager.class));
+        return fence.send(
+                new CallAttempt(
+                        CallSource.REVIEW,
+                        job.getId(),
+                        job.getAttempt(),
+                        job.run().id(),
+                        workspace),
+                model,
+                sent::incrementAndGet);
     }
 
     /**

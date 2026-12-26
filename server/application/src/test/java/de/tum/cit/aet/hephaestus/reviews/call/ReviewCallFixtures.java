@@ -81,9 +81,21 @@ public final class ReviewCallFixtures {
             AttemptCopyReceipts receipts,
             ReviewRunKind reviewRuns,
             PlatformTransactionManager transactions) {
+        return calls(jobs, mock(AgentRuns.class), permission, routes, lifecycle, receipts, reviewRuns, transactions);
+    }
+
+    public static AttemptCallScope calls(
+            ReviewJobRepository jobs,
+            AgentRuns runs,
+            ReviewPermission permission,
+            RunModelRoutes routes,
+            ReviewJobLifecycleService lifecycle,
+            AttemptCopyReceipts receipts,
+            ReviewRunKind reviewRuns,
+            PlatformTransactionManager transactions) {
         return new ReviewAttemptCalls(
                 jobs,
-                mock(AgentRuns.class),
+                runs,
                 mock(ReviewSnapshotQuery.class),
                 permission,
                 routes,
