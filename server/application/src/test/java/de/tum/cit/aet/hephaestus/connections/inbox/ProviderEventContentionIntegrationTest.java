@@ -478,6 +478,10 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                     .containsEntry("failures", shutdown ? 0 : 1);
         } finally {
             consumer.close();
+            // A stop gives the event back as due, and it would come before the event of the next test.
+            jdbc.update(
+                    "UPDATE provider_event SET available_at=clock_timestamp()+interval '1 hour' WHERE id=?",
+                    claimed.id());
             registry.close();
         }
     }
