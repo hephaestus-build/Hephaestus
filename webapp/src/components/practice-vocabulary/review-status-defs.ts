@@ -384,7 +384,7 @@ export const REVIEW_CONTINUING_DEF: StatusDef = {
 		"An attempt finished some practices, and the review continues with the rest. A slow AI provider can take several attempts. Observations appear when the whole review finishes.",
 };
 
-const COMPLETED_WITHOUT_TEXT: StatusDef = {
+export const COMPLETED_WITHOUT_TEXT: StatusDef = {
 	label: "Complete, feedback not written",
 	icon: CircleAlertIcon,
 	badgeVariant: "warning",

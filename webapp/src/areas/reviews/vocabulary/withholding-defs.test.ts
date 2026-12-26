@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nothingPostedSentence } from "./withholding-defs";
+import { feedbackSentence, nothingPostedSentence } from "./withholding-defs";
 
 const withheld = (stopReason: "WORK_COPY_OFF" | "NOT_SENT_AGAIN") => ({
 	state: "WITHHELD",
@@ -37,5 +37,20 @@ describe("why a review posted nothing on the work", () => {
 
 	it("says nothing about a review with no feedback for the work", () => {
 		expect(nothingPostedSentence([])).toBeUndefined();
+	});
+});
+
+describe("feedback after a review", () => {
+	it("keeps one reason for staff, only while the comment has not been posted", () => {
+		const reason = nothingPostedSentence([withheld("WORK_COPY_OFF")]);
+		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "work", reason)).toBe(reason);
+		expect(feedbackSentence({ work: "FEEDBACK" }, "work", reason)).toBe("Hephaestus posted feedback on the work.");
+		expect(feedbackSentence({ work: "PENDING" }, "work", reason)).not.toContain("Nothing was posted");
+	});
+
+	it("keeps the comment separate from the reader's own feedback", () => {
+		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOT_WRITTEN" }, "work")).toBe("Nothing was posted on the work.");
+		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "personal")).toBeUndefined();
+		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_LONGER_STORED" }, "personal")).toBe("What Hephaestus recorded for you is no longer stored.");
 	});
 });
