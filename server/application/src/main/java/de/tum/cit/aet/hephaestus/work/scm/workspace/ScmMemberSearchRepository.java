@@ -1,21 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
-import java.sql.Types;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
-import lombok.RequiredArgsConstructor;
+import org.hibernate.Session;
+import org.hibernate.query.NativeQuery;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.support.PageableExecutionUtils;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
-@RequiredArgsConstructor
-class ScmMemberSearch implements MembershipSearch {
+@Transactional(readOnly = true)
+class ScmMemberSearchRepository implements MembershipSearch {
     private static final String MEMBERS = """
         FROM member_view m JOIN account_view a ON a.account_id=m.account_id
         LEFT JOIN "user" u ON u.provider_id=:providerId AND u.type='USER' AND EXISTS (
@@ -30,28 +32,29 @@ class ScmMemberSearch implements MembershipSearch {
             WHERE tm.user_id=u.id AND t.id=:teamId AND t.organization_id=:organizationId))
         """;
 
-    private final NamedParameterJdbcTemplate jdbc;
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
 
     @Override
     public Page<Long> findMembers(Filter filter, List<Order> order, Pageable page) {
-        var parameters = new MapSqlParameterSource()
-                .addValue("workspaceId", filter.workspaceId())
-                .addValue("providerId", filter.providerId(), Types.BIGINT)
-                .addValue("query", filter.query(), Types.VARCHAR)
-                .addValue("teamId", filter.teamId(), Types.BIGINT)
-                .addValue("organizationId", filter.organizationId(), Types.BIGINT)
-                .addValue("activeOnly", filter.activeOnly())
-                .addValue("size", page.getPageSize())
-                .addValue("offset", page.getOffset());
-        var ids = jdbc.query(
-                "SELECT m.account_id " + MEMBERS + orderBy(order) + " LIMIT :size OFFSET :offset",
-                parameters,
-                (rs, row) -> rs.getLong(1));
+        var ids = query("SELECT m.account_id " + MEMBERS + orderBy(order), filter)
+                .setFirstResult(Math.toIntExact(page.getOffset()))
+                .setMaxResults(page.getPageSize())
+                .getResultList();
         return PageableExecutionUtils.getPage(
-                ids,
-                page,
-                () -> Objects.requireNonNull(
-                        jdbc.queryForObject("SELECT count(*) " + MEMBERS, parameters, Long.class)));
+                ids, page, () -> query("SELECT count(*) " + MEMBERS, filter).getSingleResult());
+    }
+
+    private NativeQuery<Long> query(String sql, Filter filter) {
+        return Objects.requireNonNull(entityManager)
+                .unwrap(Session.class)
+                .createNativeQuery(sql, Long.class)
+                .setParameter("workspaceId", filter.workspaceId())
+                .setParameter("providerId", filter.providerId(), Long.class)
+                .setParameter("query", filter.query(), String.class)
+                .setParameter("teamId", filter.teamId(), Long.class)
+                .setParameter("organizationId", filter.organizationId(), Long.class)
+                .setParameter("activeOnly", filter.activeOnly());
     }
 
     private static String orderBy(List<Order> orders) {
