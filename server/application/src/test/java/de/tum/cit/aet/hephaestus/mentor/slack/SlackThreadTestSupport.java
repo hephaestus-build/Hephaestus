@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -269,7 +269,7 @@ public final class SlackThreadTestSupport {
                 .state(FeedbackState.READY)
                 .createdAt(Instant.now())
                 .build());
-        bases.save(FeedbackBasis.builder()
+        bases.save(TextSource.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .feedbackId(feedback.getId())

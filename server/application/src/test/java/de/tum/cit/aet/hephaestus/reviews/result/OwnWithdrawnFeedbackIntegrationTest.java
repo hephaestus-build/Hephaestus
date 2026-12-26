@@ -220,7 +220,7 @@ class OwnWithdrawnFeedbackIntegrationTest extends BaseIntegrationTest {
                 .param("developer", developer)
                 .param("at", Timestamp.from(at))
                 .update();
-        jdbc.sql("INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+        jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(:id,:ws,:feedback,:result,:developer,0)")
                 .param("id", FeedbackIds.basis(id, bound.getId(), null))
                 .param("ws", ws)

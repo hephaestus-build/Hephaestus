@@ -4,15 +4,36 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
-@Repository
-interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, BasisSourceEdge.Key> {
+/** Only the read record of an answer. The feedback rows of the shared table are outside this repository. */
+interface AnswerSourceRepository extends Repository<ConversationEntry, UUID> {
+
+    /**
+     * Binds the entries among {@code ids} that are not erased to the basis, at the revision they have now. An erased
+     * entry releases no words, so it is no source. A source that the basis already holds keeps its first revision.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO text_source (workspace_id, basis_id, source_kind, entry_id, source_revision)
+            SELECT e.workspace_id, :basisId, 'ENTRY', e.id, CAST(e.revision AS varchar)
+            FROM conversation_entry e
+            WHERE e.workspace_id = :workspaceId AND e.id = ANY(CAST(:ids AS uuid[])) AND e.redacted_at IS NULL
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int bindEntries(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId, @Param("ids") UUID[] ids);
+
+    /** Whether an entry that the basis read was erased since. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM text_source b
+                JOIN conversation_entry s ON s.id = b.entry_id AND s.workspace_id = b.workspace_id
+                WHERE b.workspace_id = :workspaceId AND b.basis_id = :basisId AND b.source_kind = 'ENTRY'
+                  AND s.redacted_at IS NOT NULL)
+            """, nativeQuery = true)
+    boolean hasErasedEntry(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId);
 
     /**
      * Whether the attempt of edge {@code b} opened the archive file that the edge names, as a predicate. The server sees
@@ -48,10 +69,10 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO basis_source_edge
-                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
+            INSERT INTO text_source
+                (workspace_id, basis_id, turn_id, source_kind, read_id, via, file, source_revision)
             SELECT :workspaceId, :basisId, :turnId, :kind, s.id, :via, :file, s.revision
-            FROM unnest(CAST(:ids AS bigint[]), CAST(:revisions AS varchar[])) AS s(id, revision)
+            FROM unnest(CAST(:ids AS varchar[]), CAST(:revisions AS varchar[])) AS s(id, revision)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     int bindDocument(
@@ -61,7 +82,7 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
             @Param("kind") String kind,
             @Param("via") String via,
             @Param("file") String file,
-            @Param("ids") Long[] ids,
+            @Param("ids") String[] ids,
             @Param("revisions") String[] revisions);
 
     /**
@@ -70,9 +91,9 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
      */
     @Modifying(flushAutomatically = true)
     @Query(value = """
-            INSERT INTO basis_source_edge
-                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
-            VALUES (:workspaceId, :basisId, :turnId, :kind, :id, 'LOAD', '', :revision)
+            INSERT INTO text_source
+                (workspace_id, basis_id, turn_id, source_kind, read_id, via, file, source_revision)
+            VALUES (:workspaceId, :basisId, :turnId, :kind, CAST(:id AS varchar), 'LOAD', '', :revision)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     int bindLoad(
@@ -89,30 +110,30 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
      * repository counts only when the attempt loaded it: a document names the people on the items that it holds.
      */
     @Query(value = """
-            SELECT DISTINCT e.id FROM basis_source_edge b
+            SELECT DISTINCT e.id FROM text_source b
             JOIN conversation_entry e ON e.basis_id = b.basis_id AND e.workspace_id = b.workspace_id
             WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
-              AND b.source_id = ANY(CAST(:ids AS bigint[]))
+              AND b.source_id = ANY(CAST(:ids AS varchar[]))
               AND (b.source_kind <> 'REPOSITORY' OR b.via = 'LOAD')
               AND
             """ + READ_FILE, nativeQuery = true)
     List<UUID> findEntriesThatRead(
-            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") String[] ids);
 
     /** {@link #findEntriesThatRead}, only of entries in the owner's conversations. */
     @Query(value = """
-            SELECT DISTINCT e.id FROM basis_source_edge b
+            SELECT DISTINCT e.id FROM text_source b
             JOIN conversation_entry e ON e.basis_id = b.basis_id AND e.workspace_id = b.workspace_id
             JOIN conversation o ON o.id = e.conversation_id AND o.workspace_id = e.workspace_id
             WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
-              AND b.source_id = ANY(CAST(:ids AS bigint[]))
+              AND b.source_id = ANY(CAST(:ids AS varchar[]))
               AND o.account_id = :owner
               AND
             """ + READ_FILE, nativeQuery = true)
     List<UUID> findEntriesThatReadIn(
             @Param("workspaceId") long workspaceId,
             @Param("kind") String kind,
-            @Param("ids") Long[] ids,
+            @Param("ids") String[] ids,
             @Param("owner") long owner);
 
     /**
@@ -120,22 +141,22 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
      * that may still be writing from them.
      */
     @Query(value = """
-            SELECT DISTINCT c.account_id FROM basis_source_edge b
+            SELECT DISTINCT c.account_id FROM text_source b
             JOIN conversation_turn u ON u.basis_id = b.basis_id AND u.workspace_id = b.workspace_id
             JOIN conversation c ON c.id = u.conversation_id AND c.workspace_id = u.workspace_id
             WHERE b.workspace_id = :workspaceId AND b.source_kind = :kind
-              AND b.source_id = ANY(CAST(:ids AS bigint[]))
+              AND b.source_id = ANY(CAST(:ids AS varchar[]))
               AND u.status NOT IN ('DONE', 'FAILED')
             """, nativeQuery = true)
     List<Long> findAccountsOfOpenReaders(
-            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") Long[] ids);
+            @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("ids") String[] ids);
 
     /** One version per turn. Its immutable anchors name the exact elements and observation revisions. */
     @Modifying
     @Query(value = """
-            INSERT INTO basis_source_edge
-                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
-            VALUES (:workspaceId, :basisId, :turnId, 'TEAM_EVIDENCE', :item, 'SITUATION', '', :version)
+            INSERT INTO text_source
+                (workspace_id, basis_id, turn_id, source_kind, read_id, via, file, source_revision)
+            VALUES (:workspaceId, :basisId, :turnId, 'TEAM_EVIDENCE', CAST(:item AS varchar), 'SITUATION', '', :version)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     void bindTeamEvidence(
@@ -151,11 +172,11 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
      */
     @Modifying
     @Query(value = """
-            INSERT INTO basis_source_edge
-                (workspace_id, basis_id, turn_id, source_kind, source_id, via, file, source_revision)
-            VALUES (:workspaceId, :basisId, :turnId, 'GOAL', 0, 'SITUATION', '', :goal)
-            ON CONFLICT (basis_id, file, source_id, source_kind, via)
-                DO UPDATE SET source_revision = excluded.source_revision
+            INSERT INTO text_source
+                (workspace_id, basis_id, turn_id, source_kind, read_id, via, file, source_revision)
+            VALUES (:workspaceId, :basisId, :turnId, 'GOAL', :goal, 'SITUATION', '', NULL)
+            ON CONFLICT (basis_id) WHERE source_kind = 'GOAL'
+                DO UPDATE SET read_id = excluded.read_id
             """, nativeQuery = true)
     void bindGoal(
             @Param("workspaceId") long workspaceId,
@@ -165,7 +186,7 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
 
     /** The goal that each of these bases read, if it read one. */
     @Query(value = """
-            SELECT basis_id AS basis, source_revision AS goal FROM basis_source_edge
+            SELECT basis_id AS basis, source_id AS goal FROM text_source
             WHERE workspace_id = :workspaceId AND basis_id IN (:basisIds) AND source_kind = 'GOAL'
             """, nativeQuery = true)
     List<GoalRead> goalsOf(@Param("workspaceId") long workspaceId, @Param("basisIds") Collection<UUID> basisIds);
@@ -177,14 +198,22 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
     }
 
     @Query(value = """
-            SELECT * FROM basis_source_edge
+            SELECT turn_id AS turnId, CAST(source_id AS bigint) AS item, source_revision AS version FROM text_source
             WHERE workspace_id = :workspaceId AND basis_id = :basisId AND source_kind = 'TEAM_EVIDENCE'
             """, nativeQuery = true)
-    Optional<BasisSourceEdge> teamEvidence(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId);
+    Optional<TeamRead> teamEvidence(@Param("workspaceId") long workspaceId, @Param("basisId") UUID basisId);
+
+    interface TeamRead {
+        UUID getTurnId();
+
+        long getItem();
+
+        String getVersion();
+    }
 
     /** The sources of this kind that the basis read. */
     @Query(value = """
-            SELECT DISTINCT source_id FROM basis_source_edge
+            SELECT DISTINCT CAST(source_id AS bigint) FROM text_source
             WHERE workspace_id = :workspaceId AND basis_id = :basisId AND source_kind = :kind
             """, nativeQuery = true)
     List<Long> findSourceIds(
@@ -192,22 +221,15 @@ interface BasisSourceEdgeRepository extends JpaRepository<BasisSourceEdge, Basis
 
     /** The sources of this kind that any basis of the workspace holds. */
     @Query(value = """
-            SELECT DISTINCT source_id AS id, source_revision AS revision FROM basis_source_edge
-            WHERE workspace_id = :workspaceId AND source_kind = :kind
+            SELECT DISTINCT source_id FROM text_source
+            WHERE workspace_id = :workspaceId AND turn_id IS NOT NULL AND source_kind = :kind
             """, nativeQuery = true)
-    List<SourceRead> findSources(@Param("workspaceId") long workspaceId, @Param("kind") String kind);
+    List<String> findSources(@Param("workspaceId") long workspaceId, @Param("kind") String kind);
 
     @Modifying
     @Query(value = """
-            DELETE FROM basis_source_edge
-            WHERE workspace_id = :workspaceId AND source_kind = 'PERSON' AND source_id = ANY(CAST(:userIds AS bigint[]))
+            DELETE FROM text_source
+            WHERE workspace_id = :workspaceId AND source_kind = 'PERSON' AND source_id = ANY(CAST(:userIds AS varchar[]))
             """, nativeQuery = true)
-    int deletePeople(@Param("workspaceId") long workspaceId, @Param("userIds") Long[] userIds);
-
-    interface SourceRead {
-        Long getId();
-
-        @Nullable
-        String getRevision();
-    }
+    int deletePeople(@Param("workspaceId") long workspaceId, @Param("userIds") String[] userIds);
 }

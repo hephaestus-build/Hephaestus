@@ -46,13 +46,13 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 // The stores delete the person's results and feedback through RESULT_IDS and FEEDBACK_IDS, and the result step also the
 // feedback composed after the admission. A basis row names the developer of its feedback
-// (sfk_feedback_basis_feedback_person).
+// (sfk_text_source_feedback_person).
 // The copied identities of a review item and of feedback are deleted by CopiedIdentityPersonDataStore, and with their
 // review item or feedback.
 @ErasesColumns({
     "result.person_account_id",
     "feedback.person_account_id",
-    "feedback_basis.person_account_id",
+    "text_source.person_account_id",
     "review_item_copied_identity.subject",
     "feedback_copied_identity.subject",
     "feedback_copy_location.person_account_id",
@@ -198,7 +198,7 @@ public class PracticesPersonDataCatalog
     private static final String MIGRATED_FEEDBACK_IDS = "SELECT f.id FROM feedback f WHERE "
             + activeWorkspace("f.workspace_id")
             + " AND (EXISTS(SELECT 1 FROM review v WHERE v.workspace_id=f.workspace_id AND v.id=f.review_id AND"
-            + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON"
+            + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM text_source b JOIN result r ON"
             + " r.id=b.result_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
             + " b.feedback_id=f.id AND r.evidence_version=" + EvidenceVersion.MIGRATED + "))";
 
@@ -252,7 +252,7 @@ public class PracticesPersonDataCatalog
             + " (k.reason<>" + ERASED + " OR k.removal_reason<>" + ERASED + ")))";
 
     private static final String FEEDBACK_IDS =
-            "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM feedback_basis WHERE"
+            "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM text_source WHERE"
                     + " result_id IN(" + RESULT_IDS + ")) OR id IN(" + FEEDBACK_IDS_OF_COPIES + ") OR id IN("
                     + MIGRATED_FEEDBACK_IDS + ")";
 
@@ -459,7 +459,7 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 bindings,
                                 "feedback_basis",
-                                "feedback_basis",
+                                "text_source",
                                 "t.feedback_id",
                                 FEEDBACK_IDS,
                                 "id,workspace_id,feedback_id,person_account_id,result_id,problem_id,ordinal",

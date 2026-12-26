@@ -415,9 +415,13 @@ Each of these takes a pair of locks against the table. Do not add one without it
   `Results.holdForTeam` locks only results of the team, including the results of the problems that a post names.
   A second statement checks the locked results for incorrect marks and loss of text.
   An earlier result can still supply text after it ends.
-- Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
+- The transaction that publishes feedback takes the shared copy fence before it locks the job and the review.
+  Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
   Composition also holds the results of the queued conversation feedback that a text replaces.
-  It does not hold a result that only a replaced practice-page card rests on, and a repair does not hold one that only the corrected text rests on.
+  With recorded sources, composition holds each result it read and each result that the earlier texts it read cite.
+  Composition then locks those texts in ID order.
+  Without recorded sources, composition does not hold a result that only a replaced practice-page card rests on.
+  A repair does not hold a result that only the corrected text rests on.
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
   Composition selects the support of a practice-page card before the hold, so one statement locks all the results.

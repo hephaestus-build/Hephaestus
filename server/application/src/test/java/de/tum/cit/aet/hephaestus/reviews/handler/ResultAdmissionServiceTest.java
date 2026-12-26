@@ -288,8 +288,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     void shouldSyncTheBasisSourcesWithNoTransactionBeforeAPackageIsPublished() {
         var basis = UUID.randomUUID();
 
-        assertThatThrownBy(() ->
-                        answers.publishPackage(identity(), new FeedbackPackage(List.of(basis), List.of(), false, null)))
+        assertThatThrownBy(() -> answers.publishPackage(
+                        identity(), new FeedbackPackage(List.of(basis), List.of(), false, null, null, null)))
                 .isInstanceOf(AdmissionConflictException.class);
 
         var order = inOrder(assignments, manager);
@@ -300,7 +300,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @Test
     void shouldNotSyncWhenAPackageIsOnlyChecked() {
         assertThatThrownBy(() -> answers.checkPackage(
-                        identity(), new FeedbackPackage(List.of(UUID.randomUUID()), List.of(), false, null)))
+                        identity(),
+                        new FeedbackPackage(List.of(UUID.randomUUID()), List.of(), false, null, null, null)))
                 .isInstanceOf(AdmissionConflictException.class);
 
         verify(assignments, never()).syncBasis(anyLong(), any());
@@ -361,6 +362,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                                 null),
                         null)),
                 true,
+                null,
+                null,
                 null);
         var response = answers.publishPackage(identity(), request);
         assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
@@ -375,7 +378,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     @Test
     void shouldRejectAnOldWorkerAttemptBeforePreparingAnything() {
         var stale = new ResultAdmissionService.AdmissionIdentity(job.getId(), 1, 1, LEASE);
-        assertThatThrownBy(() -> answers.publishPackage(stale, new FeedbackPackage(List.of(), List.of(), false, null)))
+        assertThatThrownBy(() -> answers.publishPackage(
+                        stale, new FeedbackPackage(List.of(), List.of(), false, null, null, null)))
                 .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
         verifyNoInteractions(feedback, proof);
     }
@@ -516,6 +520,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                                 null),
                         null)),
                 true,
+                null,
+                null,
                 null);
     }
 
@@ -716,7 +722,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
         when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
-        var response = answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), true, null));
+        var response =
+                answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), true, null, null, null));
         assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
                 .isEmpty();
         verify(records).publicReviewAccepted(1, job.getReviewId(), job.getId(), 0, acceptedAt, "empty-package");
@@ -731,7 +738,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
         when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
-        answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), false, null));
+        answers.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), false, null, null, null));
         verifyNoInteractions(records);
     }
 
@@ -1303,7 +1310,8 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         null)),
                 true,
                 null,
-                target);
+                target,
+                null);
     }
 
     @Test

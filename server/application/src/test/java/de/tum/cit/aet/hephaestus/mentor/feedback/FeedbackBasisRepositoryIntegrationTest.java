@@ -54,7 +54,7 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var result = result();
         bind(parent, result);
         assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspace.getId(), parent.getId()))
-                .extracting(FeedbackBasis::getResultId)
+                .extracting(TextSource::getResultId)
                 .containsExactly(result.getId());
         assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspace.getId() + 1, parent.getId()))
                 .isEmpty();

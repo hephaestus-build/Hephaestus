@@ -73,7 +73,7 @@ public class FeedbackSupersession {
                 || visibility.withdrawn(workspaceId, previousId)
                 || copies.hasWriteFence(workspaceId, previousId)) return null;
         var ids = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, previousId).stream()
-                .map(FeedbackBasis::getResultId)
+                .map(TextSource::getResultId)
                 .distinct()
                 .toList();
         var review = reviews.findBefore(workspaceId, previous.getReviewId(), laterReview)

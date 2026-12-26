@@ -270,7 +270,7 @@ public class ReviewCompositionContinuation implements KeptCompositionInputs {
             return;
         }
         if (bases.findTrace(job.getWorkspaceId(), job.getId())
-                .filter(trace -> !mapper.readTree(trace).isEmpty())
+                .filter(trace -> mapper.readTree(trace).valueStream().anyMatch(entry -> entry.hasNonNull("callId")))
                 .isPresent()) return;
         bases.deleteForJob(job.getWorkspaceId(), job.getId());
     }

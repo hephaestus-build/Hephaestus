@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -526,7 +527,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered read = answerReadingArchive(List.of(document, document), readCall(FILE), "Bound once.");
 
         assertThat(jdbc.queryForList(
-                        "SELECT source_kind || ' ' || source_id || ' ' || via || ' ' || file FROM basis_source_edge"
+                        "SELECT source_kind || ' ' || source_id || ' ' || via || ' ' || file FROM text_source"
                                 + " WHERE workspace_id = ? AND turn_id = ?",
                         String.class,
                         ws,
@@ -547,8 +548,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         transactions.executeWithoutResult(status -> assertThat(contextStore.bindSources(
                         ws,
                         turn.getId(),
-                        List.of(new ConversationBasis.Source(
-                                BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))))
+                        List.of(new ConversationBasis.Source(SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))))
                 .isTrue());
         retention.tombstone(
                 outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
@@ -626,8 +626,8 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 ws,
                 turn.getId(),
                 archived.stream()
-                        .map(document -> new ConversationBasis.Source(
-                                BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))
+                        .map(document ->
+                                new ConversationBasis.Source(SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))
                         .toList()));
         JsonNode result = ConversationLedgerFixtures.toolResult(
                 ConversationLedgerFixtures.piId(),

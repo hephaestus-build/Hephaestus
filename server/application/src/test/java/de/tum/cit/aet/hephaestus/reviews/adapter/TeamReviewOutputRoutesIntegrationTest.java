@@ -65,7 +65,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
             "conversation",
             "team_thread",
             "feedback",
-            "feedback_basis",
+            "text_source",
             "feedback_copy",
             "feedback_decision",
             "feedback_response",
@@ -912,7 +912,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 stopReason,
                 "DELIVERED".equals(state) ? Timestamp.from(SECOND) : null);
         jdbc.update(
-                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 0)",
                 id(),
                 feedback,

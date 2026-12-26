@@ -1761,7 +1761,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
             var prepared = compositionAdmissions.publishPackage(
                     review.identity(),
-                    new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null));
+                    new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null, null, null));
 
             assertIncompleteRecord(review, prepared.pieces().getFirst().feedbackId());
         }
@@ -1785,7 +1785,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         List<UUID> jobs = jdbc
                 .queryForList(
                         "SELECT DISTINCT m.job_id FROM review_item m WHERE m.workspace_id = ? AND m.job_id IS NOT NULL"
-                                + " AND (m.review_id = ? OR m.result_id IN (SELECT b.result_id FROM feedback_basis b"
+                                + " AND (m.review_id = ? OR m.result_id IN (SELECT b.result_id FROM text_source b"
                                 + " WHERE b.workspace_id = ? AND b.feedback_id = ?))",
                         UUID.class,
                         workspaceId,
@@ -1853,7 +1853,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var context =
                 compositionAdmissions.publicFeedbackHistory(review.identity()).publicationContext();
         var composed = composition(response, PLACE_SUMMARY, context);
-        return new FeedbackPackage(composed.basisResultIds(), composed.composition(), true, context, target);
+        return new FeedbackPackage(composed.basisResultIds(), composed.composition(), true, context, target, null);
     }
 
     /**
@@ -5802,7 +5802,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     FeedbackDestination.ON_WORK,
                     first.resultId());
             assertThat(basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(review.workspaceId(), id))
-                    .extracting(FeedbackBasis::getResultId)
+                    .extracting(TextSource::getResultId)
                     .containsExactlyElementsOf(
                             admitted.stream().map(AdmittedResultDTO::resultId).toList());
             var storedTrace =
@@ -6151,7 +6151,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .createdAt(Instant.now().minusSeconds(60))
                 .deliveredAt(Instant.now().minusSeconds(60))
                 .build());
-        basis.saveAndFlush(FeedbackBasis.builder()
+        basis.saveAndFlush(TextSource.builder()
                 .id(FeedbackIds.basis(prior.getId(), result, problem))
                 .workspaceId(review.workspaceId())
                 .feedbackId(prior.getId())
@@ -7474,7 +7474,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                 result.resultId()),
                         null)),
                 true,
-                publicationContext);
+                publicationContext,
+                null,
+                null);
     }
 
     private List<UUID> resultIds(ClaimedReview review) {

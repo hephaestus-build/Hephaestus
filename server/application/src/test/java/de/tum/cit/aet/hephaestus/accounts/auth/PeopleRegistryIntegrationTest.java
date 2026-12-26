@@ -310,9 +310,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT state FROM feedback WHERE id=?", String.class, feedback.getId()))
                 .isEqualTo("DELIVERED");
         assertThat(jdbc.queryForObject(
-                        "SELECT person_account_id FROM feedback_basis WHERE feedback_id=?",
-                        Long.class,
-                        feedback.getId()))
+                        "SELECT person_account_id FROM text_source WHERE feedback_id=?", Long.class, feedback.getId()))
                 .isEqualTo(targetId);
         assertThat(jdbc.queryForObject("SELECT external_ref FROM feedback_copy WHERE id=?", String.class, copyId))
                 .isEqualTo("retained-copy");

@@ -86,7 +86,7 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
         DELETE FROM review_composition_basis WHERE job_id IN (
           SELECT b.job_id FROM review_composition_basis b
           JOIN review_job j ON j.workspace_id = b.workspace_id AND j.id = b.job_id
-          WHERE b.expires_at < :now OR (j.status NOT IN ('QUEUED', 'RUNNING') AND jsonb_array_length(b.tools) = 0
+          WHERE b.expires_at < :now OR (j.status NOT IN ('QUEUED', 'RUNNING') AND NOT jsonb_path_exists(b.tools, '$[*].callId')
             AND NOT EXISTS(SELECT 1 FROM feedback f WHERE f.workspace_id=j.workspace_id AND f.review_id=j.review_id
               AND f.destination='ON_WORK' AND f.state IN ('READY','AWAITING_APPROVAL','DELIVERED','UNCONFIRMED')
               AND NOT jsonb_exists(f.composition,'stop')))

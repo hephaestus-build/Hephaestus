@@ -1690,7 +1690,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 at,
                 at);
         jdbc.update(
-                "INSERT INTO feedback_basis(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 0)",
                 basis.getWorkspaceId(),
                 id,

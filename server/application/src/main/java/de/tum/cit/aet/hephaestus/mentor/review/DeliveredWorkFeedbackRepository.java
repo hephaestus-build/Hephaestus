@@ -72,7 +72,7 @@ interface DeliveredWorkFeedbackRepository extends Repository<Feedback, UUID> {
     /** Each result behind the pieces once, with the version of the practice that it was checked with. */
     @Query(value = """
         SELECT DISTINCT b.feedback_id AS feedbackId,b.result_id AS resultId,r.practice_version_id AS versionId
-        FROM feedback_basis b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
+        FROM text_source b JOIN result r ON r.id=b.result_id AND r.workspace_id=b.workspace_id
         WHERE b.workspace_id=:ws AND b.feedback_id IN (:feedback)
         """, nativeQuery = true)
     List<BasisRow> basis(long ws, Collection<UUID> feedback);
