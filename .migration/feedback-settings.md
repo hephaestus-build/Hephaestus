@@ -32,6 +32,10 @@ The old address also ignores `deliverToMerged`, and answers 400 to `reset: ["DEL
 **AI clients.** `get_feedback_settings` returns whether feedback is sent or paused. `get_review_settings` no longer returns it.
 `set_feedback_delivery` needs the `etag` of `get_feedback_settings`.
 
+**Diagnosis login.** Do nothing if you did not create the login `hephaestus_reader`.
+Its queries on `practice_delivery_status`, `practice_rollout_revision` and `practice_deliver_to_merged` of `workspace` fail after the upgrade.
+Run [`database-reader.sh`](https://docs.hephaestus.build/admin/monitoring#give-read-access-for-diagnosis) of the new release again. Then `diagnosis.feedback_sending()` returns the pause of each workspace.
+
 **If the migration stops.** The migration compares the pause of each workspace with its row in `feedback_settings` before it removes the columns.
 If a row is missing or has another value, it stops and gives the number of these workspaces.
 Changes that ran before this one stay in the database, so do not start the previous release on it.

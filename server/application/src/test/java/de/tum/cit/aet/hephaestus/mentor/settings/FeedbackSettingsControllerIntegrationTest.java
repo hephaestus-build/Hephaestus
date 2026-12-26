@@ -81,8 +81,19 @@ class FeedbackSettingsControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.cooldownMinutesOverride")
                 .isEqualTo(45);
-
         assertStored("PAUSED");
+
+        // The other order: a change of the review settings leaves the version of the feedback settings alone.
+        feedback = etag(FEEDBACK);
+        patch(admin, REVIEWS, etag(REVIEWS), Map.of("cooldownMinutes", 30))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        patch(admin, FEEDBACK, feedback, Map.of("deliveryStatus", "ACTIVE"))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        assertStored("ACTIVE");
     }
 
     /** A send holds the row of the workspace shared while it checks the pause and records the start of a copy. */
