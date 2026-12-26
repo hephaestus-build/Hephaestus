@@ -125,15 +125,17 @@ public class ReviewLineageService {
                     content.require(endedReviews -> results.findForStaff(id, ws, teams, endedReviews), "Lineage", root);
             reviewIds.add(result.getReviewId());
         }
-        for (var id : List.copyOf(reviewIds)) {
-            var review = reviewQuery.require(ws, id);
-            var item = reviewQuery.item(review);
+        var refs = reviewQuery.refs(
+                ws, reviewIds.stream().map(id -> reviewQuery.require(ws, id)).toList(), false);
+        for (var id : reviewIds) {
+            var review = Objects.requireNonNull(refs.get(id));
+            var item = review.item();
             String itemKey = key(LineageKind.ITEM, item.id()), reviewKey = key(LineageKind.REVIEW, id);
             nodes.put(itemKey, new ReviewLineageNodeDTO(itemKey, LineageKind.ITEM, item, null, null, null, null));
             nodes.put(
                     reviewKey,
                     new ReviewLineageNodeDTO(
-                            reviewKey, LineageKind.REVIEW, null, reviewQuery.ref(review), null, null, null));
+                            reviewKey, LineageKind.REVIEW, null, review, null, null, null));
             edges.add(new ReviewLineageEdgeDTO(itemKey, reviewKey, "REVIEWED_BY"));
             resultIds.addAll(lineage.findResultsOfReview(ws, id, LIMIT));
             lineage.findFeedbackIdsOfReview(ws, id, teams, ended).stream()

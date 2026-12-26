@@ -119,13 +119,6 @@ public class ReviewSummaryQueryService {
         return reviews.countMatching(workspaceId, filter, accountId, pageReferences.teamContent(workspaceId));
     }
 
-    public ReviewRefDTO ref(Review review) {
-        return ref(
-                review,
-                item(review),
-                decisions(review.getWorkspaceId(), List.of(review), false).get(review.getId()));
-    }
-
     /** The caller admitted the review on the reader's own practice page. */
     public ReviewRefDTO ownRef(Review review) {
         return ref(
