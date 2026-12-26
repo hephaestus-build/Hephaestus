@@ -16,8 +16,9 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -50,7 +51,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
     private static final long WS = 42L;
     private static final String TEAM = "T1";
-    private static final Grant CONNECTION = new Grant(WS, 17L, TEAM, 1L);
+    private static final MessageGrant CONNECTION = new MessageGrant(WS, 17L, TEAM, 1L, ConnectionPurpose.WORK, null);
     private static final String CHANNEL = "C1";
     private static final String OTHER_CHANNEL = "C2";
     private static final Instant NOW = Instant.parse("2026-07-10T04:00:00Z");
@@ -85,7 +86,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     private SlackIngestService ingest;
 
     @Mock
-    private SlackConnections connections;
+    private MessageHistory connections;
 
     private SlackChannelHistorySyncService service;
 

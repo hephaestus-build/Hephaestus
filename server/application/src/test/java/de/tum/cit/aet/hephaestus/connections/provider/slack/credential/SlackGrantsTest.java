@@ -4,14 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Bot;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.jspecify.annotations.Nullable;
@@ -56,14 +55,14 @@ class SlackGrantsTest extends BaseUnitTest {
         connected("U1", 1L, null);
 
         assertThat(grants.find(17L)).isEmpty();
-        assertThat(grants.findBot(17L, "T1", ConnectionPurpose.WORK)).isEmpty();
+        assertThat(grants.findWithBot(17L, "T1", ConnectionPurpose.WORK)).isEmpty();
     }
 
     @Test
     void shouldGiveNoTokenOfAConnectionThatWasMadeAgain() {
         connected("U1");
         var grant = grants.find(17L).orElseThrow();
-        var older = new Grant(17L, 42L, "T1", grant.lifecycleGeneration() - 1);
+        var older = new MessageGrant(17L, 42L, "T1", grant.lifecycleGeneration() - 1, ConnectionPurpose.WORK, null);
 
         assertThatThrownBy(() -> grants.token(older)).isInstanceOf(ConnectionEndedException.class);
         assertThat(workspaces.tokenReads()).isZero();
@@ -76,8 +75,8 @@ class SlackGrantsTest extends BaseUnitTest {
         workspaces.disconnect(17L);
 
         assertThatThrownBy(() -> grants.token(grant)).isInstanceOf(ConnectionEndedException.class);
-        assertThat(grants.findBot(17L, 42L, "T1", ConnectionPurpose.WORK)).isEmpty();
-        assertThat(grants.findBot(17L, "T1", ConnectionPurpose.WORK)).isEmpty();
+        assertThat(grants.findWithBot(17L, 42L, "T1", ConnectionPurpose.WORK)).isEmpty();
+        assertThat(grants.findWithBot(17L, "T1", ConnectionPurpose.WORK)).isEmpty();
         assertThat(workspaces.tokenReads()).isZero();
     }
 
@@ -96,21 +95,27 @@ class SlackGrantsTest extends BaseUnitTest {
     void shouldFindTheBotOfThePinnedConnection() {
         connected("U1");
 
-        var bot = grants.findBot(17L, 42L, "T1", ConnectionPurpose.WORK).orElseThrow();
+        var bot = grants.findWithBot(17L, 42L, "T1", ConnectionPurpose.WORK).orElseThrow();
 
-        assertThat(bot.userId()).isEqualTo("U1");
-        assertThat(grants.findBot(17L, "T1", ConnectionPurpose.WORK)).contains(bot);
-        assertThat(grants.find(17L)).contains(bot.connection());
+        assertThat(bot.botUserId()).isEqualTo("U1");
+        assertThat(bot.isBot("U1")).isTrue();
+        assertThat(bot.isBot("U2")).isFalse();
+        assertThat(bot.isBot(null)).isFalse();
+        assertThat(grants.findWithBot(17L, "T1", ConnectionPurpose.WORK)).contains(bot);
+        assertThat(grants.find(17L)).contains(bot);
     }
 
     @Test
     void shouldFindNoBotForAnotherTeamOrWithoutABotUser() {
         connected("U1");
-        assertThat(grants.findBot(17L, 42L, "T2", ConnectionPurpose.WORK)).isEmpty();
+        assertThat(grants.findWithBot(17L, 42L, "T2", ConnectionPurpose.WORK)).isEmpty();
 
         connected(null);
-        assertThat(grants.findBot(17L, 42L, "T1", ConnectionPurpose.WORK)).isEmpty();
-        assertThat(grants.findBot(17L, "T1", ConnectionPurpose.WORK)).isEmpty();
+        assertThat(grants.find(17L).orElseThrow().isBot(null))
+                .as("a message without an author is not the bot's when the bot is unknown")
+                .isFalse();
+        assertThat(grants.findWithBot(17L, 42L, "T1", ConnectionPurpose.WORK)).isEmpty();
+        assertThat(grants.findWithBot(17L, "T1", ConnectionPurpose.WORK)).isEmpty();
     }
 
     @Test
@@ -132,8 +137,8 @@ class SlackGrantsTest extends BaseUnitTest {
         assertThatThrownBy(() -> grants.token(grant)).isInstanceOf(ConnectionEndedException.class);
         assertThat(grants.find(17L)).isEmpty();
         assertThat(grants.find(17L, "T1", ConnectionPurpose.WORK, () -> true)).isEmpty();
-        assertThat(grants.findBot(17L, 42L, "T1", ConnectionPurpose.WORK)).isEmpty();
-        assertThat(grants.findBot(17L, "T1", ConnectionPurpose.WORK)).isEmpty();
+        assertThat(grants.findWithBot(17L, 42L, "T1", ConnectionPurpose.WORK)).isEmpty();
+        assertThat(grants.findWithBot(17L, "T1", ConnectionPurpose.WORK)).isEmpty();
         assertThat(workspaces.tokenReads()).isZero();
     }
 
@@ -151,7 +156,7 @@ class SlackGrantsTest extends BaseUnitTest {
         assertThat(grant.purpose()).isEqualTo(purpose);
         assertThat(grants.token(grant)).isEqualTo(TOKEN);
         assertThat(grants.find(17L, "T1", purpose, () -> true)).contains(grant);
-        assertThat(grants.findBot(17L, 42L, "T1", purpose)).map(Bot::connection).contains(grant);
+        assertThat(grants.findWithBot(17L, 42L, "T1", purpose)).contains(grant);
 
         workspaces.disconnect(17L);
         assertThatThrownBy(() -> grants.token(grant)).isInstanceOf(ConnectionEndedException.class);

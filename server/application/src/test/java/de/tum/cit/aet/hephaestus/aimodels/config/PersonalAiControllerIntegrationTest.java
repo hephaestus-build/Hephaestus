@@ -80,9 +80,12 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assignments.deleteAll();
         assignments.save(new PersonalModelAssignment(DataHandlingTier.CLOUD, cloudModel(), Instant.now()));
         // The test cleanup deletes the seeded singleton, so the test writes the whole row.
-        jdbc.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
-                + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET"
-                + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5");
+        jdbc.update(
+                "INSERT INTO instance_llm_settings (id, allow_workspace_connections) VALUES (1,true) ON CONFLICT (id) DO NOTHING");
+        jdbc.update("""
+                INSERT INTO llm_budget(id,purse,monthly_usd,account_limit_usd,version) VALUES (gen_random_uuid(),'PERSONAL',100,5,0)
+                ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE SET monthly_usd = 100, account_limit_usd = 5
+                """);
         person = persistUser("testuser");
         account = accountId(person);
         jdbc.update(
@@ -113,7 +116,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldReadNotSetUpAndNeverConfirmScopeForAConfirmedScopeWithoutACap() {
         choose("CLOUD", true);
-        jdbc.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = NULL");
+        jdbc.update("UPDATE llm_budget SET account_limit_usd = NULL WHERE purse = 'PERSONAL'");
 
         assertThat(exchange(HttpMethod.GET, "/user/personal-ai")).isEqualTo(Map.of("readiness", "NOT_SET_UP"));
     }
@@ -294,7 +297,7 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldConfirmAScopeThatReadsNotSetUpWithoutACap() {
         choose("CLOUD", false);
-        jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL");
+        jdbc.update("UPDATE llm_budget SET monthly_usd = NULL WHERE purse = 'PERSONAL'");
 
         assertThat(confirm("CLOUD")).isEqualTo(Map.of("readiness", "NOT_SET_UP"));
         assertThat(exchange(HttpMethod.DELETE, SCOPE)).isEqualTo(Map.of("readiness", "CONFIRM_SCOPE"));

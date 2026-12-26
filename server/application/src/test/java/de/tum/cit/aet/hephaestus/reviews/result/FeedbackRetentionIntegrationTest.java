@@ -107,7 +107,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("result", undeliveredResult)).isFalse();
         assertThat(exists("result", unreferencedOld)).isFalse();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM feedback_basis WHERE workspace_id = ? AND feedback_id IN (?, ?)",
+                        "SELECT count(*) FROM text_source WHERE workspace_id = ? AND feedback_id IN (?, ?)",
                         Long.class,
                         workspace,
                         deliveredLongAgo,
@@ -352,7 +352,7 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(createdAt),
                 deliveredAt == null ? null : Timestamp.from(deliveredAt));
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 scenario.workspace().getId(),

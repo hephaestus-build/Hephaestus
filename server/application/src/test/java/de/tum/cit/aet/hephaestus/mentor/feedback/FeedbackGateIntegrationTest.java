@@ -770,7 +770,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var pair = List.of(unanswered, answered);
         for (var card : pair) {
             bind(card, kept);
-            basis.saveAndFlush(FeedbackBasis.builder()
+            basis.saveAndFlush(TextSource.builder()
                     .id(FeedbackIds.basis(card.getId(), revoked.getId(), null))
                     .workspaceId(ws)
                     .feedbackId(card.getId())
@@ -925,7 +925,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         return results.findByWorkspaceIdAndIdIn(
                 workspace.getId(),
                 basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspace.getId(), feedback.getId()).stream()
-                        .map(FeedbackBasis::getResultId)
+                        .map(TextSource::getResultId)
                         .toList());
     }
 

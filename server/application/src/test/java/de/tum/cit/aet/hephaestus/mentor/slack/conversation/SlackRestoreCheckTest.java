@@ -12,8 +12,8 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
@@ -93,7 +93,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
                 EgressGuards.of(() -> true, () -> false),
                 mock(SlackReplyRemoval.class),
                 beans.getBeanProvider(SlackOnboardingService.class),
-                mock(SlackConnections.class),
+                mock(MessageTeams.class),
                 mock(SlackChannelActivation.class));
         posts = content.adapter(ActionKind.SLACK_POST);
         notices = content.adapter(ActionKind.SLACK_NOTICE);

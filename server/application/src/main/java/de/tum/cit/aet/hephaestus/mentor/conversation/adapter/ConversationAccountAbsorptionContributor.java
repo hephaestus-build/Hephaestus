@@ -51,7 +51,7 @@ public class ConversationAccountAbsorptionContributor implements AccountAbsorpti
                 JOIN conversation kept ON kept.workspace_id = absorbed.workspace_id
                     AND kept.account_id = :claimed AND kept.parent_conversation_id IS NULL
                 WHERE absorbed.account_id = :unclaimed AND absorbed.parent_conversation_id IS NULL
-                ORDER BY absorbed.id
+                ORDER BY absorbed.workspace_id, absorbed.id
                 FOR UPDATE OF absorbed, kept
                 """,
                 accounts,
@@ -60,6 +60,7 @@ public class ConversationAccountAbsorptionContributor implements AccountAbsorpti
                         Objects.requireNonNull(rs.getObject(2, UUID.class)),
                         Objects.requireNonNull(rs.getObject(3, UUID.class))));
         List<UUID> summaries = new ArrayList<>();
+        // By workspace: taking back a turn settles its calls, which locks the budgets of the workspace.
         for (Clash clash : clashes) {
             summaries.addAll(jdbc.query(
                     "SELECT id FROM conversation_entry WHERE conversation_id = :absorbed AND kind = 'SUMMARY'"

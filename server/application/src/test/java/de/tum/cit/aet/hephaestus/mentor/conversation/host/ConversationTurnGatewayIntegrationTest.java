@@ -416,7 +416,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
                 .getBasisId());
         assertThat(beans.getBean(JdbcTemplate.class)
                         .queryForList(
-                                "SELECT source_id FROM basis_edge WHERE workspace_id = ? AND basis_id = ?",
+                                "SELECT entry_id FROM text_source WHERE workspace_id = ? AND basis_id = ? AND entry_id IS NOT NULL",
                                 UUID.class,
                                 workspaceId,
                                 attemptBasis))

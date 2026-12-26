@@ -700,7 +700,9 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                                 result.resultId()),
                         null)),
                 true,
-                publicationContext);
+                publicationContext,
+                null,
+                null);
     }
 
     private void silence(boolean engaged) {

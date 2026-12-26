@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.spi;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLeaseLostException;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -38,8 +39,8 @@ public interface TurnRuns {
      */
     void stopped(long workspaceId, UUID runId, boolean wasRunning);
 
-    /** Ends the run now, with no grace for its holder to store an answer. */
-    void cancel(long workspaceId, UUID runId);
+    /** Ends the runs in turn lock order, with no grace for their holders to store answers. */
+    void cancel(long workspaceId, List<UUID> runIds);
 
     /**
      * Moves the queued runs of one conversation's turns to another conversation, whose turns they become: they then

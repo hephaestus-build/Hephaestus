@@ -1132,7 +1132,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             var receipt = privateComposition.prepare(
                     owned,
                     new FeedbackPackage(
-                            Arrays.stream(admitted).map(Result::getId).toList(), List.of(piece), false, null),
+                            Arrays.stream(admitted).map(Result::getId).toList(),
+                            List.of(piece),
+                            false,
+                            null,
+                            null,
+                            null),
                     new AdmittedResultProjectionService.Admitted(rows, Set.of(), Map.of()),
                     new FeedbackCompositionService.Read(
                             new FeedbackCompositionContext(null, null),

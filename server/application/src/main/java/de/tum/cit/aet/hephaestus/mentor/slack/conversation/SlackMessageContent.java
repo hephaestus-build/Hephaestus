@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
@@ -74,7 +74,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final OutboundEgressGuard egressGuard;
     private final SlackReplyRemoval removals;
     private final ObjectProvider<SlackOnboardingService> onboarding;
-    private final SlackConnections connections;
+    private final MessageTeams connections;
     private final SlackChannelActivation activation;
     static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
 
@@ -256,8 +256,8 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var recipient = attempt.nativeRecipient();
         if (recipient == null
                 || connections
-                        .findActiveTeamId(workspaceId)
-                        .filter(teamId -> Objects.equals(teamId, recipient.teamId()))
+                        .findActive(workspaceId)
+                        .filter(team -> team.teamId().equals(recipient.teamId()))
                         .isEmpty()) return new Finished(unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE));
         var notice = mapper.treeToValue(attempt.payload(), SlackNotice.class);
         var links = onboarding.getIfAvailable();

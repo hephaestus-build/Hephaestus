@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -39,7 +39,7 @@ public final class SlackConsentTestSupport {
                         EgressGuards.open(),
                         mock(SlackReplyRemoval.class),
                         beans.getBeanProvider(SlackOnboardingService.class),
-                        mock(SlackConnections.class),
+                        mock(MessageTeams.class),
                         activation)
                 .adapter(ActionKind.SLACK_CONSENT);
     }

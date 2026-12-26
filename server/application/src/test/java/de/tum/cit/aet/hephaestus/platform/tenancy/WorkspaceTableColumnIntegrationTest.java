@@ -52,6 +52,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "workspace_id is NULL only for a curated practice change, which belongs to the instance",
             "product_feedback",
             "workspace_id is NULL only for product feedback sent outside a workspace",
+            "llm_budget",
+            "ck_llm_budget_purse permits only installation and personal budgets without a workspace",
             "llm_usage_event",
             "ck_llm_usage_event_scope allows no workspace for an instance draft, probe or personal conversation");
 

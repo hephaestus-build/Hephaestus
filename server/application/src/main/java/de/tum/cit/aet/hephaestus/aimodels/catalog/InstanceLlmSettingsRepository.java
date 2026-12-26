@@ -21,25 +21,31 @@ public interface InstanceLlmSettingsRepository extends JpaRepository<InstanceLlm
     @Query("SELECT s FROM InstanceLlmSettings s WHERE s.id = :id")
     Optional<InstanceLlmSettings> findByIdForUpdate(@Param("id") Short id);
 
-    /**
-     * The personal purse's caps, with the settings row held {@code FOR UPDATE} until the transaction ends. Every personal
-     * dispatch grant and every edit of the personal assignment or caps takes this lock, so one personal debit at a time
-     * reads the caps and the month's spend. Empty when the row does not exist yet: then no cap is set.
-     */
-    @Query(
-            value = "SELECT personal_monthly_budget_usd AS shared, personal_account_monthly_budget_usd AS account"
-                    + " FROM instance_llm_settings WHERE id = :id FOR UPDATE",
-            nativeQuery = true)
-    Optional<PersonalCaps> lockPersonalCaps(@Param("id") short id);
-
-    /** The two caps of the personal purse; {@code null} when not set. */
-    interface PersonalCaps {
-        @Nullable
-        BigDecimal getShared();
-
-        @Nullable
-        BigDecimal getAccount();
+    record PersonalCaps(
+            @Nullable BigDecimal shared, @Nullable BigDecimal account) {
+        public static final PersonalCaps NONE = new PersonalCaps(null, null);
     }
+
+    @Query(
+            value =
+                    "SELECT monthly_usd, account_limit_usd FROM llm_budget WHERE workspace_id IS NULL AND purse = 'PERSONAL'",
+            nativeQuery = true)
+    Optional<PersonalCaps> personalCaps();
+
+    @Query(
+            value = "SELECT purse FROM llm_budget WHERE workspace_id IS NULL AND purse = 'PERSONAL' FOR UPDATE",
+            nativeQuery = true)
+    Optional<String> lockPersonalBudget();
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO llm_budget (id, purse, monthly_usd, account_limit_usd, version)
+            VALUES (gen_random_uuid(), 'PERSONAL', :shared, :account, 0)
+            ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE
+            SET monthly_usd = excluded.monthly_usd, account_limit_usd = excluded.account_limit_usd,
+                version = llm_budget.version + 1
+            """, nativeQuery = true)
+    void setPersonalCaps(@Param("shared") @Nullable BigDecimal shared, @Param("account") @Nullable BigDecimal account);
 
     @Modifying
     @Query("UPDATE InstanceLlmSettings s SET s.updatedByAccountId=NULL WHERE s.updatedByAccountId=:accountId")

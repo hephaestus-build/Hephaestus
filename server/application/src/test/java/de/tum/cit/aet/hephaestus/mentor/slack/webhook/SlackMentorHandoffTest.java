@@ -1,17 +1,18 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures.messageTeam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -43,7 +44,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
     private SlackAnswerDeletions deletions;
 
     @Mock
-    private SlackConnections slack;
+    private MessageTeams slack;
 
     @Mock
     private SlackMonitoredChannelRepository channels;
@@ -57,12 +58,12 @@ class SlackMentorHandoffTest extends BaseUnitTest {
     @BeforeEach
     void connect() {
         when(arrival.workspaceId()).thenReturn(42L);
-        when(slack.findActiveTeamId(42L)).thenReturn(Optional.of("T1"));
+        lenient().when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", null)));
     }
 
     @Test
     void shouldStopTheIdentifiedAnswerEvenWhenSlackOmitsTheChannelType() {
-        when(slack.findBotUserId(42L)).thenReturn(Optional.of("UBOT"));
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
         var event = deletion(tagged("hephaestus_delivery", "answer", 1, KEY));
         event.remove("channel_type");
 
@@ -73,7 +74,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("unidentified")
     void shouldStopPendingAnswersInTheDmWhenTheMetadataCannotIdentifyOne(ObjectNode previous) {
-        when(slack.findBotUserId(42L)).thenReturn(Optional.of("UBOT"));
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
 
         assertThat(receive(deletion(previous))).isEqualTo(new Answer.Later(null));
         verify(deletions).removed(42L, "T1", "D1", null);
@@ -93,7 +94,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
     @NullSource
     @ValueSource(strings = "UOTHER")
     void shouldIgnoreAnotherAppsDeletionEvenWithAnswerMetadata(@Nullable String installedBot) {
-        when(slack.findBotUserId(42L)).thenReturn(Optional.ofNullable(installedBot));
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", installedBot)));
 
         var result = receive(deletion(tagged("hephaestus_delivery", "answer", 1, KEY)));
 
@@ -103,7 +104,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
 
     @Test
     void shouldDiscardTheBotsOwnPostWithoutTreatingItAsADeletion() {
-        when(slack.findBotUserId(42L)).thenReturn(Optional.of("UBOT"));
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
         when(mentor.route(any(), any())).thenReturn(Producer.MENTOR);
         var post = previousMessage().put("type", "message").put("channel", "D1").put("channel_type", "im");
 
@@ -113,7 +114,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
 
     @Test
     void shouldKeepOnlyTheChannelDeletionWithoutTheQuotedMessage() {
-        when(slack.findBotUserId(42L)).thenReturn(Optional.of("UBOT"));
+        when(slack.findActive(42L)).thenReturn(Optional.of(messageTeam("T1", "UBOT")));
         when(channels.findConsentAnnouncedAt(42L, "C1")).thenReturn(Optional.of(Instant.EPOCH));
         var event = deletion(previousMessage()).put("channel", "C1").put("channel_type", "channel");
 
@@ -126,15 +127,14 @@ class SlackMentorHandoffTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveTheDmDeletionInTheInboxWithoutAnActiveTeam() {
-        when(slack.findActiveTeamId(42L)).thenReturn(Optional.empty());
+        when(slack.findActive(42L)).thenReturn(Optional.empty());
 
         assertThat(receive(deletion(previousMessage()))).isEqualTo(new Answer.Later(null));
-        verify(slack, never()).findBotUserId(42L);
         verifyNoInteractions(deletions, mentor);
     }
 
     @Test
-    void shouldDiscardANewMessageInAPausedChannelWithoutLookingUpTheBot() {
+    void shouldDiscardANewMessageInAPausedChannel() {
         when(channels.holdForWrite(42L, "C1")).thenReturn(Optional.of(7L));
         when(channels.findConsentState(42L, "T1", "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
         var event = MAPPER.createObjectNode()
@@ -143,7 +143,6 @@ class SlackMentorHandoffTest extends BaseUnitTest {
                 .put("channel_type", "channel");
 
         assertThat(receive(event)).isEqualTo(new Answer.StoreNothing());
-        verify(slack, never()).findBotUserId(42L);
         verifyNoInteractions(deletions, mentor);
     }
 
@@ -155,7 +154,7 @@ class SlackMentorHandoffTest extends BaseUnitTest {
                 mock(SlackConversationIdentityResolver.class),
                 mentor,
                 channels,
-                new SlackChannelConsentGate(channels),
+                new SlackChannelConsentGate(slack, channels),
                 true);
         var envelope = MAPPER.createObjectNode()
                 .put("type", "event_callback")

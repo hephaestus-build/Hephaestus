@@ -1014,7 +1014,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         UUID reply = answer("2026-01-02T00:11:00Z", "Earlier answer");
         UUID basis = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)
+                INSERT INTO text_source (basis_id, entry_id, source_kind, source_revision, workspace_id)
                 VALUES (?, ?, 'ENTRY', ?, ?)
                 """, basis, message, revision, workspace.getId());
         jdbc.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, reply);

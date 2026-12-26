@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdm
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.FeedbackWritingGuide;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRuntimeFactory;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.context.WorkspaceContextBuilder;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -238,7 +238,7 @@ public class ConversationTurnContexts {
     /** A fetched document and the sources whose words it holds. The handoff that answers it binds them ({@link #bindFetch}). */
     record Fetched(String document, List<ConversationBasis.Source> sources) {
         boolean holdsRepositoryWords() {
-            return sources.stream().anyMatch(source -> source.kind() == BasisSourceEdge.SourceKind.REPOSITORY);
+            return sources.stream().anyMatch(source -> source.kind() == SourceKind.REPOSITORY);
         }
     }
 
@@ -252,12 +252,12 @@ public class ConversationTurnContexts {
             implements ConversationContextRequest.Sources {
         @Override
         public void outlineDocument(long documentId, String file) {
-            name(BasisSourceEdge.SourceKind.OUTLINE_DOCUMENT, documentId, file);
+            name(SourceKind.OUTLINE_DOCUMENT, documentId, file);
         }
 
         @Override
         public void repository(long repositoryId, String file) {
-            name(BasisSourceEdge.SourceKind.REPOSITORY, repositoryId, file);
+            name(SourceKind.REPOSITORY, repositoryId, file);
         }
 
         @Override
@@ -267,20 +267,20 @@ public class ConversationTurnContexts {
 
         @Override
         public void chatThread(long threadId, String file) {
-            name(BasisSourceEdge.SourceKind.CHAT_THREAD, threadId, file);
+            name(SourceKind.CHAT_THREAD, threadId, file);
         }
 
         @Override
         public void result(UUID resultId, String file) {
-            named.add(ConversationBasis.Source.of(BasisSourceEdge.SourceKind.RESULT, resultId, file));
+            named.add(ConversationBasis.Source.of(SourceKind.RESULT, resultId, file));
         }
 
         @Override
         public void feedback(UUID feedbackId, String file) {
-            named.add(ConversationBasis.Source.of(BasisSourceEdge.SourceKind.FEEDBACK, feedbackId, file));
+            named.add(ConversationBasis.Source.of(SourceKind.FEEDBACK, feedbackId, file));
         }
 
-        private void name(BasisSourceEdge.SourceKind kind, long id, String file) {
+        private void name(SourceKind kind, long id, String file) {
             named.add(new ConversationBasis.Source(kind, id, file));
         }
     }
@@ -297,12 +297,12 @@ public class ConversationTurnContexts {
         sources.items()
                 .forEach((file, items) -> items.stream()
                         .filter(unlinked::contains)
-                        .forEach(item -> sources.name(BasisSourceEdge.SourceKind.SCM_ITEM, item, file)));
+                        .forEach(item -> sources.name(SourceKind.SCM_ITEM, item, file)));
         sources.items()
                 .forEach((file, items) -> items.stream()
                         .flatMap(item -> people.getOrDefault(item, Set.of()).stream())
                         .distinct()
-                        .forEach(person -> sources.name(BasisSourceEdge.SourceKind.PERSON, person, file)));
+                        .forEach(person -> sources.name(SourceKind.PERSON, person, file)));
     }
 
     private Access access(TurnAttempt turn) {
@@ -345,7 +345,7 @@ public class ConversationTurnContexts {
      * ConversationTurns#write}).
      */
     void bindLoad(TurnAttempt turn, long repositoryId, String commit) {
-        turns.bindLoad(turn.workspaceId(), turn.turnId(), BasisSourceEdge.SourceKind.REPOSITORY, repositoryId, commit);
+        turns.bindLoad(turn.workspaceId(), turn.turnId(), SourceKind.REPOSITORY, repositoryId, commit);
     }
 
     private byte[] pretty(byte[] document) {

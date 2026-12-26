@@ -85,7 +85,7 @@ public class FeedbackGate {
         var support = results.findByWorkspaceIdAndIdIn(
                 workspaceId,
                 basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, feedbackId).stream()
-                        .map(FeedbackBasis::getResultId)
+                        .map(TextSource::getResultId)
                         .distinct()
                         .toList());
         freshness.sync(workspaceId, support);
@@ -149,12 +149,12 @@ public class FeedbackGate {
         var edges = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, feedbackId);
         var support = results.findByWorkspaceIdAndIdIn(
                 workspaceId,
-                edges.stream().map(FeedbackBasis::getResultId).distinct().toList());
+                edges.stream().map(TextSource::getResultId).distinct().toList());
         return evaluate(
                 feedback,
                 stage,
                 support,
-                edges.stream().map(FeedbackBasis::getResultId).distinct().count(),
+                edges.stream().map(TextSource::getResultId).distinct().count(),
                 basis.isIncorrect(workspaceId, feedbackId),
                 copies.hasWriteFence(workspaceId, feedbackId),
                 freshness.sourceValidity(workspaceId, support),
@@ -356,7 +356,7 @@ public class FeedbackGate {
                         .findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(
                                 feedback.getWorkspaceId(), feedback.getId())
                         .stream()
-                        .map(FeedbackBasis::getResultId)
+                        .map(TextSource::getResultId)
                         .distinct()
                         .toList());
         return support.stream().map(Result::getPracticeId).toList();

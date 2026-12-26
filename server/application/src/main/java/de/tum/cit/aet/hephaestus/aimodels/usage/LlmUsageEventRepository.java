@@ -42,8 +42,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
     /**
      * What ledger row {@code e} adds to a spend total: its upper bound while it is {@link #BOUNDED}, else its measured
-     * cost. {@code NULL} only for an {@link #UNKNOWN} row. Every spend read that a cap or a budget compares uses it, so
-     * no call can make a cap or a review unverifiable once its bound is known.
+     * cost. {@code NULL} only for an {@link #UNKNOWN} row. The monthly totals use the same rule in the database function llm_charge.
      */
     String SPEND =
             "(CASE WHEN " + BOUNDED + " THEN e.cost_bound_usd WHEN e.pricing_state <> 'UNPRICED' THEN e.cost_usd END)";
@@ -73,7 +72,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
     /**
      * Keep calls without a workspace for the current UTC month. Personal calls also keep the previous month.
-     * Deleting a call would restore capacity that the installation or personal budget has already spent.
+     * A personal retry can reuse a previous call. A person's share uses the retained calls of this month.
      */
     @WorkspaceAgnostic("Retention removes expired usage rows across all workspaces")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -115,21 +114,18 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
         boolean getUnknown();
     }
 
-    /**
-     * The personal purse in the window {@code [from, to)}: what all personal calls count against its shared cap, what
-     * this account's calls count against its share, and whether any personal call has a cost that nobody knows. Each
-     * total is {@link #SPEND}, so an open or unmeasured call counts at its upper bound. A detached row of an erased
-     * account counts in the shared total only.
-     */
-    @WorkspaceAgnostic("The personal purse belongs to the instance and charges accounts with no workspace")
-    @Query(
-            value = "SELECT COALESCE(SUM(" + SPEND + "), 0) AS shared,"
-                    + " COALESCE(SUM(" + SPEND + ") FILTER (WHERE e.payer_account_id = :accountId), 0) AS account,"
-                    + " COALESCE(BOOL_OR(" + UNKNOWN + "), false) AS unknown"
-                    + " FROM llm_usage_event e WHERE e.source_type = 'PERSONAL_CONVERSATION'"
-                    + " AND e.workspace_id IS NULL AND e.funding_source = 'INSTANCE'"
-                    + " AND e.occurred_at >= :from AND e.occurred_at < :to",
-            nativeQuery = true)
+    /** The shared purse is a stored total. A single payer's share uses the index on payer and month. */
+    @WorkspaceAgnostic("The personal purse belongs to the installation")
+    @Query(value = """
+            SELECT COALESCE(b.confirmed_usd + b.upper_bound_usd, 0) AS shared,
+                   COALESCE(b.unknown_calls > 0, false) AS unknown,
+                   (SELECT COALESCE(SUM(""" + SPEND + """
+                   ),0) FROM llm_usage_event e WHERE e.workspace_id IS NULL AND e.payer_account_id = :accountId
+                       AND e.source_type = 'PERSONAL_CONVERSATION' AND e.occurred_at >= :from AND e.occurred_at < :to) AS account
+            FROM (VALUES (1)) singleton(id) LEFT JOIN llm_budget b
+              ON b.workspace_id IS NULL AND b.purse = 'PERSONAL'
+                 AND b.month_start = (CAST(:from AS timestamptz) AT TIME ZONE 'UTC')::date
+            """, nativeQuery = true)
     PersonalSpend personalSpend(
             @Param("accountId") long accountId, @Param("from") Instant from, @Param("to") Instant to);
 
@@ -466,29 +462,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     }
 
     /**
-     * The sum the instance cap compares against ({@link #SPEND}): measured cost, and the upper bound of each call that
-     * is open or was not measured. Own-provider spend is a different purse.
-     */
-    @Query(
-            value = "SELECT COALESCE(SUM(" + SPEND + "), 0) FROM llm_usage_event e WHERE"
-                    + " e.workspace_id = :workspaceId AND e.occurred_at >= :from AND"
-                    + " e.occurred_at < :to AND e.funding_source = 'INSTANCE'",
-            nativeQuery = true)
-    BigDecimal sumCost(@Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
-
-    /**
-     * The sum the workspace's own-provider cap compares against — never summed into the instance
-     * total, the two are different people's money.
-     */
-    @Query(
-            value = "SELECT COALESCE(SUM(" + SPEND + "), 0) FROM llm_usage_event e WHERE"
-                    + " e.workspace_id = :workspaceId AND e.occurred_at >= :from AND"
-                    + " e.occurred_at < :to AND e.funding_source = 'WORKSPACE'",
-            nativeQuery = true)
-    BigDecimal sumByoCost(@Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
-
-    /**
-     * The runs ({@link #UNPRICED_RUNS}) that either sum leaves out in part, because one of their rows has neither a
+     * The runs ({@link #UNPRICED_RUNS}) that a spend total leaves out in part, because one of their rows has neither a
      * price nor an upper bound, so the blind spot is visible.
      *
      * <p>Reads {@code pricing_state}, not {@code cost_usd IS NULL}: a CHECK constraint keeps the two together, and the
@@ -571,7 +545,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("priced") UnpricedLedgerRow priced);
 
     /**
-     * What turns the instance verdict from WITHIN into UNVERIFIABLE: a row that {@link #sumCost} cannot count, as it
+     * What turns the instance verdict from WITHIN into UNVERIFIABLE: a row that {@link #SPEND} cannot count, as it
      * has neither a price nor an upper bound ({@link #UNKNOWN}).
      */
     @Query(
@@ -613,88 +587,9 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     boolean isOwnProviderConnected(@Param("workspaceId") Long workspaceId);
 
     /**
-     * The upper bounds of a month's calls that are still open, in each purse: the part of {@link #sumCost} and
-     * {@link #sumByoCost} that frees up as those calls end.
-     */
-    @Query(
-            value = "SELECT COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'INSTANCE'), 0)"
-                    + " AS instanceUsd,"
-                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'WORKSPACE'), 0)"
-                    + " AS ownProviderUsd"
-                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.occurred_at >= :from"
-                    + " AND e.occurred_at < :to AND e.call_state = 'OPEN' AND e.cost_bound_usd IS NOT NULL",
-            nativeQuery = true)
-    OpenBounds openBounds(@Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
-
-    /** One row of {@link #openBounds}. */
-    interface OpenBounds {
-        BigDecimal getInstanceUsd();
-
-        BigDecimal getOwnProviderUsd();
-    }
-
-    /**
-     * Serializes the budget holds of one workspace until the transaction ends ({@link LlmBudgetService#hold}). Taken
-     * last, after every row lock of the call's path, and held only for the spend read and the insert of the call's row.
-     */
-    @Query(value = """
-        SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('llm-purse:' || CAST(:workspaceId AS text), 0))
-        """, nativeQuery = true)
-    int lockPurse(@Param("workspaceId") long workspaceId);
-
-    /**
-     * What a hold compares with each cap, in one statement: the spend of each purse ({@link #SPEND}), the part of it that
-     * open calls hold ({@link #openBounds}), and whether a row of unknown cost ({@link #UNKNOWN}) leaves it unverifiable.
-     */
-    @Query(
-            value = "SELECT COALESCE(SUM(" + SPEND
-                    + ") FILTER (WHERE e.funding_source = 'INSTANCE'), 0) AS instanceUsd,"
-                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'INSTANCE'"
-                    + " AND e.call_state = 'OPEN'), 0) AS instanceOpenUsd,"
-                    + " COALESCE(BOOL_OR(" + UNKNOWN + ") FILTER (WHERE e.funding_source = 'INSTANCE'), false)"
-                    + " AS instanceUnknown,"
-                    + " COALESCE(SUM(" + SPEND + ") FILTER (WHERE e.funding_source = 'WORKSPACE'), 0)"
-                    + " AS ownProviderUsd,"
-                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE e.funding_source = 'WORKSPACE'"
-                    + " AND e.call_state = 'OPEN'), 0) AS ownProviderOpenUsd,"
-                    + " COALESCE(BOOL_OR(" + UNKNOWN + ") FILTER (WHERE e.funding_source = 'WORKSPACE'), false)"
-                    + " AS ownProviderUnknown"
-                    + " FROM llm_usage_event e WHERE e.workspace_id = :workspaceId AND e.occurred_at >= :from"
-                    + " AND e.occurred_at < :to",
-            nativeQuery = true)
-    PurseSpend purseSpend(@Param("workspaceId") long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
-
-    /** One row of {@link #purseSpend}. */
-    interface PurseSpend {
-        BigDecimal getInstanceUsd();
-
-        BigDecimal getInstanceOpenUsd();
-
-        boolean getInstanceUnknown();
-
-        BigDecimal getOwnProviderUsd();
-
-        BigDecimal getOwnProviderOpenUsd();
-
-        boolean getOwnProviderUnknown();
-    }
-
-    /**
-     * The measured instance-funded cost of a month ({@link #CONFIRMED}), without the bound of any open or unmeasured
-     * call: what the budget alert compares with the cap.
-     */
-    @Query(
-            value = "SELECT COALESCE(SUM(" + CONFIRMED + "), 0) FROM llm_usage_event e WHERE"
-                    + " e.workspace_id = :workspaceId AND e.occurred_at >= :from AND"
-                    + " e.occurred_at < :to AND e.funding_source = 'INSTANCE'",
-            nativeQuery = true)
-    BigDecimal sumConfirmedCost(
-            @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
-
-    /**
      * The spend of a month in each purse, read in one statement: the confirmed cost ({@link #CONFIRMED}), and the calls
      * that count at their upper bound ({@link #BOUNDED}) with their bounds. Confirmed cost plus the bounds is the sum
-     * that the cap compares ({@link #sumCost}, {@link #sumByoCost}), and no call can be in both.
+     * of the retained charges. No call can be in both.
      */
     @Query(
             value = "SELECT COALESCE(SUM(" + CONFIRMED + ") FILTER (WHERE e.funding_source = 'INSTANCE'), 0)"
@@ -762,43 +657,57 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     List<DailyAggregate> aggregateByDay(
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
+    String REPORT_MONTH = "(CAST(:from AS timestamptz) AT TIME ZONE 'UTC')::date";
+    String LIVE_MONTH = REPORT_MONTH + " = date_trunc('month', statement_timestamp() AT TIME ZONE 'UTC')::date";
+
     /**
-     * Instance-admin cross-tenant rollup: every team workspace, including those with no spend this
-     * window. A personal space is no instance admin's to see. Unpaged — the row count is the instance's workspace count, and ranking by spend needs
-     * the whole month anyway.
+     * Historical reports count retained rows. Current totals also include spend that predates the retention cutoff.
+     * A purged workspace has calls but no budget, so its calls give the current totals too.
      */
     @Query(
             value = "SELECT w.id AS workspaceId, w.slug AS workspaceSlug, w.display_name AS"
-                    + " displayName, w.monthly_llm_budget_usd AS monthlyBudgetUsd,"
-                    + " w.monthly_byo_llm_budget_usd AS byoMonthlyBudgetUsd,"
-                    + " w.monthly_llm_budget_unlimited_origin AS instanceUnlimitedOrigin,"
-                    + " w.monthly_byo_llm_budget_unlimited_origin AS ownProviderUnlimitedOrigin,"
-                    + " COALESCE(SUM(e.cost_usd) FILTER (WHERE e.pricing_state = 'PRICED' AND"
-                    + " e.funding_source = 'INSTANCE'), 0) AS pricedTotalCostUsd,"
-                    + " COALESCE(SUM(e.cost_usd) FILTER (WHERE e.pricing_state = 'PRICED' AND"
-                    + " e.funding_source = 'WORKSPACE'), 0) AS byoTotalCostUsd,"
-                    + " COALESCE(BOOL_OR(" + UNKNOWN + " AND e.funding_source ="
-                    + " 'WORKSPACE'), false) AS hasUnpricedByoUsage,"
-                    + " COALESCE(bool_or(" + UNKNOWN + " AND e.funding_source ="
-                    + " 'INSTANCE'), false) AS hasUnpricedInstanceUsage,"
-                    + " COUNT(e.id) FILTER (WHERE " + BOUNDED + " AND e.funding_source = 'INSTANCE')"
-                    + " AS instanceUnmeasuredCalls,"
-                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED + " AND e.funding_source ="
-                    + " 'INSTANCE'), 0) AS instanceUpperBoundUsd,"
-                    + " COUNT(e.id) FILTER (WHERE " + BOUNDED + " AND e.funding_source = 'WORKSPACE')"
-                    + " AS ownProviderUnmeasuredCalls,"
-                    + " COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED + " AND e.funding_source ="
-                    + " 'WORKSPACE'), 0) AS ownProviderUpperBoundUsd,"
-                    + " COALESCE(BOOL_OR(e.funding_source = 'WORKSPACE'), false) AS"
+                    + " displayName, shared.monthly_usd AS monthlyBudgetUsd,"
+                    + " own.monthly_usd AS byoMonthlyBudgetUsd,"
+                    + " shared.origin AS instanceUnlimitedOrigin,"
+                    + " own.origin AS ownProviderUnlimitedOrigin,"
+                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                    + " THEN shared.confirmed_usd ELSE COALESCE(SUM(" + CONFIRMED
+                    + ") FILTER (WHERE e.funding_source = 'INSTANCE'), 0) END AS pricedTotalCostUsd,"
+                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " THEN own.confirmed_usd ELSE COALESCE(SUM(" + CONFIRMED
+                    + ") FILTER (WHERE e.funding_source = 'WORKSPACE'), 0) END AS byoTotalCostUsd,"
+                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " THEN own.unknown_calls ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
+                    + " AND e.funding_source = 'WORKSPACE') END > 0 AS hasUnpricedByoUsage,"
+                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                    + " THEN shared.unknown_calls ELSE COUNT(e.id) FILTER (WHERE " + UNKNOWN
+                    + " AND e.funding_source = 'INSTANCE') END > 0 AS hasUnpricedInstanceUsage,"
+                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                    + " THEN shared.unmeasured_calls ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
+                    + " AND e.funding_source = 'INSTANCE') END AS instanceUnmeasuredCalls,"
+                    + " CASE WHEN " + LIVE_MONTH + " AND shared.month_start = " + REPORT_MONTH
+                    + " THEN shared.upper_bound_usd ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
+                    + " AND e.funding_source = 'INSTANCE'), 0) END AS instanceUpperBoundUsd,"
+                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " THEN own.unmeasured_calls ELSE COUNT(e.id) FILTER (WHERE " + BOUNDED
+                    + " AND e.funding_source = 'WORKSPACE') END AS ownProviderUnmeasuredCalls,"
+                    + " CASE WHEN " + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " THEN own.upper_bound_usd ELSE COALESCE(SUM(e.cost_bound_usd) FILTER (WHERE " + BOUNDED
+                    + " AND e.funding_source = 'WORKSPACE'), 0) END AS ownProviderUpperBoundUsd,"
+                    + " COALESCE(BOOL_OR(e.funding_source = 'WORKSPACE'), false)"
+                    + " OR COALESCE((" + LIVE_MONTH + " AND own.month_start = " + REPORT_MONTH
+                    + " AND (own.confirmed_usd > 0 OR own.unmeasured_calls > 0 OR own.unknown_calls > 0)), false) AS"
                     + " hasByoUsage, "
                     + OWN_PROVIDER_CONNECTED
                     + " AS ownProviderConnected, "
                     + RUNS
-                    + " AS events FROM workspace w LEFT JOIN llm_usage_event e ON"
+                    + " AS events FROM workspace w"
+                    + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) shared ON shared.workspace_id = w.id AND shared.purse = 'INSTANCE'"
+                    + " LEFT JOIN LATERAL public.llm_workspace_budgets(w.id,NULL) own ON own.workspace_id = w.id AND own.purse = 'WORKSPACE'"
+                    + " LEFT JOIN llm_usage_event e ON"
                     + " e.workspace_id = w.id AND e.occurred_at >= :from AND e.occurred_at"
                     + " < :to WHERE w.kind = 'TEAM' GROUP BY w.id, w.slug, w.display_name,"
-                    + " w.monthly_llm_budget_usd, w.monthly_byo_llm_budget_usd,"
-                    + " w.monthly_llm_budget_unlimited_origin, w.monthly_byo_llm_budget_unlimited_origin ORDER BY"
+                    + " shared.monthly_usd,  shared.origin,  shared.month_start,  shared.confirmed_usd,  shared.upper_bound_usd,  shared.unmeasured_calls,  shared.unknown_calls,  own.monthly_usd,  own.origin,  own.month_start,  own.confirmed_usd,  own.upper_bound_usd,  own.unmeasured_calls,  own.unknown_calls ORDER BY"
                     + " pricedTotalCostUsd DESC",
             nativeQuery = true)
     List<WorkspaceAggregate> aggregateByWorkspace(@Param("from") Instant from, @Param("to") Instant to);

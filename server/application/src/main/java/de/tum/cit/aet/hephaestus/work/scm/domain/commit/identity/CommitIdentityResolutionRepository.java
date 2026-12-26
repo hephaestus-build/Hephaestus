@@ -49,6 +49,15 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         boolean isDue();
     }
 
+    /** The commits of a repository that hold the email in any place. The comparison is that of the correction. */
+    String COMMITS_WITH_EMAIL = """
+        SELECT held.id FROM git_commit held
+        WHERE held.repository_id = :repositoryId AND (held.author_email = :email OR held.committer_email = :email)
+        UNION
+        SELECT held.id FROM commit_contributor cc JOIN git_commit held ON held.id = cc.commit_id
+        WHERE held.repository_id = :repositoryId AND cc.email = :email
+        """;
+
     // A replacement credential can answer pending work without waiting for the old credential's deadline.
     String DUE = """
         (q.deferred_until IS NULL OR q.deferred_until <= clock_timestamp()
@@ -89,20 +98,30 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     /**
      * Adds a question for each email of an unlinked author that no question asked about, behind the questions that wait.
      * An earlier question that ended with an account is asked again: the account's other commits are linked, and only the
-     * provider can say so for a new one. No account, or no answer, is final.
+     * provider can say so for a new one. No account, or no answer, is final. A commit whose author has no link can keep the
+     * email for another person whom it links. Its question is asked again only for a newer commit, or while a commit links
+     * nobody beside the email. That one can have a lower id: it was stored first and committed later.
      */
     @WorkspaceAgnostic("Bound to repositories that an active connection monitors; the queue spans shared commit rows")
     @Modifying
     @Transactional
     @Query(value = """
         WITH unlinked AS (
-            SELECT c.repository_id, c.author_email AS email, max(c.id) AS commit_id
-            FROM git_commit c
-            WHERE c.repository_id IN (:repositoryIds)
-              AND c.author_id IS NULL AND c.author_email IS NOT NULL AND c.author_email <> ''
-            GROUP BY c.repository_id, c.author_email
+            SELECT found.repository_id, found.email, max(found.commit_id) AS commit_id,
+                   bool_and(found.linked) AS linked
+            FROM (
+                SELECT c.repository_id, c.author_email AS email, c.id AS commit_id,
+                       (c.committer_id IS NOT NULL AND lower(c.committer_email) = lower(c.author_email)) IS TRUE
+                         OR EXISTS (SELECT 1 FROM commit_contributor cc
+                                    WHERE cc.commit_id = c.id AND cc.user_id IS NOT NULL
+                                      AND lower(cc.email) = lower(c.author_email)) AS linked
+                FROM git_commit c
+                WHERE c.repository_id IN (:repositoryIds)
+                  AND c.author_id IS NULL AND c.author_email IS NOT NULL AND c.author_email <> ''
+            ) found
+            GROUP BY found.repository_id, found.email
         ), asked AS (
-            SELECT q.id, q.repository_id, q.state,
+            SELECT q.id, q.repository_id, q.state, q.commit_id,
                    CASE q.source WHEN 'AUTHOR' THEN gc.author_email
                                  WHEN 'COMMITTER' THEN gc.committer_email
                                  ELSE cc.email END AS email
@@ -113,7 +132,8 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         ), added AS MATERIALIZED (
             SELECT u.* FROM unlinked u
             WHERE NOT EXISTS (SELECT 1 FROM asked a
-                              WHERE a.repository_id = u.repository_id AND a.email = u.email AND a.state <> 'RESOLVED')
+                              WHERE a.repository_id = u.repository_id AND a.email = u.email
+                                AND (a.state <> 'RESOLVED' OR (a.commit_id = u.commit_id AND u.linked)))
         ), ended AS MATERIALIZED (
             SELECT q.id FROM commit_identity_resolution q
             WHERE q.id IN (SELECT a.id FROM asked a JOIN added n ON n.repository_id = a.repository_id AND n.email = a.email)
@@ -162,6 +182,34 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         WHERE q.state = 'NO_ACCOUNT' AND q.repository_id = :repositoryId
         """, nativeQuery = true)
     List<@Nullable String> findNoAccountEmails(@Param("repositoryId") long repositoryId);
+
+    /**
+     * Locks this question and each other question of the commits that hold its email, in the order of their ids. An
+     * erasure locks the questions of a commit in this order too, and a deleted contributor row takes its question along.
+     */
+    @WorkspaceAgnostic("Keyed lock in the shared repair queue, bound to one repository")
+    @Query(value = """
+        SELECT q.id FROM commit_identity_resolution q
+        WHERE q.repository_id = :repositoryId
+          AND (q.id = :id OR q.commit_id IN (
+        """ + COMMITS_WITH_EMAIL + """
+          ))
+        ORDER BY q.id
+        FOR UPDATE
+        """, nativeQuery = true)
+    List<Long> lockQuestionsBesideEmail(
+            @Param("id") long id, @Param("repositoryId") long repositoryId, @Param("email") String email);
+
+    /** Locks the commits that hold the email, in the order of their ids. Call it after the questions are locked. */
+    @WorkspaceAgnostic("Keyed lock of shared commit rows, bound to one repository")
+    @Query(value = "SELECT id FROM git_commit WHERE id IN (" + COMMITS_WITH_EMAIL + """
+        ) ORDER BY id FOR NO KEY UPDATE
+        """, nativeQuery = true)
+    List<Long> lockCommitsWithEmail(@Param("repositoryId") long repositoryId, @Param("email") String email);
+
+    @WorkspaceAgnostic("Keyed read of one row of the shared repair queue")
+    @Query(value = "SELECT commit_id FROM commit_identity_resolution WHERE id = :id", nativeQuery = true)
+    Optional<Long> findCommitId(@Param("id") long id);
 
     /** Provider corrections lock the queue before changing commit links, as stored-email enrichment does. */
     @WorkspaceAgnostic("Keyed lock of one row of the shared repair queue")

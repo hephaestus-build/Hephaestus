@@ -336,7 +336,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID basisResult(UUID feedbackId) {
-        return jdbc.sql("SELECT result_id FROM feedback_basis WHERE feedback_id = :feedback")
+        return jdbc.sql("SELECT result_id FROM text_source WHERE feedback_id = :feedback")
                 .param("feedback", feedbackId)
                 .query(UUID.class)
                 .single();
@@ -401,7 +401,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private UUID recordedFeedback(Result result) {
         var id = feedbackOn(result);
         jdbc.sql("""
-            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
             VALUES(:id,:ws,:feedback,:result,:developer,0)
             """)
                 .param("id", UUID.randomUUID())

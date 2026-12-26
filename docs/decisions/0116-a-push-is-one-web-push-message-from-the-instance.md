@@ -3,6 +3,8 @@
 **Status:** Accepted
 **Date:** 2026-11-15
 **Authors:** Hephaestus maintainers
+
+**Not built yet.** The browser push proposal requires an encrypted payload. See [#4955](https://github.com/hephaestus-build/Hephaestus/issues/4955) (closed).
 **Amended by:** [ADR 0139](0139-the-contact-policy-decides-whether-hephaestus-may-interrupt-a-person-now.md)
 
 **Builds on:** [ADR 0098](0098-each-email-is-one-outbox-action-and-is-sent-at-most-once.md) (notification email and the outbox), [ADR 0079](0079-one-agent-system.md) (one outbox), [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (private practice feedback has one reader)

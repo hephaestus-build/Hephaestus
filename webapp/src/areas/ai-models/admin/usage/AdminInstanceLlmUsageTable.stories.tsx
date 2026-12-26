@@ -423,6 +423,33 @@ export const Expanded = meta.story({
 	},
 });
 
+export const ExpandedAfterRetention = meta.story({
+	args: {
+		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
+		detail: {
+			status: "ready",
+			report: { ...detailReport, instanceTotalCostUsd: detailReport.instanceTotalCostUsd + 1 },
+		},
+	},
+	play: async ({ canvas }) => {
+		const panel = within(await expandedPanelFor(canvas, pausedOnSharedBudget.displayName));
+		await expect(panel.getByText(/tables include only calls with saved details/u)).toBeVisible();
+	},
+});
+
+export const ExpandedNoCallDetailsLeft = meta.story({
+	args: {
+		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
+		detail: { status: "ready", report: { ...detailReport, byJobType: [], byDay: [] } },
+	},
+	play: async ({ canvas }) => {
+		const panel = within(await expandedPanelFor(canvas, pausedOnSharedBudget.displayName));
+		await expect(panel.getByText(/details expire/u)).toBeVisible();
+		await expect(panel.queryByRole("table")).toBeNull();
+		await expect(panel.queryByText("No usage")).toBeNull();
+	},
+});
+
 /** The panel asks the instance admin to choose the budget that is theirs to choose. */
 export const ExpandedBudgetNotChosen = meta.story({
 	args: {

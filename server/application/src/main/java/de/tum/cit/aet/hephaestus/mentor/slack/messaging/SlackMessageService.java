@@ -18,15 +18,14 @@ import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Bot;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.NotAdmitted;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
@@ -90,7 +89,7 @@ public class SlackMessageService implements CapabilityImplementation {
 
     private static final int OWN_HISTORY_MAX_PAGES = 20;
 
-    private final SlackAccess access;
+    private final MessageRequests access;
     private final SlackCalls calls;
     private final OutboundEgressGuard egressGuard;
     private final SlackMetrics metrics;
@@ -98,13 +97,13 @@ public class SlackMessageService implements CapabilityImplementation {
 
     @Autowired
     public SlackMessageService(
-            SlackAccess access, SlackCalls calls, OutboundEgressGuard egressGuard, SlackMetrics metrics) {
+            MessageRequests access, SlackCalls calls, OutboundEgressGuard egressGuard, SlackMetrics metrics) {
         this(access, calls, egressGuard, metrics, SlackTime.SYSTEM);
     }
 
     /** @param time the time of the throttle budgets; a test passes virtual time, so no throttle wait takes real time */
     SlackMessageService(
-            SlackAccess access,
+            MessageRequests access,
             SlackCalls calls,
             OutboundEgressGuard egressGuard,
             SlackMetrics metrics,
@@ -170,35 +169,32 @@ public class SlackMessageService implements CapabilityImplementation {
                 || SlackTs.toEpochMicros(target.sourceTs()) == null) {
             return Optional.empty();
         }
-        return access.findBot(target.workspaceId(), target.connectionId(), target.teamId(), purpose)
-                .filter(bot -> calls.isUsable(bot.connection()))
-                .map(bot -> new BoundRoute(target, bot));
+        return access.findWithBot(target.workspaceId(), target.connectionId(), target.teamId(), purpose)
+                .filter(calls::isUsable)
+                .map(connection -> new BoundRoute(target, connection));
     }
 
     /** Provider operations on the exact route, all through its one connection. */
     @OutboundEgressGateway
     public final class BoundRoute {
         private final Route target;
-        private final Bot bot;
+        private final MessageGrant connection;
 
-        private BoundRoute(Route target, Bot bot) {
+        private BoundRoute(Route target, MessageGrant connection) {
             this.target = target;
-            this.bot = bot;
+            this.connection = connection;
         }
 
         public boolean observesAskerInDm() {
             if (!isCurrentFullMember(
-                    target.workspaceId(),
-                    target.teamId(),
-                    target.nativeAskerId(),
-                    () -> Optional.of(bot.connection()))) {
+                    target.workspaceId(), target.teamId(), target.nativeAskerId(), () -> Optional.of(connection))) {
                 return false;
             }
             String channelId = target.channelId();
             try {
                 var response = read(
                         SlackBackoff.interactive(time),
-                        bot.connection(),
+                        connection,
                         channelId,
                         methods -> methods.conversationsInfo(req -> req.channel(channelId)));
                 Conversation dm = response.getChannel();
@@ -254,7 +250,7 @@ public class SlackMessageService implements CapabilityImplementation {
             var response = admitted(
                     workspace,
                     channel,
-                    () -> Optional.of(bot.connection()),
+                    () -> Optional.of(connection),
                     admit,
                     methods -> methods.chatPostMessage(request));
             String ts = response.getTs();
@@ -279,11 +275,7 @@ public class SlackMessageService implements CapabilityImplementation {
             String channel = target.channelId();
             var request = ChatDeleteRequest.builder().channel(channel).ts(ts).build();
             var response = admitted(
-                    workspace,
-                    channel,
-                    () -> Optional.of(bot.connection()),
-                    admit,
-                    methods -> methods.chatDelete(request));
+                    workspace, channel, () -> Optional.of(connection), admit, methods -> methods.chatDelete(request));
             if (!channel.equals(response.getChannel()) || !ts.equals(response.getTs())) {
                 throw new SlackSendException(workspace, channel, "invalid_receipt");
             }
@@ -301,9 +293,7 @@ public class SlackMessageService implements CapabilityImplementation {
                             // may hide the write whose receipt we lost.
                             String author = message.getUser();
                             String ts = message.getTs();
-                            boolean possibleAuthor = author == null
-                                    || author.isBlank()
-                                    || bot.userId().equals(author);
+                            boolean possibleAuthor = author == null || author.isBlank() || connection.isBot(author);
                             return possibleAuthor
                                             && (SlackTs.toEpochMicros(ts) == null
                                                     || SlackTs.compare(ts, target.sourceTs()) > 0)
@@ -314,7 +304,7 @@ public class SlackMessageService implements CapabilityImplementation {
                         var payload = DeliveryKeys.SlackPayload.fromMetadata(metadata.getEventPayload());
                         if (payload.isEmpty()) return Candidate.INCOMPLETE;
                         if (!deliveryKey.equals(payload.get().key())) return Candidate.IGNORE;
-                        return bot.userId().equals(message.getUser())
+                        return connection.isBot(message.getUser())
                                         && exactParent(message)
                                         && SlackTs.compare(message.getTs(), target.sourceTs()) > 0
                                 ? Candidate.MATCH
@@ -325,12 +315,7 @@ public class SlackMessageService implements CapabilityImplementation {
 
         private Matches readMatches(Function<Message, Candidate> matcher, int maxPages) {
             return readMessages(
-                    bot.connection(),
-                    target.channelId(),
-                    target.outboundParent(),
-                    target.sourceTs(),
-                    matcher,
-                    maxPages);
+                    connection, target.channelId(), target.outboundParent(), target.sourceTs(), matcher, maxPages);
         }
 
         private boolean exactParent(Message message) {
@@ -410,7 +395,7 @@ public class SlackMessageService implements CapabilityImplementation {
     }
 
     private void sendEphemeral(
-            long workspaceId, Reader reader, EphemeralMessage message, Supplier<Optional<Grant>> connection) {
+            long workspaceId, Reader reader, EphemeralMessage message, Supplier<Optional<MessageGrant>> connection) {
         ChatPostEphemeralRequest request = ChatPostEphemeralRequest.builder()
                 .channel(reader.channelId())
                 .user(reader.slackUserId())
@@ -434,13 +419,13 @@ public class SlackMessageService implements CapabilityImplementation {
     }
 
     /** The connection that is active now, for a loop over pages: a call after its end fails and sends nothing. */
-    public Optional<Grant> connection(long workspaceId) {
+    public Optional<MessageGrant> connection(long workspaceId) {
         return access.find(workspaceId);
     }
 
     /** A write that waits for a limit within the interactive budget. Silent Mode is asked again before each attempt. */
     private <T extends SlackApiTextResponse> void send(
-            long workspaceId, String channel, Supplier<Optional<Grant>> connection, Call<T> call) {
+            long workspaceId, String channel, Supplier<Optional<MessageGrant>> connection, Call<T> call) {
         write(
                 workspaceId,
                 channel,
@@ -458,7 +443,7 @@ public class SlackMessageService implements CapabilityImplementation {
     private <T extends SlackApiTextResponse> T admitted(
             long workspaceId,
             String channel,
-            Supplier<Optional<Grant>> connection,
+            Supplier<Optional<MessageGrant>> connection,
             BooleanSupplier admit,
             Call<T> call) {
         return write(workspaceId, channel, connection, grant -> {
@@ -469,12 +454,12 @@ public class SlackMessageService implements CapabilityImplementation {
 
     @FunctionalInterface
     private interface Attempt<T> {
-        T under(Grant grant) throws SlackApiException, IOException;
+        T under(MessageGrant grant) throws SlackApiException, IOException;
     }
 
     /** Silent Mode refuses a write before anything reads the connection, and again when the attempt asks. */
     private <T extends SlackApiTextResponse> T write(
-            long workspaceId, String channel, Supplier<Optional<Grant>> connection, Attempt<T> attempt) {
+            long workspaceId, String channel, Supplier<Optional<MessageGrant>> connection, Attempt<T> attempt) {
         if (!egressGuard.deliveryAllowed("slack.write")) {
             throw new SlackSendException(workspaceId, channel, "silent_mode_engaged");
         }
@@ -564,10 +549,10 @@ public class SlackMessageService implements CapabilityImplementation {
      * for the team.
      */
     public Matches readOwnMessages(History history, ConnectionPurpose purpose, Predicate<Message> match) {
-        var bot = access.findBot(history.workspaceId(), history.team(), purpose)
+        var connection = access.findWithBot(history.workspaceId(), history.team(), purpose)
                 .orElseThrow(() -> new SlackSendException(history.workspaceId(), history.channel(), NO_CONNECTION));
         return readMessages(
-                bot.connection(),
+                connection,
                 history.channel(),
                 history.threadTs(),
                 history.oldest(),
@@ -575,7 +560,7 @@ public class SlackMessageService implements CapabilityImplementation {
                     if (!match.test(message)) return Candidate.IGNORE;
                     String author = message.getUser();
                     if (author == null) return Candidate.INCOMPLETE;
-                    return bot.userId().equals(author) ? Candidate.MATCH : Candidate.IGNORE;
+                    return connection.isBot(author) ? Candidate.MATCH : Candidate.IGNORE;
                 },
                 OWN_HISTORY_MAX_PAGES);
     }
@@ -587,7 +572,7 @@ public class SlackMessageService implements CapabilityImplementation {
     }
 
     private Matches readMessages(
-            Grant connection,
+            MessageGrant connection,
             String channel,
             @Nullable String threadTs,
             String oldest,
@@ -700,7 +685,7 @@ public class SlackMessageService implements CapabilityImplementation {
     }
 
     private boolean isCurrentFullMember(
-            long workspaceId, String teamId, String subject, Supplier<Optional<Grant>> connection) {
+            long workspaceId, String teamId, String subject, Supplier<Optional<MessageGrant>> connection) {
         return currentFullMember(workspaceId, teamId, subject, connection, true).isPresent();
     }
 
@@ -708,7 +693,7 @@ public class SlackMessageService implements CapabilityImplementation {
             long workspaceId,
             String teamId,
             String subject,
-            Supplier<Optional<Grant>> connection,
+            Supplier<Optional<MessageGrant>> connection,
             boolean directMessage) {
         MembershipStatus status;
         @Nullable Throwable cause = null;
@@ -750,7 +735,7 @@ public class SlackMessageService implements CapabilityImplementation {
         return member;
     }
 
-    private JsonNode readMembership(Grant connection, String subject) throws IOException, SlackApiException {
+    private JsonNode readMembership(MessageGrant connection, String subject) throws IOException, SlackApiException {
         // The SDK's User type maps missing flags to false. Admission needs explicit values for the required flags.
         return calls.read(connection, methods -> {
             try (var response = methods.runPostForm(new FormBody.Builder().add("user", subject), "users.info")) {
@@ -775,7 +760,7 @@ public class SlackMessageService implements CapabilityImplementation {
     }
 
     public List<SlackConversationInfo> listConversations(long workspaceId) {
-        Optional<Grant> connection = access.find(workspaceId);
+        Optional<MessageGrant> connection = access.find(workspaceId);
         if (connection.isEmpty()) {
             log.debug("Slack conversations.list skipped: no connection for workspaceId={}", workspaceId);
             return List.of();
@@ -832,7 +817,7 @@ public class SlackMessageService implements CapabilityImplementation {
     }
 
     public Optional<SlackConversationInfo> lookupConversation(long workspaceId, String channelId) {
-        Grant connection = activeConnection(workspaceId, channelId);
+        MessageGrant connection = activeConnection(workspaceId, channelId);
         try {
             ConversationsInfoResponse response = read(
                     SlackBackoff.interactive(time),
@@ -917,7 +902,12 @@ public class SlackMessageService implements CapabilityImplementation {
      * {@link SlackSendException} on any failure so the sync can abandon the channel without advancing its watermark.
      */
     public HistoryPage fetchHistoryPage(
-            Grant connection, String channelId, String oldest, String latest, @Nullable String cursor, int limit) {
+            MessageGrant connection,
+            String channelId,
+            String oldest,
+            String latest,
+            @Nullable String cursor,
+            int limit) {
         long workspaceId = connection.workspaceId();
         try {
             var response = read(
@@ -951,7 +941,12 @@ public class SlackMessageService implements CapabilityImplementation {
      * {@link #fetchHistoryPage}; the parent message is included by Slack and must be filtered by the caller.
      */
     public HistoryPage fetchRepliesPage(
-            Grant connection, String channelId, String threadTs, String oldest, @Nullable String cursor, int limit) {
+            MessageGrant connection,
+            String channelId,
+            String threadTs,
+            String oldest,
+            @Nullable String cursor,
+            int limit) {
         long workspaceId = connection.workspaceId();
         try {
             var response = read(
@@ -983,7 +978,7 @@ public class SlackMessageService implements CapabilityImplementation {
      * {@link SlackSendException} on any failure, so a caller that needs the whole list reads nothing instead of
      * guessing.
      */
-    public MemberPage fetchMemberPage(Grant connection, String channelId, @Nullable String cursor, int limit) {
+    public MemberPage fetchMemberPage(MessageGrant connection, String channelId, @Nullable String cursor, int limit) {
         long workspaceId = connection.workspaceId();
         try {
             var response = read(
@@ -1011,13 +1006,14 @@ public class SlackMessageService implements CapabilityImplementation {
     public record MemberPage(List<String> members, @Nullable String nextCursor) {}
 
     /** One inclusive page for restore. A rate limit ends the read so it can be attempted again from the start. */
-    public HistoryPage deliveryPage(long workspaceId, SlackConversation target, Bot bot, @Nullable String cursor) {
+    public HistoryPage deliveryPage(
+            long workspaceId, SlackConversation target, MessageGrant connection, @Nullable String cursor) {
         String channel = target.channel();
         try {
             String thread = target.threadTs();
             if (thread == null) {
                 var response = readOnce(
-                        bot.connection(),
+                        connection,
                         channel,
                         methods -> methods.conversationsHistory(req -> req.channel(channel)
                                 .oldest(target.oldestTs())
@@ -1036,7 +1032,7 @@ public class SlackMessageService implements CapabilityImplementation {
                         response.getResponseMetadata());
             }
             var response = readOnce(
-                    bot.connection(),
+                    connection,
                     channel,
                     methods -> methods.conversationsReplies(req -> req.channel(channel)
                             .ts(thread)
@@ -1060,14 +1056,14 @@ public class SlackMessageService implements CapabilityImplementation {
     }
 
     /** Finds the bot's existing DM with this user without opening one. */
-    public Optional<String> findDeliveryDm(long workspaceId, String team, String user, Bot bot) {
+    public Optional<String> findDeliveryDm(long workspaceId, String team, String user, MessageGrant connection) {
         var cursors = new HashSet<String>();
         String cursor = null;
         try {
             do {
                 String pageCursor = cursor;
                 var response = readOnce(
-                        bot.connection(),
+                        connection,
                         user,
                         methods -> methods.usersConversations(req -> req.teamId(team)
                                 .user(user)
@@ -1097,10 +1093,10 @@ public class SlackMessageService implements CapabilityImplementation {
     }
 
     /** Reads the creation time with the same installation that read the history. */
-    public Optional<Instant> deliveryConversationCreatedAt(long workspaceId, String channel, Bot bot) {
+    public Optional<Instant> deliveryConversationCreatedAt(long workspaceId, String channel, MessageGrant connection) {
         try {
-            var response = readOnce(
-                    bot.connection(), channel, methods -> methods.conversationsInfo(req -> req.channel(channel)));
+            var response =
+                    readOnce(connection, channel, methods -> methods.conversationsInfo(req -> req.channel(channel)));
             if (!response.isOk())
                 throw new SlackSendException(
                         workspaceId, channel, Objects.requireNonNullElse(response.getError(), "unknown"));
@@ -1193,17 +1189,18 @@ public class SlackMessageService implements CapabilityImplementation {
         }
     }
 
-    private Grant activeConnection(long workspaceId, String channel) {
+    private MessageGrant activeConnection(long workspaceId, String channel) {
         return access.find(workspaceId).orElseThrow(() -> new SlackSendException(workspaceId, channel, NO_CONNECTION));
     }
 
-    private <T> T read(SlackBackoff budget, Grant connection, String channel, Call<T> call)
+    private <T> T read(SlackBackoff budget, MessageGrant connection, String channel, Call<T> call)
             throws SlackApiException, IOException {
         return callHonoringRateLimit(budget, () -> readOnce(connection, channel, call));
     }
 
     /** A limit ends this read. A restore then begins it again from the start. */
-    private <T> T readOnce(Grant connection, String channel, Call<T> call) throws SlackApiException, IOException {
+    private <T> T readOnce(MessageGrant connection, String channel, Call<T> call)
+            throws SlackApiException, IOException {
         try {
             return calls.read(connection, call);
         } catch (ConnectionEndedException ended) {

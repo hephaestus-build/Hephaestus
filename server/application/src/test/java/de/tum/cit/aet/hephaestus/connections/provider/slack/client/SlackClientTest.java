@@ -10,12 +10,12 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.SlackConfig;
 import com.slack.api.methods.SlackApiException;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
@@ -37,7 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 class SlackClientTest extends BaseUnitTest {
-    private static final Grant GRANT = new Grant(7L, 42L, "T1", 3L);
+    private static final MessageGrant GRANT = new MessageGrant(7L, 42L, "T1", 3L, ConnectionPurpose.WORK, null);
     private static final Call<Boolean> PAGE = methods ->
             methods.conversationsHistory(request -> request.channel("C1")).isOk();
     private static final Call<Boolean> MEMBER =
@@ -94,7 +94,7 @@ class SlackClientTest extends BaseUnitTest {
     @Test
     void shouldTellTheConnectionNothingAboutTheTokenOfARestore() throws Exception {
         api.enqueue(answer("{\"ok\":false,\"error\":\"token_revoked\"}"));
-        var restoring = new Grant(7L, 42L, "T1", 1L, ConnectionPurpose.RESTORE_READBACK);
+        var restoring = new MessageGrant(7L, 42L, "T1", 1L, ConnectionPurpose.RESTORE_READBACK, null);
         when(grants.token(restoring)).thenReturn(token("xoxb-first"));
 
         assertThat(calls.read(restoring, PAGE)).isFalse();
@@ -104,7 +104,7 @@ class SlackClientTest extends BaseUnitTest {
 
     @Test
     void shouldHoldBackOnlyTheMethodOfTheTeamThatSlackLimited() throws Exception {
-        var other = new Grant(8L, 43L, "T2", 1L);
+        var other = new MessageGrant(8L, 43L, "T2", 1L, ConnectionPurpose.WORK, null);
         when(grants.token(any())).thenReturn(token("xoxb-first"));
         api.enqueue(limited("60"));
         api.enqueue(answer("{\"ok\":true}"));

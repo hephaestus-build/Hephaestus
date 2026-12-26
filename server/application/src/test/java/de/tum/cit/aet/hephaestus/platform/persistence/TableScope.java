@@ -56,7 +56,6 @@ enum TableScope {
                         "issue_type",
                         "jwt_signing_key",
                         "label",
-                        "llm_budget",
                         "llm_call_permit",
                         "llm_call_pool",
                         "llm_connection",
@@ -105,8 +104,6 @@ enum TableScope {
                 Set.of(
                         "activity_automation",
                         "activity_event",
-                        "basis_edge",
-                        "basis_source_edge",
                         "card_command",
                         "composer_transcript_part",
                         "composition_record",
@@ -117,7 +114,7 @@ enum TableScope {
                         "connection_webhook_registration",
                         "provider_resource_operation_owner",
                         "feedback",
-                        "feedback_basis",
+                        "text_source",
                         "feedback_copied_identity",
                         "feedback_copy",
                         "feedback_copy_location",
@@ -242,7 +239,13 @@ enum TableScope {
                         "slack_personal_context_grant",
                         "support_share");
             case INSTANCE_OR_WORKSPACE ->
-                Set.of("agent_action", "agent_sandbox", "config_audit_event", "product_feedback", "provider_event");
+                Set.of(
+                        "agent_action",
+                        "agent_sandbox",
+                        "config_audit_event",
+                        "llm_budget",
+                        "product_feedback",
+                        "provider_event");
             case INSTANCE_WORKSPACE_OR_PERSON -> Set.of("agent_run", "llm_usage_event");
             case PERSON_OR_AUDIENCE ->
                 Set.of(

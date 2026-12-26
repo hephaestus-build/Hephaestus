@@ -4,6 +4,8 @@
 **Date:** 2026-11-23
 **Authors:** Felix T.J. Dietrich
 
+**Not built yet.** Approval of the exact external action remains a proposal. See [#4932](https://github.com/hephaestus-build/Hephaestus/issues/4932) (closed) for the related suggestion card.
+
 **Builds on:** [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) decision 10 (the agent proposes, and the server acts), ADR 0135 (proposed in #4867, no reserved shapes)
 
 **Relates to:** ADR 0121 (proposed in #4862, typed commands on item cards)

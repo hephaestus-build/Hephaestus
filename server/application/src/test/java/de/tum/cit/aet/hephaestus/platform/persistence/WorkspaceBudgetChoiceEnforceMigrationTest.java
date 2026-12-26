@@ -39,7 +39,7 @@ class WorkspaceBudgetChoiceEnforceMigrationTest {
                         + insert(979713, "30.00", "NULL", "0.00", "NULL")
                         + insert(979714, "NULL", "'UPGRADE'", "NULL", "'ADMIN'"));
 
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", MonthlyBudgetMigrationTest.CHANGELOG);
 
         assertThat(PracticeMigrationFixture.column(owner, BUDGETS))
                 .containsExactly(
@@ -54,7 +54,7 @@ class WorkspaceBudgetChoiceEnforceMigrationTest {
                         + "UPDATE instance_llm_settings SET new_workspace_monthly_llm_budget_usd = 7.00,"
                         + " new_workspace_llm_budget_unlimited = FALSE WHERE id = 1;"
                         + "DELETE FROM databasechangelog WHERE id IN (" + CHANGE_SET + ");");
-        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        PracticeMigrationFixture.upgradeBefore(owner, "prod", MonthlyBudgetMigrationTest.CHANGELOG);
 
         assertThat(PracticeMigrationFixture.column(owner, BUDGETS))
                 .containsExactly(

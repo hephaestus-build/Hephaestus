@@ -182,7 +182,7 @@ Add it when a transaction takes it together with a lock that is.
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
 | 16 | Outbox actions | `FOR UPDATE`, after the row that the action serves | The start of a write, the end of an action, a change that cancels or repeats one, an erasure, a purge |
-| 17 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
+| 17 | The instance settings row, the frozen model and its connection, the usage row, the personal budget | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
 | 18 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE`, or `FOR SHARE` to change an own milestone | A change by an admin (`MentoringPlans`), a contact who takes their own name off, a person who changes their own milestone (`OwnMentoringPlans`), the purge of a workspace, which holds the workspace row first |
 | 19 | The row of the practice settings (`PracticeSettings`), after the workspace | Changed by its version | A new workspace, the installation of the catalog into a workspace, and a change of the default feedback mode by an admin, which holds the workspace row `FOR UPDATE` first |
 | 20 | The row of the public activity choice (`PublicActivityChoice`), after the account of the admin | `FOR UPDATE` | A change by an instance admin (`PublicActivityPolicyService`), and `restore-close-public-pages.sql`, after the workspaces, the accounts and the instance settings |
@@ -293,6 +293,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The erasure admission, which holds such a key exclusively, locks no workspace or connection row.
   It locks no commit either. The erasure removes a person's email from commits without a link after its wait for open writes (`CommitEmailErasure.removeUnlinked`).
   Thus, it also finds the commit of a writer that looked for the email before the admission.
+- **The questions and the commits of an email.** An erasure step, a removal of an email and a correction of its links change several commits.
+  They lock the questions about these commits first and then the commits, each in the order of their IDs (`CommitEmailErasure.lock`, `CommitIdentityResolutionService.apply`).
+  The correction takes the person's write fence before them.
 - **The review of a mentor commit.** The commit takes the owner row, then the reviews that its outcome rests on, then the request and the attempt.
   The intake of a message, a member's question and its withdrawal also wait for the owner row, and none of them holds a review by then.
 - **The practice catalog after a new workspace.** The creation of a workspace takes `CatalogLock` last, before the commit and after its own new workspace row.
@@ -375,9 +378,24 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - A personal attempt's lease check (`PersonalAttemptLeases.isCurrent`) runs inside the model proxy's grant, after the grant's fence and account.
   It takes only the attempt row `FOR SHARE`, so a claim skips the attempt until the grant ends, and a commit waits for it.
   It reads the lease time, the request and the attempt's frozen personal route only after it holds the row.
+- A workspace budget edit and a purge lock the workspace and then its budgets.
+  Use Hibernate's `PESSIMISTIC_WRITE` for the workspace in an edit. On PostgreSQL this takes `FOR NO KEY UPDATE`.
+  It permits the `KEY SHARE` lock that the foreign key of a new usage row takes after the call locks its budget.
+  A purge also takes `FOR UPDATE`, which does not permit that lock.
+  So a mentor call shares the workspace row before its budget (`MentorCallSourceReads.holdForCall`), and a purge waits for the whole call transaction.
+  A hold locks the budget after the other rows of the call and reads the balance in a separate statement.
+  The insert and the hold commit together before the provider receives the request.
+  An installation model test or report draft locks the installation budget before the model.
+- A settlement locks the usage row and updates the budget in the same transaction.
+  After a settlement, the transaction must not lock another run or usage row.
+  An account absorption is an exception. It settles one workspace after another, in order of workspace ID (`ConversationAccountAbsorptionContributor`).
+  To delete conversation history, cancel all affected runs in turn lock order.
+  Then settle their open calls in one statement.
+  A statement that charges several budgets takes them in order of workspace ID, with global rows first, then by purse.
+  A purge deletes the workspace budgets. A late settlement cannot create them again.
 - Every personal debit takes the settings row, so two grants never both take the last capacity.
   A writer of the personal slots or caps must take the settings row first too.
-  The grant reads `clock_timestamp()` only after it holds the usage row.
+  The grant locks the personal budget after any usage row it reuses. Then it reads `clock_timestamp()`.
   That one reading sets the month of the caps, the month of the reuse rule and the date of the open row.
   `now()` is the start of the transaction, which can be before midnight while the locks waited.
 - The grant commits its own transaction before the call starts.
@@ -413,9 +431,13 @@ Each of these takes a pair of locks against the table. Do not add one without it
   `Results.holdForTeam` locks only results of the team, including the results of the problems that a post names.
   A second statement checks the locked results for incorrect marks and loss of text.
   An earlier result can still supply text after it ends.
-- Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
+- The transaction that publishes feedback takes the shared copy fence before it locks the job and the review.
+  Feedback composition and repair hold every result that a text rests on before they lock any feedback (`Results.hold`).
   Composition also holds the results of the queued conversation feedback that a text replaces.
-  It does not hold a result that only a replaced practice-page card rests on, and a repair does not hold one that only the corrected text rests on.
+  With recorded sources, composition holds each result it read and each result that the earlier texts it read cite.
+  Composition then locks those texts in ID order.
+  Without recorded sources, composition does not hold a result that only a replaced practice-page card rests on.
+  A repair does not hold a result that only the corrected text rests on.
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
   Composition selects the support of a practice-page card before the hold, so one statement locks all the results.

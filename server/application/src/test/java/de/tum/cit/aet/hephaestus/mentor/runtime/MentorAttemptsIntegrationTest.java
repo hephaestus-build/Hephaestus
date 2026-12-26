@@ -1044,7 +1044,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     void shouldSendNoPersonalCallWhenTheAccountsShareIsSpent() {
         PersonalRoute route = personalPurseReady();
         AttemptLease lease = personalAttempt(ask(message()), route);
-        owner.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 0.01 WHERE id = 1");
+        owner.update("UPDATE llm_budget SET account_limit_usd = 0.01 WHERE purse = 'PERSONAL'");
         try {
             assertThat(serverAdmission.grant(personal(lease, route), new BigDecimal("0.01"), null))
                     .isInstanceOf(PersonalGrant.Granted.class);
@@ -1054,7 +1054,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
             assertThat(providerCalls).hasValue(0);
             assertThat(personalCalls(lease)).as("only the earlier call").isEqualTo(1);
         } finally {
-            owner.update("UPDATE instance_llm_settings SET personal_account_monthly_budget_usd = 50 WHERE id = 1");
+            owner.update("UPDATE llm_budget SET account_limit_usd = 50 WHERE purse = 'PERSONAL'");
         }
     }
 
@@ -2266,9 +2266,13 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
      */
     private PersonalRoute personalPurseReady() {
         owner.update("DELETE FROM llm_usage_event WHERE source_type = 'PERSONAL_CONVERSATION'");
-        owner.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
-                + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 50) ON CONFLICT (id) DO UPDATE SET"
-                + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 50");
+        owner.update(
+                "INSERT INTO instance_llm_settings(id,allow_workspace_connections) VALUES (1,true) ON CONFLICT (id) DO NOTHING");
+        owner.update("""
+                INSERT INTO llm_budget(id,purse,monthly_usd,account_limit_usd,version) VALUES (gen_random_uuid(),'PERSONAL',100,50,0)
+                ON CONFLICT ON CONSTRAINT uk_llm_budget_purse DO UPDATE SET monthly_usd=100, account_limit_usd=50,
+                    confirmed_usd=0, upper_bound_usd=0, open_usd=0, unmeasured_calls=0, unknown_calls=0
+                """);
         owner.update(
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
                         + " ai_personal_scope_at = now() WHERE id = ?",

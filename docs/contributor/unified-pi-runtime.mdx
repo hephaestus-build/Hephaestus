@@ -4,7 +4,6 @@ description: How a conversation turn runs, from the ledger in PostgreSQL to its 
 ---
 
 Use this page to change how a conversation turn runs.
-[ADR 0057](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0057-one-heph-conversation-per-developer.md) records the decisions about the ledger and the context.
 [ADR 0068](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0068-reviews-and-heph-run-on-one-agent-runtime.md) records where the loop and the tools run.
 [Server runtime](/admin/runtime-roles#conversation-turns) gives the operator settings.
 
@@ -397,7 +396,6 @@ The replica then tries that person after everyone else, until a run gets back to
 
 A thread reply on a retired weekly digest gets only the text of the digest entry.
 The context folder has no digest facts file.
-[ADR 0057 § Weekly digest](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0057-one-heph-conversation-per-developer.md#weekly-digest) owns what the digest lists.
 
 ## Slack replies
 
@@ -848,7 +846,7 @@ A failed turn adds `[no answer: the turn failed]` to its question.
 ### The basis
 
 Each start of a turn begins a new basis (`conversation_turn.basis_id`).
-The basis records each conversation entry whose words the server released to the attempt, with the entry's revision (`basis_edge`, ADR 0128).
+The basis records each conversation entry whose words the server released to the attempt, with the entry's revision (`text_source`, ADR 0128).
 The server records the sources before the words leave:
 
 - `forTurn` binds each entry of the path and the question, in the transaction that reads them.
@@ -859,7 +857,7 @@ Thus, a removal either comes before the read, or it finds the new rows.
 
 Each entry that the attempt stores carries the attempt's `basis_id`: its answers, tool results, summaries and system entries.
 A question carries none.
-A row of `basis_edge` holds ids and a revision.
+For a conversation entry, the row of `text_source` holds IDs and a revision.
 It holds no words and no readers.
 It goes with the entry that it names.
 
@@ -891,7 +889,7 @@ The turn's fixed list of attachments names the elements and the observation revi
 If any attachment is unavailable, the build withholds all team text and names no team source.
 
 The handoff checks access again before it releases the context.
-Only an accepted build with team text binds a `TEAM_EVIDENCE` source in `basis_source_edge`, under the shared lock of the tree.
+Only an accepted build with team text binds a `TEAM_EVIDENCE` source in `text_source`, under the shared lock of the tree.
 A refused build leaves no edge, so the same attempt can receive a new context without the withdrawn evidence.
 
 The app shows no partial answer for these questions.
@@ -906,7 +904,7 @@ A situation is never stored, so the next turn gets only the current words.
 A Slack turn gets no goal.
 
 The documents archive can hold mirrored Outline documents.
-The handoff of `GET …/context` binds each one to the basis in `basis_source_edge`, with the name of the archive file that holds its words.
+The handoff of `GET …/context` binds each one to the basis in `text_source`, with the name of the archive file that holds its words.
 The server sees only the calls.
 So an attempt read a file if it called `read` with a path that names the file, called `read` without a path, or ran `bash`.
 

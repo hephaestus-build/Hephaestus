@@ -250,7 +250,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 scenario.account().getId());
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 scenario.workspace().getId(),
                 feedbackId,
@@ -858,7 +858,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 result.getDeveloperId());
         jdbc.update("""
-            INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
+            INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
             VALUES(?,?,?,?,?,0)
             """, UUID.randomUUID(), scenario.workspace().getId(), id, result.getId(), result.getDeveloperId());
     }
@@ -888,7 +888,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 destination.name(),
                 body);
         jdbc.update(
-                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
+                "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal) VALUES (?,?,?,?,?,0)",
                 UUID.randomUUID(),
                 scenario.workspace().getId(),
                 feedbackId,

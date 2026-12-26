@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.BootstrapPeopleAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
@@ -130,8 +129,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 nativeId,
                 connect,
                 calls,
-                () -> workspaces.saveAndFlush(
-                        Workspace.create(group, "Existing", group, AccountType.ORG, NewWorkspaceBudget.NOT_SET)));
+                () -> workspaces.saveAndFlush(Workspace.create(group, "Existing", group, AccountType.ORG)));
 
         service.reconcile();
         service.reconcile();

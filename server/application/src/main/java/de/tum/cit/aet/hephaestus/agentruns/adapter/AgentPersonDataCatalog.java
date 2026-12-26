@@ -469,7 +469,18 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         @Override
         public long erase(PersonDataSelection selection, PersonScope frozenScope) {
             if (selection.rows().isEmpty()) return 0;
+            List<UUID> calls = personalCalls(selection);
             if (!sourceKeys(selection).isEmpty()) {
+                // A draft settlement takes the installation budget. Recovery can hold a personal call while it
+                // waits for that budget to settle a probe. Take the personal call locks before settling any draft.
+                if (!calls.isEmpty()) {
+                    jdbc.queryForObject("""
+                            SELECT count(*) FROM (
+                                SELECT id FROM llm_usage_event WHERE id = ANY(:calls)
+                                    AND source_type = 'PERSONAL_CONVERSATION' ORDER BY id FOR UPDATE
+                            ) held
+                            """, Map.of("calls", new SqlArrayValue("uuid", calls.toArray())), Long.class);
+                }
                 jdbc.update("""
                         WITH detached AS (
                             SELECT s.workspace_id, s.source_id, gen_random_uuid() AS detached
@@ -490,7 +501,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
                             AND e.source_type <> 'PERSONAL_CONVERSATION'
                         """, Map.of("keys", keys(selection)));
             }
-            List<UUID> calls = personalCalls(selection);
             if (!calls.isEmpty()) {
                 jdbc.update("""
                         UPDATE llm_usage_event e SET source_id = NULL, payer_account_id = NULL, run_id = NULL,

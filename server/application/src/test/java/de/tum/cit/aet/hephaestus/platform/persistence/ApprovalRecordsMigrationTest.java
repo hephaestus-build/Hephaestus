@@ -319,12 +319,13 @@ class ApprovalRecordsMigrationTest {
         copy(database, n, "'POSTED', now(), NULL, 'provider:" + n + "', now()");
     }
 
-    /** The query that the server runs for the review timing. */
+    /** Both schemas in this test predate the move of feedback citations to text_source. */
     private static String timelines() throws Exception {
         return ReviewTimingRepository.class
                 .getMethod("timelines", long.class, Collection.class, String.class, String.class)
                 .getAnnotation(Query.class)
-                .value();
+                .value()
+                .replace("text_source", "feedback_basis");
     }
 
     /** The last digit of each {@link #timed} review whose first post the query counts. */

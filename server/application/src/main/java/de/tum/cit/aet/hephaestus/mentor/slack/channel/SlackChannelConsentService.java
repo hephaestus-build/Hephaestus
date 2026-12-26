@@ -2,9 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -43,7 +44,7 @@ public class SlackChannelConsentService {
     private final SlackChannelConsentEventRepository consentEventRepository;
     private final SlackIngestService ingestService;
     private final SlackMessageService slackMessageService;
-    private final SlackConnections slackConnections;
+    private final MessageTeams slackConnections;
     private final ConnectionLocks locks;
     private final SlackChannelLocks channelLocks;
     private final TransactionTemplate transactionTemplate;
@@ -63,7 +64,7 @@ public class SlackChannelConsentService {
             SlackChannelConsentEventRepository consentEventRepository,
             SlackIngestService ingestService,
             SlackMessageService slackMessageService,
-            SlackConnections slackConnections,
+            MessageTeams slackConnections,
             ConnectionLocks locks,
             SlackChannelLocks channelLocks,
             TransactionTemplate transactionTemplate,
@@ -129,8 +130,9 @@ public class SlackChannelConsentService {
         }
 
         String teamId = slackConnections
-                .findActiveTeamId(workspaceId)
-                .filter(t -> t != null && !t.isBlank())
+                .findActive(workspaceId)
+                .map(MessageTeam::teamId)
+                .filter(team -> !team.isBlank())
                 // Registration needs an ACTIVE Slack connection to know which Slack team this channel belongs to.
                 .orElseThrow(() -> new EntityNotFoundException("Slack connection", Long.toString(workspaceId)));
 
@@ -269,7 +271,10 @@ public class SlackChannelConsentService {
             // An admin's choice about a channel does not depend on the token, only on the team that is connected now.
             boolean connected =
                     locks.holdActive(workspaceId, IntegrationKind.SLACK).isPresent()
-                            && slackConnections.findGrant(workspaceId, teamId).isPresent();
+                            && slackConnections
+                                    .findActive(workspaceId)
+                                    .filter(team -> team.teamId().equals(teamId))
+                                    .isPresent();
             if (!connected) throw new EntityNotFoundException("Slack connection", Long.toString(workspaceId));
             return work.get();
         });

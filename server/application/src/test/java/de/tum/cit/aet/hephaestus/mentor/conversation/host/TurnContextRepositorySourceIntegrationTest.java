@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
+import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
@@ -159,13 +159,15 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
     void shouldBindTheWorkThatAFetchedDocumentNames() {
         ConversationTurn turn = ask("What did my last review say?");
         UUID result = UUID.randomUUID();
+        UUID other = new UUID(result.getMostSignificantBits() ^ 1L, result.getLeastSignificantBits());
         UUID feedback = UUID.randomUUID();
         var contexts = fetching(List.of(
-                new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 41L, ISSUE),
-                new ConversationBasis.Source(BasisSourceEdge.SourceKind.PERSON, 41L, ISSUE),
-                new ConversationBasis.Source(BasisSourceEdge.SourceKind.CHAT_THREAD, 42L, ISSUE),
-                ConversationBasis.Source.of(BasisSourceEdge.SourceKind.RESULT, result, ISSUE),
-                ConversationBasis.Source.of(BasisSourceEdge.SourceKind.FEEDBACK, feedback, ISSUE)));
+                new ConversationBasis.Source(SourceKind.PERSON, 41L, ISSUE),
+                new ConversationBasis.Source(SourceKind.PERSON, 41L, ISSUE),
+                new ConversationBasis.Source(SourceKind.CHAT_THREAD, 42L, ISSUE),
+                ConversationBasis.Source.of(SourceKind.RESULT, result, ISSUE),
+                ConversationBasis.Source.of(SourceKind.RESULT, other, ISSUE),
+                ConversationBasis.Source.of(SourceKind.FEEDBACK, feedback, ISSUE)));
         SandboxRun run = claim(kind(contexts));
 
         controller(contexts).document(run, new TurnContextController.LoadRequest(ISSUE));
@@ -174,8 +176,9 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
                 .containsExactlyInAnyOrder(
                         "PERSON 41 FETCH  null",
                         "CHAT_THREAD 42 FETCH  null",
-                        "RESULT " + result.getLeastSignificantBits() + " FETCH  " + result,
-                        "FEEDBACK " + feedback.getLeastSignificantBits() + " FETCH  " + feedback);
+                        "RESULT " + result + " FETCH  null",
+                        "RESULT " + other + " FETCH  null",
+                        "FEEDBACK " + feedback + " FETCH  null");
         assertThat(carriesSource(run)).isFalse();
     }
 
@@ -286,7 +289,7 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
 
     private ConversationTurnContexts fetching(Set<Long> repositories) {
         return fetching(repositories.stream()
-                .map(id -> new ConversationBasis.Source(BasisSourceEdge.SourceKind.REPOSITORY, id, ISSUE))
+                .map(id -> new ConversationBasis.Source(SourceKind.REPOSITORY, id, ISSUE))
                 .toList());
     }
 
@@ -387,7 +390,7 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
     private List<@Nullable String> sources(UUID turnId) {
         return jdbc.queryForList(
                 "SELECT source_kind || ' ' || source_id || ' ' || via || ' ' || file || ' '"
-                        + " || COALESCE(source_revision, 'null') FROM basis_source_edge"
+                        + " || COALESCE(source_revision, 'null') FROM text_source"
                         + " WHERE workspace_id = ? AND turn_id = ?",
                 String.class,
                 workspace.getId(),

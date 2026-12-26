@@ -15,13 +15,13 @@ const julyFifth: LlmUsageByDay = {
 	events: 10,
 };
 
-// Deliberately inconsistent totals distinguish server envelope values from sums of displayed rows.
+// Older calls still count against the budget after their details expire.
 const report: WorkspaceLlmUsageReport = {
 	month: "2026-07",
-	instanceTotalCostUsd: 4.25,
+	instanceTotalCostUsd: 14.25,
 	instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
-	ownProviderTotalCostUsd: 1.75,
+	ownProviderTotalCostUsd: 11.75,
 	instanceBudgetChoice: "NO_LIMIT",
 	ownProviderBudgetChoice: "NO_LIMIT",
 	instanceBudgetVerdict: "WITHIN",
@@ -85,14 +85,14 @@ describe("usage breakdown totals", () => {
 	it.each<[string, () => ReactElement, string]>([
 		["day", () => <LlmUsageByDayTable report={report} purses={BOTH} />, "AI spend by day"],
 		["use", () => <LlmUsageByJobTypeTable report={report} purses={BOTH} />, "AI spend by use"],
-	])("prints the server's month spend, not a re-addition of the %s rows", (_name, table, name) => {
+	])("adds up only the %s rows whose details remain", (_name, table, name) => {
 		render(table());
 
 		const footer = totalsRowOf(name);
-		expect(footer.textContent).toContain("$4.25");
-		expect(footer.textContent).toContain("$1.75");
-		expect(footer.textContent).not.toContain("$9.00");
-		expect(footer.textContent).not.toContain("$3.00");
+		expect(footer.textContent).toContain("$9.00");
+		expect(footer.textContent).toContain("$3.00");
+		expect(footer.textContent).not.toContain("$14.25");
+		expect(footer.textContent).not.toContain("$11.75");
 	});
 
 	it("adds the runs up itself, takes the runs with no price from the month, and averages each purse on its own", () => {
@@ -101,10 +101,10 @@ describe("usage breakdown totals", () => {
 		const footer = totalsRowOf("AI spend by use");
 		within(footer).getByRole("rowheader", { name: "Total" });
 		expect(cellTexts(footer)).toStrictEqual([
-			"$4.25",
-			"$0.14",
-			"$1.75",
-			"$0.06",
+			"$9.00",
+			"$0.30",
+			"$3.00",
+			"$0.10",
 			"30",
 			"2",
 			"4,000",
@@ -158,7 +158,7 @@ describe("usage breakdown columns", () => {
 				.getAllByRole("columnheader")
 				.map((header) => header.textContent),
 		).toStrictEqual(["Day", "Shared models", "Own provider", "Uses", "Unavailable cost"]);
-		expect(cellTexts(totalsRowOf("AI spend by day"))).toStrictEqual(["$4.25", "$1.75", "30", "2"]);
+		expect(cellTexts(totalsRowOf("AI spend by day"))).toStrictEqual(["$9.00", "$3.00", "30", "2"]);
 	});
 
 	it("leaves out the own-provider group when the page has no own-provider spend or cap", () => {
@@ -166,7 +166,7 @@ describe("usage breakdown columns", () => {
 
 		const table = screen.getByRole("table", { name: "AI spend by day" });
 		expect(within(table).queryByText("Own provider")).toBeNull();
-		expect(cellTexts(totalsRowOf("AI spend by day"))).toStrictEqual(["$4.25", "30", "2"]);
+		expect(cellTexts(totalsRowOf("AI spend by day"))).toStrictEqual(["$9.00", "30", "2"]);
 	});
 
 	it("shows runs with no price only while some row has one", () => {

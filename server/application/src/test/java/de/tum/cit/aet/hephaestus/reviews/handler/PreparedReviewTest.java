@@ -86,6 +86,7 @@ class PreparedReviewTest extends BaseUnitTest {
         var trace = new FeedbackCompositionTrace(
                 List.of(new CopySupport(FeedbackCopyKind.LINE_NOTE, 1, List.of(support))), List.of(), null, null);
         stored(new PreparedReviewOnWork(
+                null,
                 "Unsupported",
                 List.of(
                         new PreparedReviewOnWork.Note(0, "Other note", location),
@@ -110,7 +111,10 @@ class PreparedReviewTest extends BaseUnitTest {
                 null,
                 null);
         stored(new PreparedReviewOnWork(
-                "Separate the view", List.of(new PreparedReviewOnWork.Note(0, "Move the read", location)), trace));
+                null,
+                "Separate the view",
+                List.of(new PreparedReviewOnWork.Note(0, "Move the read", location)),
+                trace));
 
         var review = admission.preparedReview(job).orElseThrow();
 
@@ -124,7 +128,7 @@ class PreparedReviewTest extends BaseUnitTest {
         noCitationsAdmitted();
         var skipped = new QuietDecision(List.of(support), QuietDecision.NOT_COMPOSED, List.of());
         stored(new PreparedReviewOnWork(
-                null, List.of(), new FeedbackCompositionTrace(List.of(), List.of(skipped), null, null)));
+                null, null, List.of(), new FeedbackCompositionTrace(List.of(), List.of(skipped), null, null)));
 
         assertThat(admission.preparedReview(job)).isEmpty();
     }
@@ -134,7 +138,7 @@ class PreparedReviewTest extends BaseUnitTest {
         noCitationsAdmitted();
         var quiet = new QuietDecision(List.of(support), "BELOW_BAR", List.of());
         stored(new PreparedReviewOnWork(
-                null, List.of(), new FeedbackCompositionTrace(List.of(), List.of(quiet), null, null)));
+                null, null, List.of(), new FeedbackCompositionTrace(List.of(), List.of(quiet), null, null)));
 
         assertThat(admission.preparedReview(job).orElseThrow().withheld()).containsExactly(quiet);
     }
