@@ -134,7 +134,7 @@ ALTER TABLE provider_event DROP CONSTRAINT ck_provider_event_headers_shape, DROP
     ADD CONSTRAINT ck_provider_event_trace_context_shape CHECK (trace_context IS NULL OR jsonb_typeof(trace_context) = 'object');
         ]]></sql>
         <rollback>
-            <stop message="Restore the verified backup from before the event migration. The old headers are gone."/>
+            <stop>Restore the verified backup from before the event migration. The old headers are gone.</stop>
         </rollback>
     </changeSet>
 </databaseChangeLog>
