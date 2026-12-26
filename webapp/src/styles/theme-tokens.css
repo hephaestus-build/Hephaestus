@@ -7,7 +7,8 @@
 	font-family: "Funnel Display";
 	src: url("./funnel-display.woff2") format("woff2");
 	font-weight: 300 800;
-	font-display: swap;
+	/* A late swap changes title widths and moves the controls next to them. */
+	font-display: optional;
 }
 
 /*

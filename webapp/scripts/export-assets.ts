@@ -35,8 +35,12 @@ const displayFont = await readFile(
 	path.resolve(webappDirectory, "src/styles/funnel-display.woff2"),
 );
 const tokens = await readFile(path.resolve(webappDirectory, "src/styles/theme-tokens.css"), "utf8");
+// A static image must use the embedded face even if it misses the browser's first paint.
+const artworkTokens = tokens
+	.replace("font-display: optional;", "font-display: block;")
+	.replace("./funnel-display.woff2", `data:font/woff2;base64,${displayFont.toString("base64")}`);
 const ARTWORK = `
-	${tokens.replace("./funnel-display.woff2", `data:font/woff2;base64,${displayFont.toString("base64")}`)}
+	${artworkTokens}
 	@font-face { font-family: Inter; font-weight: 100 900; src: url(data:font/woff2;base64,${interFont.toString("base64")}) format("woff2") }
 	* { box-sizing: border-box }
 	html, body { margin: 0; height: 100%; color: var(--foreground); font-family: Inter, sans-serif }
