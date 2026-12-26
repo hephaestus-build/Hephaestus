@@ -274,7 +274,13 @@ export function pathFilters(workflow: string): Record<string, string[]> {
 					return Object.fromEntries(
 						Object.entries(filters)
 							.filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]))
-							.map(([name, globs]) => [name, globs.map(String)]),
+							// A record names the kinds of change that its glob selects.
+							.map(([name, globs]) => [
+								name,
+								globs
+									.flatMap((glob) => (isRecord(glob) ? Object.values(glob) : [glob]))
+									.map(String),
+							]),
 					);
 				}
 			}
