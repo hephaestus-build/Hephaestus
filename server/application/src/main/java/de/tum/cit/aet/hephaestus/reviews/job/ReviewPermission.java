@@ -27,7 +27,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -43,7 +42,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 public class ReviewPermission {
     private final ReviewJobRepository jobs;
     private final ReviewJobAssignments assignments;
@@ -51,6 +49,24 @@ public class ReviewPermission {
     private final Members members;
     private final AttemptCopyReceipts receipts;
     private final MeterRegistry meters;
+
+    public ReviewPermission(
+            ReviewJobRepository jobs,
+            ReviewJobAssignments assignments,
+            ReviewMemberAiPolicy policy,
+            Members members,
+            AttemptCopyReceipts receipts,
+            MeterRegistry meters) {
+        this.jobs = jobs;
+        this.assignments = assignments;
+        this.policy = policy;
+        this.members = members;
+        this.receipts = receipts;
+        this.meters = meters;
+        // Every series exists before the first answer, so an increase shows it.
+        for (String form : List.of("plain", "held"))
+            for (String answer : List.of("go", "busy", "wait", "end", "failed")) timer(form, answer);
+    }
 
     /** The answer, with the reason that Reviews records for an end. */
     public sealed interface Decision {
@@ -294,11 +310,15 @@ public class ReviewPermission {
             };
             return decision;
         } finally {
-            sample.stop(Timer.builder(PracticeMetrics.REVIEW_PERMISSION)
-                    .description("How long a review waited for the answer whether it may go on")
-                    .tag("form", form)
-                    .tag("answer", answer)
-                    .register(meters));
+            sample.stop(timer(form, answer));
         }
+    }
+
+    private Timer timer(String form, String answer) {
+        return Timer.builder(PracticeMetrics.REVIEW_PERMISSION)
+                .description("How long a review waited for the answer whether it may go on")
+                .tag("form", form)
+                .tag("answer", answer)
+                .register(meters);
     }
 }
