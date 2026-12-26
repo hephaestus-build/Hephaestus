@@ -10,8 +10,8 @@ import org.springframework.modulith.events.core.EventSerializer;
 import org.springframework.test.util.AopTestUtils;
 
 /**
- * The reads that connections asked for and that no sync answered. {@link TestAsyncConfiguration} drops each task of the
- * monitoring executor, so a test starts such a read itself.
+ * The reads that connections asked for and whose publication is still open. The monitoring executor of
+ * {@link TestAsyncConfiguration} drops each task, so a test starts such a read itself. That leaves the publication open.
  */
 @RequiredArgsConstructor
 public class WaitingConnectionReads {
@@ -29,7 +29,7 @@ public class WaitingConnectionReads {
                 .toList();
     }
 
-    /** What webhooks did not deliver during a gap. */
+    /** The reads of what a connection missed while its webhooks or its credential did not work. */
     public List<ConnectionAccessRestoredEvent> afterAGap(long workspaceId) {
         return of(workspaceId).stream()
                 .filter(event -> !event.initial() && event.readAfter() != null)

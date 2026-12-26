@@ -233,7 +233,7 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
 
     /** No webhook names every repository of an installation on all repositories. */
     @Test
-    void shouldReadTheRepositoriesOfANewInstallationBeforeItsFirstSyncInOneInitialJob() {
+    void shouldReadTheRepositoriesOfANewInstallationBeforeItsFirstSync() {
         activeConnection(app());
         when(monitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true))
                 .thenReturn(true);
