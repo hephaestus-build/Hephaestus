@@ -441,35 +441,31 @@ public class ActionExecutor implements SmartLifecycle {
     /**
      * The result of an action that its workspace or the provider of its tool stops now; null when it may run. The
      * workspace decides first, so an admin's pause withholds an action also while the provider pauses the tool.
-     */
-    private @Nullable ActionResult stopped(
-            ActionStore.Claim claim, ActionAdapter adapter, JsonNode payload, boolean mayHaveWritten) {
-        var inactive = whileInactive(claim, adapter, payload, mayHaveWritten);
-        if (inactive != null) return inactive;
-        return adapter instanceof ToolActionAdapter tool && tool.toolPaused(claim.workspaceId(), payload)
-                ? new ActionResult.ToolPaused(UNTIL_RESUME)
-                : null;
-    }
-
-    /**
-     * The result of an action while its workspace is not active; null when it may run.
      *
      * @param mayHaveWritten a write of the action may have reached the provider, and no readback settled it
      */
-    private @Nullable ActionResult whileInactive(
+    private @Nullable ActionResult stopped(
             ActionStore.Claim claim, ActionAdapter adapter, JsonNode payload, boolean mayHaveWritten) {
         Long workspace = claim.workspaceId();
-        if (workspace == null
-                || workspaces
+        if (workspace != null
+                && workspaces
                         .findState(workspace)
                         .filter(WorkspaceState::active)
-                        .isPresent()) return null;
-        return switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {
-            // Only a readback can settle a write that may have started.
-            case WITHHELD -> mayHaveWritten ? null : new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
-            case WAITS -> new ActionResult.Defer(UNTIL_RESUME);
-            case ADAPTER_DECIDES -> null;
-        };
+                        .isEmpty()) {
+            switch (adapter.whileInactive(claim.idempotencyKey(), payload)) {
+                case WITHHELD -> {
+                    // Only a readback can settle a write that may have started.
+                    if (!mayHaveWritten) return new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
+                }
+                case WAITS -> {
+                    return new ActionResult.Defer(UNTIL_RESUME);
+                }
+                case ADAPTER_DECIDES -> {}
+            }
+        }
+        return adapter instanceof ToolActionAdapter tool && tool.toolPaused(workspace, payload)
+                ? new ActionResult.ToolPaused(UNTIL_RESUME)
+                : null;
     }
 
     private static boolean reachedNobody(ActionResult result) {
