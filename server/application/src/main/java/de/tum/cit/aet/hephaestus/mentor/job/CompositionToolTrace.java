@@ -92,9 +92,7 @@ public class CompositionToolTrace {
         if (size(full) <= room) kept = full;
         else if (size(entry) <= room) kept = entry.put("cut", true);
         else return;
-        // Retention can remove the row after the custody check: the call then answers that the inputs are gone, never
-        // that it was recorded.
-        if (bases.appendTool(identity.workspaceId(), identity.jobId(), kept.toString()) != 1) throw removed();
+        append(identity, kept);
     }
 
     /**
@@ -114,6 +112,12 @@ public class CompositionToolTrace {
         entry.set("sources", mapper.valueToTree(read));
         if (size(trace) + size(entry) + 1 > JobEvidenceFiles.TRACE_BYTE_BUDGET)
             throw new IllegalStateException("The private composition read exceeds the trace limit.");
+        append(identity, entry);
+    }
+
+    private void append(ResultAdmissionService.AdmissionIdentity identity, ObjectNode entry) {
+        // Retention can remove the row after the custody check: the call then answers that the inputs are gone, never
+        // that it was recorded.
         if (bases.appendTool(identity.workspaceId(), identity.jobId(), entry.toString()) != 1) throw removed();
     }
 

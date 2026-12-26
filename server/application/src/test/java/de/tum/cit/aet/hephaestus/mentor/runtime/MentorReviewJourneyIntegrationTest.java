@@ -1488,6 +1488,10 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 try (var third = anotherPullRequest(second)) {
                     var admitted = twoFindings(third, sibling);
                     var read = pageRead(admitted, null);
+                    assertThat(read.results())
+                            .containsAll(admitted.admitted().stream()
+                                    .map(row -> row.resultId())
+                                    .toList());
                     assertThat(read.results()).contains(result);
                     compositionAdmissions.publishPackage(
                             third.identity(), pagePackage(admitted).withSources(read));
@@ -1510,6 +1514,13 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     private AdmissionResponseDTO twoFindings(ClaimedReview review, Practice sibling) {
         admissions.assigned(review.pending(), sibling);
+        assertThat(jdbc.update(
+                        "UPDATE review_practice SET capture_decision=CAST(? AS jsonb) WHERE workspace_id=? AND review_id=? AND practice_id=?",
+                        data.capturedSources(review.pending().scenario()).toString(),
+                        review.workspaceId(),
+                        review.reviewId(),
+                        sibling.getId()))
+                .isOne();
         var primary = request(review, notMetCandidate(SUMMARY));
         stage(review, primary);
         var main = primary.results().getFirst();
@@ -1596,29 +1607,45 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             .isOne();
                 });
             }
-            try (var second = anotherPullRequest(first)) {
-                var next = finding(second);
-                var read = pageRead(next, null);
-                assertThat(read.results()).contains(result);
-                if (change.equals("erase")) erase(person, Erasure.BY_AN_ADMINISTRATOR);
-                else if (change.equals("empty")) {
-                    assertThat(jdbc.update("""
+            // The page still has two other items to corroborate the pattern after it loses the first one.
+            try (var support = anotherPullRequest(first)) {
+                finding(support);
+                close(support);
+                try (var second = anotherPullRequest(support)) {
+                    var next = finding(second);
+                    var window = pageRead(next, null);
+                    // Page support selects only captured results. Supply a separate historical read of a migrated row.
+                    var read = change.equals("empty")
+                            ? window.union(new PrivateSources(
+                                    Set.copyOf(jdbc.queryForList(
+                                            "SELECT id FROM result WHERE workspace_id=? AND id=? AND evidence_version=0 AND summary IS NOT NULL",
+                                            UUID.class,
+                                            first.workspaceId(),
+                                            result)),
+                                    Set.of(),
+                                    true))
+                            : window;
+                    assertThat(read.results()).contains(result);
+                    if (change.equals("erase")) erase(person, Erasure.BY_AN_ADMINISTRATOR);
+                    else if (change.equals("empty")) {
+                        assertThat(jdbc.update("""
                             UPDATE result SET summary='Erased text',explanation=NULL,example=NULL,coverage=NULL,
                                 evidence=CASE WHEN source_kinds IS NULL THEN CAST('{"citations":[{}]}' AS jsonb) END
                             WHERE id=?
                             """, result)).isOne();
-                } else
-                    jdbc.update(
-                            "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at) VALUES(gen_random_uuid(),?,?,'INCORRECT','This observation is wrong.',now())",
-                            first.workspaceId(),
-                            result);
-                var refusal = assertThatThrownBy(() -> compositionAdmissions.publishPackage(
-                        second.identity(), pagePackage(next).withSources(read)));
-                if (change.equals("erase")) assertThat(resultsLeft(first)).isZero();
-                else
-                    refusal.isInstanceOf(ResponseStatusException.class)
-                            .hasMessageContaining("A source of this composition");
-                assertThat(feedback(second)).isEmpty();
+                    } else
+                        jdbc.update(
+                                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at) VALUES(gen_random_uuid(),?,?,'INCORRECT','This observation is wrong.',now())",
+                                first.workspaceId(),
+                                result);
+                    var refusal = assertThatThrownBy(() -> compositionAdmissions.publishPackage(
+                            second.identity(), pagePackage(next).withSources(read)));
+                    if (change.equals("erase")) assertThat(resultsLeft(first)).isZero();
+                    else
+                        refusal.isInstanceOf(ResponseStatusException.class)
+                                .hasMessageContaining("A source of this composition");
+                    assertThat(feedback(second)).isEmpty();
+                }
             }
         }
     }

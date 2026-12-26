@@ -89,7 +89,6 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private final Removals removals;
     private final FeedbackPreparationService preparation;
     private final FeedbackLedgerRecorder ledger;
-    private final FeedbackCopiedIdentities identities;
     private final FeedbackContentDigest digests;
     private final FeedbackDeliveryPolicy policy;
 
@@ -115,10 +114,11 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot publish developer feedback.");
         var checks = (ObjectNode) review.getChecks().deepCopy();
+        var status = review.getStatus();
         var existingDigests = new ArrayList<String>();
         for (var draft : drafts) {
             var existing = feedback.findByIdAndWorkspaceId(draft.id(), workspaceId);
-            if (!repair && review.getStatus() != ReviewStatus.RUNNING && existing.isEmpty())
+            if (!repair && status != ReviewStatus.RUNNING && existing.isEmpty())
                 throw conflict("This review is no longer running.");
             appendComposition(checks, draft);
             if (existing.isPresent()) existingDigests.add(digests.current(workspaceId, draft.id()));
@@ -132,7 +132,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         String key = existingDigests.size() == drafts.size()
                 ? digests.orderedPackageDigest(existingDigests)
                 : CHECK_RECEIPT_KEY;
-        appendReceipt(checks, key, clock.instant(), repair ? Mode.REPAIR : Mode.RUNNING, review.getStatus());
+        appendReceipt(checks, key, clock.instant(), repair ? Mode.REPAIR : Mode.RUNNING, status);
     }
 
     private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
@@ -227,31 +227,17 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         }
         var held = preparation.hold(workspaceId, proposals, resultIds);
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        // Before any piece holds the recipient's identity. All pieces of a private call share one read.
-        var copied = read != null && !drafts.isEmpty()
-                ? Collections.nCopies(
-                        drafts.size(),
-                        identities.privateCall(
-                                workspaceId, reviewId, drafts.getFirst().developerId(), read, resultIds))
-                : drafts.stream()
-                        .map(draft -> ledger.copiedPeople(
-                                draft.workspaceId(),
-                                draft.reviewId(),
-                                draft.copiedPeople(),
-                                draft.basis().stream()
-                                        .map(FeedbackBasisInput::resultId)
-                                        .distinct()
-                                        .toList()))
-                        .toList();
+        var copied = ledger.copiedPeople(drafts, read, resultIds);
         var pieces = IntStream.range(0, drafts.size())
                 .mapToObj(index ->
                         preparePiece(review, proposals.get(index), held, copied.get(index), acceptedAt, repair, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
-        var checks = (ObjectNode) review.getChecks().deepCopy();
+        var recorded = review.getChecks();
+        var checks = (ObjectNode) recorded.deepCopy();
         Instant preparedAt = appendReceipt(checks, packageDigest, acceptedAt, mode, review.getStatus());
-        if (!checks.equals(review.getChecks())) {
+        if (!checks.equals(recorded)) {
             review.setChecks(checks);
             reviews.saveAndFlush(review);
         }

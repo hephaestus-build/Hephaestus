@@ -1,15 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.mentor.basis.PrivateSources;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
-import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -34,16 +36,25 @@ public class FeedbackLedgerRecorder {
     private final FeedbackCopiedIdentities copiedIdentities;
     private final ReviewFeedbackRecords records;
 
-    /**
-     * The people to record for a new piece, as {@link FeedbackCopiedIdentities#of} gives them. Call it before the
-     * transaction holds a person's identity.
-     */
-    public FeedbackCopiedIdentities.CopiedPeople copiedPeople(
-            long workspaceId,
-            UUID reviewId,
-            @Nullable List<PersonCopyIdentity> copiedPeople,
-            Collection<UUID> resultIds) {
-        return copiedIdentities.of(workspaceId, reviewId, copiedPeople, resultIds);
+    /** Read custody before any piece holds the recipient's identity. All pieces of a private call share one read. */
+    List<FeedbackCopiedIdentities.CopiedPeople> copiedPeople(
+            List<FeedbackDraft> drafts, @Nullable PrivateSources read, Set<UUID> resultIds) {
+        if (read != null && !drafts.isEmpty()) {
+            var first = drafts.getFirst();
+            var people = copiedIdentities.privateCall(
+                    first.workspaceId(), first.reviewId(), first.developerId(), read, resultIds);
+            return Collections.nCopies(drafts.size(), people);
+        }
+        return drafts.stream()
+                .map(draft -> copiedIdentities.of(
+                        draft.workspaceId(),
+                        draft.reviewId(),
+                        draft.copiedPeople(),
+                        draft.basis().stream()
+                                .map(FeedbackBasisInput::resultId)
+                                .distinct()
+                                .toList()))
+                .toList();
     }
 
     /** @param copied as {@link #copiedPeople} gives them for this piece */
