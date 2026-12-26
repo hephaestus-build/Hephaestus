@@ -20,6 +20,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -487,15 +488,10 @@ class FilingService {
         }));
     }
 
-    /**
-     * Moves what waits for the admins, up to one batch. A crash leaves the rest waiting, and a second run finds only that
-     * rest. Filing keeps its own pace, so a large batch files over time and never floods the repository.
-     *
-     * @return how many reports started moving
-     */
-    int fileAllSaved(long accountId) {
+    /** Files each listed report that is still saved. A repeated call files only what is left. */
+    int fileAllSaved(List<UUID> reportIds, long accountId) {
         int moved = 0;
-        for (UUID id : filings.savedForAdmins(MOVE_BATCH)) {
+        for (UUID id : new LinkedHashSet<>(reportIds)) {
             if (fileSaved(id, accountId)) moved++;
         }
         return moved;
