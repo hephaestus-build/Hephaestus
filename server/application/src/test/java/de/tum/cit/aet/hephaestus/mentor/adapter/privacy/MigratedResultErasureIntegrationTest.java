@@ -633,12 +633,14 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     private UUID feedback(Result result) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at,delivered_at) VALUES(?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                        + "created_at,delivered_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'ON_WORK','DELIVERED',?,?,?)",
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
                 result.getItemId(),
+                result.getItemId(),
+                result.getWorkspaceId(),
                 result.getDeveloperId(),
                 MIGRATED_FEEDBACK,
                 Timestamp.from(Instant.now()),

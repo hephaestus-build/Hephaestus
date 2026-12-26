@@ -471,11 +471,14 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var onPage = feedback.findById(card.id()).orElseThrow();
         assertThat(onPage.getDestination()).isEqualTo(FeedbackDestination.PRACTICE_PAGE);
         assertThat(onPage.getReviewId()).isEqualTo(reviewId);
+        assertThat(onPage.getItemKind()).isNull();
+        assertThat(onPage.getItemTool()).isNull();
         assertThat(onPage.getState()).isEqualTo(FeedbackState.READY);
         assertThat(onPage.getStopReason()).isNull();
         var inConversation = feedback.findById(chat.id()).orElseThrow();
         assertThat(inConversation.getDestination()).isEqualTo(FeedbackDestination.CONVERSATION);
         assertThat(inConversation.getItemId()).isEqualTo(itemId);
+        assertThat(inConversation.getItemKind()).isEqualTo(itemKind);
         assertThat(inConversation.getState()).isEqualTo(FeedbackState.READY);
         assertThat(inConversation.getStopReason()).isNull();
         assertThat(current().getState()).isNotEqualTo(FeedbackState.READY);

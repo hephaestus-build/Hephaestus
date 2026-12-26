@@ -239,6 +239,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .id(UUID.randomUUID())
                 .workspaceId(target.event().workspaceId())
                 .reviewId(result.getReviewId())
+                .itemKind("scm.pull_request")
                 .itemId(target.event().itemId())
                 .developerId(Objects.requireNonNull(target.scenario().account().getId()))
                 .destination(FeedbackDestination.ON_WORK)

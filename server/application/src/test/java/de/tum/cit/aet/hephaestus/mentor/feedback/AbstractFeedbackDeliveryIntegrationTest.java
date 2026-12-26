@@ -357,6 +357,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
                 .workspaceId(workspace.getId())
                 .reviewId(review)
+                .itemKind(itemKind)
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)

@@ -336,6 +336,7 @@ public class PracticeModelTestFixtures {
                 .id(UUID.randomUUID())
                 .workspaceId(result.getWorkspaceId())
                 .reviewId(result.getReviewId())
+                .itemKind("scm.pull_request")
                 .itemId(result.getItemId())
                 .developerId(Objects.requireNonNull(result.getDeveloperId()))
                 .destination(destination)

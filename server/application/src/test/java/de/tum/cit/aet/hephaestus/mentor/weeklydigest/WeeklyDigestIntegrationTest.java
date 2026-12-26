@@ -463,6 +463,10 @@ class WeeklyDigestIntegrationTest extends BaseIntegrationTest {
                 .id(UUID.randomUUID())
                 .workspaceId(workspaceId)
                 .reviewId(result.getReviewId())
+                .itemKind(
+                        destination == FeedbackDestination.PRACTICE_PAGE
+                                ? null
+                                : scenario.item().getKind().value())
                 .itemId(destination == FeedbackDestination.PRACTICE_PAGE ? null : result.getItemId())
                 .developerId(accountId)
                 .destination(destination)

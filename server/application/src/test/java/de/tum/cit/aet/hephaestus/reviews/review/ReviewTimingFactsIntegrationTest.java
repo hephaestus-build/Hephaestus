@@ -99,6 +99,15 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         assertThat(aggregate.finishedAskedReviews()).containsExactly(result.getReviewId());
         assertThat(aggregate.finishedAfterMerge()).containsExactly(result.getReviewId());
         assertThat(aggregate.finishedAfterMergeStartedByMerge()).containsExactly(result.getReviewId());
+
+        jdbc.sql("UPDATE item_event SET found_by='BACKFILL' WHERE workspace_id=:ws AND id=:id")
+                .param("ws", result.getWorkspaceId())
+                .param("id", event)
+                .update();
+        var backfilled = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
+                .getFirst();
+        assertThat(backfilled.eventAt()).isNull();
+        assertThat(backfilled.startedByMerge()).isTrue();
     }
 
     @Test

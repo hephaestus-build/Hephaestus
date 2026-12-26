@@ -137,12 +137,14 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
         var result =
                 jdbc.queryForMap("SELECT review_id, item_id, person_account_id FROM result WHERE id = ?", resultId);
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                        + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY',?,?)",
                 id,
                 scenario.workspace().getId(),
                 result.get("review_id"),
                 result.get("item_id"),
+                result.get("item_id"),
+                scenario.workspace().getId(),
                 result.get("person_account_id"),
                 BODY,
                 Timestamp.from(Instant.now()));

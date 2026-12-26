@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.ReviewFeedbackDTO;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackLocation;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -91,6 +92,62 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     @AfterEach
     void clearAuthentication() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldKeepTheKindAndLocationOfRemovedWorkAcrossPages() {
+        long workspaceId = scenario.workspace().getId();
+        jdbc.sql("""
+                UPDATE item SET removed_at=:at
+                WHERE workspace_id=:ws AND id IN (SELECT item_id FROM feedback WHERE workspace_id=:ws)
+                """)
+                .param("at", Timestamp.from(AT.plusSeconds(60)))
+                .param("ws", workspaceId)
+                .update();
+        var filter = new FeedbackQueryFilter(
+                null,
+                null,
+                "scm.pull_request",
+                null,
+                null,
+                null,
+                null,
+                FeedbackLocation.GITHUB,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        var first = feedback.list(workspaceId, filter, PageRequest.of(0, 1));
+        assertThat(first.getTotalElements()).isEqualTo(2);
+        assertThat(first.getContent()).extracting(ReviewFeedbackDTO::id).containsExactly(ids.getLast());
+        assertThat(feedback.list(workspaceId, filter, PageRequest.of(1, 1)).getContent())
+                .extracting(ReviewFeedbackDTO::id)
+                .containsExactly(ids.getFirst());
+    }
+
+    @Test
+    void shouldListFeedbackWithNoItemOnlyOutsideTheItemKindFilter() {
+        long workspaceId = scenario.workspace().getId();
+        var pageId = UUID.randomUUID();
+        jdbc.sql("""
+            INSERT INTO feedback(id,workspace_id,review_id,person_account_id,destination,state,body,created_at,delivered_at)
+            SELECT :id,workspace_id,review_id,person_account_id,'PRACTICE_PAGE',state,body,created_at,delivered_at
+            FROM feedback WHERE workspace_id=:ws AND id=:source
+            """)
+                .param("id", pageId)
+                .param("ws", workspaceId)
+                .param("source", ids.getFirst())
+                .update();
+        var filter = new FeedbackQueryFilter(
+                null, null, "scm.pull_request", null, null, null, null, null, null, null, null, null, null, null);
+        assertThat(feedback.list(workspaceId, ALL, PageRequest.of(0, 10)).getContent())
+                .extracting(ReviewFeedbackDTO::id)
+                .contains(pageId);
+        assertThat(feedback.list(workspaceId, filter, PageRequest.of(0, 10)).getContent())
+                .extracting(ReviewFeedbackDTO::id)
+                .containsExactly(ids.getLast(), ids.getFirst());
     }
 
     @Test
@@ -359,8 +416,8 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
     private UUID feedbackOn(Result result) {
         var id = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)
-            VALUES(:id,:ws,:review,:item,:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
+            INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,item_tool,person_account_id,destination,state,body,created_at,delivered_at)
+            VALUES(:id,:ws,:review,:item,'scm.pull_request','GITHUB',:developer,'ON_WORK','DELIVERED','Recorded feedback.',:at,:at)
             """)
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import java.time.Instant;
@@ -11,7 +12,39 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-public interface ScmItemQueryRepository extends Repository<Item, Long> {
+public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrigins {
+    @Query(value = """
+        SELECT i.id, work.provider_id AS providerId, p.type AS tool
+        FROM item i JOIN issue work ON work.id=i.source_id AND work.issue_type='PULL_REQUEST'
+        JOIN identity_provider_view p ON p.id=work.provider_id
+        WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:pullRequestId
+        """, nativeQuery = true)
+    Optional<PullRequestItem> pullRequestItem(long workspaceId, String kind, long pullRequestId);
+
+    interface PullRequestItem {
+        long getId();
+
+        long getProviderId();
+
+        String getTool();
+    }
+
+    @Override
+    @Nullable
+    @Query(value = """
+        SELECT i.kind, provider.type AS tool
+        FROM item i
+          LEFT JOIN item holder ON holder.id=i.parent_id AND holder.workspace_id=i.workspace_id
+          LEFT JOIN pull_request_review pr ON i.kind='scm.pull_request_review' AND pr.id=i.source_id
+          LEFT JOIN issue work ON work.id=CASE WHEN i.kind='scm.pull_request_review' THEN pr.pull_request_id
+            WHEN i.kind IN ('scm.issue','scm.pull_request') THEN i.source_id END
+          LEFT JOIN repository repo ON repo.id=CASE i.kind WHEN 'scm.repository' THEN i.source_id
+            WHEN 'scm.file' THEN holder.source_id ELSE work.repository_id END
+          LEFT JOIN identity_provider_view provider ON provider.id=repo.provider_id
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId
+        """, nativeQuery = true)
+    Origin origin(long workspaceId, long itemId);
+
     @Query(value = """
         SELECT i.id, i.source_id AS sourceId, i.parent_id AS parentId
         FROM item i

@@ -325,12 +325,14 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var feedbackId = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)"
-                        + " VALUES(?,?,?,?,?,'PRACTICE_PAGE','DELIVERED','Explain the purpose.',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)"
+                        + " VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','DELIVERED','Explain the purpose.',?,?)",
                 feedbackId,
                 workspace,
                 negative.getReviewId(),
                 negative.getItemId(),
+                negative.getItemId(),
+                workspace,
                 scenarioAccountId,
                 Timestamp.from(at),
                 Timestamp.from(at));

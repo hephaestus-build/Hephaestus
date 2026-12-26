@@ -174,6 +174,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .id(UUID.randomUUID())
                 .workspaceId(workspace.getId())
                 .reviewId(reviewId)
+                .itemKind(itemKind)
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(destination)

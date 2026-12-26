@@ -1093,12 +1093,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private UUID feedback(Result of, @Nullable Long developer, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY',?,?)",
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,"
+                        + "created_at) VALUES(?,?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),?,'PRACTICE_PAGE','READY',?,?)",
                 id,
                 of.getWorkspaceId(),
                 of.getReviewId(),
                 of.getItemId(),
+                of.getItemId(),
+                of.getWorkspaceId(),
                 developer,
                 body,
                 Timestamp.from(Instant.now()));

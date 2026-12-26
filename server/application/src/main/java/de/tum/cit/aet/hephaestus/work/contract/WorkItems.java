@@ -43,6 +43,11 @@ public interface WorkItems {
             @Nullable String itemVersion,
             @Nullable Instant evidenceExpiresAt) {}
 
+    /** Event times in this workspace. Only a webhook or a sync supplies the time of a change at the tool. */
+    Map<UUID, EventTime> eventTimes(long workspaceId, Set<UUID> eventIds);
+
+    record EventTime(long itemId, @Nullable Instant occurredAt, boolean merge) {}
+
     /** Newest ids first. A private submission has no entry in the directory. */
     Directory directory(long workspaceId, @Nullable String kind, int page, int size);
 
