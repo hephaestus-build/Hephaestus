@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 
 import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
 import type { PracticeReleaseProposal } from "@/api/types.gen";
@@ -11,6 +12,7 @@ import { deferred } from "@/test/async";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
+	renderRouteAtWithRouter,
 	renderRouteAt,
 	testQueryClient,
 } from "@/test/router-harness";
@@ -231,3 +233,41 @@ it.each(decisions)(
 		expect(screen.queryByText("We could not decline the update")).toBeNull();
 	},
 );
+
+it("starts with fresh choices when switching between cached workspaces", async () => {
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
+		),
+	);
+	const { router } = renderRouteAtWithRouter("/w/other/admin/practices/releases");
+	const change = async (workspaceSlug: string) => {
+		await act(async () => {
+			await router.navigate({
+				to: "/w/$workspaceSlug/admin/practices/releases",
+				params: { workspaceSlug },
+			});
+		});
+	};
+	await screen.findByRole(
+		"radiogroup",
+		{ name: "Use a version for Review criteria" },
+		ROUTE_RENDER_WAIT,
+	);
+	await change("acme");
+	await screen.findByRole(
+		"radiogroup",
+		{ name: "Use a version for Review criteria" },
+		ROUTE_RENDER_WAIT,
+	);
+	fireEvent.click(screen.getByRole("radio", { name: "Proposed" }));
+	expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+		"disabled",
+		false,
+	);
+	await change("other");
+	expect(screen.getByRole("button", { name: "Accept selected fields" })).toHaveProperty(
+		"disabled",
+		true,
+	);
+});

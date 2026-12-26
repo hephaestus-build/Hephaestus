@@ -114,6 +114,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 					],
 		);
 	},
+	remountDeps: ({ params }) => params.workspaceSlug,
 	component: ReviewRoute,
 });
 

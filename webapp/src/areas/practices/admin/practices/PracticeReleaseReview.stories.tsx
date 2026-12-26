@@ -232,3 +232,11 @@ export const PracticeScriptUpdate = meta.story({
 		await expect(screen.getAllByText("Built-in").length).toBe(2);
 	},
 });
+
+export const SavingPractice = meta.story({
+	args: { disabled: true, proposal: readyProposal },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Accept selected fields" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Decline this update" })).toBeDisabled();
+	},
+});
