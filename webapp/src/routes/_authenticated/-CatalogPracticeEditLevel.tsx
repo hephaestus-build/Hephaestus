@@ -18,6 +18,7 @@ import {
 import type { CatalogGroup, CatalogPractice, PracticeDefinitionOptions } from "@/api/types.gen";
 import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
+import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
 import { PracticeReleaseReview } from "@/areas/practices/admin/practices/PracticeReleaseReview";
 import {
 	PracticeDefinitionSkeleton,
@@ -145,6 +146,7 @@ function LoadedCatalogPracticeEditor({
 	const queryClient = useQueryClient();
 	const [basePractice, setBasePractice] = useState(initialPractice);
 	const [conflict, setConflict] = useState(false);
+	const [refreshingBase, setRefreshingBase] = useState(false);
 	const [formGeneration, setFormGeneration] = useState(0);
 	const detailOptions = getCatalogPracticeOptions({ path: { slug: practiceSlug } });
 	const detailQueryKey = getCatalogPracticeQueryKey({ path: { slug: practiceSlug } });
@@ -163,7 +165,7 @@ function LoadedCatalogPracticeEditor({
 		},
 		onError: (error) => {
 			if (problemStatusOf(error) === 412) {
-				void continueWithDraft();
+				setConflict(true);
 				void queryClient.invalidateQueries({ queryKey: getInstanceCatalogQueryKey() });
 				void releaseQuery.refetch();
 			}
@@ -180,7 +182,7 @@ function LoadedCatalogPracticeEditor({
 		},
 		onError: (error) => {
 			if (problemStatusOf(error) === 412) {
-				void continueWithDraft();
+				setConflict(true);
 				void queryClient.invalidateQueries({ queryKey: getInstanceCatalogQueryKey() });
 				void releaseQuery.refetch();
 			}
@@ -257,7 +259,8 @@ function LoadedCatalogPracticeEditor({
 		},
 	});
 
-	const continueWithDraft = async () => {
+	const refreshBase = async (keepDraft: boolean) => {
+		setRefreshingBase(true);
 		try {
 			await queryClient.invalidateQueries({
 				queryKey: detailQueryKey,
@@ -266,10 +269,14 @@ function LoadedCatalogPracticeEditor({
 			});
 			const latest: CatalogPractice = await queryClient.query({ ...detailOptions, retry: false });
 			setBasePractice(latest);
+			if (!keepDraft) {
+				setFormGeneration((generation) => generation + 1);
+			}
 			setConflict(false);
 		} catch (error) {
 			toast.error("We could not load the current version", { description: problemDetailOf(error) });
 		}
+		setRefreshingBase(false);
 	};
 	let releaseReview: ReactNode;
 	if (releaseQuery.isPending) {
@@ -284,29 +291,47 @@ function LoadedCatalogPracticeEditor({
 		);
 	} else {
 		const release = releaseQuery.data;
+		const reloadIfClean = (dirty: boolean) => ({
+			onError: (error: unknown) => {
+				if (!dirty && problemStatusOf(error) === 412) {
+					void refreshBase(false);
+				}
+			},
+		});
 		releaseReview = (
-			<PracticeReleaseReview
-				key={release.etag}
-				proposal={release}
-				pending={
-					(acceptRelease.isPending ? "accept" : null) ??
-					(declineRelease.isPending ? "decline" : null)
-				}
-				declineNote="Declining keeps your practice as it is until the next Hephaestus update. Restore Hephaestus default stays available on the practice."
-				onAccept={(choices) =>
-					acceptRelease.mutate({
-						path: { slug: practiceSlug },
-						headers: { "If-Match": `"${release.etag}"` },
-						body: { choices },
-					})
-				}
-				onDecline={() =>
-					declineRelease.mutate({
-						path: { slug: practiceSlug },
-						headers: { "If-Match": `"${release.etag}"` },
-					})
-				}
-			/>
+			<UnsavedPracticeDraft.Consumer>
+				{(dirty) => (
+					<PracticeReleaseReview
+						disabled={updatePractice.isPending || conflict}
+						key={release.etag}
+						proposal={release}
+						pending={
+							(acceptRelease.isPending ? "accept" : null) ??
+							(declineRelease.isPending ? "decline" : null)
+						}
+						declineNote="Declining keeps your practice as it is until the next Hephaestus update. Restore Hephaestus default stays available on the practice."
+						onAccept={(choices) =>
+							acceptRelease.mutate(
+								{
+									path: { slug: practiceSlug },
+									headers: { "If-Match": `"${release.etag}"` },
+									body: { choices },
+								},
+								reloadIfClean(dirty),
+							)
+						}
+						onDecline={() =>
+							declineRelease.mutate(
+								{
+									path: { slug: practiceSlug },
+									headers: { "If-Match": `"${release.etag}"` },
+								},
+								reloadIfClean(dirty),
+							)
+						}
+					/>
+				)}
+			</UnsavedPracticeDraft.Consumer>
 		);
 	}
 
@@ -319,14 +344,14 @@ function LoadedCatalogPracticeEditor({
 			groups={groups.map(({ slug, name }) => ({ slug, name }))}
 			definitionOptions={definitionOptions}
 			pending={updatePractice.isPending}
-			disabled={acceptRelease.isPending}
+			disabled={acceptRelease.isPending || declineRelease.isPending || refreshingBase}
 			isResetPending={resetPractice.isPending}
 			isKeepPending={keepCurrentDefinition.isPending}
 			releaseReview={releaseReview}
 			refreshAlert={refreshAlert}
-			conflict={conflict}
+			conflict={conflict && !refreshingBase}
 			onContinueWithDraft={() => {
-				void continueWithDraft();
+				void refreshBase(true);
 			}}
 			onUseHephaestusVersion={() => {
 				setConflict(false);

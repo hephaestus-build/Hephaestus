@@ -51,7 +51,7 @@ function waitLonger(result: ReturnType<typeof renderMutation>["result"]) {
 }
 
 describe("usePracticeReviewSettingsMutation", () => {
-	it("sends the cached ETag and shows the chosen time before the answer", async () => {
+	it("sends the cached ETag and keeps the saved time before the answer", async () => {
 		const client = createClient();
 		client.setQueryData(queryKey, settings);
 		const response = deferred();
@@ -69,7 +69,7 @@ describe("usePracticeReviewSettingsMutation", () => {
 
 		try {
 			await waitFor(() => expect(ifMatch).toBe('"v1"'));
-			expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.cooldownMinutes).toBe(60);
+			expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.cooldownMinutes).toBe(30);
 		} finally {
 			response.resolve();
 		}
@@ -142,37 +142,52 @@ describe("usePracticeReviewSettingsMutation", () => {
 		});
 	});
 
-	it("does not start a second update until the first one settles", async () => {
-		const client = createClient();
-		client.setQueryData(queryKey, settings);
-		let requests = 0;
-		const first = deferred();
-		server.use(
-			http.patch(
-				"*/workspaces/:workspaceSlug/practices/review-settings",
-				async () => {
+	it.each([
+		{ status: 200, expected: { cooldownMinutes: 15, etag: '"v3"' } },
+		{ status: 412, expected: { cooldownMinutes: 60, etag: '"v2"' } },
+	])(
+		"uses the last saved tag and keeps the last success after a queued $status",
+		async ({ status, expected }) => {
+			const tags: (string | null)[] = [];
+			const client = createClient();
+			client.setQueryData(queryKey, settings);
+			let requests = 0;
+			const first = deferred();
+			server.use(
+				http.patch(
+					"*/workspaces/:workspaceSlug/practices/review-settings",
+					async ({ request }) => {
+						tags.push(request.headers.get("If-Match"));
+						requests += 1;
+						await first.promise;
+						return HttpResponse.json({ ...settings, etag: '"v2"', cooldownMinutes: 60 });
+					},
+					{ once: true },
+				),
+				http.patch("*/workspaces/:workspaceSlug/practices/review-settings", ({ request }) => {
+					tags.push(request.headers.get("If-Match"));
 					requests += 1;
-					await first.promise;
-					return HttpResponse.json({ ...settings, etag: '"v2"', cooldownMinutes: 60 });
-				},
-				{ once: true },
-			),
-			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () => {
-				requests += 1;
-				return HttpResponse.json({ ...settings, etag: '"v3"', cooldownMinutes: 15 });
-			}),
-		);
-		const { result } = renderMutation(client);
 
-		waitLonger(result);
-		act(() => {
-			result.current.mutate({
-				path: { workspaceSlug },
-				body: { cooldownMinutes: 15 },
+					return HttpResponse.json(
+						{ ...settings, etag: '"v3"', cooldownMinutes: 15, status },
+						{ status },
+					);
+				}),
+			);
+			const { result } = renderMutation(client);
+
+			waitLonger(result);
+			act(() => {
+				result.current.mutate({
+					path: { workspaceSlug },
+					body: { cooldownMinutes: 15 },
+				});
 			});
-		});
-		await waitFor(() => expect(requests).toBe(1));
-		first.resolve();
-		await waitFor(() => expect(requests).toBe(2));
-	});
+			await waitFor(() => expect(requests).toBe(1));
+			first.resolve();
+			await waitFor(() => expect(result.current.isPending).toBe(false));
+			expect(tags).toStrictEqual(['"v1"', '"v2"']);
+			expect(client.getQueryData(queryKey)).toMatchObject(expected);
+		},
+	);
 });

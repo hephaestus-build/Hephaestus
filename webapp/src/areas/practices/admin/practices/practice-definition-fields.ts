@@ -2,6 +2,7 @@ import type {
 	AppliesWhen,
 	PracticeDefinition,
 	PracticeReadSource,
+	PracticeReads,
 	PracticeReleaseField,
 	PracticeVersion,
 	ReviewedBy,
@@ -100,21 +101,38 @@ export function appliesWhenLines(appliesWhen: AppliesWhen | null): string[] {
 		...appliesWhen.anyOf.flatMap((clause) => [
 			...(clause.changedPath ? [`Changes a path matching ${clause.changedPath.join(", ")}`] : []),
 			...(clause.diffContains ? [`The change contains ${clause.diffContains.join(", ")}`] : []),
+			...(clause.merged === undefined
+				? []
+				: [clause.merged ? "The work has merged" : "The work has not merged"]),
 			...(hasText(clause.hasItems) ? [`Has ${clause.hasItems}`] : []),
 		]),
 		`Otherwise: ${appliesWhen.otherwise}`,
 	];
 }
 
+export function readLines(
+	reads: PracticeReads,
+	sourceLabel: (source: string) => string = (source) => source,
+): string[] {
+	return [
+		`Read contract: ${reads.contract}`,
+		...reads.sources.map(
+			({ source, need }) => `${sourceLabel(source)} (${READ_NEED_LABELS[need]})`,
+		),
+	];
+}
+
 /** What a practice does in a repository review. One about the repository itself chooses no files. */
 export function scanLines(scan: ScanDefinition | null, itemKind?: string): string[] {
-	if (itemKind === ITEM_KIND.repository) {
+	if (scan === null && itemKind === ITEM_KIND.repository) {
 		return ["Judges the repository itself"];
 	}
 	if (scan === null) {
 		return ["Not used in repository reviews"];
 	}
 	return [
+		`Item kind: ${scan.itemKind}`,
+		...readLines(scan.reads),
 		`Include: ${scan.include.join(", ")}`,
 		...(scan.exclude.length > 0 ? [`Exclude: ${scan.exclude.join(", ")}`] : []),
 		...(scan.context.length > 0 ? [`Context: ${scan.context.join(", ")}`] : []),
@@ -136,7 +154,9 @@ export function definitionFieldText(
 			const questions = definition.questions ?? [];
 			return questions.length === 0
 				? "No questions"
-				: questions.map((question, index) => `${index + 1}. ${question.text}`).join("\n");
+				: questions
+						.map((question, index) => `${index + 1}. ${question.text} (key: ${question.key})`)
+						.join("\n");
 		}
 		case "SCRIPT": {
 			return definition.script ?? "Built-in";
@@ -157,9 +177,7 @@ export function definitionFieldText(
 			return scanLines(definition.scan).join("\n");
 		}
 		case "READS": {
-			return definition.reads.sources
-				.map(({ source, need }) => `${source} (${READ_NEED_LABELS[need]})`)
-				.join("\n");
+			return readLines(definition.reads).join("\n");
 		}
 		case "REVIEW_ON": {
 			return [

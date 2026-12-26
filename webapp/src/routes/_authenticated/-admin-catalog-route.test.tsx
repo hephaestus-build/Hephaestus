@@ -73,12 +73,13 @@ const outage = () => HttpResponse.json({ status: 503 }, { status: 503 });
 describe("instance catalog routes", () => {
 	it("leads pending updates to a focused review", async () => {
 		mockCatalog();
-		renderRouteAt("/admin/catalog");
+		const { router } = renderRouteAtWithRouter("/admin/catalog?q=absent");
 
 		await screen.findByText("1 Hephaestus change needs review", undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("1 update would change review rules");
 		fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
 		await screen.findByRole("button", { name: "Show all entries" });
+		expect(router.state.location.search.q).toBeUndefined();
 	});
 
 	it("opens the practice editor from the catalog", async () => {
@@ -862,7 +863,12 @@ describe("instance catalog routes", () => {
 			http.put(`${PRACTICE_PATH}/release`, () => {
 				server.use(
 					http.get(PRACTICE_PATH, () =>
-						HttpResponse.json({ ...savedPractice, state: "EDITED_HERE" }),
+						HttpResponse.json({
+							...savedPractice,
+							definition: { ...definition, name: "Latest catalog name" },
+							etag: "tag-2",
+							state: "EDITED_HERE",
+						}),
 					),
 					http.get(`${PRACTICE_PATH}/release`, () => new HttpResponse(null, { status: 404 })),
 				);
@@ -880,6 +886,7 @@ describe("instance catalog routes", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));
 
 		await screen.findByText("Customized on this instance", undefined, ROUTE_RENDER_WAIT);
+		screen.getByDisplayValue("Latest catalog name");
 		expect(
 			screen.queryByRole("radiogroup", { name: "Use a version for Review criteria" }),
 		).toBeNull();
@@ -977,3 +984,70 @@ describe("instance catalog routes", () => {
 		await waitFor(() => expect(lastIfMatch).toBe('"tag-2"'));
 	});
 });
+
+it("clears every catalog filter and restores the practice", async () => {
+	mockCatalog();
+	const { router } = renderRouteAtWithRouter(
+		"/admin/catalog?q=absent&status=NOT_OFFERED&kind=scm.issue&review=true",
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Clear search and filters" }, ROUTE_RENDER_WAIT),
+	);
+	await screen.findByText(definition.name, {}, ROUTE_RENDER_WAIT);
+	expect(router.state.location.searchStr).toBe("");
+});
+
+async function decideUpdate(action: string) {
+	if (action === "release") {
+		const group = await screen.findByRole("radiogroup", {
+			name: "Use a version for Review criteria",
+		});
+		fireEvent.click(within(group).getByRole("radio", { name: "Proposed" }));
+		fireEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));
+		fireEvent.click(
+			within(await screen.findByRole("alertdialog")).getByRole("button", {
+				name: "Accept selected fields",
+			}),
+		);
+	} else {
+		fireEvent.click(await screen.findByRole("button", { name: "Decline this update" }));
+	}
+}
+it.each(["release", "override/acknowledgement"])(
+	"keeps the draft until the author continues after a stale %s",
+	async (action) => {
+		const waiting = { ...savedPractice, state: "UPDATE_WAITING" } satisfies CatalogPractice;
+		mockCatalog({ practices: [waiting] });
+		servePractice(waiting);
+		let saved: unknown;
+		server.use(
+			http.get(`${PRACTICE_PATH}/release`, () => HttpResponse.json(release)),
+			http.put(`${PRACTICE_PATH}/${action}`, () => {
+				servePractice({
+					...savedPractice,
+					etag: "tag-2",
+					definition: { ...definition, name: "Other edit" },
+				});
+				return HttpResponse.json({ status: 412 }, { status: 412 });
+			}),
+			http.put(PRACTICE_PATH, async ({ request }) => {
+				saved = { tag: request.headers.get("If-Match"), body: await request.json() };
+				return HttpResponse.json(savedPractice);
+			}),
+		);
+		renderRouteAt("/admin/catalog?detail=practice-edit:describe-what-and-why");
+		fireEvent.change(await screen.findByRole("textbox", { name: /Name/u }, ROUTE_RENDER_WAIT), {
+			target: { value: "Local edit" },
+		});
+		await decideUpdate(action);
+		const proceed = await screen.findByRole("button", { name: "Continue with your draft" });
+		const save = screen.getByRole("button", { name: "Save changes" });
+		expect(save).toHaveProperty("disabled", true);
+		fireEvent.click(proceed);
+		await waitFor(() => expect(save).toHaveProperty("disabled", false));
+		fireEvent.click(save);
+		await waitFor(() =>
+			expect(saved).toMatchObject({ tag: '"tag-2"', body: { definition: { name: "Local edit" } } }),
+		);
+	},
+);

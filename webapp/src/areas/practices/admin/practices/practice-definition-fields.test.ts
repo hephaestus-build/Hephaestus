@@ -1,0 +1,30 @@
+import { assert, expect, it } from "vitest";
+import type { PracticeDefinition } from "@/api/types.gen";
+import { catalogPracticeDefinition } from "@/areas/practices/admin/catalog/fixtures";
+import { practiceVersionFields } from "@/areas/practices/admin/catalog/hephaestus-version-fields";
+import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
+import { definitionFieldText, definitionDifferences } from "./practice-definition-fields";
+
+const { reads } = catalogPracticeDefinition();
+const scan = { include: ["**/*.ts"], exclude: [], context: [], itemKind: "scm.file", reads };
+const question = { key: "why", text: "Is the reason clear?" };
+const appliesWhen = { anyOf: [{ changedPath: ["**/*.ts"] }], otherwise: "No code changed" };
+const base = catalogPracticeDefinition({ questions: [question], scan, appliesWhen });
+const changedReads = { ...reads, contract: "other" };
+const changes = {
+	merged: { appliesWhen: { ...appliesWhen, anyOf: [...appliesWhen.anyOf, { merged: true }] } },
+	key: { questions: [{ ...question, key: "motivation" }] },
+	contract: { reads: changedReads },
+	scanContract: { scan: { ...scan, reads: changedReads } },
+	scanSources: { scan: { ...scan, reads: { ...reads, sources: [] } } },
+	scanKind: { scan: { ...scan, itemKind: "scm.repository" } },
+} satisfies Record<string, Partial<PracticeDefinition>>;
+const preview = (definition: PracticeDefinition) =>
+	practiceVersionFields(definition, "scm.pull_request", mockPracticeDefinitionOptions);
+it.each(Object.entries(changes))("shows a change to %s in both comparisons", (_name, patch) => {
+	const offered = { ...base, ...patch };
+	const [field] = definitionDifferences(base, offered);
+	assert(field);
+	expect(definitionFieldText(offered, field)).not.toBe(definitionFieldText(base, field));
+	expect(preview(offered)).not.toStrictEqual(preview(base));
+});

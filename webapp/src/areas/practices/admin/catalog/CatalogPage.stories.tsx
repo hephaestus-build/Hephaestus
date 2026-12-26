@@ -250,7 +250,7 @@ function GroupSave(props: ComponentProps<typeof CatalogPage>) {
 }
 
 function FilterTransition(props: ComponentProps<typeof CatalogPage>) {
-	const [search, setSearch] = useState<CatalogSearch>({});
+	const [search, setSearch] = useState<CatalogSearch>(props.search);
 	return <CatalogPage {...props} search={search} onSearchChange={setSearch} />;
 }
 
@@ -400,5 +400,15 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("The catalog is empty")).toBeVisible();
+	},
+});
+
+export const ClearFilters = meta.story({
+	args: { search: { q: "no matching practice", review: true } },
+	render: (args) => <FilterTransition {...args} />,
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Clear search and filters" }));
+		await expect(canvas.getByRole("searchbox")).toHaveValue("");
+		await canvas.findByText("Keep a change to one concern");
 	},
 });

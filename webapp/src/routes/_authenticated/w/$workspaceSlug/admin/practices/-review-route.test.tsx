@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -1254,3 +1254,29 @@ function secondMemberPageFails(page: string) {
 function pageOf(request: Request): string {
 	return new URL(request.url).searchParams.get("page") ?? "0";
 }
+
+it("starts with fresh choices when switching between cached workspaces", async () => {
+	stubWorkspace([]);
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("other")]),
+		),
+	);
+	const { router } = renderRouteAtWithRouter("/w/other/admin/practices/review");
+	const change = async (workspaceSlug: string) => {
+		await act(async () => {
+			await router.navigate({
+				to: "/w/$workspaceSlug/admin/practices/review",
+				params: { workspaceSlug },
+			});
+		});
+	};
+	await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+	await change("acme");
+	await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
+	await openPractice("States the motivation");
+	await userEvent.click(screen.getByRole("checkbox", { name: "Select States the motivation" }));
+	await screen.findByText("1 practice selected");
+	await change("other");
+	expect(screen.queryByText("1 practice selected")).toBeNull();
+});

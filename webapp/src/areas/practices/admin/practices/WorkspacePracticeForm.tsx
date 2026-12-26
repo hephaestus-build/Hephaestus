@@ -8,7 +8,6 @@ import type {
 	Practice,
 	PracticeDefinitionOptions,
 	PracticeGroup,
-	PracticeVersion,
 	UpdatePracticeRequest,
 } from "@/api/types.gen";
 import {
@@ -40,7 +39,7 @@ interface PracticeFormEditProps {
 	 * chose, to save together.
 	 * Rejects when the save failed, which is what keeps the unsaved-changes guard honest.
 	 */
-	onSubmit: (request: UpdatePracticeRequest, groupSlug: string | null) => void | Promise<void>;
+	onSubmit: (request: UpdatePracticeRequest, groupSlug?: string | null) => void | Promise<void>;
 	pending: boolean;
 	definitionOptions: PracticeDefinitionOptions;
 	notice?: ReactNode;
@@ -55,12 +54,12 @@ interface PracticeFormHostProps {
 export type WorkspacePracticeFormProps = (PracticeFormCreateProps | PracticeFormEditProps) &
 	PracticeFormHostProps;
 
-function asDefinitionValue(practice: Practice, version: PracticeVersion): PracticeDefinitionValue {
+function asDefinitionValue(practice: Practice): PracticeDefinitionValue {
 	return {
 		slug: practice.slug,
 		kind: practice.kind,
 		groupSlug: practice.groupSlug,
-		definition: currentDefinition({ slug: practice.slug, currentVersion: version }),
+		definition: currentDefinition(practice),
 	};
 }
 
@@ -97,11 +96,11 @@ function EditPracticeForm({
 	notice,
 }: PracticeFormEditProps & PracticeFormHostProps) {
 	// Pin saves to the version that seeded the draft so background refreshes cannot overwrite newer edits.
-	const [seeded] = useState(practice.currentVersion);
+	const [seeded] = useState(practice);
 	return (
 		<PracticeDefinitionForm
 			mode="edit"
-			initialData={asDefinitionValue(practice, seeded)}
+			initialData={asDefinitionValue(seeded)}
 			groups={groups}
 			pending={pending}
 			definitionOptions={definitionOptions}
@@ -121,7 +120,7 @@ function EditPracticeForm({
 							<p className="text-sm text-muted-foreground">
 								How its observations turned out and what feedback cited them, with the observations
 								most worth acting on. Saving keeps them: the change becomes version{" "}
-								{seeded.number + 1}.
+								{seeded.currentVersion.number + 1}.
 							</p>
 						</div>
 						<Link
@@ -136,7 +135,10 @@ function EditPracticeForm({
 				</>
 			}
 			onSubmit={({ groupSlug, definition }): void | Promise<void> =>
-				onSubmit({ definition, expectedVersionId: seeded.id }, groupSlug)
+				onSubmit(
+					{ definition, expectedVersionId: seeded.currentVersion.id },
+					groupSlug === seeded.groupSlug ? undefined : groupSlug,
+				)
 			}
 		/>
 	);
