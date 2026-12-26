@@ -30,9 +30,11 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
@@ -214,25 +216,48 @@ public class GitHubPullRequestCommitSyncService {
                 || !list.base().equals(answer.getBaseRefName())
                 || list.total() != page.getTotalCount()) return null;
         lists.put(number, list);
-        if (list.total() > LONGEST_LIST) return null;
         if (page.getNodes() != null)
             for (GHPullRequestCommit node : page.getNodes())
                 if (node != null && node.getCommit() != null)
                     list.commits().put(node.getCommit().getOid(), node.getCommit());
+        // Its first page can still name an erased person.
+        if (list.total() > LONGEST_LIST) return null;
         var info = page.getPageInfo();
         return info != null && Boolean.TRUE.equals(info.getHasNextPage()) ? info.getEndCursor() : null;
     }
 
     /**
      * Stores a list that was read to its end, if the pull request still has the head and the target that it was read for.
-     * The people are held first, then the row of the pull request is locked, as each sync of a pull request does, then the
-     * commits in the order of their SHA. Returns whether the list was whole.
+     * The people are held first, then the row of the pull request is locked, as each sync of a pull request does. New
+     * commits follow in the order of their SHA, then the stored ones that name an erased person in the order of their ids.
+     * Returns whether the list was whole.
+     *
+     * <p>If GitHub names an erased person, their emails first leave every commit of the provider, also one that is
+     * already stored. That needs its own transactions, so the list is then stored in a second attempt. A stop in between
+     * leaves the list unread.
      */
     private boolean store(SourceGrant grant, Repository repository, int number, Listed list) {
         if (!list.whole() && list.total() <= LONGEST_LIST) return false;
+        var removed = new HashSet<Long>();
+        var left = new HashSet<Long>();
+        while (true) {
+            boolean whole = storeUnlessErasedAreLeft(grant, repository, number, list, removed, left);
+            if (left.isEmpty()) return whole;
+            removeEmails(repository, list, left);
+            removed.addAll(left);
+        }
+    }
+
+    /** Stores nothing if {@code left} is not empty at the end: it holds the erased people that are not {@code removed}. */
+    private boolean storeUnlessErasedAreLeft(
+            SourceGrant grant, Repository repository, int number, Listed list, Set<Long> removed, Set<Long> left) {
         // A push stores its commits in another order, so the two can block each other.
         return sourceWrites.writeWithRetry(grant, () -> {
             Set<Long> erased = erasedActors.holdAndFindErased(repository.getProviderId(), accounts(list));
+            left.clear();
+            left.addAll(erased);
+            left.removeAll(removed);
+            if (!left.isEmpty()) return false;
             PullRequest pullRequest = pullRequests
                     .findForUpdateByRepositoryIdAndNumber(repository.getId(), number)
                     .orElse(null);
@@ -241,10 +266,12 @@ public class GitHubPullRequestCommitSyncService {
                     || !list.head().equals(pullRequest.getHeadRefOid())
                     || !list.base().equals(pullRequest.getBaseRefName())) return false;
             if (list.total() > LONGEST_LIST) {
+                removeErased(repository, list, erased);
                 pullRequest.setCommitsUnlistedHead(list.head());
                 return false;
             }
-            list.commits().values().forEach(commit -> storeIfMissing(repository, commit, erased));
+            list.commits().values().forEach(commit -> storeIfMissing(repository, commit));
+            removeErased(repository, list, erased);
             commits.linkPullRequestToCommits(
                     repository.getId(),
                     pullRequest.getNativeId(),
@@ -254,6 +281,16 @@ public class GitHubPullRequestCommitSyncService {
         });
     }
 
+    private void removeEmails(Repository repository, Listed list, Set<Long> erased) {
+        list.commits().values().stream()
+                .flatMap(commit -> Stream.of(commit.getAuthor(), commit.getCommitter()))
+                .filter(actor -> account(actor).filter(erased::contains).isPresent())
+                .map(GHGitActor::getEmail)
+                .filter(Objects::nonNull)
+                .distinct()
+                .forEach(email -> erasedActors.removeEmailAtProvider(repository.getProviderId(), email));
+    }
+
     private Set<Long> accounts(Listed list) {
         return list.commits().values().stream()
                 .flatMap(commit -> Stream.of(account(commit.getAuthor()), account(commit.getCommitter())))
@@ -261,28 +298,39 @@ public class GitHubPullRequestCommitSyncService {
                 .collect(Collectors.toSet());
     }
 
-    /** Stores a commit that no other way brought, without the part of an erased person. */
-    private void storeIfMissing(Repository repository, GHCommit commit, Set<Long> erased) {
+    /** Stores a commit that no other way brought. */
+    private void storeIfMissing(Repository repository, GHCommit commit) {
         long repositoryId = repository.getId();
-        if (commits.existsByShaAndRepositoryId(commit.getOid(), repositoryId)) return;
-        boolean author = isErased(repository, commit.getAuthor(), erased);
-        boolean committer = isErased(repository, commit.getCommitter(), erased);
-        new CommitObservation(
-                        repositoryId,
-                        commit.getOid(),
-                        null,
-                        null,
-                        CommitDetailsPersister.fit(commit.getUrl().toString(), Commit.HTML_URL_LENGTH),
-                        instant(commit.getAuthoredDate()),
-                        instant(commit.getCommittedDate()),
-                        actor(repository, commit.getAuthor()),
-                        actor(repository, commit.getCommitter()))
-                .storePush(commits, true, null);
-        if (!author && !committer) return;
-        long id = commits.findByShaAndRepositoryId(commit.getOid(), repositoryId)
-                .map(Commit::getId)
-                .orElseThrow();
-        erasedActors.remove(id, author, false, committer);
+        if (!commits.existsByShaAndRepositoryId(commit.getOid(), repositoryId))
+            new CommitObservation(
+                            repositoryId,
+                            commit.getOid(),
+                            null,
+                            null,
+                            CommitDetailsPersister.fit(commit.getUrl().toString(), Commit.HTML_URL_LENGTH),
+                            instant(commit.getAuthoredDate()),
+                            instant(commit.getCommittedDate()),
+                            actor(repository, commit.getAuthor()),
+                            actor(repository, commit.getCommitter()))
+                    .storePush(commits, true, null);
+    }
+
+    /**
+     * Removes the erased people from the listed commits that are stored. A commit that was stored before can hold them too: a capture can
+     * have stored it after {@link #removeEmails}.
+     */
+    private void removeErased(Repository repository, Listed list, Set<Long> erased) {
+        var found = new TreeMap<Long, GHCommit>();
+        for (GHCommit commit : list.commits().values())
+            if (isErased(repository, commit.getAuthor(), erased) || isErased(repository, commit.getCommitter(), erased))
+                commits.findByShaAndRepositoryId(commit.getOid(), repository.getId())
+                        .ifPresent(stored -> found.put(stored.getId(), commit));
+        erasedActors.lockForRemoval(List.copyOf(found.keySet()));
+        found.forEach((id, commit) -> erasedActors.remove(
+                id,
+                isErased(repository, commit.getAuthor(), erased),
+                false,
+                isErased(repository, commit.getCommitter(), erased)));
     }
 
     /**
