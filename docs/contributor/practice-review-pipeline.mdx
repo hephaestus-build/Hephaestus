@@ -215,6 +215,11 @@ A job ends with the job reason of the stop that its review recorded.
 That holds at claim, in the cancellation listener, and for a review that ended before its claim.
 A person's cancellation is `CANCELLED_BY_REQUESTER`. `REPLACED`, `SOURCES_MOVED` and `STALE_ROLLOUT_REVISION` keep their own names. Any other stop is `REVIEW_ENDED`.
 
+Before removal, each review job goes through the same settlement as on a scheduled pass.
+If settlement fails, a second transaction tries to end the open assignments and the item review with `EXECUTION_FAILED`.
+For a scan, it ends only the assignments of that job. The scan driver decides when the scan ends.
+If both attempts fail, the server counts and logs both failures and continues the removal.
+
 Occasions that all continue can leave out a practice until a milestone.
 When every newer occasion continues, such a practice gets `SOURCES_MOVED` instead, because the review of the push does not measure it.
 When that holds for every practice, the review itself ends with `SOURCES_MOVED`, since nothing replaces it.

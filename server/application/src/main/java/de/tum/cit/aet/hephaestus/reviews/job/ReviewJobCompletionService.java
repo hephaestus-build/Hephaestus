@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -74,14 +75,11 @@ public class ReviewJobCompletionService {
                     return;
                 }
                 try {
-                    transactions.executeWithoutResult(status -> settle(candidate));
+                    transactions.executeWithoutResult(status ->
+                            settle(candidate.getWorkspaceId(), candidate.getReviewId(), candidate.getId(), false));
                 } catch (RuntimeException failure) {
                     skipped++;
-                    telemetry.settlementFailed();
-                    log.warn(
-                            "Review processing could not settle: jobId={}, failure={}",
-                            candidate.getId(),
-                            failure.getClass().getSimpleName());
+                    reportFailure(candidate.getId(), failure);
                 }
             }
             if (oldest.size() < BATCH) {
@@ -100,10 +98,31 @@ public class ReviewJobCompletionService {
                 .ifPresent(job -> lifecycle.cancelIfActive(event.workspaceId(), job, reason));
     }
 
-    private void settle(ReviewJobRepository.CompletionCandidate candidate) {
-        writeGuard.lock(candidate.getWorkspaceId(), candidate.getReviewId());
-        var job = jobs.findByIdAndWorkspaceIdForUpdate(candidate.getId(), candidate.getWorkspaceId())
-                .orElse(null);
+    public void settleBeforeRemoval(long workspaceId, UUID reviewId, UUID jobId) {
+        try {
+            transactions.executeWithoutResult(status -> settle(workspaceId, reviewId, jobId, false));
+        } catch (RuntimeException failure) {
+            reportFailure(jobId, failure);
+            try {
+                transactions.executeWithoutResult(status -> settle(workspaceId, reviewId, jobId, true));
+            } catch (RuntimeException retryFailure) {
+                // A failed review must not prevent removal.
+                reportFailure(jobId, retryFailure);
+            }
+        }
+    }
+
+    private void reportFailure(UUID jobId, RuntimeException failure) {
+        telemetry.settlementFailed();
+        log.warn(
+                "Review processing could not settle: jobId={}, failure={}",
+                jobId,
+                failure.getClass().getSimpleName());
+    }
+
+    private void settle(long workspaceId, UUID reviewId, UUID jobId, boolean failOnly) {
+        writeGuard.lock(workspaceId, reviewId);
+        var job = jobs.findByIdAndWorkspaceIdForUpdate(jobId, workspaceId).orElse(null);
         if (job == null
                 || job.getStatus() == ReviewJobStatus.QUEUED
                 || job.getStatus() == ReviewJobStatus.RUNNING
@@ -111,6 +130,31 @@ public class ReviewJobCompletionService {
                         && job.getProcessingStatus() != ProcessingStatus.PENDING)) return;
         // Settlement reads no item, so a review whose item was removed ends too.
         var kind = assignments.kindAndOrigin(job).kind();
+        if (failOnly) {
+            for (var assignment : job.getInput().assignments())
+                members.fail(
+                        workspaceId,
+                        assignment,
+                        jobId,
+                        ReviewStopReason.EXECUTION_FAILED,
+                        "The execution ended without an admitted result (EXECUTION_FAILED).");
+            job.setProcessingStatus(ProcessingStatus.FAILED);
+            jobs.saveAndFlush(job);
+            if (kind == ReviewKind.ITEM)
+                reviews.complete(
+                        workspaceId,
+                        reviewId,
+                        new ReviewCompletion(
+                                ReviewStatus.FAILED,
+                                ReviewStopReason.EXECUTION_FAILED,
+                                clock.instant(),
+                                job.getSubmittedAt()));
+            return;
+        }
+        settle(job, kind);
+    }
+
+    private void settle(ReviewJob job, ReviewKind kind) {
         boolean admitted = ResultAdmissionService.isAdmitted(job);
         var outcome = job.getOutcome();
         // The composition claim clears the attempt clock. The measuring run's recorded end still proves it ran.

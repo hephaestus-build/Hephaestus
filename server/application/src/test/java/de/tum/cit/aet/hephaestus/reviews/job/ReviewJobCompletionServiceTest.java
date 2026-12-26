@@ -107,6 +107,36 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 clock);
     }
 
+    @Test
+    void shouldContinueRemovalWhenBothAttemptsFail() {
+        var job = RuntimeReviewTestData.job();
+        var service = service(Clock.systemUTC());
+        when(jobs.findByIdAndWorkspaceIdForUpdate(job.getId(), 1)).thenThrow(new IllegalStateException("unavailable"));
+        service.settleBeforeRemoval(1, job.getReviewId(), job.getId());
+        assertThat(meters.get(AgentMetrics.AGENT_REVIEW_SETTLEMENT_FAILURES)
+                        .counter()
+                        .count())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void shouldEndOnlyTheFileAssignmentsWhenScanSettlementFails() {
+        var job = RuntimeReviewTestData.job();
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
+        var service = settling(job, ReviewKind.SCAN);
+        when(assignments.hasStaged(job)).thenThrow(new IllegalStateException("unavailable"));
+        service.settleBeforeRemoval(1, job.getReviewId(), job.getId());
+        assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.FAILED);
+        verify(members)
+                .fail(
+                        eq(1L),
+                        eq(job.getInput().assignments().getFirst()),
+                        eq(job.getId()),
+                        eq(ReviewStopReason.EXECUTION_FAILED),
+                        any());
+        verifyNoInteractions(reviews);
+    }
+
     /** A full batch of jobs that cannot settle, all older than the healthy one, must not keep its review open. */
     @Test
     void shouldSettleAJobBehindABatchOfJobsThatCannotSettle() {
