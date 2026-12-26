@@ -380,6 +380,29 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
+    void shouldRefuseTheWholePackageWhenThePublicPieceAddressesAnotherItem() {
+        var otherItem = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',43,?) RETURNING id",
+                Long.class,
+                workspace.getId(),
+                Timestamp.from(AT)));
+        var chat = conversation(developerId);
+        var pieces = List.of(chat, draft(false, otherItem));
+        assertThatThrownBy(() -> store.prepareAll(workspace.getId(), reviewId, pieces))
+                .hasMessageContaining("The feedback must address this review's item.");
+        assertThat(feedback.findById(chat.id())).isEmpty();
+        assertThat(feedback.findById(feedbackId)).isEmpty();
+        assertThat(sends.findById(feedbackId)).isEmpty();
+        assertThat(children()).isEmpty();
+        assertThat(reviews.findById(reviewId)
+                        .orElseThrow()
+                        .getChecks()
+                        .path("feedbackPreparationReceipts")
+                        .isMissingNode())
+                .isTrue();
+    }
+
+    @Test
     void shouldRollBackEveryPieceAndPreparationTimeWhenALaterPieceIsInvalid() {
         var invalid = conversation(developerId + 1);
         assertThatThrownBy(() -> store.prepareAll(workspace.getId(), reviewId, List.of(draft(false), invalid)))
