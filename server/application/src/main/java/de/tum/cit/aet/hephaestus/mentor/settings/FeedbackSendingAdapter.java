@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class StoredFeedbackSending implements FeedbackSending {
+class FeedbackSendingAdapter implements FeedbackSending {
 
     private final FeedbackSettingsRepository settings;
 

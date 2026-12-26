@@ -200,6 +200,19 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly",
             "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext",
             "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController",
+            // A settings route answers with the state it holds and refuses a change of an older state.
+            "org.springframework.http.ResponseEntity",
+            "org.springframework.http.ResponseEntity$BodyBuilder",
+            "de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException",
+            "de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException",
+            "de.tum.cit.aet.hephaestus.platform.errors.PreconditionRequiredException",
+            "de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition",
+            // A tool of the MCP server. The context holder logs only the ids of a workspace.
+            "de.tum.cit.aet.hephaestus.accounts.mcp.McpTools",
+            "de.tum.cit.aet.hephaestus.accounts.mcp.McpTools$Effect",
+            "de.tum.cit.aet.hephaestus.accounts.mcp.McpTools$Text",
+            "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder",
+            "de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent",
             // The shared redaction lock accepts only a closed Taker label.
             "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock",
             "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock$Taker",
