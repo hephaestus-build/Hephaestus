@@ -6,12 +6,12 @@
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.agent_action ADD COLUMN slack_retry_block varchar(16),
  ADD CONSTRAINT ck_agent_action_slack_retry CHECK (slack_retry_block IS NULL OR
-   (kind = 'SLACK_POST' AND slack_retry_block IN ('REPEATED','REMOVED','INELIGIBLE')));
+   (kind = 'SLACK_POST' AND slack_retry_block IN ('REPEATED','REMOVED','INELIGIBLE'))) NOT VALID;
 ALTER TABLE public.agent_action DROP CONSTRAINT ck_agent_action_wanted,
  ADD CONSTRAINT ck_agent_action_wanted CHECK (wanted_revision >= 1 AND wanted IN ('PRESENT','GONE','NOT_SENT')
   AND (wanted <> 'NOT_SENT' OR (write_started_at IS NULL AND (state IN ('EXECUTING','CANCELLED')
    OR (state = 'UNCERTAIN' AND slack_retry_block IS NOT DISTINCT FROM 'REPEATED'
-       AND stop_reason IS NOT DISTINCT FROM 'WRITE_UNCONFIRMED')))));
+       AND stop_reason IS NOT DISTINCT FROM 'WRITE_UNCONFIRMED'))))) NOT VALID;
 -- An earlier version cleared the mark after an empty read, even when the first post could still arrive.
 UPDATE public.agent_action SET slack_retry_block = 'INELIGIBLE',
  seen = CASE WHEN payload #>> '{reply,kind}' = 'ANSWER'
@@ -158,5 +158,16 @@ BEGIN
 END $_$;
         ]]></sql>
         <rollback><stop>Restore the verified pre-upgrade backup. A previous server cannot check which answers already had a second post.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798242092161-2" author="hephaestus">
+        <comment>Validate both checks after the first change set releases its exclusive lock. The outbox can write during the scan.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.agent_action
+                VALIDATE CONSTRAINT ck_agent_action_slack_retry,
+                VALIDATE CONSTRAINT ck_agent_action_wanted;
+        </sql>
+        <!-- The previous change set owns both checks. Validation adds nothing to undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
     </changeSet>
 </databaseChangeLog>

@@ -51,6 +51,12 @@ class SlackAnswerMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
         assertThat(PracticeMigrationFixture.column(database, """
+                SELECT conname FROM pg_constraint
+                WHERE conrelid = 'public.agent_action'::regclass AND convalidated
+                  AND conname IN ('ck_agent_action_slack_retry', 'ck_agent_action_wanted')
+                """))
+                .containsExactlyInAnyOrder("ck_agent_action_slack_retry", "ck_agent_action_wanted");
+        assertThat(PracticeMigrationFixture.column(database, """
                 SELECT lane_key || ' ' || state || ' ' || coalesce(slack_retry_block, 'open') || ' ' || seen
                 FROM agent_action WHERE workspace_id = 983101 ORDER BY lane_key
                 """))
