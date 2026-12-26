@@ -20,9 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 class ScmMemberSearchRepository implements MembershipSearch {
     private static final String MEMBERS = """
         FROM member_view m JOIN account_view a ON a.account_id=m.account_id
-        LEFT JOIN "user" u ON u.provider_id=:providerId AND u.type='USER' AND EXISTS (
-            SELECT 1 FROM standing_link_view i WHERE i.account_id=m.account_id
-            AND i.provider_team_id='' AND i.provider_id=u.provider_id AND i.provider_user_key=CAST(u.native_id AS text))
+        LEFT JOIN standing_link_view i ON i.account_id=m.account_id AND i.provider_team_id='' AND i.provider_id=:providerId
+        LEFT JOIN "user" u ON u.provider_id=i.provider_id AND u.type='USER' AND CAST(u.native_id AS text)=i.provider_user_key
         WHERE m.workspace_id=:workspaceId AND m.has_joined
           AND (NOT :activeOnly OR (m.is_current AND a.status='ACTIVE'))
           AND (:query IS NULL OR (a.status NOT IN ('DELETING','DELETED')
