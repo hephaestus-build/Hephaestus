@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncSe
 import de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.milestone.GitHubMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.GitHubOrganizationSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestCommitSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator.GitHubCollaboratorSyncService;
@@ -347,6 +348,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 mock(GitHubIssueTypeSyncService.class),
                 mock(GitHubSubIssueSyncService.class),
                 pullRequests,
+                mock(GitHubPullRequestCommitSyncService.class),
                 teams,
                 mock(GitHubOrganizationSyncService.class),
                 metadata,

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.DraftErasure;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeProposalDTO;
@@ -56,6 +57,7 @@ public class PracticeDraftService {
     private final PracticeGroupRepository groups;
     private final ConfigAuditPort audit;
     private final PracticeTrials trials;
+    private final DraftErasure erasure;
 
     @Transactional
     public PracticeDraftDTO create(WorkspaceContext ctx, CreatePracticeRequestDTO input) {
@@ -190,7 +192,7 @@ public class PracticeDraftService {
             throw new EntityNotFoundException("Workspace", ctx.slug());
         drafts.find(ctx.id(), slug)
                 .filter(practice -> practice.getState() == PracticeState.DRAFT)
-                .ifPresent(draft -> trials.deleteAll(ctx.id(), draft.getId()));
+                .ifPresent(draft -> erasure.deleteAll(ctx.id(), draft.getId()));
         practices.deleteDraft(ctx, slug);
     }
 

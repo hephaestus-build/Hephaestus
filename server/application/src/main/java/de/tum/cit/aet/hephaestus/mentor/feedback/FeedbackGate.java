@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
@@ -277,8 +276,7 @@ public class FeedbackGate {
                 .map(result -> reads.current(result) ? sourceStates.get(result.getId()) : Currentness.STALE)
                 .toList();
         boolean current = states.stream().allMatch(state -> state == Currentness.CURRENT);
-        boolean modelAllowed =
-                policy.isPresent() && policy.get().getAiChoice() != AiChoice.NO_AI && stop != FeedbackStopReason.NO_AI;
+        boolean modelAllowed = policy.isPresent() && !policy.get().getRefusesAi() && stop != FeedbackStopReason.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
         boolean deliveryEnabled = policy.isPresent()
