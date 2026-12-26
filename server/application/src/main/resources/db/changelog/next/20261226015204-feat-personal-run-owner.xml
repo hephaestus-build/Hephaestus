@@ -32,6 +32,11 @@ CREATE TRIGGER agent_run_account_fixed AFTER UPDATE OF account_id ON public.agen
     FOR EACH ROW WHEN (NEW.account_id IS DISTINCT FROM OLD.account_id)
     EXECUTE FUNCTION public.guard_run_account();
 
+-- Keep the payer first for account lookups. The pair also finds the calls of a run when it is deleted.
+DROP INDEX public.idx_llm_usage_payer;
+CREATE INDEX idx_llm_usage_payer ON public.llm_usage_event (payer_account_id, run_id)
+    WHERE payer_account_id IS NOT NULL;
+
 ALTER TABLE public.llm_usage_event
     ADD CONSTRAINT sfk_llm_usage_event_account_run FOREIGN KEY (run_id, payer_account_id)
         REFERENCES public.agent_run(id, account_id) ON DELETE SET NULL (run_id) NOT VALID,
@@ -50,6 +55,8 @@ BEGIN
 END $$;
 ALTER TABLE public.llm_usage_event DROP CONSTRAINT sfk_llm_usage_event_account_run,
     DROP CONSTRAINT ck_llm_usage_personal_run_payer;
+DROP INDEX public.idx_llm_usage_payer;
+CREATE INDEX idx_llm_usage_payer ON public.llm_usage_event (payer_account_id) WHERE payer_account_id IS NOT NULL;
 DROP TRIGGER agent_run_account_fixed ON public.agent_run;
 DROP FUNCTION public.guard_run_account();
 ALTER TABLE public.agent_run DROP COLUMN account_id;
