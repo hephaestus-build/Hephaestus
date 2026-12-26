@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
-import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;

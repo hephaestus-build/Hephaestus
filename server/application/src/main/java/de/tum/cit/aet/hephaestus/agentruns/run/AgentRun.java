@@ -86,6 +86,17 @@ public class AgentRun {
     @Column(name = "lease_epoch", nullable = false)
     private int leaseEpoch;
 
+    /** Retries of the handoff to the domain do not spend a claim attempt. */
+    @ColumnDefault("0")
+    @Column(name = "reap_failures", nullable = false)
+    private int reapFailures;
+
+    @Column(name = "reap_failed_at")
+    private @Nullable Instant reapFailedAt;
+
+    @Column(name = "reap_retry_at")
+    private @Nullable Instant reapRetryAt;
+
     @Column(name = "leased_until")
     private @Nullable Instant leasedUntil;
 

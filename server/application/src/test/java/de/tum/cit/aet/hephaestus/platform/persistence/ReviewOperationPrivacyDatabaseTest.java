@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
@@ -76,7 +77,7 @@ class ReviewOperationPrivacyDatabaseTest {
                 .containsExactlyInAnyOrder("review", "review_batch", "review_schedule");
         for (var store : stores) {
             var selection = store.select(scope);
-            assertThat(store.export(selection, scope))
+            assertThat(PersonDataBundles.records(store, selection, scope))
                     .isNotEmpty()
                     .allSatisfy(row -> assertThat(row.toString()).doesNotContain("Other developer words"));
             assertThat(store.erase(selection, scope)).isEqualTo(selection.rows().size());

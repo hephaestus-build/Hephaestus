@@ -280,3 +280,83 @@ void test("the checkout is compared with its base", () => {
 		rmSync(cwd, { recursive: true, force: true });
 	}
 });
+
+void test("a test that moves beside another one adds no test", () => {
+	const cwd = mkdtempSync(path.join(tmpdir(), "test-faults-"));
+	const env = environmentForGitFixture();
+	const git = (...args: string[]) =>
+		execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" });
+	const previous = process.env.PR_BASE_SHA;
+	try {
+		for (const folder of [`${TESTS}/old`, PRODUCT]) {
+			mkdirSync(path.join(cwd, folder), { recursive: true });
+		}
+		git("init", "--quiet");
+		git("config", "user.name", "Test");
+		git("config", "user.email", "test@example.invalid");
+		writeFileSync(path.join(cwd, PRODUCT, "ReviewQueue.java"), "class ReviewQueue {}");
+		writeFileSync(path.join(cwd, TESTS, "ReviewQueueTest.java"), testClass("void a() {}"));
+		const order = testClass("void b() {}");
+		writeFileSync(path.join(cwd, TESTS, "old/ReviewQueueOrderTest.java"), order);
+		git("add", "--all");
+		git("commit", "--quiet", "-m", "base");
+		process.env.PR_BASE_SHA = git("rev-parse", "HEAD").trim();
+
+		git("mv", `${TESTS}/old/ReviewQueueOrderTest.java`, `${TESTS}/ReviewQueueOrderTest.java`);
+		assert.deepEqual(check(cwd).problems, []);
+		// Under a new name it can be any test, so it counts as a new one.
+		git("mv", `${TESTS}/ReviewQueueOrderTest.java`, `${TESTS}/ReviewQueueAgeTest.java`);
+		assert.match(check(cwd).problems.join("\n"), /^second-class/u);
+	} finally {
+		if (previous === undefined) {
+			delete process.env.PR_BASE_SHA;
+		} else {
+			process.env.PR_BASE_SHA = previous;
+		}
+		rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+function classWithTests(...names: string[]) {
+	return testClass(names.map((name) => `void ${name}() {}`).join("\n\t@Test\n\t"));
+}
+
+void test("a moved test with half of its tests replaced counts as a new one", () => {
+	const cwd = mkdtempSync(path.join(tmpdir(), "test-faults-"));
+	const env = environmentForGitFixture();
+	const git = (...args: string[]) =>
+		execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" });
+	const previous = process.env.PR_BASE_SHA;
+	try {
+		for (const folder of [`${TESTS}/old`, PRODUCT]) {
+			mkdirSync(path.join(cwd, folder), { recursive: true });
+		}
+		git("init", "--quiet");
+		git("config", "user.name", "Test");
+		git("config", "user.email", "test@example.invalid");
+		writeFileSync(path.join(cwd, PRODUCT, "ReviewQueue.java"), "class ReviewQueue {}");
+		writeFileSync(path.join(cwd, TESTS, "ReviewQueueTest.java"), testClass("void a() {}"));
+		writeFileSync(
+			path.join(cwd, TESTS, "old/ReviewQueueOrderTest.java"),
+			classWithTests("first", "second", "third", "fourth"),
+		);
+		git("add", "--all");
+		git("commit", "--quiet", "-m", "base");
+		process.env.PR_BASE_SHA = git("rev-parse", "HEAD").trim();
+
+		git("mv", `${TESTS}/old/ReviewQueueOrderTest.java`, `${TESTS}/ReviewQueueOrderTest.java`);
+		writeFileSync(
+			path.join(cwd, TESTS, "ReviewQueueOrderTest.java"),
+			classWithTests("first", "second", "fifth", "sixth"),
+		);
+		git("add", "--all");
+		assert.match(check(cwd).problems.join("\n"), /^second-class/u);
+	} finally {
+		if (previous === undefined) {
+			delete process.env.PR_BASE_SHA;
+		} else {
+			process.env.PR_BASE_SHA = previous;
+		}
+		rmSync(cwd, { recursive: true, force: true });
+	}
+});

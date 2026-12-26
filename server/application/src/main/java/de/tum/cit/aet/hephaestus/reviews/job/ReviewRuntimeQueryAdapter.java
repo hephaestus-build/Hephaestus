@@ -94,8 +94,10 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     private record JobWithRun<T>(T job, AgentRunFacts run) {}
 
     /**
-     * The jobs with what their runs say, in the order in which a claim was offered them, then by job. A job that
-     * retention deleted since the read has no run any more, so it is left out.
+     * The jobs with what their runs say, in the order in which a claim was offered them, then by job. The jobs and the
+     * runs are read in two statements, each at its own moment. A job whose run was deleted in between is left out: the
+     * job was deleted, for example by retention, or its composition went on with a new run. A job that was handed on to
+     * its composing run in between is shown with its measuring run. The next read shows the new run.
      */
     private <T> List<JobWithRun<T>> withRuns(
             long workspaceId, List<T> jobs, Function<T, UUID> runId, Function<T, UUID> id) {
@@ -226,6 +228,12 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 attempts);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The held runs and the jobs are read in two statements, each at its own moment. For a run that got or lost its
+     * hold in between, one answer can count the job as waiting instead of held, or as held instead of waiting.
+     */
     @Override
     public ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds) {
         if (headLimit < 0 || headLimit > 100) throw new IllegalArgumentException("Invalid queue head limit");

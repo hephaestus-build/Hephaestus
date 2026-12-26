@@ -3069,6 +3069,9 @@ export type FeedbackStopReason =
 	| "BACKFILL_QUIET"
 	| "RESULT_MARKED_INCORRECT"
 	| "REVIEWED_VERSION_CHANGED"
+	| "WORK_CHANGED"
+	| "PRACTICE_CHANGED"
+	| "WORK_AND_PRACTICE_CHANGED"
 	| "SOURCE_BRANCH_MISSING"
 	| "REVIEW_CANCELLED"
 	| "EVIDENCE_NOT_PERMITTED"
@@ -15985,7 +15988,7 @@ export type UpdatePublicActivityPolicyData = {
 
 export type UpdatePublicActivityPolicyErrors = {
 	/**
-	 * The instance settings changed after the policy was loaded
+	 * The policy changed after it was loaded
 	 */
 	412: ProblemDetail;
 	/**

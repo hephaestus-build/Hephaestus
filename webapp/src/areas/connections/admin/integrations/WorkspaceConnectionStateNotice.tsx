@@ -11,6 +11,7 @@ import { connectionProblemCopy } from "./connection-problem-copy";
 const PROBLEM_ICON = {
 	CREDENTIAL_UNREADABLE: <KeyRoundIcon />,
 	PROVIDER_SUSPENDED: <PlugZapIcon />,
+	PROVIDER_REFUSED: <PlugZapIcon />,
 	CREDENTIAL_REFUSED: <KeyRoundIcon />,
 	CREDENTIAL_SHARED: <KeyRoundIcon />,
 	CREDENTIAL_EXPIRING: <KeyRoundIcon />,

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -314,9 +315,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now() WHERE workspace_id=?",
                     workspace.getId());
-            jdbc.update(
-                    "INSERT INTO instance_settings (id, silent_mode_engaged, version, public_activity_allowed) VALUES"
-                            + " (1,true,0,true) ON CONFLICT (id) DO UPDATE SET public_activity_allowed=true");
+            jdbc.update("INSERT INTO public_activity_policy (id, allowed, version) VALUES (1,true,0)"
+                    + " ON CONFLICT (id) DO UPDATE SET allowed=true");
             // A member is hidden until they answer: Ada and Zoe chose to show.
             publicationChoice.setVisible(accountId(ada), true);
             publicationChoice.setVisible(accountId(zoe), true);
@@ -1149,12 +1149,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .filter(store -> store.store().equals("membership"))
                     .findFirst()
                     .orElseThrow();
-            assertThat(accountStore.export(accountStore.select(scope), scope))
+            assertThat(PersonDataBundles.records(accountStore, accountStore.select(scope), scope))
                     .singleElement()
                     .satisfies(row -> assertThat(
                                     row.path("public_activity_visible").asBoolean(true))
                             .isFalse());
-            assertThat(membershipStore.export(membershipStore.select(scope), scope))
+            assertThat(PersonDataBundles.records(membershipStore, membershipStore.select(scope), scope))
                     .singleElement()
                     .satisfies(row -> {
                         assertThat(row.path("public_activity_seen").asBoolean()).isTrue();
@@ -1653,7 +1653,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectHeader()
                     .value("Cache-Control", value -> assertThat(value).doesNotContain("public"))
                     .expectBody(Void.class);
-            jdbc.update("UPDATE instance_settings SET public_activity_allowed=false WHERE id=1");
+            jdbc.update("UPDATE public_activity_policy SET allowed=false WHERE id=1");
             error(workspace.getWorkspaceSlug());
         }
 
@@ -1698,9 +1698,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .expectBody(Void.class);
             }
             for (String policy : List.of("instance", "workspace", "inactive")) {
-                jdbc.update(
-                        "UPDATE instance_settings SET public_activity_allowed=? WHERE id=1",
-                        !policy.equals("instance"));
+                jdbc.update("UPDATE public_activity_policy SET allowed=? WHERE id=1", !policy.equals("instance"));
                 workspace.setPublicActivityEnabled(!policy.equals("workspace"));
                 if (policy.equals("inactive")) workspace.suspend();
                 else workspace.resume();
@@ -3178,7 +3176,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .filter(candidate -> candidate.store().equals("activity_event"))
                     .findFirst()
                     .orElseThrow();
-            return store.export(store.select(scope), scope).size();
+            return PersonDataBundles.records(store, store.select(scope), scope).size();
         }
     }
 

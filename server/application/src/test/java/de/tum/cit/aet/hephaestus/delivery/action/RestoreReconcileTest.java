@@ -325,12 +325,53 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         assertThat(store.findStale(1000, admission())).doesNotContain(id);
         assertThat(store.endStale(id, admission(), ended -> {})).isEmpty();
-        Integer cancelled = transactions.execute(status -> actions.cancelPending(WORKSPACE, lane));
-        assertThat(cancelled).isZero();
+        Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
+        assertThat(withdrawal).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
         Optional<LaneAction> newest = transactions.execute(status -> store.newestInLane(WORKSPACE, lane));
         assertThat(newest)
                 .hasValueSatisfying(action -> assertThat(action.state()).isEqualTo(ActionState.EXECUTING));
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");
+    }
+
+    /** The check can have found a part of the effect, and the effect that repeats was not looked for. */
+    @Test
+    void shouldNotSayNotSentForAnActionThatTheBarrierMarked() {
+        String checked = "lane:" + UUID.randomUUID();
+        String repeated = "lane:" + UUID.randomUUID();
+        UUID absent = enqueueIn(workspace(), ActionKind.DELIVER_FEEDBACK, checked, "absent");
+        UUID edit = enqueueIn(workspace(), ActionKind.EDIT_FEEDBACK, repeated, "edit");
+        script.put("absent", new CheckResult.Absent());
+        raise(List.of(absent, edit));
+        restoreChecks().runDue();
+        assertThat(row(absent)).containsEntry("restore_outcome", "ABSENT");
+        assertThat(row(edit)).containsEntry("restore_outcome", "REPEATS");
+
+        for (String lane : List.of(checked, repeated)) {
+            Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
+            assertThat(withdrawal).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
+        }
+
+        assertThat(row(absent)).containsEntry("state", "CANCELLED");
+        assertThat(row(edit)).containsEntry("state", "CANCELLED");
+    }
+
+    /** Nothing can have been sent for it, so it holds no lift, and it ends as withdrawn after the lift. */
+    @Test
+    void shouldNotCheckAnActionThatItsOwnerWithdrewBeforeTheBarrier() {
+        String lane = "lane:" + UUID.randomUUID();
+        UUID id = enqueueIn(workspace(), ActionKind.DELIVER_FEEDBACK, lane, "unreadable");
+        claimNow(id);
+        Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
+        assertThat(withdrawal).isEqualTo(Withdrawal.WILL_STOP);
+
+        raise(List.of(id));
+
+        assertThat(row(id)).containsEntry("restore_outcome", null);
+        assertThat(checks.lift()).isTrue();
+        jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
+        assertThat(store.findStale(1000, admission())).contains(id);
+        store.endStale(id, admission(), ended -> {});
+        assertThat(row(id)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "WITHDRAWN");
     }
 
     @Test
@@ -545,7 +586,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         assertPending(SlackConsentAnnouncement.idempotencyKey(workspaceId, requestId));
         UUID join = repository
-                .findIdByIdempotencyKey("slack_join:" + workspaceId + ":1:" + requestId)
+                .findKeptByIdempotencyKey("slack_join:" + workspaceId + ":1:" + requestId)
                 .orElseThrow();
         assertThat(row(join)).containsEntry("restore_outcome", null);
     }
@@ -568,7 +609,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         var request = scopedRequest(ActionKind.FILE_ISSUE, null, new RestoreScope.SourceTime(earlier), "found", null);
 
         assertThatThrownBy(() -> store.start(request, LEASE)).isInstanceOf(SendingHeldException.class);
-        assertThat(repository.findIdByIdempotencyKey(request.idempotencyKey())).isEmpty();
+        assertThat(repository.findKeptByIdempotencyKey(request.idempotencyKey()))
+                .isEmpty();
     }
 
     @Test
@@ -1299,7 +1341,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private void assertPending(String key) {
-        assertThat(row(repository.findIdByIdempotencyKey(key).orElseThrow()))
+        assertThat(row(repository.findKeptByIdempotencyKey(key).orElseThrow()))
                 .containsEntry("restore_outcome", "PENDING");
     }
 

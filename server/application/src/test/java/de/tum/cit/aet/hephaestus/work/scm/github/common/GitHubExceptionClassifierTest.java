@@ -11,6 +11,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -270,9 +271,9 @@ class GitHubExceptionClassifierTest {
         }
 
         @Test
-        void shouldClassifyAsAuthErrorWhenSuspendedInstallationIsWrappedTwice() {
-            var suspended = new InstallationSuspendedException(42L, new IllegalStateException("fixture"));
-            var exception = new CompletionException(new RuntimeException("Wrapped", suspended));
+        void shouldClassifyAsAuthErrorWhenRefusedInstallationIsWrappedTwice() {
+            var refused = new InstallationRefusedException(42L, new IllegalStateException("fixture"));
+            var exception = new CompletionException(new RuntimeException("Wrapped", refused));
 
             ClassificationResult result = classifier.classifyWithDetails(exception);
 

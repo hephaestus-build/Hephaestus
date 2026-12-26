@@ -107,7 +107,7 @@ de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java GITLAB x1
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java OUTLINE x1
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java SLACK x1
-de/tum/cit/aet/hephaestus/practices/PracticeFiles.java scm.pull_request x1
+de/tum/cit/aet/hephaestus/practices/version/PracticeFiles.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/mentor/adapter/CopiedIdentityMatch.java OUTLINE x1
 de/tum/cit/aet/hephaestus/mentor/feedback/CommandAnswers.java GITHUB x2 | moved from ReviewCommandListener: the provider's own word for the work and its name
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITHUB x3
@@ -125,8 +125,8 @@ de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.
 de/tum/cit/aet/hephaestus/reviews/profile/PracticeProfileReviewService.java scm.pull_request_review x1
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.issue x1
 de/tum/cit/aet/hephaestus/reviews/review/ProductItemQuery.java scm.pull_request x1
-de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.file x2
-de/tum/cit/aet/hephaestus/reviews/review/ProductItemRepository.java scm.repository x2
+de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.file x2 | Work now locks the file inventory and checks its selection in place of ProductItemRepository in Reviews.
+de/tum/cit/aet/hephaestus/work/item/WorkItemReads.java scm.repository x2 | Work now resolves the repository and its active items in place of ProductItemRepository in Reviews.
 de/tum/cit/aet/hephaestus/reviews/review/ReviewPlanner.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/reviews/review/ReviewScanStoreService.java scm.file x2
 de/tum/cit/aet/hephaestus/reviews/review/ReviewTimingRepository.java scm.pull_request x1

@@ -11,15 +11,16 @@ import de.tum.cit.aet.hephaestus.accounts.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.accounts.auth.consent.ResearchConsentTestSupport;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.operations.research.adapter.ResearchDisclosureWorkspacePurge;
 import de.tum.cit.aet.hephaestus.operations.research.spi.ResearchDatasetSource;
-import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.contract.ResearchPractices;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.nio.charset.StandardCharsets;
@@ -112,6 +114,9 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
     ResearchPractices practices;
 
     @Autowired
+    WorkItems workItems;
+
+    @Autowired
     PlatformTransactionManager transactions;
 
     @Autowired
@@ -150,7 +155,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         // Built by hand over the real ledger so the test shares the cached context; the transactions
         // the proxies would open are opened below with the same isolation.
         consent = ResearchConsentTestSupport.forOrganization(context, "AET");
-        source = new ResearchDatasetReader(datasetRows, consent, sources, practices);
+        source = new ResearchDatasetReader(datasetRows, consent, sources, practices, workItems);
         recorder = new ResearchDisclosureRecorder(disclosures, subjects, consent, audit, journal, ANY_FLOOR, periods);
         course = data.scenario();
         at = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.DAYS);
@@ -881,7 +886,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var scope = new PersonScope(participant, List.of(), List.of());
         var preview = journalStore.select(scope);
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .contains(dataset.toString());
 
@@ -889,13 +894,13 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
             recorder.close(dataset, ResearchDisclosure.Closure.DESTROYED, participant, Instant.now());
             status.setRollbackOnly();
         });
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .contains(dataset.toString());
 
         committed(() -> recorder.close(dataset, ResearchDisclosure.Closure.DESTROYED, participant, Instant.now()));
 
-        assertThat(journalStore.export(preview, scope))
+        assertThat(PersonDataBundles.records(journalStore, preview, scope))
                 .extracting(entry -> entry.path("entry_id").asString())
                 .doesNotContain(dataset.toString());
         assertThat(jdbc.queryForObject(

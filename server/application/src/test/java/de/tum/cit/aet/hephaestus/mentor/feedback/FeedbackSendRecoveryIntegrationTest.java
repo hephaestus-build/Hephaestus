@@ -63,6 +63,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -1678,7 +1679,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private enum EndOfASend {
         RESULT,
         LOST_LEASE,
-        RESTORE_CHECK
+        RESTORE_CHECK,
+        RESTORE_SUPPRESSED,
+        RESTORE_STOPPED
     }
 
     /** Each end of a send holds its feedback before its action, and a purge deletes actions last. */
@@ -1689,7 +1692,11 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         "LOST_LEASE,true",
         "LOST_LEASE,false",
         "RESTORE_CHECK,true",
-        "RESTORE_CHECK,false"
+        "RESTORE_CHECK,false",
+        "RESTORE_SUPPRESSED,true",
+        "RESTORE_SUPPRESSED,false",
+        "RESTORE_STOPPED,true",
+        "RESTORE_STOPPED,false"
     })
     void shouldFinishAPurgeThatMeetsTheEndOfASend(EndOfASend how, boolean purgeFirst) {
         prepare(true);
@@ -1699,7 +1706,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
             jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", send.id());
             expireClaim();
         }
-        if (how == EndOfASend.RESTORE_CHECK) holdForRestoreCheck(send, token);
+        if (how != EndOfASend.RESULT && how != EndOfASend.LOST_LEASE) holdForRestoreCheck(send, token);
+        Instant heldSince = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (how == EndOfASend.RESTORE_STOPPED)
+            jdbc.update("INSERT INTO restore_barrier (id, held_since) VALUES (1, ?)", Timestamp.from(heldSince));
         // The purge stops between the feedback and the actions, so an end that held its action would stop it.
         Tx<Boolean> purge = Tx.stopping(
                 () -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)),
@@ -1714,12 +1724,18 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         case RESTORE_CHECK ->
                             ActionTestSupport.recordRestoreDecision(
                                     context, send, token, new CheckResult.Unprovable("TARGET_UNREADABLE"));
+                        case RESTORE_SUPPRESSED -> ActionTestSupport.suppress(context, send.id());
+                        case RESTORE_STOPPED -> ActionTestSupport.stopCheck(context, send.id(), heldSince);
                     }
                     return true;
                 },
                 "WITH RECURSIVE family");
 
-        meetings.meet(purgeFirst ? purge : end, purgeFirst ? end : purge);
+        try {
+            meetings.meet(purgeFirst ? purge : end, purgeFirst ? end : purge);
+        } finally {
+            jdbc.update("DELETE FROM restore_barrier WHERE held_since = ?", Timestamp.from(heldSince));
+        }
 
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE workspace_id = ?", Long.class, workspace.getId()))

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.SourceFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReusedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.OutcomeVectorDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -55,7 +56,7 @@ public class PracticeProfileReviewService {
     private final ReviewSummaryQueryService reviews;
     private final OwnItemTraceQueryService traces;
     private final EvidenceAuthorization authorization;
-    private final ProductItemRepository items;
+    private final WorkItems items;
 
     private static final Comparator<List<ResultView>> OLDEST_FIRST = Comparator.comparing(
                     (List<ResultView> v) -> v.getFirst().review().getCreatedAt())
@@ -81,8 +82,8 @@ public class PracticeProfileReviewService {
         var rows = results.forDevelopersSince(
                 ws.id(), List.of(account.get()), since == null ? Instant.EPOCH : since, false, true);
         boolean includeReviewChildren = itemId != null
-                && items.items(ws.id(), List.of(itemId)).stream()
-                        .anyMatch(item -> item.getKind().equals("scm.pull_request"));
+                && "scm.pull_request"
+                        .equals(items.kinds(ws.id(), Set.of(itemId)).get(itemId));
         var byReview = new LinkedHashMap<UUID, List<ResultView>>();
         // Narrowing and paging read no source freshness, so only the page's views read it, below.
         views.viewsOnDemand(ws.id(), rows).stream()

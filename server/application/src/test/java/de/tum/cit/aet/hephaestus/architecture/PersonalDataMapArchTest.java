@@ -74,6 +74,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "workspace_namespace_erasure_connection",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
+            // Whether workspaces may publish their activity page: the choice and its version, no account.
+            // The audit event names who changed it.
+            "public_activity_policy",
+            // The time of an upgrade, from which a review is context for later reviews.
+            "review_history",
             // A workspace's read of a provider work item for one barrier: the target key and times.
             "restore_target_read",
             // A project team's staff-given name and its times, no account. Its members are in project_team_member.
@@ -530,7 +535,7 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
 
     /** A store with erasure code of its own, which declares the columns that it erases. */
     @ErasesColumns("conversation.reviewer_account_id")
-    private static final class DeclaringStore implements PersonDataContributor {
+    private static final class DeclaringStore implements PersonDataCatalog.Store {
         @Override
         public String store() {
             return "conversation_reviewer";
