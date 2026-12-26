@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
  * Which repositories the workspaces follow. Work implements it. An ID is the one that the provider gave
  * the repository, so it names one repository only together with the source of the workspace.
  *
- * <p>No method takes a lock. Each joins the transaction of its caller.
+ * <p>Each method joins the transaction of its caller. Only {@link #follow} takes locks.
  */
 @NamedInterface(name = "spi", propagate = false)
 public interface ConnectedRepositories {
@@ -26,4 +28,22 @@ public interface ConnectedRepositories {
      * It says nothing about their state: the caller decides whether a paused workspace counts.
      */
     List<Long> workspacesFollowing(String nameWithOwner);
+
+    /** The id of the organization that has this immutable id at the provider, if Hephaestus stores it. */
+    Optional<Long> organizationId(long providerId, long accountId);
+
+    /**
+     * Follows the first repositories of an installation, in the transaction that connected its workspace. It stores the
+     * organization of the account first, so that the repositories belong to it, and binds it to the workspace unless
+     * another workspace has it. The caller holds the workspace, and the connection to the installation is active.
+     *
+     * @param workspaceId null if no workspace is to be bound; it then only stores the organization
+     * @param storesProfile whether to store the profile of the account, as for a workspace that the installation created
+     */
+    void follow(
+            long installationId,
+            InstalledAccount account,
+            @Nullable Long workspaceId,
+            boolean storesProfile,
+            List<FirstRepository> repositories);
 }

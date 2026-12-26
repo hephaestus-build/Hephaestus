@@ -108,7 +108,7 @@ class ReviewRequestAdmissionTest extends BaseUnitTest {
         return ReviewRequest.builder()
                 .workspaceId(1)
                 .itemId(3)
-                .kind(ReviewKind.ITEM)
+                .kind(origin == ReviewOrigin.TRIAL ? ReviewKind.TRIAL : ReviewKind.ITEM)
                 .origin(origin)
                 .requestedById(7L)
                 .practiceIds(List.of())

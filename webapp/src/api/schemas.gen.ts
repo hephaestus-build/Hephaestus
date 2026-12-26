@@ -18003,7 +18003,7 @@ export const ReviewJobStatusSchema = {
 export const ReviewKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["ITEM", "SCAN"],
+	examples: ["ITEM", "SCAN", "TRIAL"],
 } as const;
 
 export const ReviewLimitSchema = {

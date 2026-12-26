@@ -230,6 +230,7 @@ class TeamCiLoopTest {
                         null,
                         decisions,
                         Set.of(),
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

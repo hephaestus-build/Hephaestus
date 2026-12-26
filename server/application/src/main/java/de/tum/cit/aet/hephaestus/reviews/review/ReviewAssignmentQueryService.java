@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -127,14 +126,13 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
         if (!raw.has("about")) return Optional.empty();
         var definition = json.convertValue(raw, PracticeDefinition.class);
         var detail = member.getDetail();
-        if (parent.getKind() == ReviewKind.ITEM && (detail == null || !detail.has("developerId")))
-            return Optional.empty();
+        if (parent.getKind().checksOneItem() && (detail == null || !detail.has("developerId"))) return Optional.empty();
         Long developer = parent.getKind() == ReviewKind.SCAN
                         || detail == null
                         || detail.path("developerId").isNull()
                 ? null
                 : detail.path("developerId").longValue();
-        if (parent.getKind() == ReviewKind.ITEM && definition.about() != null && developer == null)
+        if (parent.getKind().checksOneItem() && definition.about() != null && developer == null)
             return Optional.empty();
         return Optional.of(new ReviewAssignmentSnapshot(
                 id,
@@ -297,7 +295,6 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
             if (review == null || members == null) continue;
             if (requireReadableOwner
                     && (review.getKind() != ReviewKind.ITEM
-                            || review.getOrigin() == ReviewOrigin.TRIAL
                             || members.stream().noneMatch(row -> about(row, developerId))
                             || !permitted.computeIfAbsent(
                                     key.itemId(),

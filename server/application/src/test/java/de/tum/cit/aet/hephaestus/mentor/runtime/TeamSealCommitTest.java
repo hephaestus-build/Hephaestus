@@ -541,6 +541,6 @@ class TeamSealCommitTest {
         var candidate = mock(ResultCandidate.class);
         when(candidate.practiceId()).thenReturn(PRACTICE);
         when(snapshot.candidate()).thenReturn(candidate);
-        return new SealedTeamResult(snapshot, 70, UUID.randomUUID(), SEALED, Map.of(), List.of());
+        return new SealedTeamResult(snapshot, null, 70, UUID.randomUUID(), SEALED, Map.of(), List.of());
     }
 }

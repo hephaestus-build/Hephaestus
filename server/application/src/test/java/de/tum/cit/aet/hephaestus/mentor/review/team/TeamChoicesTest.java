@@ -132,7 +132,8 @@ class TeamChoicesTest {
                         null,
                         List.of(read, dropped),
                         Set.of(),
-                        List.of()),
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())),
                 List.of());
 
         assertThat(fit).isInstanceOfSatisfying(TeamSealPacket.Fitted.class, fitted -> {
@@ -301,6 +302,7 @@ class TeamChoicesTest {
                         previous,
                         decisions,
                         ended,
-                        List.of()));
+                        List.of(),
+                        new TeamSealReply.MemberNames(Set.of(), Set.of())));
     }
 }

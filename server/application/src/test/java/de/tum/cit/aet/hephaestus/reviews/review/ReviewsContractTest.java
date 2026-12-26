@@ -179,9 +179,9 @@ class ReviewsContractTest {
 
     @Test
     void shouldGiveAScanOrTrialWithoutASetupToAdminsAndAnyOtherReviewToAPersonButNeverToATeam() {
-        assertThat(NoSetupAudience.of(ReviewKind.SCAN, ReviewOrigin.SCHEDULE)).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(NoSetupAudience.of(ReviewKind.ITEM, ReviewOrigin.TRIAL)).isEqualTo(ReviewAudience.OPERATIONAL);
-        assertThat(NoSetupAudience.of(ReviewKind.ITEM, ReviewOrigin.EVENT)).isEqualTo(ReviewAudience.PERSONAL);
+        assertThat(NoSetupAudience.of(ReviewKind.SCAN)).isEqualTo(ReviewAudience.OPERATIONAL);
+        assertThat(NoSetupAudience.of(ReviewKind.TRIAL)).isEqualTo(ReviewAudience.OPERATIONAL);
+        assertThat(NoSetupAudience.of(ReviewKind.ITEM)).isEqualTo(ReviewAudience.PERSONAL);
         assertThat(ReviewVersionKind.of(ReviewKind.SCAN)).isEqualTo(ReviewVersionKind.REPOSITORY_COMMIT);
     }
 

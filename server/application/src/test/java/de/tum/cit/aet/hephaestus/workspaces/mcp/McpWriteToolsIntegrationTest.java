@@ -302,7 +302,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         jdbc.update("""
                 INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,
                     completed_at,version_kind,audience)
-                VALUES (?,?,?,'ITEM','v1','TRIAL',?,?,now(),CASE WHEN ? THEN NULL ELSE now() END,'ITEM_REVISION','OPERATIONAL')
+                VALUES (?,?,?,'TRIAL','v1','TRIAL',?,?,now(),CASE WHEN ? THEN NULL ELSE now() END,'ITEM_REVISION','OPERATIONAL')
                 """, id, workspace.getId(), item, requester, running ? "RUNNING" : "COMPLETE", running);
         jdbc.update("""
                 INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)
