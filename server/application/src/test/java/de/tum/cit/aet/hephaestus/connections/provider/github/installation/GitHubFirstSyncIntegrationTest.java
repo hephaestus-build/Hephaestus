@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Duration;
 import java.time.Instant;
@@ -320,7 +319,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         doReturn(true).when(appTokens).isAppConfigured();
         doReturn(false).when(appTokens).isInstallationSuspended(installationId);
 
-        startServer(mock(WorkspaceProvisioning.class), reconciler());
+        startServer(reconciler());
 
         assertJobs(connected(), INITIAL);
     }
@@ -330,7 +329,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         event("created", false);
         assertJobs(connected(), INITIAL);
 
-        startServer(mock(WorkspaceProvisioning.class));
+        startServer();
 
         assertJobs(connected(), INITIAL, "RECONCILIATION");
     }
@@ -344,7 +343,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         doReturn(true).when(appTokens).isAppConfigured();
         doReturn(false).when(appTokens).isInstallationSuspended(installationId);
 
-        startServer(mock(WorkspaceProvisioning.class), reconciler());
+        startServer(reconciler());
 
         assertJobs(connected(), INITIAL, INITIAL);
     }
@@ -492,9 +491,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
     }
 
-    private void startServer(WorkspaceProvisioning bootstrap, WorkspaceProvisioningHook... hooks) {
+    private void startServer(WorkspaceProvisioningHook... hooks) {
         new WorkspaceStartupListener(
-                        bootstrap,
                         activation,
                         workspaces,
                         mock(ApplicationEventPublisher.class),
@@ -529,7 +527,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** The bootstrap by a configured token, which connects the workspace in its own transaction. */
-    private final class TokenBootstrap implements WorkspaceProvisioning {
+    private final class TokenBootstrap implements WorkspaceProvisioningHook {
         private final Runnable connection;
 
         private TokenBootstrap(Runnable connection) {
@@ -537,11 +535,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Override
-        public void bootstrapDefaultPatWorkspace() {
+        public void reconcile() {
             transactions.executeWithoutResult(status -> connection.run());
         }
-
-        @Override
-        public void bootstrapDefaultGitLabPatWorkspace() {}
     }
 }

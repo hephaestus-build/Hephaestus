@@ -269,7 +269,11 @@ class WorkspaceContextFilterIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void unauthenticatedWorkspaceListIsUnauthorized() {
+        // The sign-in check answers before the operation, so the specification declares no such answer for it.
         webTestClient
+                .mutate()
+                .filters(List::clear)
+                .build()
                 .get()
                 .uri("/workspaces")
                 .exchange()

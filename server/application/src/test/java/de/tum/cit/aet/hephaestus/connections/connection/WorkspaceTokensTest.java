@@ -3,14 +3,17 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Request;
+import de.tum.cit.aet.hephaestus.connections.provider.BootstrapOwner;
 import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
@@ -18,23 +21,18 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Confirmed;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Owner;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Request;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
-class ConnectedFirstSourceTest extends BaseUnitTest {
+class WorkspaceTokensTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.example.com";
     private static final GitLabConfig GROUP = new GitLabConfig(SERVER, 42L, null);
     private static final Account ACCOUNT = new Account("renamed-group", AccountType.ORG);
@@ -48,16 +46,13 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
     @Mock
     private ConnectionProvisioning connect;
 
-    @Mock
-    private ConnectedRepositories followed;
-
-    private ConnectedFirstSource source;
+    private WorkspaceTokens source;
 
     @BeforeEach
     void setUp() {
         when(rules.kind()).thenReturn(IntegrationKind.GITLAB);
         when(check.kind()).thenReturn(IntegrationKind.GITLAB);
-        source = new ConnectedFirstSource(List.of(rules), new TokenChecks(List.of(check)), followed, connect);
+        source = new WorkspaceTokens(List.of(rules), new TokenChecks(List.of(check)), connect);
     }
 
     private static Request request(@Nullable Long accountId, @Nullable Set<Long> chosen) {
@@ -78,15 +73,6 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
         return source.confirm(request);
     }
 
-    private static void attach(Confirmed confirmed) {
-        TransactionSynchronizationManager.setActualTransactionActive(true);
-        try {
-            confirmed.attach(11L);
-        } finally {
-            TransactionSynchronizationManager.setActualTransactionActive(false);
-        }
-    }
-
     /** The account is stored under the name that the tool reports now, not under the one of the request. */
     @Test
     void shouldFollowTheWholeAccountWhenNoRepositoryIsChosen() {
@@ -97,9 +83,12 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
         assertThat(confirmed)
                 .usingRecursiveComparison()
                 .ignoringFields("connection")
-                .isEqualTo(new Confirmed(SERVER, "renamed-group", AccountType.ORG, id -> {}));
-        attach(confirmed);
-        verify(followed).followFirst(11L, true, List.of());
+                .isEqualTo(new Confirmed(
+                        SERVER,
+                        "renamed-group",
+                        AccountType.ORG,
+                        new WorkspaceTokens.Choice(true, List.of()),
+                        id -> {}));
     }
 
     @Test
@@ -111,20 +100,18 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
                 List.of(new TokenCheck.Repository(5L, "renamed-group/five")),
                 request(null, Set.of(5L)));
 
-        attach(confirmed);
-        // The connection comes last, so that its first sync finds the list and the lock order holds.
-        InOrder order = inOrder(followed, connect);
-        order.verify(followed).followFirst(11L, false, List.of(new Repository(5L, "renamed-group/five")));
-        order.verify(connect).withToken(11L, GROUP, "renamed-group", "glpat-test", "create-workspace-11");
+        assertThat(confirmed.selection())
+                .isEqualTo(
+                        new WorkspaceTokens.Choice(false, List.of(new SelectedRepository(5L, "renamed-group/five"))));
     }
 
     @Test
     void shouldLeaveTheChoiceOpenForAToolThatKnowsNone() {
         readsFrom(false);
 
-        attach(confirmed(question(null, Set.of()), List.of(), request(null, null)));
-
-        verifyNoInteractions(followed);
+        assertThat(confirmed(question(null, Set.of()), List.of(), request(null, null))
+                        .selection())
+                .isNull();
     }
 
     @Test
@@ -133,9 +120,14 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
         var confirmed = confirmed(question(null, Set.of()), List.of(), request(null, null));
 
         assertThatThrownBy(() -> confirmed.attach(11L)).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(followed, connect);
+        verifyNoInteractions(connect);
 
-        attach(confirmed);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            confirmed.attach(11L);
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
         verify(connect).withToken(11L, GROUP, "renamed-group", "glpat-test", "create-workspace-11");
         assertThat(confirmed.toString()).doesNotContain("glpat-test");
     }
@@ -165,8 +157,8 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
 
     @Test
     void shouldAskTheServerOfTheToolForTheOwnerAndTheRepositoriesOfTheSettings() {
-        var owner = new Owner(7L, "owner", null, null, null, null);
-        var repository = new Repository(5L, "my-group/five");
+        var owner = new BootstrapOwner(7L, "owner", null, null, null, null);
+        var repository = new SelectedRepository(5L, "my-group/five");
         when(rules.serverUrl(null)).thenReturn(SERVER);
         when(rules.findOwner(SERVER, "glpat-test", "my-group")).thenReturn(owner);
         when(rules.findRepository(SERVER, "glpat-test", "my-group/five")).thenReturn(Optional.of(repository));

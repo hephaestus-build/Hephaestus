@@ -155,13 +155,13 @@
       "name": "hephaestus.workspace.default.login",
       "type": "java.lang.String",
       "description": "GitHub organization or user login that the startup PAT workspace syncs. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties$DefaultProperties"
+      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace$Account"
     },
     {
       "name": "hephaestus.workspace.default.token",
       "type": "java.lang.String",
       "description": "GitHub personal access token for the startup PAT workspace. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties$DefaultProperties"
+      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace$Account"
     },
     {
       "name": "hephaestus.database.allow-insecure-remote",

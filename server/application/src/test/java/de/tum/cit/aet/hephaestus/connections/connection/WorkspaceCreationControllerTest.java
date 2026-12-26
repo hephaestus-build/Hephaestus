@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,14 +8,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.NewWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -34,7 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 @Tag("unit")
-class WorkspaceRegistryControllerTest {
+class WorkspaceCreationControllerTest {
 
     @Mock
     private WorkspaceCreationService workspaceCreation;
@@ -42,7 +42,7 @@ class WorkspaceRegistryControllerTest {
     @Mock
     private WorkspaceQueryService workspaceQueryService;
 
-    private WorkspaceRegistryController controller;
+    private WorkspaceCreationController controller;
 
     @BeforeEach
     void setUp() {
@@ -70,11 +70,10 @@ class WorkspaceRegistryControllerTest {
     void shouldCreateWorkspaceWhenAdminUsesAdminOnlyPolicy() {
         authenticate(List.of(SecurityUtils.APP_ADMIN_AUTHORITY));
         var request = request(IntegrationKind.GITHUB);
-        var workspace = new Workspace();
-        workspace.setWorkspaceSlug(Objects.requireNonNull(request.workspaceSlug()));
         var dto = mock(WorkspaceDTO.class);
-        when(workspaceCreation.create(request, true)).thenReturn(workspace);
-        when(workspaceQueryService.toWorkspaceDTO(workspace)).thenReturn(dto);
+        when(workspaceCreation.create(request)).thenReturn(11L);
+        when(workspaceQueryService.createdWorkspace(11L)).thenReturn(dto);
+        when(dto.workspaceSlug()).thenReturn("test-workspace");
         var servletRequest = new MockHttpServletRequest("POST", "/workspaces");
         servletRequest.setScheme("http");
         servletRequest.setServerName("localhost");
@@ -87,13 +86,14 @@ class WorkspaceRegistryControllerTest {
         assertThat(response.getHeaders().getLocation()).hasPath("/api/workspaces/test-workspace");
     }
 
-    private WorkspaceRegistryController controller(WorkspaceProperties.CreationPolicy policy) {
-        return new WorkspaceRegistryController(
-                mock(AdminPasskeyAccess.class),
+    private WorkspaceCreationController controller(WorkspaceProperties.CreationPolicy policy) {
+        var workspaces = new NewWorkspacesAdapter(
+                mock(), mock(), mock(), mock(), mock(), new WorkspaceProperties(policy), mock(), mock(), mock());
+        return new WorkspaceCreationController(
                 new PublicApiUrls(AuthPropertiesFixture.defaults()),
+                workspaces,
                 workspaceCreation,
-                workspaceQueryService,
-                new WorkspaceProperties(false, null, false, null, policy));
+                workspaceQueryService);
     }
 
     private static CreateWorkspaceRequestDTO request(IntegrationKind kind) {

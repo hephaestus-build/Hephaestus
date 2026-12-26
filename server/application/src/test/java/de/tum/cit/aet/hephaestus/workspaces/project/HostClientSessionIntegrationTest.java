@@ -121,9 +121,15 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
     // A4: a host token reaches nothing outside the host API
     @Test
     void shouldRefuseAHostTokenOnEveryRouteOutsideTheHostApi() {
+        // The sign-in check answers before the operation, so the specification declares no such answer for it.
+        var unchecked = new HostSessionClient(http.mutate().filters(List::clear).build(), cookieName);
         String workspace = "/workspaces/" + course.getWorkspaceSlug();
         for (String uri : List.of("/user", "/user/sessions", "/workspaces", workspace, workspace + "/members/me")) {
-            host.get(session.accessToken(), uri).expectStatus().isUnauthorized().expectBody(Void.class);
+            unchecked
+                    .get(session.accessToken(), uri)
+                    .expectStatus()
+                    .isUnauthorized()
+                    .expectBody(Void.class);
         }
         http.delete()
                 .uri("/user/sessions/{id}", sessionId(session))

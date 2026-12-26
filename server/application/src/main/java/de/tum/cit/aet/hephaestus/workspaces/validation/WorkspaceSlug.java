@@ -9,10 +9,12 @@ import jakarta.validation.Payload;
 import java.lang.annotation.Documented;
 import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Ensures workspace slugs follow the same constraints as creation (lowercase alphanumerics + hyphen).
  */
+@NamedInterface(name = "validation", propagate = false)
 @Documented
 @Constraint(validatedBy = WorkspaceSlugValidator.class)
 @Target({FIELD, PARAMETER})

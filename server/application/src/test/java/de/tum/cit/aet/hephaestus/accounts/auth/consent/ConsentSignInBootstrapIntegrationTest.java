@@ -18,6 +18,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -142,7 +143,11 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody()
                 .jsonPath("$.displayName")
                 .isEqualTo("installed-other-account");
-        client.get()
+        // The gate answers before the operation, so the specification declares no such answer for it.
+        client.mutate()
+                .filters(List::clear)
+                .build()
+                .get()
                 .uri("/workspaces")
                 .header(HttpHeaders.AUTHORIZATION, bearer)
                 .exchange()
@@ -281,7 +286,11 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void assertProtectedContentBlocked(String cookie) {
-        client.get()
+        // The gate answers before the operation, so the specification declares no such answer for it.
+        client.mutate()
+                .filters(List::clear)
+                .build()
+                .get()
                 .uri("/workspaces")
                 .cookie(cookieName, cookie)
                 .exchange()

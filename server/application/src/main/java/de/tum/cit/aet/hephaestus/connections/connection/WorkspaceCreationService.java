@@ -1,21 +1,17 @@
-package de.tum.cit.aet.hephaestus.workspaces;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold.HeldRole;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,36 +22,31 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @ConditionalOnServerRole
 @Service
-class WorkspaceCreationService {
+public class WorkspaceCreationService {
 
-    private final WorkspaceService workspaces;
-    private final FirstSource source;
+    private final NewWorkspaces workspaces;
+    private final WorkspaceTokens source;
     private final PersonDataCopyFence copies;
-    private final Removals removals;
-    private final AccountRoleHold roles;
+    private final ConnectedRepositories followed;
     private final TransactionTemplate transactions;
 
-    public WorkspaceCreationService(
-            WorkspaceService workspaces,
-            FirstSource source,
+    WorkspaceCreationService(
+            NewWorkspaces workspaces,
+            WorkspaceTokens source,
             PersonDataCopyFence copies,
-            Removals removals,
-            AccountRoleHold roles,
+            ConnectedRepositories followed,
             PlatformTransactionManager transactionManager) {
         this.workspaces = workspaces;
         this.source = source;
         this.copies = copies;
-        this.removals = removals;
-        this.roles = roles;
+        this.followed = followed;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    /**
-     * The signed-in account owns the new workspace.
-     *
-     * @param instanceAdminOnly whether the account must still be an instance admin after the tool answered
-     */
-    public Workspace create(CreateWorkspaceRequestDTO request, boolean instanceAdminOnly) {
+    public long create(CreateWorkspaceRequestDTO request) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Workspace creation cannot hold a transaction across provider reads");
+        }
         if (!request.hasConsistentRepositorySelection()) {
             throw badRequest(
                     "Choose all projects without project IDs, or choose SELECTED with at least one project ID.");
@@ -64,7 +55,7 @@ class WorkspaceCreationService {
         if (!source.canStartWorkspace(tool)) {
             throw badRequest("A new workspace cannot start with " + tool.displayName() + ".");
         }
-        if (request.repositorySelection() != null && !source.choosesRepositories(tool)) {
+        if (request.hasRepositorySelection() && !source.choosesRepositories(tool)) {
             throw badRequest("A new " + tool.displayName() + " workspace does not choose its projects.");
         }
         if (request.accountId() != null && !source.findsAccountById(tool)) {
@@ -72,7 +63,7 @@ class WorkspaceCreationService {
         }
         List<Long> repositoryIds = request.selectedProjectIds();
         source.requireLinkedPerson(tool, request.serverUrl());
-        FirstSource.Confirmed confirmed = source.confirm(new FirstSource.Request(
+        WorkspaceTokens.Confirmed confirmed = source.confirm(new WorkspaceTokens.Request(
                 tool,
                 Objects.requireNonNull(request.accountLogin(), "accountLogin is required"),
                 request.accountId(),
@@ -84,20 +75,18 @@ class WorkspaceCreationService {
             // The activation of the connection waits for the copy fence, which comes before every row
             // (ProviderSyncLocks).
             copies.holdForCapture();
-            // The account can be erased while the tool answers. An erased account must not own a new workspace.
-            if (!removals.holdForAccount(owner, Removals.AccountWrite.CONTENT)) {
-                throw new AccessForbiddenException("This account cannot create a workspace. Sign in again.");
-            }
-            if (instanceAdminOnly && roles.hold(owner) != HeldRole.INSTANCE_ADMIN) {
-                throw new AccessForbiddenException("An instance admin must create workspaces on this deployment.");
-            }
-            Workspace workspace = workspaces.createWithSource(
+            long id = workspaces.createForPerson(
                     Objects.requireNonNull(request.workspaceSlug(), "workspaceSlug is required"),
                     Objects.requireNonNull(request.displayName(), "displayName is required"),
-                    confirmed,
+                    confirmed.account(),
+                    confirmed.accountType(),
                     owner);
-            confirmed.attach(workspace.getId());
-            return workspace;
+            var choice = confirmed.selection();
+            if (choice != null) {
+                followed.followFirst(id, choice.all(), choice.repositories());
+            }
+            confirmed.attach(id);
+            return id;
         }));
     }
 

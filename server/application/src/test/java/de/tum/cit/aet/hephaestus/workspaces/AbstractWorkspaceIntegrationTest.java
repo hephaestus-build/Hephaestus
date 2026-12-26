@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
@@ -29,7 +31,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
-import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import java.time.Instant;
 import java.util.List;
@@ -218,8 +219,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return fixtureWorkspaces.save(
-                    WorkspaceTestFixtures.withBudgetsChosen(workspaceCreation.create(request, false)));
+            return fixtureWorkspaces.save(WorkspaceTestFixtures.withBudgetsChosen(fixtureWorkspaces
+                    .findById(workspaceCreation.create(request))
+                    .orElseThrow()));
         } finally {
             SecurityContextHolder.setContext(previous);
         }

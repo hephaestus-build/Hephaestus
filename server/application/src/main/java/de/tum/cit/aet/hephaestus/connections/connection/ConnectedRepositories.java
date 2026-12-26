@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -15,6 +15,14 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "spi", propagate = false)
 public interface ConnectedRepositories {
+    /**
+     * Whether no workspace may start to follow this repository. Its name or its ID is enough. The answer can change
+     * while the server runs.
+     *
+     * @param nativeId null while the caller has only the name
+     */
+    boolean isExcluded(String nameWithOwner, @Nullable Long nativeId);
+
     /** Also a repository that the provider reported as missing. */
     Set<Long> followedIds(long workspaceId);
 
@@ -55,5 +63,5 @@ public interface ConnectedRepositories {
      * @param all whether the workspace follows its whole account. A sync finds those repositories
      * @param first the repositories to follow from the start, empty if {@code all}
      */
-    void followFirst(long workspaceId, boolean all, List<FirstSource.Repository> first);
+    void followFirst(long workspaceId, boolean all, List<SelectedRepository> first);
 }

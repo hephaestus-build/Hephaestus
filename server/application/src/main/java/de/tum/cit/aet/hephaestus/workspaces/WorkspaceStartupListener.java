@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.event.WorkspacesInitializedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.util.List;
 import java.util.Set;
@@ -29,7 +28,6 @@ public class WorkspaceStartupListener {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceStartupListener.class);
 
-    private final WorkspaceProvisioning provisioningService;
     private final WorkspaceActivationService workspaceActivationService;
     private final WorkspaceRepository workspaceRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -37,13 +35,11 @@ public class WorkspaceStartupListener {
     private final List<WorkspaceProvisioningHook> provisioningHooks;
 
     public WorkspaceStartupListener(
-            WorkspaceProvisioning provisioningService,
             WorkspaceActivationService workspaceActivationService,
             WorkspaceRepository workspaceRepository,
             ApplicationEventPublisher eventPublisher,
             AsyncTaskExecutor applicationTaskExecutor,
             List<WorkspaceProvisioningHook> provisioningHooks) {
-        this.provisioningService = provisioningService;
         this.workspaceActivationService = workspaceActivationService;
         this.workspaceRepository = workspaceRepository;
         this.eventPublisher = eventPublisher;
@@ -66,24 +62,13 @@ public class WorkspaceStartupListener {
             log.error("Failed to read the connected workspaces, continuing without their startup sync", e);
         }
 
-        // Phase 1: Provision workspaces (creates/loads workspace entities)
-        // Each provider bootstrap is isolated so a failure in one doesn't block others
+        // The default workspaces run in order before the installation scan. A failed hook stops no other hook.
         log.info("Starting workspace provisioning");
-        try {
-            provisioningService.bootstrapDefaultPatWorkspace();
-        } catch (Exception e) {
-            log.error("GitHub PAT workspace bootstrap failed, continuing with other providers", e);
-        }
-        try {
-            provisioningService.bootstrapDefaultGitLabPatWorkspace();
-        } catch (Exception e) {
-            log.error("GitLab PAT workspace bootstrap failed, continuing with other providers", e);
-        }
         for (WorkspaceProvisioningHook hook : provisioningHooks) {
             try {
                 hook.reconcile();
             } catch (Exception e) {
-                log.error("Provisioning hook failed: kind={}", hook.kind(), e);
+                log.error("Provisioning hook failed: hook={}", hook.getClass().getSimpleName(), e);
             }
         }
 

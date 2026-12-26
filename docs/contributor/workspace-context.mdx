@@ -397,14 +397,10 @@ The test reads the type of the key only. Review the value that the caller passes
 Routes that do not belong to a specific workspace stay in a plain `@RestController`.
 Examples are the `/workspaces` listing and workspace creation.
 
-`WorkspaceCreationService` creates a workspace that a person asks for.
-It asks the tool through the port `FirstSource` before its transaction opens, and connects the tool in that transaction.
-The start of the server creates the default workspace through the same port.
-Connections implements this port once.
-A tool that can start a workspace supplies `FirstSourceRules` and a `TokenCheck`.
-The same `TokenCheck` answers when an admin replaces a token.
+Connections starts a workspace with a token for a person or at server startup.
+[Connections](./connections.mdx#how-a-workspace-starts) gives the order of the checks and the writes.
 
-The controller has no workspace in its path:
+The controllers have no workspace in their paths:
 
 ```java
 @RestController
@@ -413,6 +409,11 @@ public class WorkspaceRegistryController {
 
     @GetMapping
     public ResponseEntity<List<WorkspaceListItemDTO>> listWorkspaces() { ... }
+}
+
+@RestController
+@RequestMapping("/workspaces")
+public class WorkspaceCreationController {
 
     @PostMapping
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) { ... }

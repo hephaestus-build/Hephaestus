@@ -9,6 +9,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.ArrayList;
 import java.util.List;
@@ -93,7 +93,8 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
         var repositories = repositories(Set.of(), Set.of());
 
         repositories.followFirst(7L, true, List.of());
-        repositories.followFirst(9L, false, List.of(new Repository(5L, "acme/app"), new Repository(6L, "acme/docs")));
+        repositories.followFirst(
+                9L, false, List.of(new SelectedRepository(5L, "acme/app"), new SelectedRepository(6L, "acme/docs")));
 
         assertThat(stored)
                 .containsExactly(

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.workspaces.dto;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
@@ -44,14 +44,14 @@ public record CreateWorkspaceRequestDTO(
 
         @NotBlank(message = "Account login is required")
         @Size(max = 255, message = "Account login must not exceed 255 characters")
-        @Schema(description = "Git provider account login (GitHub org/user or GitLab group path)", example = "my-org")
+        @Schema(description = "Organization or user login, or full group path", example = "my-org")
         @Nullable
         String accountLogin,
 
         @Positive(message = "Account ID must be positive")
         @Schema(
                 description =
-                        "GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
+                        "For a tool that supports group IDs. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Nullable
         Long accountId,
@@ -65,32 +65,36 @@ public record CreateWorkspaceRequestDTO(
         @NotBlank(message = "Access token is required")
         @Size(max = 512, message = "Access token must not exceed 512 characters")
         @Schema(
-                description = "A GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
+                description = "An access token for this account. The server encrypts the token before it stores it.",
                 example = "glpat-...")
         @Nullable
         String accessToken,
 
         @Schema(
                 description =
-                        "The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
-                example = "https://gitlab.example.com")
+                        "The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.",
+                example = "https://git.example.com")
         @Nullable
         @ScmServerUrl
         String serverUrl,
 
         @Schema(
                 description =
-                        "GitLab only. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
+                        "For tools that allow a choice of projects. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Nullable
         RepositorySelection repositorySelection,
 
         @Schema(
                 description =
-                        "GitLab project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
+                        "Project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Nullable
         List<@NotNull @Positive Long> selectedProjectIds) {
+    boolean hasRepositorySelection() {
+        return repositorySelection != null;
+    }
+
     @AssertTrue(message = "Choose all projects without project IDs, or choose SELECTED with at least one project ID.")
     @Schema(hidden = true)
     private boolean isRepositorySelectionConsistent() {

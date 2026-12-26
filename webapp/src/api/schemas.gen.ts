@@ -4068,7 +4068,7 @@ export const CreateWorkspaceRequestSchema = {
 		accessToken: {
 			type: "string",
 			description:
-				"A GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
+				"An access token for this account. The server encrypts the token before it stores it.",
 			example: "glpat-...",
 			maxLength: 512,
 			minLength: 0,
@@ -4077,12 +4077,12 @@ export const CreateWorkspaceRequestSchema = {
 			type: "integer",
 			format: "int64",
 			description:
-				"GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
+				"For a tool that supports group IDs. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
 			exclusiveMinimum: 0,
 		},
 		accountLogin: {
 			type: "string",
-			description: "Git provider account login (GitHub org/user or GitLab group path)",
+			description: "Organization or user login, or full group path",
 			example: "my-org",
 			maxLength: 255,
 			minLength: 0,
@@ -4102,12 +4102,12 @@ export const CreateWorkspaceRequestSchema = {
 		repositorySelection: {
 			$ref: "#/components/schemas/RepositorySelection",
 			description:
-				"GitLab only. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
+				"For tools that allow a choice of projects. ALL monitors every project of the group, including ones created later; SELECTED monitors only selectedProjectIds. Omitted means ALL.",
 		},
 		selectedProjectIds: {
 			type: "array",
 			description:
-				"GitLab project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
+				"Project IDs to monitor. Required, and only allowed, when repositorySelection is SELECTED. The server checks each with the token.",
 			items: {
 				type: "integer",
 				format: "int64",
@@ -4117,8 +4117,8 @@ export const CreateWorkspaceRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description:
-				"The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
-			example: "https://gitlab.example.com",
+				"The configured server for this tool. Omit this field to use that server. Hephaestus refuses any other server.",
+			example: "https://git.example.com",
 		},
 		workspaceSlug: {
 			type: "string",
