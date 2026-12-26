@@ -33,11 +33,24 @@ public class CommitEmailErasure {
 
     /** Removes the email from every commit but one, with each link beside it. Returns the number of cleared links. */
     int remove(long providerId, String email, long exceptCommitId) {
-        return inBatches(providerId, email, exceptCommitId, commitIds -> {
-            int cleared = erasures.markPlacesOfEmail(commitIds, email, clock.instant());
-            erasures.deleteContributorsWithEmail(commitIds, email);
-            return cleared;
-        });
+        return inBatches(providerId, email, exceptCommitId, commitIds -> removeFrom(commitIds, email));
+    }
+
+    /** As {@link #remove}, but only from this commit, in the caller's transaction. */
+    int removeFromOne(long providerId, String email, long commitId) {
+        var commitIds = List.of(commitId);
+        lock(commitIds);
+        if (!erasures.findCommitsWithEmail(providerId, email, NO_COMMIT, commitId - 1, 1)
+                .equals(commitIds)) return 0;
+        int cleared = removeFrom(commitIds, email);
+        events.publishEvent(new ScmDomainEvent.CommitAuthorsErased(commitIds));
+        return cleared;
+    }
+
+    private int removeFrom(List<Long> commitIds, String email) {
+        int cleared = erasures.markPlacesOfEmail(commitIds, email, clock.instant());
+        erasures.deleteContributorsWithEmail(commitIds, email);
+        return cleared;
     }
 
     /**

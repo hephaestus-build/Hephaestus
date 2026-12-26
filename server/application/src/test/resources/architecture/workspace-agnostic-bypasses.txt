@@ -477,12 +477,15 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRe
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRetentionJob
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionJob
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.defer(java.util.List, long, long, java.time.Instant, boolean, int)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.findCommitId(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.findNoAccountEmails(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.findPendingEmails(long, int, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.findPendingRepositories()
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.findRepositoriesWithUnlinkedAuthors(java.util.Collection)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.finish(long, java.lang.String, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.lockById(long)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.lockCommitsWithEmail(long, java.lang.String)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.lockQuestionsBesideEmail(long, long, java.lang.String)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.queueUnlinkedAuthors(java.util.Collection)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.retryLater(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemRepository

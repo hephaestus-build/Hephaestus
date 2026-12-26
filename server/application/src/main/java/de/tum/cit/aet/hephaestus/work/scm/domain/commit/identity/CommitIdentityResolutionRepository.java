@@ -49,6 +49,15 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         boolean isDue();
     }
 
+    /** The commits of a repository that hold the email in any place. The comparison is that of the correction. */
+    String COMMITS_WITH_EMAIL = """
+        SELECT held.id FROM git_commit held
+        WHERE held.repository_id = :repositoryId AND (held.author_email = :email OR held.committer_email = :email)
+        UNION
+        SELECT held.id FROM commit_contributor cc JOIN git_commit held ON held.id = cc.commit_id
+        WHERE held.repository_id = :repositoryId AND cc.email = :email
+        """;
+
     // A replacement credential can answer pending work without waiting for the old credential's deadline.
     String DUE = """
         (q.deferred_until IS NULL OR q.deferred_until <= clock_timestamp()
@@ -162,6 +171,34 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         WHERE q.state = 'NO_ACCOUNT' AND q.repository_id = :repositoryId
         """, nativeQuery = true)
     List<@Nullable String> findNoAccountEmails(@Param("repositoryId") long repositoryId);
+
+    /**
+     * Locks this question and each other question of the commits that hold its email, in the order of their ids. An
+     * erasure locks the questions of a commit in this order too, and a deleted contributor row takes its question along.
+     */
+    @WorkspaceAgnostic("Keyed lock in the shared repair queue, bound to one repository")
+    @Query(value = """
+        SELECT q.id FROM commit_identity_resolution q
+        WHERE q.repository_id = :repositoryId
+          AND (q.id = :id OR q.commit_id IN (
+        """ + COMMITS_WITH_EMAIL + """
+          ))
+        ORDER BY q.id
+        FOR UPDATE
+        """, nativeQuery = true)
+    List<Long> lockQuestionsBesideEmail(
+            @Param("id") long id, @Param("repositoryId") long repositoryId, @Param("email") String email);
+
+    /** Locks the commits that hold the email, in the order of their ids. Call it after the questions are locked. */
+    @WorkspaceAgnostic("Keyed lock of shared commit rows, bound to one repository")
+    @Query(value = "SELECT id FROM git_commit WHERE id IN (" + COMMITS_WITH_EMAIL + """
+        ) ORDER BY id FOR NO KEY UPDATE
+        """, nativeQuery = true)
+    List<Long> lockCommitsWithEmail(@Param("repositoryId") long repositoryId, @Param("email") String email);
+
+    @WorkspaceAgnostic("Keyed read of one row of the shared repair queue")
+    @Query(value = "SELECT commit_id FROM commit_identity_resolution WHERE id = :id", nativeQuery = true)
+    Optional<Long> findCommitId(@Param("id") long id);
 
     /** Provider corrections lock the queue before changing commit links, as stored-email enrichment does. */
     @WorkspaceAgnostic("Keyed lock of one row of the shared repair queue")

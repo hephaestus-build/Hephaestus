@@ -67,13 +67,24 @@ interface CommitErasureRepository extends Repository<Commit, Long> {
         """, nativeQuery = true)
     List<String> unlinkedAddresses(@Param("providerId") long providerId);
 
-    /** Commits after {@code after} that hold the email as author, committer or contributor. */
+    /**
+     * Commits after {@code after} that hold the email as author, committer or contributor. It leaves out a commit where
+     * the email is beside the link of a user who is not erased and has it on their profile: there it is also theirs.
+     */
     @WorkspaceAgnostic("An erasure removes one person's email from the shared commits of one provider")
     @Query(value = """
         SELECT c.id FROM git_commit c JOIN repository r ON r.id = c.repository_id
         WHERE r.provider_id = :providerId AND c.id > :after AND c.id <> :except
           AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
                OR c.id IN (SELECT cc.commit_id FROM commit_contributor cc WHERE lower(cc.email) = lower(:email)))
+          AND NOT EXISTS (
+            SELECT 1 FROM "user" u
+            WHERE u.provider_id = :providerId AND lower(btrim(u.email)) = lower(btrim(:email))
+              AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
+              AND ((u.id = c.author_id AND lower(c.author_email) = lower(:email))
+                   OR (u.id = c.committer_id AND lower(c.committer_email) = lower(:email))
+                   OR EXISTS (SELECT 1 FROM commit_contributor cc
+                              WHERE cc.commit_id = c.id AND cc.user_id = u.id AND lower(cc.email) = lower(:email))))
         ORDER BY c.id
         LIMIT :limit
         """, nativeQuery = true)

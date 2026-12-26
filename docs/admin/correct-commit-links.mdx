@@ -36,6 +36,7 @@ The correction job runs by default.
    - `resolved`: the provider named an account, and the links follow it.
    - `no_account`: no account owns the email, so the links are cleared.
    - `erased`: the provider named an erased account, or no account for an email that an erasure kept as a hash. That person's email leaves the author, committer and contributors of each commit of the provider.
+     A commit stays as it is if the email is there beside the link of another person who has it on their stored profile.
      An email that an erasure removed while it waited also ends here.
      The links beside the removed email leave too.
      The message and the file list leave only if the person is the author or a stored co-author.

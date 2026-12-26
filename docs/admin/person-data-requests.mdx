@@ -319,6 +319,8 @@ If the provider names an erased person, or the hash matches, Hephaestus removes 
 It removes the email as that of the author, of the committer and of a contributor.
 It also removes the message and the file list of each commit that the person wrote or co-wrote.
 A link beside the email that named someone else goes too.
+A commit stays as it is if the email is there beside the link of another person who has it on their stored profile.
+The email is then also theirs.
 
 These limits apply:
 
@@ -345,10 +347,12 @@ These limits apply:
   This also applies when a later sync, push or capture brings that email.
   A committer or author who is linked to another person stays at first.
   Their link and that email go when the provider names the erased person beside the email.
+  They stay if that other person has the email on their stored profile.
   An entry without a link can stay if the erasure did not know its email.
 - The correction job asks once about each email that was stored when its queue was filled.
   For later commits, Hephaestus asks about an email only while an entry with it has no link.
   An email beside a link to someone else stays until the provider names the person beside it on some commit.
+  It stays after that too if that someone else has the email on their stored profile.
 - Hephaestus asks GitLab only once in each repository about an email for which GitLab names no account.
   If GitLab said so before the erasure, the email can stay on later commits in that repository.
   It can also stay on the earlier commits if the erasure did not know it.
