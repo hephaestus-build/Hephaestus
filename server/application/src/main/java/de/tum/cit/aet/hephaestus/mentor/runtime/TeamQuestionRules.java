@@ -34,8 +34,9 @@ import org.springframework.stereotype.Component;
  * stamped on it. Its route comes from the workspace's review assignment, as the review's own. The course's team AI
  * rule decides whether a model reads it: the asker's own AI choice is not read.
  *
- * <p>Its authority holds while the review's content reads, the team may still have the review answered, the asker is
- * a member since the question with an active account, the question still has its words, and the reviewed version stands.
+ * <p>The team must still have access to the review and permission to receive an answer. The asker must have an
+ * active account and continuous team membership since the question. The question must still have its words and the
+ * reviewed version must stand.
  * It locks the asker's member row and the version, both shared, after the team that the runtime holds: the order that
  * the question's post takes. The answer is written only into the asked review's thread, in the commit.
  */

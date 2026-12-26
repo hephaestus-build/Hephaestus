@@ -407,6 +407,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         owner.update("UPDATE review SET sealed_at = clock_timestamp() WHERE id = ?", before.review());
         UUID earlier = seeds.event(before, "now()");
         Sealed after = seeds.sealed("MENTOR");
+        owner.update("UPDATE review SET ordered_at = now() - interval '1 hour' WHERE id = ?", after.review());
         seeds.event(after, "now()");
 
         assertThat(intake.admit(account, LIMIT)).isEqualTo(2);
@@ -591,6 +592,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
             strings = {
                 "UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?",
                 "UPDATE account SET status = 'BLOCKED' WHERE id = ?",
+                "UPDATE membership SET hidden = true WHERE account_id = ?",
                 "UPDATE membership SET left_at = now() WHERE account_id = ?"
             })
     void shouldNotCallItAFailureWhenTheRequestOfAPersonWhoMayNotReceiveRunsOut(String change) {

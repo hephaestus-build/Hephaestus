@@ -458,6 +458,10 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
     void shouldAnswerAQuestionAskedAfterTheMemberRejoined() {
         rejoinTeam();
         ask(QUESTION);
+        // The server clock can lag behind the database that dates the message and the join.
+        owner.update(
+                "UPDATE mentor_request SET opened_at = now() - interval '1 minute' WHERE team_id = ? AND kind = 'MESSAGE'",
+                team.teamId());
         gateway.reply(() -> reply(ANSWER, false, result));
 
         assertThat(run())
