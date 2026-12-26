@@ -8,6 +8,8 @@ Practices are the engineering practices that Hephaestus checks your workspace's 
 Workspace admins and owners choose and edit them in **Practice setup**, under **Administration → Practices**.
 Members see the practices on their practice profiles.
 
+<Screenshot src="practices/setup" alt="Practice setup with practices grouped by the work they cover." />
+
 ## Your practices and the instance catalog
 
 The instance catalog holds the practices and practice groups that your instance admin includes.
@@ -167,8 +169,10 @@ Do not create one copy of a practice for each technology. The copies drift apart
 ## Review drafts
 
 In **Practice setup**, select **Review drafts** to see new draft practices and proposed versions of practices already in use.
-You can see whether anyone has tried a version before you put it in use.
+Each version shows whether anyone has tried it.
 See [Review a draft in the web app](./practice-files.mdx#review-a-draft-in-the-web-app).
+
+<Screenshot src="practices/drafts" alt="Review drafts with a draft practice that nobody has tried yet." />
 
 ## Keep a practice as files
 
@@ -230,6 +234,8 @@ Each workspace decides for itself.
 4. Choose **Current** or **Proposed** for each changed field.
 5. Select **Accept selected fields**, or select **Decline this update**.
 
+<Screenshot src="practices/updates" alt="Catalog updates with a conflict between the workspace criteria and the proposed criteria." />
+
 Accepting creates a new version of the practice.
 Declining keeps your practice as it is until the catalog changes again.
 
@@ -267,12 +273,13 @@ If only a part of the feedback was already posted, the rest is not sent.
 
 ## Delete a practice
 
-To delete a draft and all its trials, open **Review drafts**, select **Delete draft**, and confirm.
+To delete a draft, open **Review drafts** and select **Review version** for the draft.
+Select **Delete draft** and confirm. This also deletes all versions and trials of the draft.
 
 If a practice in use has a review or a trial, you cannot delete it.
 You can [stop the practice](#stop-a-practice) instead.
 
-To delete a practice in use that nobody has reviewed or tried:
+If the practice has no reviews or trials, follow these steps to delete it.
 
 1. Open **More actions** on the practice.
 2. Select **Delete practice**, and confirm. You cannot undo this.
