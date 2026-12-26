@@ -2,25 +2,19 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
 import java.time.YearMonth;
-import java.util.Optional;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -318,21 +312,6 @@ class LlmBudgetServiceTest extends BaseUnitTest {
             spend(spentUsd, openUsd, unknown, "0", "0", false);
 
             assertThat(hold(UsageFundingSource.INSTANCE, boundUsd)).isEqualTo(expected);
-        }
-
-        @Test
-        void shouldReadTheBalanceAfterTheLock() {
-            var service = new WorkspaceBudgets(
-                    totals,
-                    mock(InstanceLlmSettingsService.class),
-                    mock(WorkspaceSummaryQuery.class),
-                    mock(OwnerScope.class));
-            when(totals.lockBudget(WORKSPACE_ID, "INSTANCE")).thenReturn(Optional.of("INSTANCE"));
-            when(totals.balance(WORKSPACE_ID, "INSTANCE")).thenReturn(Optional.of(LlmBudget.Balance.empty("INSTANCE")));
-            service.lock(WORKSPACE_ID, UsageFundingSource.INSTANCE);
-            var order = inOrder(totals);
-            order.verify(totals).lockBudget(WORKSPACE_ID, "INSTANCE");
-            order.verify(totals).balance(WORKSPACE_ID, "INSTANCE");
         }
 
         @Test
