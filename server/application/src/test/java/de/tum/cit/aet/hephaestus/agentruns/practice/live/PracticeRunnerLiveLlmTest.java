@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmCredentials;
 import de.tum.cit.aet.hephaestus.testconfig.LiveLlmTest;
+import de.tum.cit.aet.hephaestus.testconfig.ServedModels;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,6 +50,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -120,6 +122,10 @@ class PracticeRunnerLiveLlmTest {
         int exitCode;
         try (var runner = LiveRunnerWorkspace.runner(workspace, spec, proxy.baseUrl(), "live-test-job-token")) {
             exitCode = LiveRunnerWorkspace.run(runner, null);
+            // Printed before any assertion, so that a failed case names its model too.
+            System.out.printf(
+                    "[practice-live] %s: requested model=%s, served models=%s%n",
+                    scenario == null ? PRACTICE : scenario.path("id").asString(), creds.model(), proxy.servedModels());
             // A refused model request fails the case even if the final result matches.
             proxy.assertRequestLimitNotSpent();
         }
@@ -201,6 +207,7 @@ class PracticeRunnerLiveLlmTest {
             var row = rows.addObject().put("id", scenario.path("id").asString());
             if (result.usage() != null && result.usage().model() != null)
                 row.put("runnerModel", result.usage().model());
+            row.set("servedModels", MAPPER.valueToTree(proxy.servedModels()));
             row.set("results", MAPPER.valueToTree(practiceResults));
             row.set("actual", MAPPER.valueToTree(actual));
             row.set("actualSeverity", MAPPER.valueToTree(actualSeverity));
@@ -323,6 +330,8 @@ class PracticeRunnerLiveLlmTest {
         // Guarded by lifecycle. Any refusal fails the measurement, whatever result the run then writes.
         private int refusedRequests;
 
+        private final ServedModels servedModels = new ServedModels();
+
         /** What the runner staged. It seals with no results, as it does with the server. */
         private final List<JsonNode> staged = new ArrayList<>();
 
@@ -363,6 +372,11 @@ class PracticeRunnerLiveLlmTest {
 
         String baseUrl() {
             return "http://127.0.0.1:" + server.getAddress().getPort();
+        }
+
+        /** The models that the upstream's answers name, sorted; empty when an answer named none. */
+        List<String> servedModels() {
+            return servedModels.names();
         }
 
         /** The request limit named by {@code value}, a positive {@code int}; absent when the value is. */
@@ -594,8 +608,16 @@ class PracticeRunnerLiveLlmTest {
                                 .ifPresent(type -> exchange.getResponseHeaders().set("content-type", type));
                         // Forward the response with chunked transfer encoding.
                         exchange.sendResponseHeaders(response.statusCode(), 0);
+                        // An error is no answer, so it misses no model.
+                        ServedModels.@Nullable Answer answer = response.statusCode() / 100 == 2
+                                ? servedModels.answer(response.headers()
+                                        .firstValue("content-type")
+                                        .orElse("")
+                                        .toLowerCase(Locale.ROOT)
+                                        .startsWith("text/event-stream"))
+                                : null;
                         try (var out = exchange.getResponseBody()) {
-                            stream(upstream, out);
+                            stream(upstream, out, answer);
                         }
                     }
                 } catch (InterruptedException e) {
@@ -616,15 +638,19 @@ class PracticeRunnerLiveLlmTest {
         /**
          * Passes each upstream read on at once. Since JDK 23 the server buffers the headers of a chunked response
          * with its body until a flush (JDK-6968351, release note JDK-8331847), and {@code transferTo} never flushes,
-         * so a streamed model answer would reach the runner only when the upstream ends.
+         * so a streamed model answer would reach the runner only when the upstream ends. {@code answer} reads each part
+         * first, so the model is known when the runner has its answer.
          */
-        private static void stream(InputStream upstream, OutputStream out) throws IOException {
+        private static void stream(InputStream upstream, OutputStream out, ServedModels.@Nullable Answer answer)
+                throws IOException {
             out.flush();
             byte[] buffer = new byte[8192];
             for (int read = upstream.read(buffer); read != -1; read = upstream.read(buffer)) {
+                if (answer != null) answer.accept(buffer, read);
                 out.write(buffer, 0, read);
                 out.flush();
             }
+            if (answer != null) answer.end();
         }
 
         private boolean register(Forwarding forwarding) {

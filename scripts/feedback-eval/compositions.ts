@@ -88,12 +88,39 @@ export interface RunFile {
 	cases: {
 		id: string;
 		servedModels?: string[];
+		/** The model calls that the endpoint answered. With 0, no model answered the case. */
+		answers?: number;
 		accepted: boolean;
 		firstAccepted?: boolean | null;
 		failure?: string | null;
 		errors: string[];
 		review: Review | null;
 	}[];
+}
+
+/** The models that answered the cases of a run, and the cases whose answers named none. */
+export interface Served {
+	/** Each model name that an answer gave, sorted. */
+	models: string[];
+	/** The cases whose answers name no model. */
+	unnamed: string[];
+}
+
+/**
+ * Reads which models answered `cases`. The declared name is a setting that can be an alias, so only the answers say
+ * which model it was. A case that failed at the endpoint is no result, and a case whose every request was refused has no
+ * answer, so neither misses a name.
+ */
+export function servedBy(cases: readonly RunFile["cases"][number][]): Served {
+	const results = cases.filter(
+		({ failure }) => failure === undefined || failure === null || !ENDPOINT_FAILURES.has(failure),
+	);
+	return {
+		models: [...new Set(results.flatMap((result) => result.servedModels ?? []))].toSorted(),
+		unnamed: results
+			.filter((result) => (result.servedModels ?? []).length === 0 && result.answers !== 0)
+			.map((result) => result.id),
+	};
 }
 /** A labeller's labels of one run's reviews, by case id. */
 export interface RunLabels {

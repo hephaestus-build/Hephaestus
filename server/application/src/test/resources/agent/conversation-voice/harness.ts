@@ -17,6 +17,7 @@ import {
 	type TurnContext,
 } from "../../../../main/resources/agent/conversation-host-protocol.ts";
 import type { LinkAnswer, ModelFactory } from "../../../../main/resources/agent/turn.ts";
+import { ServedModels } from "./served-model.ts";
 
 export interface SandboxExecRequest {
 	command: string;
@@ -509,7 +510,7 @@ function replyOf(entries: readonly SessionEntry[]): Reply {
 
 const models: ModelFactory = async (model) => proxyModels(baseUrl, AGENT_DIR)(model, apiKey);
 
-/** One real model turn with the composed prompt; prints `eval <case> outputTokens=<n> words=<n> fieldsRead=<bool>`. */
+/** One real model turn with the composed prompt; prints `eval <case> servedModel=<names> outputTokens=<n> words=<n> fieldsRead=<bool>`. */
 export async function ask(
 	name: string,
 	context: TurnContext,
@@ -534,6 +535,7 @@ export async function ask(
 		link,
 	);
 	const api = worker.api();
+	const served = new ServedModels();
 	const running = startTurn(
 		repository === undefined
 			? api
@@ -552,7 +554,7 @@ export async function ask(
 								: repository.loaded,
 					},
 				},
-		models,
+		served.observe(models),
 		250,
 	);
 	fixtureTools.set(running.folder, { folder, answer: repository?.answer });
@@ -565,7 +567,11 @@ export async function ask(
 	}
 	if (end.detail === "call_limit") {
 		const trace = running.toolTrace(context.entries.length);
-		console.log(`eval ${name} call_limit tools=${trace.join(",")}`);
+		console.log(
+			`eval ${name} servedModel=${served.toString()} call_limit tools=${trace.join(",")}`,
+		);
+	} else if (end.outcome !== "DONE") {
+		console.log(`eval ${name} servedModel=${served.toString()} outcome=${end.outcome}`);
 	}
 	assert.equal(end.outcome, "DONE", `the turn ended ${end.outcome}: ${end.detail ?? ""}`);
 	const tools = toolRuns(worker.appended);
@@ -585,7 +591,7 @@ export async function ask(
 	});
 	const fieldsRead = looked.some((entry) => entry.includes("FIELDS.md"));
 	console.log(
-		`eval ${name} outputTokens=${reply.outputTokens} words=${reply.words} fieldsRead=${fieldsRead}`,
+		`eval ${name} servedModel=${served.toString()} outputTokens=${reply.outputTokens} words=${reply.words} fieldsRead=${fieldsRead}`,
 	);
 	assert.notEqual(reply.text, "", "the turn answered");
 	return { ...reply, looked, linked: worker.linked };

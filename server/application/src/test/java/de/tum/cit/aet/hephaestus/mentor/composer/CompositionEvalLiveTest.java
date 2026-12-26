@@ -127,10 +127,8 @@ class CompositionEvalLiveTest {
                     transport.answering(creds.model(), new ArrayList<>()));
             // Every HTTP request counts toward the gate's call ceiling.
             entry.put("requests", transport.requests());
-            entry.set(
-                    "servedModels",
-                    CompositionEvalCases.strings(
-                            transport.servedModels().stream().sorted().toList()));
+            entry.put("answers", transport.answers());
+            entry.set("servedModels", CompositionEvalCases.strings(transport.servedModels()));
             (scenario.id().contains("/") ? privateCases : cases).add(entry);
             CompositionEvalCases.write(checkedFile, file);
         }

@@ -47,6 +47,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ProxyStandInLifecycleTest {
     private static final byte[] SSE = "data: {\"text\":\"hello\"}\n\n".getBytes(StandardCharsets.UTF_8);
     private static final byte[] JSON = "{\"text\":\"hello\"}".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] NAMED_JSON = "{\"model\":\"served\"}".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] NAMED_SSE =
+            "data: {\"model\":\"served\"}\n\ndata: [DONE]\n\n".getBytes(StandardCharsets.UTF_8);
     private static final byte[] ERROR =
             "{\"error\":{\"message\":\"loopback failure\"}}".getBytes(StandardCharsets.UTF_8);
     private static final String REQUEST_LIMIT = "hephaestus.live.criteriaRequestLimit";
@@ -176,6 +179,44 @@ class ProxyStandInLifecycleTest {
     @Test
     void shouldPreserveFiniteSseResponseWhenForwardingCompletes() throws Exception {
         assertFiniteResponse(Reply.FINITE_SSE, "text/event-stream", SSE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Reply.class,
+            names = {"NAMED_JSON", "NAMED_SSE"})
+    void shouldNameTheServedModelWhenTheAnswerNamesIt(Reply reply) throws Exception {
+        try (Harness harness = new Harness(reply)) {
+            harness.readBody(harness.request().get(3, TimeUnit.SECONDS));
+
+            assertThat(harness.proxy.servedModels()).containsExactly("served");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Reply.class,
+            names = {"FINITE_JSON", "FINITE_SSE"})
+    void shouldNameNoServedModelWhenNoAnswerNamesOne(Reply reply) throws Exception {
+        try (Harness harness = new Harness(reply)) {
+            harness.readBody(harness.request().get(3, TimeUnit.SECONDS));
+
+            assertThat(harness.proxy.servedModels()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepTheServedModelWhenALaterRequestFails() throws Exception {
+        try (Harness harness = new Harness(Reply.NAMED_THEN_ERROR)) {
+            harness.readBody(harness.request().get(3, TimeUnit.SECONDS));
+            var failed = harness.request().get(3, TimeUnit.SECONDS);
+            assertThat(failed.statusCode()).isEqualTo(500);
+            harness.readBody(failed);
+
+            assertThat(harness.proxy.servedModels())
+                    .as("an error is no answer, so it misses no model")
+                    .containsExactly("served");
+        }
     }
 
     @Test
@@ -364,6 +405,9 @@ class ProxyStandInLifecycleTest {
         STALLED_SSE,
         FINITE_JSON,
         FINITE_SSE,
+        NAMED_JSON,
+        NAMED_SSE,
+        NAMED_THEN_ERROR,
         SERVER_ERROR,
         DROPPED
     }
@@ -484,14 +528,14 @@ class ProxyStandInLifecycleTest {
         private void reply(HttpExchange exchange, Reply reply) throws IOException {
             try (exchange) {
                 exchange.getRequestBody().readAllBytes();
-                receipts.incrementAndGet();
+                int receipt = receipts.incrementAndGet();
                 accepted.countDown();
                 received.release();
                 if (reply == Reply.DROPPED) {
                     // Closing an exchange that sent no response headers closes its connection.
                     return;
                 }
-                if (reply == Reply.SERVER_ERROR) {
+                if (reply == Reply.SERVER_ERROR || (reply == Reply.NAMED_THEN_ERROR && receipt > 1)) {
                     exchange.getResponseHeaders().set("content-type", "application/json");
                     exchange.sendResponseHeaders(500, ERROR.length);
                     exchange.getResponseBody().write(ERROR);
@@ -500,10 +544,15 @@ class ProxyStandInLifecycleTest {
                 if (reply == Reply.STALLED_HEADERS) {
                     awaitRelease();
                 }
-                boolean sse = reply != Reply.FINITE_JSON;
+                boolean sse = reply != Reply.FINITE_JSON && reply != Reply.NAMED_JSON;
+                byte[] answer = switch (reply) {
+                    case NAMED_JSON -> NAMED_JSON;
+                    case NAMED_SSE, NAMED_THEN_ERROR -> NAMED_SSE;
+                    default -> sse ? SSE : JSON;
+                };
                 exchange.getResponseHeaders().set("content-type", sse ? "text/event-stream" : "application/json");
                 exchange.sendResponseHeaders(201, 0);
-                exchange.getResponseBody().write(sse ? SSE : JSON);
+                exchange.getResponseBody().write(answer);
                 exchange.getResponseBody().flush();
                 if (reply == Reply.STALLED_SSE) {
                     awaitRelease();
