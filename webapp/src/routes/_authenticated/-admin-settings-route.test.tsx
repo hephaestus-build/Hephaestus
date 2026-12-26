@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import {
 	adminGetInstanceSettingsQueryKey,
+	adminGetPublicAddressQueryKey,
 	getPublicActivityPolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
@@ -835,6 +836,7 @@ describe("public address of this server", () => {
 	it("is confirmed with the address and the revision that were read, and changes can be held again", async () => {
 		const user = userEvent.setup();
 		const policy = serve("get", ACTIVITY, failed(503));
+		const settings = serve("get", SETTINGS, ok(engaged(1)));
 		const reads = serve("get", ADDRESS, failed(503));
 		const confirms = serve("put", ADDRESS, failed(503));
 		const holds = serve("post", `${ADDRESS}/hold`, failed(503));
@@ -870,7 +872,7 @@ describe("public address of this server", () => {
 				return HttpResponse.json({ status, title: "Changed" }, { status });
 			};
 			await confirmMove();
-			await screen.findByText("The instance settings changed");
+			await screen.findByText("The public address settings changed");
 			await screen.findByText("Changes are held");
 			await readsSettled(queryClient);
 			expect(reads.requests).toHaveLength(before + 1);
@@ -885,12 +887,26 @@ describe("public address of this server", () => {
 		await dismissConfirmAccess();
 		expect(screen.queryByText("Changes are allowed")).toBeNull();
 
-		confirms.answer = () => {
+		// A background read of the hold returns after the confirmation has saved revision 10.
+		const queryKey = adminGetPublicAddressQueryKey();
+		const readsBeforeRefresh = reads.requests.length;
+		const heldRead = deferred<Response>();
+		reads.answer = async () => heldRead.promise;
+		const refresh = queryClient.refetchQueries({ queryKey });
+		try {
+			await waitFor(() => expect(reads.requests).toHaveLength(readsBeforeRefresh + 1));
 			reads.answer = ok(allowed);
-			return HttpResponse.json(allowed);
-		};
-		await confirmMove();
-		await screen.findByText("Changes are allowed");
+			confirms.answer = ok(allowed);
+			await confirmMove();
+			await screen.findByText("Changes are allowed");
+		} finally {
+			await act(async () => {
+				heldRead.resolve(HttpResponse.json({ ...moved, state: "HELD", etag: '"9"' }));
+				await refresh;
+			});
+		}
+		expect(queryClient.getQueryData(queryKey)).toMatchObject({ state: "ALLOWED", etag: '"10"' });
+		screen.getByText("Changes are allowed");
 		const body = { address: "https://hephaestus.example.org" };
 		expect(confirms.requests.map((request) => [request.ifMatch, request.body])).toStrictEqual([
 			['"7"', body],
@@ -908,5 +924,7 @@ describe("public address of this server", () => {
 		await screen.findByText("New hold started");
 		await screen.findByRole("button", { name: "Allow changes again…" });
 		expect(holds.requests).toHaveLength(1);
+		await readsSettled(queryClient);
+		expect(settings.requests).toHaveLength(1);
 	});
 });

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -56,7 +57,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         strategy = new SlackConnectionStrategy(
                 oauthStates,
                 oauthClient,
-                () -> true,
+                changesWhen(() -> true),
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
     }
@@ -70,7 +71,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         var held = new SlackConnectionStrategy(
                 oauthStates,
                 oauthClient,
-                () -> false,
+                changesWhen(() -> false),
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
 
@@ -201,7 +202,11 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @Test
     void initiate_withoutClientId_failsFast() {
         SlackConnectionStrategy misconfigured = new SlackConnectionStrategy(
-                oauthStates, oauthClient, () -> true, "", new PublicApiUrls(AuthPropertiesFixture.defaults()));
+                oauthStates,
+                oauthClient,
+                changesWhen(() -> true),
+                "",
+                new PublicApiUrls(AuthPropertiesFixture.defaults()));
 
         assertThatThrownBy(
                         () -> misconfigured.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L)))
@@ -221,7 +226,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         var callbackStrategy = new SlackConnectionStrategy(
                 oauthStates,
                 oauthClient,
-                () -> true,
+                changesWhen(() -> true),
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(issuer))));
         when(oauthStates.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn(new SignedState("state", STATE_EXPIRY));

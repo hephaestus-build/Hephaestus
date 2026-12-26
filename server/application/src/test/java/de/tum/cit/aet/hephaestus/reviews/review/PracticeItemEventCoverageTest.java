@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
@@ -28,7 +27,7 @@ class PracticeItemEventCoverageTest {
     private final ItemEventCoverage coverage = mock(ItemEventCoverage.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final PracticeItemEventCoverage policy =
-            new PracticeItemEventCoverage(coverage, new PracticeItemOptions(catalog), practices, new JsonMapper());
+            new PracticeItemEventCoverage(coverage, catalog, practices, new JsonMapper());
 
     @BeforeEach
     void vocabulary() {

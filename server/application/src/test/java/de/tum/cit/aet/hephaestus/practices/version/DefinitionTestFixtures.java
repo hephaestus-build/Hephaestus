@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeDefinitionInputDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;

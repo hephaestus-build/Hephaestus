@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -102,7 +103,7 @@ public class PracticeGroupController {
                 ctx.id(), groups.setFeedbackMode(ctx, groupSlug, input.feedbackMode(), input.workCopyEnabled()));
     }
 
-    @PatchMapping("/reorder")
+    @PutMapping("/order")
     @AuditExempt(reason = "Order changes presentation only")
     @Operation(operationId = "reorderPracticeGroups")
     public List<PracticeGroupDTO> reorder(WorkspaceContext ctx, @RequestBody @Valid ReorderRequestDTO input) {

@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -43,6 +42,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReview
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -611,7 +611,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                         invocation -> scriptedResponses.isEmpty() ? Mono.empty() : Mono.just(scriptedResponses.poll()));
         return new GitLabDiscussionSyncService(
                 graphQlClientProvider,
-                new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
+                new GitLabGraphQlResponseHandler(new SimpleMeterRegistry()),
                 threadProcessor,
                 reviewCommentProcessor,
                 issueCommentProcessor,

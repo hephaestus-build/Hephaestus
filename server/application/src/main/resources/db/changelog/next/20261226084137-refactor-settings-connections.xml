@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798240695716-1" author="hephaestus">
+        <comment>The public address and the hold of provider changes keep their revision. A missing row stays missing until the first start or decision.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <createTable tableName="connection_public_address">
+            <column name="id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="connection_public_addressPK"/>
+            </column>
+            <column name="public_address" type="VARCHAR(512)"/>
+            <column name="public_address_confirmed_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="provider_changes_held" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE connection_public_address
+                ADD CONSTRAINT ck_connection_public_address_singleton CHECK (id = 1),
+                ADD CONSTRAINT ck_connection_public_address_confirmed CHECK (public_address_confirmed_at IS NULL OR public_address IS NOT NULL);
+            INSERT INTO connection_public_address (id, public_address, public_address_confirmed_at, provider_changes_held, version)
+            SELECT id, public_address, public_address_confirmed_at, provider_changes_held, version FROM instance_settings;</sql>
+        <dropColumn tableName="instance_settings" columnName="public_address"/>
+        <dropColumn tableName="instance_settings" columnName="public_address_confirmed_at"/>
+        <dropColumn tableName="instance_settings" columnName="provider_changes_held"/>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+                ALTER TABLE instance_settings
+                    ADD COLUMN public_address VARCHAR(512),
+                    ADD COLUMN public_address_confirmed_at TIMESTAMP(6) WITH TIME ZONE,
+                    ADD COLUMN provider_changes_held BOOLEAN NOT NULL DEFAULT FALSE,
+                    ADD CONSTRAINT ck_instance_settings_public_address_confirmed
+                        CHECK (public_address_confirmed_at IS NULL OR public_address IS NOT NULL);
+                INSERT INTO instance_settings (id, public_address, public_address_confirmed_at, provider_changes_held, version)
+                SELECT id, public_address, public_address_confirmed_at, provider_changes_held, version FROM connection_public_address
+                ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address,
+                    public_address_confirmed_at = EXCLUDED.public_address_confirmed_at,
+                    provider_changes_held = EXCLUDED.provider_changes_held,
+                    version = GREATEST(instance_settings.version, EXCLUDED.version);</sql>
+            <dropTable tableName="connection_public_address"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

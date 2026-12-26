@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /** The planned pairs of the practices of one level, by what became of them. A review never sums two levels. */

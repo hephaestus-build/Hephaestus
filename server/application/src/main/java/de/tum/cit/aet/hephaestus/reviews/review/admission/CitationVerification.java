@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
-import de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.nio.charset.StandardCharsets;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;

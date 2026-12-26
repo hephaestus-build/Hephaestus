@@ -280,7 +280,14 @@ function AdminCatalogPage() {
 				writePending={writePending}
 				onSearchChange={(next: CatalogSearch) => {
 					void navigate({
-						search: (previous) => ({ ...previous, ...next }),
+						search: (previous) => ({
+							...previous,
+							q: undefined,
+							kind: undefined,
+							status: undefined,
+							review: undefined,
+							...next,
+						}),
 						replace: true,
 						resetScroll: false,
 					});

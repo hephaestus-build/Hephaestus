@@ -379,6 +379,25 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("kind") String kind,
             @Param("threadRef") @Nullable String threadRef);
 
+    /** Plans a copy that a mark holds back, because a restore check found its post. A mark that stands does not matter. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET state='PLANNED',stop_reason=NULL,last_error=NULL
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
+          AND state='WITHHELD' AND stop_reason='RESULT_MARKED_INCORRECT' AND write_started_at IS NULL
+          AND external_ref IS NULL AND posted_at IS NULL
+        """, nativeQuery = true)
+    int planFound(long workspaceId, UUID feedbackId, UUID copyId);
+
+    /** Stores the marker of the found post. The database takes a new marker only while the copy stays planned. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET write_marker=:marker
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
+          AND state='PLANNED' AND write_started_at IS NULL
+        """, nativeQuery = true)
+    int storeFoundMarker(long workspaceId, UUID feedbackId, UUID copyId, String marker);
+
     /** Records a published on-work part that a restore check proved by its marker. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
@@ -387,7 +406,8 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
           kind=CASE WHEN kind='LINE_NOTE' AND :#{#marker.noteForm()?.name() == 'FILE'} THEN 'FILE_NOTE' ELSE kind END,
           stop_reason=NULL,last_error=NULL,readback=NULL
         WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
-          AND kind IN ('SUMMARY','LINE_NOTE','FILE_NOTE') AND state IN ('PLANNED','WRITE_STARTED')
+          AND kind IN ('SUMMARY','LINE_NOTE','FILE_NOTE')
+          AND state IN ('PLANNED','WRITE_STARTED')
           AND external_ref IS NULL AND posted_at IS NULL
         """, nativeQuery = true)
     int recoverPosted(

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendStateMachine;
@@ -55,7 +56,20 @@ class FeedbackRestoreWrites {
             if (marker == null) continue;
             if (copy.getWriteStartedAt() != null
                     && !FeedbackRestoreLookup.StartedPart.of(copy).matches(marker)) continue;
-            if (FeedbackRestoreLookup.awaitsReceipt(copy))
+            boolean withheld = FeedbackRestoreLookup.withheldByMark(copy);
+            // A later send can have posted the copy, and a copy that was withheld before its first send has no marker.
+            // The readback of a started write needs a marker on each posted copy. A restored note compares its own.
+            if (withheld && copies.planFound(workspaceId, row.getId(), copy.getId()) > 0)
+                copies.storeFoundMarker(
+                        workspaceId,
+                        row.getId(),
+                        copy.getId(),
+                        DeliveryKeys.workMarker(
+                                Objects.requireNonNull(marker.lane()),
+                                Objects.requireNonNull(marker.gen()),
+                                marker.key(),
+                                Objects.requireNonNull(marker.part())));
+            if (withheld || FeedbackRestoreLookup.awaitsReceipt(copy))
                 changed |= copies.recoverPosted(workspaceId, row.getId(), copy.getId(), marker, at) > 0;
         }
         if (changed) {

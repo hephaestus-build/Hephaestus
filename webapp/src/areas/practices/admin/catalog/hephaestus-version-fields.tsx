@@ -9,28 +9,19 @@ import {
 	PracticeGuideVersion,
 	PracticeVisualVersion,
 } from "@/areas/practices/admin/practice-editor/practice-guidance-version";
-import { scanLines } from "@/areas/practices/admin/practices/practice-definition-fields";
+import {
+	definitionFieldText,
+	readLines,
+	scanComparisonLines,
+} from "@/areas/practices/admin/practices/practice-definition-fields";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { humanizeToken } from "@/lib/humanize";
-import { itemKindNoun } from "@/lib/item-kinds";
 
 export interface VersionField {
 	label: string;
 	value: ReactNode;
 	mono?: boolean;
 }
-
-const NEED_TEXT = {
-	REQUIRED: "required",
-	COMPLETE: "required and captured whole",
-	OPTIONAL: "optional",
-} as const satisfies Record<PracticeDefinition["reads"]["sources"][number]["need"], string>;
-
-const REVIEWED_BY_TEXT = {
-	HEPHAESTUS: "Hephaestus",
-	PEOPLE: "People",
-	NOBODY: "Nobody",
-} as const satisfies Record<PracticeDefinition["reviewedBy"]["by"], string>;
 
 function textOrNotSet(value: string | null): string {
 	return value === null || value === "" ? "Not set" : value;
@@ -54,7 +45,7 @@ export function practiceVersionFields(
 	const eventLabel = (name: string) =>
 		itemType?.events.find((event) => event.name === name)?.label ?? "Other event";
 	const sourceLabel = (source: string) =>
-		itemType?.readSources.find((option) => option.source === source)?.label ?? "Other source";
+		itemType?.readSources.find((option) => option.source === source)?.label ?? source;
 	const stateLines = Object.entries(shipped.reviewOn.state).map(([name, values]) => {
 		const dimension = itemType?.reviewOnStateDimensions.find((option) => option.name === name);
 		const valueLabels = values.map(
@@ -62,7 +53,7 @@ export function practiceVersionFields(
 		);
 		return `${dimension?.label ?? humanizeToken(name)}: ${valueLabels.join(", ")}`;
 	});
-	const { appliesWhen, scan, reviewedBy, guidance } = shipped;
+	const { scan, guidance } = shipped;
 	return [
 		{ label: "Name", value: shipped.name },
 		{
@@ -74,47 +65,17 @@ export function practiceVersionFields(
 		},
 		{
 			label: "Applies when",
-			value:
-				appliesWhen === null
-					? "Always"
-					: [
-							...appliesWhen.anyOf.map((clause) => {
-								if (clause.changedPath !== undefined) {
-									return `Changed path matches ${clause.changedPath.join(", ")}`;
-								}
-								if (clause.diffContains !== undefined) {
-									return `Change contains ${clause.diffContains.join(", ")}`;
-								}
-								if (clause.merged === true) {
-									return "The work has merged";
-								}
-								return `Has related ${itemKindNoun(clause.hasItems, 2)}`;
-							}),
-							`Otherwise: ${appliesWhen.otherwise}`,
-						].join("\n"),
+			value: definitionFieldText(shipped, "APPLIES_WHEN"),
 		},
 		{ label: "About", value: aboutLabel(shipped.about) },
-		{
-			label: "Reads",
-			value:
-				shipped.reads.sources.length === 0
-					? "Nothing"
-					: shipped.reads.sources
-							.map(({ source, need }) => `${sourceLabel(source)} · ${NEED_TEXT[need]}`)
-							.join("\n"),
-		},
-		{
-			label: "Reviewed by",
-			value:
-				reviewedBy.humanReason === null
-					? REVIEWED_BY_TEXT[reviewedBy.by]
-					: `${REVIEWED_BY_TEXT[reviewedBy.by]}: ${reviewedBy.humanReason.description}`,
-		},
+		{ label: "Reads", value: readLines(shipped.reads, sourceLabel).join("\n") },
+		{ label: "Reviewed by", value: definitionFieldText(shipped, "REVIEWED_BY") },
 		{ label: "Criteria", value: shipped.criteria },
+		{ label: "Questions", value: definitionFieldText(shipped, "QUESTIONS") },
 		{ label: "Script", value: shipped.script ?? "Built-in", mono: shipped.script !== null },
 		{
 			label: "Repository reviews",
-			value: scanLines(scan, itemKind).join("\n"),
+			value: scanComparisonLines(scan, itemKind, sourceLabel).join("\n"),
 		},
 		{
 			label: "Line notes",

@@ -337,9 +337,10 @@ after(() => rmSync(cwd, { recursive: true, force: true }));
 stagePractices(cwd, practices);
 const exit = await runRunner(cwd, {});
 
+/** What the first session of a practice captured: the second pass over a team's work does the same again. */
 const linesOf = (name: string, slug: string) =>
 	capturedLines(cwd, name)
-		.filter((entry) => field(entry, "slug") === slug)
+		.filter((entry) => field(entry, "slug") === slug && field(entry, "pass") !== 2)
 		.map((entry) => JSON.stringify(field(entry, "reply")));
 
 function storedResults(slug: string): unknown[] {

@@ -5,13 +5,12 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
@@ -52,8 +51,7 @@ class StoppedPracticesTest extends BaseUnitTest {
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final ReviewModelBindings models = mock(ReviewModelBindings.class);
-    private final PracticeItemOptions items =
-            new PracticeItemOptions(new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
+    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor()));
     private final StoppedPractices stopped = new StoppedPractices(
             WorkspacePortFixtures.queries(workspaces),
             new ReviewGate(

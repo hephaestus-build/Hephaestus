@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
+import static de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture.changesWhen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -1208,9 +1209,13 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         var clock = new TestClock();
         var metrics = new SimpleMeterRegistry();
         var services = new ProviderResourceCleanupServices(
-                beans, Objects.requireNonNull(entities), URLS, provider::adapter, () -> true, clock);
+                beans, Objects.requireNonNull(entities), URLS, provider::adapter, changesWhen(() -> true), clock);
         return new Context(
-                services, services.dispatcher(() -> true, metrics), new TransactionTemplate(manager), clock, metrics);
+                services,
+                services.dispatcher(changesWhen(() -> true), metrics),
+                new TransactionTemplate(manager),
+                clock,
+                metrics);
     }
 
     private record Context(

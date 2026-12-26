@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -67,6 +68,8 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -125,6 +128,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @MockitoBean
     ConversationReadinessQuery conversationReadiness;
+
+    @Autowired
+    protected FeedbackMarkListener feedbackMarks;
 
     @Autowired
     protected ActionExecutor executor;
@@ -377,6 +383,97 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 .build());
         summary(onWork, copyState);
         return onWork;
+    }
+
+    protected UUID mark(UUID resultId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO"
+                        + " result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
+                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
+                id,
+                workspace.getId(),
+                resultId,
+                developerId);
+        feedbackMarks.marked(
+                new ResultMarkChanged(id, workspace.getId(), resultId, ResultMarkKind.INCORRECT, false, Instant.now()));
+        return id;
+    }
+
+    protected void remove(UUID id) {
+        UUID resultId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT result_id FROM result_mark WHERE id=? AND workspace_id=?", UUID.class, id, workspace.getId()));
+        jdbc.update(
+                "UPDATE result_mark SET removed_at=now(),removed_by_id=?,removal_reason='The basis"
+                        + " is confirmed.' WHERE id=? AND workspace_id=?",
+                developerId,
+                id,
+                workspace.getId());
+        feedbackMarks.marked(
+                new ResultMarkChanged(id, workspace.getId(), resultId, ResultMarkKind.INCORRECT, true, Instant.now()));
+    }
+
+    /** The summary and the second note rest on {@code other}. The first note rests on the supporting result. */
+    protected void prepareSeparateSupport(Result other) {
+        prepare(supportOf(List.of(other), List.of(supportingResult), List.of(other)), other);
+    }
+
+    protected static FeedbackCompositionTrace supportOf(
+            List<Result> summary, List<Result> firstNote, List<Result> secondNote) {
+        return new FeedbackCompositionTrace(
+                List.of(
+                        copySupport(FeedbackCopyKind.SUMMARY, 0, summary),
+                        copySupport(FeedbackCopyKind.LINE_NOTE, 1, firstNote),
+                        copySupport(FeedbackCopyKind.LINE_NOTE, 2, secondNote)),
+                List.of(),
+                null,
+                null);
+    }
+
+    private static FeedbackCompositionTrace.CopySupport copySupport(
+            FeedbackCopyKind kind, int position, List<Result> support) {
+        return new FeedbackCompositionTrace.CopySupport(
+                kind,
+                position,
+                support.stream()
+                        .map(result -> new FeedbackCompositionTrace.Support(result.getId(), null))
+                        .toList());
+    }
+
+    protected void prepare(FeedbackCompositionTrace trace, Result other) {
+        var base = draft(true);
+        UUID second = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
+        var copies = new ArrayList<>(base.copies());
+        copies.add(new FeedbackCopyInput(
+                second,
+                FeedbackCopyKind.LINE_NOTE,
+                2,
+                "Name the second failure.",
+                "src/B.java",
+                3,
+                3,
+                CitationSide.NEW,
+                second.toString()));
+        store.prepareAll(
+                workspace.getId(),
+                reviewId,
+                List.of(new FeedbackDraft(
+                        base.id(),
+                        base.workspaceId(),
+                        base.reviewId(),
+                        base.itemId(),
+                        base.developerId(),
+                        base.destination(),
+                        base.state(),
+                        base.stopReason(),
+                        base.body(),
+                        List.of(
+                                new FeedbackBasisInput(supportingResult.getId(), null, 0),
+                                new FeedbackBasisInput(other.getId(), null, 1)),
+                        copies,
+                        base.checks(),
+                        trace,
+                        null)));
     }
 
     protected Feedback current() {

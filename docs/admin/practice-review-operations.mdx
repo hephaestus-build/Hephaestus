@@ -53,11 +53,16 @@ Each one explains a review that starts late, is refused, or stops early.
 | Maximum model calls for each practice | 36 |
 | Output tokens for each practice | 48,000 |
 | Input tokens for each practice | 342,000 |
-| Model use of one review attempt | Twice the sum of its practices' budgets. Past it, the model proxy refuses the next call with `403`. |
+| Model use of one review attempt | Twice the sum of its practices' budgets. For a team's work, it counts three budgets for each practice. Past it, the model proxy refuses the next call with `403`. |
 | Attempts of a review after a retryable failure | 5 |
 | Time from submission that a review waits through a provider outage or rate limit, without spending a retry | 2 hours (`hephaestus.agent.capacity.model-outage-window`). After it, the review closes as Partial with Provider unavailable. |
 
 Every practice keeps the same model call limit.
+When a practice of a team's work needs a review by the model, Hephaestus reviews it twice.
+If the two outcomes differ, it reviews the practice a third time.
+Each of these passes has its own budget.
+So the review of a team's work can cost up to three times as much as one pass.
+
 If the runner estimates that a full diff needs more calls, the session selects the files or hunks that the practice concerns.
 The [coverage rules](../contributor/practice-review-pipeline.mdx#scripts-and-coverage) give the calculation.
 
@@ -76,6 +81,11 @@ The other practices continue.
 
 The timeout of the workspace's **Practice reviews** model assignment limits the whole review run.
 A workspace admin sets it on the **AI models** page.
+
+The passes over a practice of a team's work run one after the other within this timeout.
+A retry starts again with the first pass.
+If reviews of a team's work end at this timeout, check whether it is long enough for up to three passes over each practice.
+
 A workspace admin can also change one default for the workspace.
 **Review settings → How reviews start → Time between reviews (minutes)** is 15 by default.
 

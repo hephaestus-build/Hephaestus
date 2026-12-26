@@ -113,6 +113,9 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final List<Operation> INSTANCE_ADMIN = List.of(
             write(HttpMethod.POST, CONNECTION + "/provider-resource-cleanup/{cleanupId}/release", RELEASE),
+            read("/admin/settings/public-address"),
+            write(HttpMethod.PUT, "/admin/settings/public-address", "{\"address\": \"https://example.org\"}"),
+            write(HttpMethod.POST, "/admin/settings/public-address/hold", null),
             read("/admin/provider-resource-cleanup"),
             write(HttpMethod.POST, "/admin/provider-resource-cleanup/{cleanupId}/release", RELEASE),
             read("/admin/failed-events"),
@@ -172,7 +175,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         slug = workspace.getWorkspaceSlug();
         memberToken = token(workspace, "mentor", WorkspaceRole.MEMBER);
         workspaceAdminToken = token(workspace, "testuser", WorkspaceRole.ADMIN);
-        instanceAdminToken = "mock-jwt-admin-" + accountId(persistUser("instance-admin"));
+        instanceAdminToken = "mock-jwt-admin-"
+                + Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
     }
 
     private String token(Workspace workspace, String login, WorkspaceRole role) {

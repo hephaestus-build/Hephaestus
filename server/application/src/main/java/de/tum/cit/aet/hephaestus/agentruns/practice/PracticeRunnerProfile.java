@@ -43,6 +43,7 @@ public final class PracticeRunnerProfile implements PiRunnerProfile {
             "pi-problem-drafts.js",
             "pi-practice-coverage.js",
             "pi-review-brief.js",
+            "pi-review-passes.js",
             "pi-folder-index.js",
             "pi-review-turns.js",
             "pi-turn-context.js",

@@ -4,6 +4,12 @@
  * one to turn off.
  */
 export const seedRestoreProbe = `
+INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, FALSE)
+ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = FALSE;
+INSERT INTO connection_public_address (id, public_address, provider_changes_held)
+VALUES (1, 'https://source.example.org', FALSE)
+ON CONFLICT (id) DO UPDATE SET public_address = EXCLUDED.public_address, provider_changes_held = FALSE;
+
 INSERT INTO workspace(account_login, account_type, display_name, public_activity_enabled, slug, status)
 VALUES ('restore-probe', 'USER', 'Restore probe', FALSE, 'restore-probe', 'ACTIVE');
 
@@ -33,3 +39,8 @@ export const conversationBindingsEnabled = `(
 	FROM workspace_model_assignment binding
 	WHERE binding.workspace_id = workspace.id AND binding.purpose = 'CONVERSATION'
 )`;
+
+/** A clone must keep the original address and stop both sends and changes at providers. */
+export const restoreHolds = `SELECT silent_mode_engaged AND provider_changes_held
+    AND public_address = 'https://source.example.org'
+    FROM instance_settings JOIN connection_public_address USING (id) WHERE id = 1`;

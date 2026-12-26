@@ -4,12 +4,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Look;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.NoAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Renewal;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal.Token;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -50,7 +50,7 @@ public class TokenRenewer {
     private final Clock clock;
     private final ClusterLock locks;
     private final SilentModeQuery silentMode;
-    private final ProviderChangesQuery providerChanges;
+    private final InstanceWebhooks providerChanges;
     private final TransactionTemplate reads;
     private final TransactionTemplate writes;
 
@@ -69,7 +69,7 @@ public class TokenRenewer {
             Clock clock,
             ClusterLock locks,
             SilentModeQuery silentMode,
-            ProviderChangesQuery providerChanges,
+            InstanceWebhooks providerChanges,
             PlatformTransactionManager transactions) {
         this.connections = connections;
         this.replaceToken = replaceToken;

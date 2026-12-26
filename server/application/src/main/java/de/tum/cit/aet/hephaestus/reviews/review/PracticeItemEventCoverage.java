@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.ArrayList;
@@ -23,13 +23,13 @@ public class PracticeItemEventCoverage {
     private static final Logger log = LoggerFactory.getLogger(PracticeItemEventCoverage.class);
 
     private final ItemEventCoverage coverage;
-    private final PracticeItemOptions eventOptions;
+    private final ItemDescriptorRegistry eventOptions;
     private final ReviewPracticeQueries practices;
     private final JsonMapper json;
 
     public PracticeItemEventCoverage(
             ItemEventCoverage coverage,
-            PracticeItemOptions eventOptions,
+            ItemDescriptorRegistry eventOptions,
             ReviewPracticeQueries practices,
             JsonMapper json) {
         this.coverage = coverage;

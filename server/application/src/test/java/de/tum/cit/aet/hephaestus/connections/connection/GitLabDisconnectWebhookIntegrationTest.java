@@ -107,6 +107,8 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void rememberSilentMode() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        jdbc.update(
+                "INSERT INTO instance_settings (id, silent_mode_engaged) VALUES (1, TRUE) ON CONFLICT (id) DO NOTHING");
         silentModeBefore = Boolean.TRUE.equals(
                 jdbc.queryForObject("SELECT silent_mode_engaged FROM instance_settings WHERE id = 1", Boolean.class));
     }

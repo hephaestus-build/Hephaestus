@@ -289,7 +289,9 @@ function CooldownField({
 					// `next` is the committed number, and `draft` may not have re-rendered with it yet.
 					const committed = cooldownSchema.safeParse(next ?? undefined);
 					if (committed.success && committed.data !== value) {
-						void policy.onUpdate({ cooldownMinutes: committed.data });
+						void policy
+							.onUpdate({ cooldownMinutes: committed.data })
+							.catch(() => setDraft(String(value)));
 					}
 				}}
 				disabled={policy.pending}

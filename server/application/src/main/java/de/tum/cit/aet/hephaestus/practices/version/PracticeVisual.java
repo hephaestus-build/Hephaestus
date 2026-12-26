@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Objects;
 import org.jspecify.annotations.NonNull;

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations.Progress;
+import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -45,7 +45,7 @@ public class ProviderResourceCleanupDispatcher {
     private final ProviderResourceOperationOwnerRepository references;
     private final ProviderResourceOperations coordination;
     private final ProviderResourceCleanups cleanups;
-    private final ProviderChangesQuery providerChanges;
+    private final InstanceWebhooks providerChanges;
     private final SilentModeQuery silentMode;
     private final PastedTokenHolders tokens;
     private final TransactionTemplate transactions;
@@ -60,7 +60,7 @@ public class ProviderResourceCleanupDispatcher {
             ProviderResourceOperationOwnerRepository references,
             ProviderResourceOperations coordination,
             ProviderResourceCleanups cleanups,
-            ProviderChangesQuery providerChanges,
+            InstanceWebhooks providerChanges,
             SilentModeQuery silentMode,
             PastedTokenHolders tokens,
             PlatformTransactionManager transactionManager,

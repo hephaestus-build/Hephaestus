@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeCatalogController;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -36,7 +36,7 @@ class CreatePracticeTool implements McpTool {
     private final McpSchema.Tool definition;
 
     CreatePracticeTool(
-            PracticeDraftService practices, PracticeItemOptions items, JsonMapper jsonMapper, Validator validator) {
+            PracticeDraftService practices, ItemDescriptorRegistry items, JsonMapper jsonMapper, Validator validator) {
         this.practices = practices;
         this.jsonMapper = McpTools.withNulls(jsonMapper);
         this.validator = validator;
@@ -74,7 +74,7 @@ class CreatePracticeTool implements McpTool {
     }
 
     /** The input schema, with each kind with its name, so the list follows the kinds that this server has. */
-    private static String inputSchema(PracticeItemOptions items) {
+    private static String inputSchema(ItemDescriptorRegistry items) {
         return """
                 {"type": "object", "required": ["slug", "kind", "definition"], "additionalProperties": false,
                  "properties": {
@@ -86,7 +86,7 @@ class CreatePracticeTool implements McpTool {
                 """.formatted(kinds(items));
     }
 
-    private static String kinds(PracticeItemOptions items) {
+    private static String kinds(ItemDescriptorRegistry items) {
         return items.all().stream()
                 .map(item -> item.kind().value() + " (" + item.displayName() + ")")
                 .sorted()

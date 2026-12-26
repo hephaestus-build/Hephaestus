@@ -107,9 +107,10 @@ It is also `MAY_HAVE_BEEN_SENT` in these cases:
 
 The answer does not count these sends:
 
-- A send whose action was deleted by retention.
+- A send whose action was deleted, for example by retention or by an erasure.
 - A send after the recovery point of a restored backup, if the restore barrier did not mark its action.
 - A send of an earlier revision that only the mark of the restore barrier shows. A new revision does not keep that mark.
+- For `withdraw`: a send of an earlier revision in this lane, if a new revision moved the action to another lane.
 
 If the answer is `MAY_HAVE_BEEN_SENT`, send a removal to take back what may be there.
 
@@ -492,6 +493,9 @@ It raises each candidate lane's generation floor from the published and draft ma
 The candidates are the target's author and the accounts with restored feedback on it.
 Only a published part can prove delivery.
 The settle records a complete target read and recovers its confirmed parts.
+It also records a confirmed part that an incorrect mark holds back.
+If the mark still stands when the check ends the action, the end queues the removal of that part.
+If the mark was removed during the check, the end queues a send of the parts that the check did not confirm.
 A partly found copy sends its remaining parts after the lift.
 When a lost post matches the lane but has a different key, adoption can replace an unstarted action with an edit.
 A started action still needs readback.
