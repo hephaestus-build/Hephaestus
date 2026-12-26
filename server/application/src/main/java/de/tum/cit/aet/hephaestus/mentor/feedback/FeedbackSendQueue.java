@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
@@ -50,6 +51,7 @@ public class FeedbackSendQueue {
     private static final String PREFIX = "feedback:";
 
     private final AgentActions actions;
+    private final ActionRevisions revisions;
     private final ObjectMapper mapper;
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
@@ -61,6 +63,17 @@ public class FeedbackSendQueue {
     /** The newest send of a feedback, if it has one. */
     @Transactional
     public Optional<FeedbackSend> current(long workspaceId, UUID feedbackId) {
+        return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
+    }
+
+    /**
+     * {@link #current} for a caller that may replace the send. A send that waits cannot start until the caller's
+     * transaction ends, so what the caller decides on this read still holds when it queues the next send.
+     */
+    Optional<FeedbackSend> holdCurrent(long workspaceId, UUID feedbackId) {
+        // The read comes after the lock, because it has to see an attempt that took the send before.
+        revisions.lockLiveByKeyPrefix(workspaceId, ownerPrefix(feedbackId));
         return actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
                 .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
     }
@@ -184,8 +197,7 @@ public class FeedbackSendQueue {
     }
 
     private void enqueue(Feedback row, FeedbackSendAction action, @Nullable Instant deadline, Optional<String> target) {
-        var prior = actions.newestWithKeyPrefix(row.getWorkspaceId(), ownerPrefix(row.getId()));
-        var send = prior.map(p -> FeedbackSend.of(row.getId(), row.getWorkspaceId(), p));
+        var send = holdCurrent(row.getWorkspaceId(), row.getId());
         if (send.filter(s -> s.getState() == FeedbackSendState.SENDING
                         || (action == FeedbackSendAction.RETRACT
                                 && s.getAction() == FeedbackSendAction.POST
@@ -195,15 +207,10 @@ public class FeedbackSendQueue {
         next(row, action, deadline, target, false);
     }
 
-    /** Queues the send that follows one that ends now; the end of that send calls it, in its transaction. */
+    /** Queues the send that follows one that ended in the caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
         next(row, posting(row, action), null, workTarget(row), false);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void adopt(Feedback row) {
-        next(row, FeedbackSendAction.EDIT, null, workTarget(row), false);
     }
 
     private void next(

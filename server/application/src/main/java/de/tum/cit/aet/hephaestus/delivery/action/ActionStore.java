@@ -181,6 +181,10 @@ class ActionStore {
         actions.lockByKeys(workspaceId, keys);
     }
 
+    void lockLiveByKeyPrefix(long workspaceId, String prefix) {
+        actions.lockKeyPrefixToWithdraw(workspaceId, prefix);
+    }
+
     private Optional<UUID> add(ActionRequest request, Duration delay) {
         return actions.insertAdmitted(
                         TimeOrderedIds.next(),

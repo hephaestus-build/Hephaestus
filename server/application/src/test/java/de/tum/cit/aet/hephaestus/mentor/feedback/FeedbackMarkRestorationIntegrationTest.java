@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -30,6 +33,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
@@ -41,7 +46,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -68,6 +75,9 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Autowired
     FeedbackCardService cards;
+
+    @Autowired
+    MeetingTransactions meetings;
 
     private UUID mark(UUID resultId) {
         UUID id = UUID.randomUUID();
@@ -619,6 +629,94 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.noteCreates).isEqualTo(2);
+    }
+
+    /** The send that has the restored copies takes the place of a send that waits, or follows a send that runs. */
+    @ParameterizedTest(name = "every copy marked: {0}, send first: {1}")
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
+    void shouldPostEveryCopyOnceWhenAMarkIsRemovedBesideTheStartOfTheSend(boolean allMarked, boolean sendFirst) {
+        if (allMarked) prepare(true);
+        else prepareSeparateSupport(negativeResult());
+        UUID markId = mark(supportingResult.getId());
+        var start = startOfTheSend();
+        Tx<Boolean> removal = Tx.stopping(
+                () -> {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> remove(markId));
+                    return true;
+                },
+                "AS \"rereading\"");
+
+        boolean waited;
+        Optional<Function<ActionAdapter, ActionResult>> started;
+        if (sendFirst) {
+            var met = meetings.meet(start, removal);
+            waited = met.secondWaited();
+            started = met.first();
+        } else {
+            var met = meetings.meet(removal, start);
+            waited = met.secondWaited();
+            started = met.second();
+        }
+
+        assertThat(waited).isTrue();
+        assertThat(started.isPresent()).as("the send started").isEqualTo(sendFirst);
+        started.ifPresent(attempt -> attempt.apply(sender.adapter()));
+        sendUntilItEnds();
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.POSTED);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(provider.noteCreates).isEqualTo(allMarked ? 1 : 2);
+    }
+
+    @ParameterizedTest(name = "send first: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseANewSendWhileOneRunsAndReplaceOneThatWaits(boolean sendFirst) {
+        prepare(false);
+        var start = startOfTheSend();
+        Tx<Boolean> request = Tx.stopping(
+                () -> {
+                    try {
+                        new TransactionTemplate(transactionManager)
+                                .executeWithoutResult(status -> sendQueue.queue(
+                                        store.lock(workspace.getId(), feedbackId),
+                                        FeedbackSendAction.POST,
+                                        FeedbackSendState.PENDING));
+                        return true;
+                    } catch (ResponseStatusException refused) {
+                        return false;
+                    }
+                },
+                "AS \"rereading\"");
+
+        boolean queued;
+        Optional<Function<ActionAdapter, ActionResult>> started;
+        if (sendFirst) {
+            var met = meetings.meet(start, request);
+            started = met.first();
+            queued = met.second();
+        } else {
+            var met = meetings.meet(request, start);
+            queued = met.first();
+            started = met.second();
+        }
+
+        assertThat(started.isPresent()).as("the send started").isEqualTo(sendFirst);
+        assertThat(queued).as("the new send").isEqualTo(!sendFirst);
+        started.ifPresent(attempt -> attempt.apply(sender.adapter()));
+        sendUntilItEnds();
+        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+    }
+
+    /** The executor claims the send that waits. The claim stops before its commit. */
+    private Tx<Optional<Function<ActionAdapter, ActionResult>>> startOfTheSend() {
+        due();
+        UUID id = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND lane_key = ? AND state = 'ADMITTED'",
+                UUID.class,
+                workspace.getId(),
+                executionLane(feedbackId)));
+        return Tx.stopping(() -> ActionTestSupport.claim(context, executor, id), "UPDATE agent_action candidate");
     }
 
     @Test
