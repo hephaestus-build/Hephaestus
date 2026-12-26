@@ -80,7 +80,7 @@ export async function measure(directory: string, shard?: number) {
 	const reports = shard === undefined ? "" : `server-integration-${shard}-reports-*/`;
 	for await (const file of glob(`${directory}/${reports}**/TEST-*.xml`)) {
 		const attempt = Number(
-			/-reports-(?<attempt>\d+)\//u.exec(path.relative(directory, file))?.groups?.attempt ?? 0,
+			/-reports-(?<attempt>\d+)[\\/]/u.exec(path.relative(directory, file))?.groups?.attempt ?? 0,
 		);
 		const known = latest.get(path.basename(file));
 		if (known !== undefined && known.attempt > attempt) {
