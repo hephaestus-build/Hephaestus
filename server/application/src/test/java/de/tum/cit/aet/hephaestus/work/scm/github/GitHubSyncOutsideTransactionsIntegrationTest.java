@@ -65,7 +65,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;

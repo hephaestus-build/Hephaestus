@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryAboutToBeDeletedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;

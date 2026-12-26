@@ -15,9 +15,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewRepositoryScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -47,8 +45,6 @@ class WorkspaceOnboardingService {
     private final WorkspaceAiAvailability availability;
     private final MemberAiReadiness aiReadiness;
     private final AuditLog audit;
-    private final WorkspaceSourceConnection connections;
-    private final ReviewRepositoryScope reviewRepositories;
 
     @Transactional(readOnly = true)
     public WorkspaceOnboardingDTO state(WorkspaceContext context, long accountId) {
@@ -85,13 +81,7 @@ class WorkspaceOnboardingService {
                                         .toList()))
                         .toList(),
                 linkOptions,
-                workspaceSetupOpen(context),
                 aiReadiness.conversationRefusal(context.id(), accountId).orElse(null));
-    }
-
-    private @Nullable Boolean workspaceSetupOpen(WorkspaceContext context) {
-        if (context.roles().stream().noneMatch(role -> role.isAtLeast(Membership.WorkspaceRole.ADMIN))) return null;
-        return connections.activeKind(context.id()).isEmpty() || !reviewRepositories.hasInScope(context.id());
     }
 
     private static boolean hasOpenRequiredLink(List<WorkspaceOnboardingDTO.WorkspaceOnboardingLinkDTO> linkOptions) {

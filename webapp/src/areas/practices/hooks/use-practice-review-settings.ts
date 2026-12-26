@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-	getMemberOnboardingQueryKey,
 	getReviewSettingsQueryKey,
+	getWorkspaceSetupQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { updateReviewSettings } from "@/api/sdk.gen";
 import type { ReviewSettings, UpdateReviewSettingsData } from "@/api/types.gen";
@@ -56,7 +56,7 @@ export function usePracticeReviewSettingsMutation(
 			void queryClient.invalidateQueries({ queryKey: settingsQueryKey });
 			// Review scope decides whether Get started still asks an admin to set up the workspace.
 			void queryClient.invalidateQueries({
-				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug } }),
+				queryKey: getWorkspaceSetupQueryKey({ path: { workspaceSlug } }),
 			});
 		},
 	});

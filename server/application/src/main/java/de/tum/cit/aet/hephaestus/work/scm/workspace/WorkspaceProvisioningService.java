@@ -6,25 +6,23 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion;
+import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -44,9 +42,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceProvisioningService.class);
 
     private final WorkspaceProperties workspaceProperties;
-    private final WorkspaceRoots workspaces;
     private final WorkspaceLookup workspaceLookup;
-    private final RepositoryMonitorCommands monitorCommands;
+    private final ConnectedRepositories followed;
     private final WorkspaceService workspaceService;
     private final WorkspaceSlugService workspaceSlugs;
     private final UserRepository userRepository;
@@ -63,9 +60,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
 
     public WorkspaceProvisioningService(
             WorkspaceProperties workspaceProperties,
-            WorkspaceRoots workspaces,
             WorkspaceLookup workspaceLookup,
-            RepositoryMonitorCommands monitorCommands,
+            ConnectedRepositories followed,
             WorkspaceService workspaceService,
             WorkspaceSlugService workspaceSlugs,
             UserRepository userRepository,
@@ -82,9 +78,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.writes = new TransactionTemplate(transactions);
         this.exclusions = List.copyOf(exclusions);
         this.workspaceProperties = workspaceProperties;
-        this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
-        this.monitorCommands = monitorCommands;
+        this.followed = followed;
         this.workspaceService = workspaceService;
         this.workspaceSlugs = workspaceSlugs;
         this.userRepository = userRepository;
@@ -161,15 +156,12 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     slug, displayName, accountLogin, confirmed.accountType(), ownerUserId);
 
             long workspaceId = workspace.getId();
-            workspaces.selectRepositories(workspaceId, RepositorySelection.SELECTED);
+            // GitHub has no choice of repositories to confirm. The settings of the server name them.
+            followed.followFirst(workspaceId, false, repositories);
 
             confirmed.attach(workspaceId);
 
             log.info("Created default PAT workspace: workspaceId={}", workspaceId);
-
-            for (var repository : repositories) {
-                monitorCommands.add(workspaceId, repository.nameWithOwner(), repository.nativeId());
-            }
 
             log.info("Completed PAT workspace provisioning: workspaceId={}", workspaceId);
 
@@ -244,8 +236,6 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     slug, displayName, groupPath, confirmed.accountType(), ownerUserId);
 
             long workspaceId = workspace.getId();
-            workspaces.selectRepositories(workspaceId, RepositorySelection.ALL);
-
             confirmed.attach(workspaceId);
 
             log.info("Created default GitLab PAT workspace: workspaceId={}", workspaceId);
