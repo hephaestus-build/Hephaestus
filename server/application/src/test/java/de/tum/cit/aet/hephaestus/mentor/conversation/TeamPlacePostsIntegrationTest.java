@@ -227,11 +227,13 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         var seen = teamProblem(place, team, author);
         UUID review = teamReview(place, team);
         var direct = resting(review, "Look at the label", seen);
+        UUID otherReview = teamReview(place, team);
         var problem = post(
-                review,
+                otherReview,
                 TeamMessageKind.REVIEW_FEEDBACK,
                 new TeamPost.Composed("Check the label", null, List.of()),
-                source(0, TeamMessageSourceKind.PROBLEM, seen.problem(), true, null));
+                source(0, TeamMessageSourceKind.PROBLEM, seen.problem(), true, null),
+                source(1, TeamMessageSourceKind.VERSION, seen.version(), false, null));
         jdbc.update(
                 "INSERT INTO result_mark(id,workspace_id,result_id,reason) VALUES(gen_random_uuid(),?,?, 'Wrong label')",
                 place.id(),
@@ -240,9 +242,11 @@ class TeamPlacePostsIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         assertThatThrownBy(() -> post(direct)).isInstanceOf(TeamPlacePosts.SourceNotStanding.class);
         assertThatThrownBy(() -> post(problem)).isInstanceOf(TeamPlacePosts.SourceNotStanding.class);
         assertThat(threadsOf(review)).isZero();
+        assertThat(threadsOf(otherReview)).isZero();
         jdbc.update(
                 "UPDATE result_mark SET removed_at=now(), removal_reason='Checked' WHERE result_id=?", seen.result());
         assertThat(post(direct)).isInstanceOf(TeamPostResult.Written.class);
+        assertThat(post(problem)).isInstanceOf(TeamPostResult.Written.class);
     }
 
     @Test
