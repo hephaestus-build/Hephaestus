@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -59,8 +60,9 @@ class WeeklyMessageMigrationTest {
                         MAIN))
                 .containsExactly(1L, 2L, 3L, 4L, 5L);
         assertThat(jdbc.queryForObject(
-                        "SELECT created_at + interval '400 days' FROM conversation_entry WHERE conversation_id = ? AND seq = 1",
+                        "SELECT created_at + make_interval(secs => ?) FROM conversation_entry WHERE conversation_id = ? AND seq = 1",
                         Timestamp.class,
+                        Duration.ofDays(400).toSeconds(),
                         MAIN))
                 .isEqualTo(Timestamp.from(Instant.parse("2027-11-16T09:00:00Z")));
         assertThat(jdbc.queryForList(

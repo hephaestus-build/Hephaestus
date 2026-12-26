@@ -3,7 +3,6 @@ Instance product_feedback reads x1
 Mentor composer_transcript_part database-writes x1
 Mentor composer_transcript_part writes x1
 Mentor conversation reads x1
-Mentor conversation_entry database-reads x1
 Mentor conversation_entry reads x1
 Mentor conversation_turn database-reads x1
 Mentor conversation_turn reads x2
