@@ -103,6 +103,13 @@ Whether a result is about the author of the work comes from the checked version.
 `practices` includes drafts. A reader that must not show a draft checks `inUse`.
 An ID that is unknown, or that belongs to another workspace, is missing from the answer.
 
+Both answers list the practices by slug, in the order of the database.
+A list that shows practices keeps this order and does not sort again.
+`matching` gives the IDs for a slug and a group. A list with such a filter compares only these IDs in its own query.
+Thus, no other module needs a join on the tables of Practices to filter or to sort.
+
+`PracticeLocks` holds a practice in use while the transaction of the caller writes a row that names it.
+
 ## Practice identity
 
 [ADR 0130](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md) gives each practice an identity, so that two workspaces know when they judge the same thing.

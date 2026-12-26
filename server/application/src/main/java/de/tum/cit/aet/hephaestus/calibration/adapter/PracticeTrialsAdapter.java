@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.calibration.adapter;
 import static java.util.stream.Collectors.toUnmodifiableSet;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.DraftErasure;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import java.util.Map;
 import java.util.Set;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class PracticeTrialsAdapter implements PracticeTrials {
+class PracticeTrialsAdapter implements PracticeTrials, DraftErasure {
     private final PracticeVersions versions;
     private final TrialReviews trials;
 

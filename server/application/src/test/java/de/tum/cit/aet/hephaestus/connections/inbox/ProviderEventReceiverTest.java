@@ -15,7 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.ActiveConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipient;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
@@ -41,8 +41,8 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static final IntegrationKind KIND = IntegrationKind.GITLAB;
     private static final String SUBJECT = "gitlab.?connection.11.push";
     private static final byte[] BODY = "{\"private\":\"work\"}".getBytes(StandardCharsets.UTF_8);
-    private static final ActiveConnection FIRST = new ActiveConnection(7, 11, "https://gitlab.example.test", 3);
-    private static final ActiveConnection SECOND = new ActiveConnection(8, 12, "https://other.example.test", 5);
+    private static final Recipient FIRST = new Recipient(7, 11, "https://gitlab.example.test", 3);
+    private static final Recipient SECOND = new Recipient(8, 12, "https://other.example.test", 5);
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final InboxArrivals inboxArrivals = mock(InboxArrivals.class);
@@ -186,7 +186,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         verify(inboxArrivals, never()).receive(anyLong(), any(), eq(others));
     }
 
-    private void found(List<ActiveConnection> active, List<String> refusals) {
+    private void found(List<Recipient> active, List<String> refusals) {
         when(connections.recipients(eq(KIND), any())).thenReturn(new Recipients.Connections(active, refusals));
     }
 

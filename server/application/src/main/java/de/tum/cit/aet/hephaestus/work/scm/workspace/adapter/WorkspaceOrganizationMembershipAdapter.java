@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFacts;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
@@ -50,7 +50,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceActorSelector actorSelector;
     private final ConnectionLocks locks;
-    private final SourceConnections sources;
+    private final ActiveConnections sources;
     private final GitProviderRegistry providers;
     private final OtherLinks otherLinks;
 
@@ -67,7 +67,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceActorSelector actorSelector,
             ConnectionLocks locks,
-            SourceConnections sources,
+            ActiveConnections sources,
             GitProviderRegistry providers,
             OtherLinks otherLinks) {
         this.workspaceLookup = workspaceLookup;
@@ -128,7 +128,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         boolean sameSource = groupId == null || linkedGroupId == null || groupId.equals(linkedGroupId);
         Long knownGroupId = groupId != null ? groupId : linkedGroupId;
         Long connectedGroupId =
-                sources.findActive(workspaceId).map(SourceConnection::groupId).orElse(null);
+                sources.findActive(workspaceId).flatMap(GroupFacts::groupOf).orElse(null);
         boolean sameGroup = sameSource
                 && (connectedGroupId == null || knownGroupId == null || connectedGroupId.equals(knownGroupId));
         return ownsGroup

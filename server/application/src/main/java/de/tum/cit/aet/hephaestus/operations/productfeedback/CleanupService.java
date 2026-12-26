@@ -400,6 +400,11 @@ class CleanupService {
         remember(recordId, found.repository(), found.number(), found.nodeId(), found.publicIssue());
     }
 
+    /** Locks the record, before the outbox locks its action to end it. */
+    void hold(UUID recordId) {
+        cleanups.lock(recordId);
+    }
+
     /**
      * A scrub that ends unfinished, after {@link #MANUAL_AFTER} or its attempts, goes to a maintainer. One that ends
      * before its first write may not have finished the search for the report's earlier issues. If no record shows that it

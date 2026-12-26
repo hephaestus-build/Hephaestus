@@ -24,13 +24,6 @@ public interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
             boolean enabled,
             @Nullable Instant removedAt) {}
 
-    /** A practice that the caller's transaction holds against its delete. */
-    interface HeldPractice {
-        String getSlug();
-
-        String getKind();
-    }
-
     /** A setup that an offer made, with the team it names. */
     interface Offered {
         UUID getId();
@@ -55,14 +48,6 @@ public interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
          ORDER BY p.practiceId
         """)
     List<Long> findPracticeIds(@Param("workspaceId") long workspaceId, @Param("setupId") UUID setupId);
-
-    /** The practice in use, held so that its delete waits for the caller's transaction or came before it. */
-    @Query(
-            value = "SELECT slug AS \"slug\", kind AS \"kind\" FROM practice"
-                    + " WHERE id = :practiceId AND workspace_id = :workspaceId AND state <> 'DRAFT' FOR KEY SHARE",
-            nativeQuery = true)
-    Optional<HeldPractice> holdPracticeInUse(
-            @Param("workspaceId") long workspaceId, @Param("practiceId") long practiceId);
 
     /** The setup that an offer call with this key made, standing or removed. */
     @Query(value = """
@@ -114,21 +99,20 @@ public interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
         """, nativeQuery = true)
     List<Offered> findStandingOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
 
-    /** A practice in use of a team's standing setup. */
-    record StandingPractice(UUID teamId, UUID setupId, String slug) {}
+    /** A practice that a team's standing setup names, in use or not. */
+    record StandingPractice(UUID teamId, UUID setupId, long practiceId) {}
 
     /**
-     * The practices in use of the teams' standing setups, in one read, by team, then setup age, then slug. An offer
-     * leaves at most one standing setup for each team.
+     * The practices that the teams' standing setups name, in one read, by team, then setup age. An offer leaves at most
+     * one standing setup for each team.
      */
     @Query(value = """
-        SELECT t.team_id, s.id, p.slug
+        SELECT t.team_id, s.id, sp.practice_id
           FROM review_setup_team t
           JOIN review_setup s ON s.id = t.setup_id AND s.workspace_id = t.workspace_id
           JOIN review_setup_practice sp ON sp.setup_id = s.id AND sp.workspace_id = s.workspace_id
-          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id AND p.state <> 'DRAFT'
          WHERE t.workspace_id = :workspaceId AND t.team_id IN (:teamIds) AND s.removed_at IS NULL
-         ORDER BY t.team_id, s.created_at, s.id, p.slug
+         ORDER BY t.team_id, s.created_at, s.id
         """, nativeQuery = true)
     List<StandingPractice> findStandingPracticesOfTeams(
             @Param("workspaceId") long workspaceId, @Param("teamIds") Collection<UUID> teamIds);
