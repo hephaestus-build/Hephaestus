@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.task.TaskEnvelope;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalog;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -73,14 +72,14 @@ final class PracticeCriteriaCaseFixtures {
 
     static BundledPracticeCatalog catalog() {
         var sources = new ClasspathSourceCatalogRegistry(MAPPER, Clock.systemUTC());
-        var items = new PracticeItemOptions(new ItemDescriptorRegistry(List.of(
+        var items = new ItemDescriptorRegistry(List.of(
                 new PullRequestItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),
                 new IssueItemDescriptor(),
                 new FileItemDescriptor(),
                 new RepositoryItemDescriptor(),
                 new ThreadItemDescriptor(),
-                new DocumentItemDescriptor())));
+                new DocumentItemDescriptor()));
         return new BundledPracticeCatalogLoader(MAPPER, new PracticeDefinitionValidator(sources, items)).catalog();
     }
 

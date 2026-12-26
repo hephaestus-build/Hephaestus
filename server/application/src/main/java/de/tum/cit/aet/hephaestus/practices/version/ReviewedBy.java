@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.version;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;

@@ -6,12 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -92,7 +92,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
     PracticeVersionService versions;
 
     @Autowired
-    PracticeReviewDigest reviewDigests;
+    PracticeVersions practiceVersions;
 
     @Autowired
     ReviewPracticeQueries practiceQueries;
@@ -364,7 +364,7 @@ class LineageCurrentResultsIntegrationTest extends BaseIntegrationTest {
                 ws,
                 reviewId,
                 practice(),
-                reviewDigests.keysOf(ws, List.of(practice())).alike(List.of(current)),
+                practiceVersions.reviewKeys(ws, Set.of(practice())).alike(Set.of(current)),
                 item(),
                 Objects.requireNonNull(itemVersion),
                 developer);

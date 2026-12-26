@@ -243,9 +243,6 @@ de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bea
 de.tum.cit.aet.hephaestus.operations.release.ReleaseHistory is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseProperties is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.RunningRelease is a Spring bean
-de.tum.cit.aet.hephaestus.practices.practice.PracticeDrafts is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.PracticeItemOptions is a Spring bean
-de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles is a Spring bean
 de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody is a Spring bean
@@ -396,9 +393,7 @@ de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField is a class
 de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace is a class
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds is a class
 de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
-de.tum.cit.aet.hephaestus.practices.version.CanonicalDigest is a class
 de.tum.cit.aet.hephaestus.practices.version.PracticeGuidanceRules is a class
-de.tum.cit.aet.hephaestus.practices.version.EvidenceSources is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class

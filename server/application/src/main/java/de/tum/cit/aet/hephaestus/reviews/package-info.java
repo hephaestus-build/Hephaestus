@@ -52,7 +52,6 @@
             "platform::time",
             "platform::web",
             "practices::contract",
-            "practices::practice",
             "practices::version",
             "practices::spi",
             "work::contract",

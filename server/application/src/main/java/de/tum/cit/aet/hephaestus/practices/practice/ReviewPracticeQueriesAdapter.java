@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.practice;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeGroups;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
@@ -16,46 +14,16 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPracticeAssignments, ReviewPracticeGroups {
+class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final PracticeGroupRepository groups;
-    private final ReviewPracticeFilterRepository filters;
-
-    @Override
-    public Set<Long> matchingPracticeIds(long workspaceId, @Nullable String practiceSlug, @Nullable String groupSlug) {
-        if (practiceSlug == null && groupSlug == null) return Set.of();
-        return Set.copyOf(filters.matchingPracticeIds(workspaceId, practiceSlug, groupSlug));
-    }
-
-    @Override
-    public Set<Long> versionsWithCurrentDigest(long workspaceId, Set<Long> versionIds) {
-        if (versionIds.isEmpty()) return Set.of();
-        return Set.copyOf(filters.versionsWithCurrentDigest(workspaceId, versionIds.toArray(Long[]::new)));
-    }
-
-    @Override
-    public Map<Long, AssignedPractice> assignedPractices(long workspaceId, Set<Long> practiceIds) {
-        if (practiceIds.isEmpty()) return Map.of();
-        return practices.assignmentLabelsWithDrafts(workspaceId, practiceIds).stream()
-                .collect(toUnmodifiableMap(
-                        PracticeRepository.AssignmentLabel::id, row -> new AssignedPractice(row.slug())));
-    }
-
-    @Override
-    public Map<Long, ScanScope> scanScopes(long workspaceId, Set<Long> versionIds) {
-        if (versionIds.isEmpty()) return Map.of();
-        return versions.scanKinds(workspaceId, versionIds).stream()
-                .collect(toUnmodifiableMap(
-                        PracticeVersionRepository.ScanKind::getId, row -> new ScanScope(row.getItemKind())));
-    }
 
     @Override
     public List<PracticeFacts> inUse(long workspaceId) {
@@ -110,11 +78,6 @@ class ReviewPracticeQueriesAdapter implements ReviewPracticeQueries, ReviewPract
         return groups.findByWorkspaceIdAndShownToPeopleTrueOrderByPositionAscNameAsc(workspaceId).stream()
                 .map(ReviewPracticeQueriesAdapter::group)
                 .toList();
-    }
-
-    @Override
-    public boolean groupExists(long workspaceId, String slug) {
-        return groups.existsByWorkspaceIdAndSlug(workspaceId, slug);
     }
 
     private static Stream<PracticeFacts> inUse(List<Practice> rows) {

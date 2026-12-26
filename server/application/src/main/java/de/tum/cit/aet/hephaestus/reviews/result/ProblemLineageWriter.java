@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -50,7 +51,7 @@ class ProblemLineageWriter {
     private final ProblemRepository problems;
     private final ApplicationEventPublisher events;
     private final SubmittedBaseline baseline;
-    private final PracticeReviewDigest reviewDigests;
+    private final PracticeVersions practiceVersions;
 
     void record(
             long ws,
@@ -64,7 +65,8 @@ class ProblemLineageWriter {
         // current decision: a newer result compares instead.
         var version = result.getPracticeVersionId();
         if (review.getKind() != ReviewKind.ITEM || result.getEndedAt() != null || version == null) return;
-        var alike = reviewDigests.keysOf(ws, List.of(result.getPracticeId())).alike(List.of(version));
+        var alike =
+                practiceVersions.reviewKeys(ws, Set.of(result.getPracticeId())).alike(Set.of(version));
         var prior = results.findPreviousComparable(ws, result.getId(), alike).orElse(null);
         if (prior == null || prior.isMigratedHistory() || !prior.isAdmissibleProof()) return;
         if (!baseline.admits(review, result.getPracticeId(), prior.getItemVersion())) return;

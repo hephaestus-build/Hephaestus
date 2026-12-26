@@ -113,7 +113,7 @@ record McpTrial(
                 trial.practiceSlug(),
                 trial.practiceVersionId(),
                 trial.practiceVersionNumber(),
-                trial.practiceState().name(),
+                trial.practiceState(),
                 trial.currentVersion(),
                 trial.itemId(),
                 Objects.requireNonNull(McpTool.time(trial.createdAt())),

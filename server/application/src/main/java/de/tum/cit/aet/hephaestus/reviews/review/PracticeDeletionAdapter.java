@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeDeletion;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeDeletion;
 import de.tum.cit.aet.hephaestus.workspaces.review.TeamReviewSetupPracticeRemoval;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
