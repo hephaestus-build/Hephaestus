@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.practices.practice.settings;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaults;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.weeklydigest;
 
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;

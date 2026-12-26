@@ -10,15 +10,15 @@ import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceWrites.Receipt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -151,7 +151,7 @@ class TeamSealCommit {
         }
         // A resume opens the places again, but not for a review that was asked for before the stop.
         if (stoppedPractices.ofReview(workspace, reviewId).stream().anyMatch(practices::contains)) return false;
-        var places = feedbackModes.effectivePlaces(workspace, practices);
+        var places = feedbackModes.effectivePlaces(workspace, List.copyOf(practices));
         return practices.stream()
                 .allMatch(practice -> places.getOrDefault(practice, FeedbackPlaces.of(FeedbackMode.OFF))
                         .allowsUnasked(FeedbackDestination.CONVERSATION));
