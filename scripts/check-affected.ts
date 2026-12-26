@@ -81,7 +81,7 @@ const serverInputsOfTheWebapp = [
 	/^server\/application\/src\/main\/resources\/practices\/guidance\//u,
 	/^server\/application\/src\/main\/resources\/contracts\/source-use\//u,
 	/^server\/application\/src\/test\/resources\/agent\/internal-feedback-terms\.json$/u,
-	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/PracticeGuidanceRules\.java$/u,
+	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/version\/PracticeGuidanceRules\.java$/u,
 ];
 
 // The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
