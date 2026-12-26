@@ -184,7 +184,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                   SELECT c.id FROM conversation c
                   WHERE c.workspace_id = :workspaceId
                     AND (c.id = :mainId OR c.parent_conversation_id = :mainId))
-              AND e.kind = 'ANSWER' AND NOT (e.surface = 'SYSTEM' AND e.payload IS NULL)
+              AND e.kind = 'ANSWER' AND NOT (e.surface = 'SYSTEM' AND e.turn_id IS NULL)
               AND
             """ + SHOWN, nativeQuery = true)
     @Nullable
@@ -456,7 +456,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             WHERE e.id = :id AND e.workspaceId = :workspaceId
               AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER
               AND (e.surface <> de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Surface.SYSTEM
-                   OR e.payload IS NOT NULL)
+                   OR e.turnId IS NOT NULL)
               AND e.redactedAt IS NULL
             """)
     int vote(

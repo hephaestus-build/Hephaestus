@@ -3,6 +3,10 @@
     <changeSet id="1798241423781-1" author="hephaestus">
         <preConditions onFail="HALT">
             <columnExists tableName="conversation_entry" columnName="kind"/>
+            <columnExists tableName="conversation_entry" columnName="turn_id"/>
+            <columnExists tableName="conversation_entry" columnName="workspace_id"/>
+            <columnExists tableName="conversation_turn" columnName="id"/>
+            <columnExists tableName="conversation_turn" columnName="workspace_id"/>
             <columnExists tableName="conversation_entry" columnName="payload"/>
             <columnExists tableName="conversation_entry" columnName="id"/>
             <columnExists tableName="conversation_entry" columnName="text"/>
@@ -72,6 +76,11 @@ WITH messages AS (
 )
 UPDATE public.conversation_entry e
    SET kind = 'ANSWER', payload = NULL,
+       -- The date line is a standalone message. Only the recap belongs to the completed answer.
+       -- Failed and stopped turns keep their link so their hidden messages stay hidden.
+       turn_id = CASE WHEN EXISTS (SELECT FROM public.conversation_turn t
+                     WHERE t.workspace_id = e.workspace_id AND t.id = e.turn_id AND t.status = 'DONE')
+                  THEN NULL ELSE e.turn_id END,
        text = CASE WHEN e.redacted_at IS NULL THEN m.line ELSE e.text END,
        search_text = CASE WHEN e.redacted_at IS NULL AND e.text <> m.line THEN m.line ELSE e.search_text END
   FROM messages m WHERE e.id = m.id;

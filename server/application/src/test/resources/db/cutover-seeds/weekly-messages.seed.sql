@@ -59,7 +59,8 @@ BEGIN
         INSERT INTO conversation_entry (id, conversation_id, workspace_id, account_id, created_at, kind, surface, seq,
                                         text, search_text, turn_id, payload, redacted_at, slack_ts)
         VALUES (gen_random_uuid(), main_id, 976001, 976002, sent, CASE WHEN legacy THEN 'DIGEST' ELSE 'ANSWER' END,
-                'SYSTEM', row_data.position, line, line, turn,
+                'SYSTEM', row_data.position, line, line,
+                CASE WHEN NOT legacy AND row_data.status = 'DONE' THEN NULL ELSE turn END,
                 CASE WHEN legacy AND row_data.position <> 6 THEN '{"weekStart":"2026-10-05"}'::jsonb END,
                 CASE WHEN row_data.position = 6 THEN sent END,
                 CASE WHEN row_data.position = 1 THEN '1791795600.000001' END);

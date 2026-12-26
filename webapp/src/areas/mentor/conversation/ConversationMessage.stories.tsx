@@ -226,7 +226,14 @@ export const Deleted = meta.story({
 });
 
 export const EarlierMessage = meta.story({
-	args: { message: { ...ANSWER, surface: "SYSTEM", text: "Weekly digest for 5–11 October 2026." } },
+	args: {
+		message: {
+			...ANSWER,
+			surface: "SYSTEM",
+			turnId: undefined,
+			text: "Weekly digest for 5–11 October 2026.",
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Weekly digest for 5–11 October 2026.")).toBeVisible();
 		await expect(canvas.queryByText("What Hephaestus used")).toBeNull();

@@ -242,8 +242,6 @@ class ConversationEntryViews {
         Set<UUID> turnIds = new HashSet<>();
         for (ConversationEntry row : rows) {
             if (row.getTurnId() == null || row.getKind() != ConversationEntry.Kind.ANSWER || row.isRedacted()) continue;
-            // The date line of an earlier digest is not the answer that its turn may have written.
-            if (row.getSurface() == ConversationEntry.Surface.SYSTEM && row.getPayload() == null) continue;
             rowIds.add(row.getId());
             turnIds.add(row.getTurnId());
         }

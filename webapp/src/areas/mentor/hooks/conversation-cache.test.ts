@@ -136,11 +136,14 @@ describe("applyEntry", () => {
 		conversation();
 		applyEntry(queryClient, SLUG, entry(1, { surface: "SYSTEM" }));
 		expect(queryClient.getQueryData<Conversation>(conversationKey)?.lastAnswerAt).toBeUndefined();
-		const answer = entry(2);
-		applyEntry(queryClient, SLUG, answer);
-		expect(queryClient.getQueryData<Conversation>(conversationKey)?.lastAnswerAt).toStrictEqual(
-			answer.createdAt,
-		);
+		// The first part of the recap has no receipt. Both parts still count as answers.
+		for (const seq of [2, 3]) {
+			const answer = entry(seq, { surface: "SYSTEM", turnId: "recap" });
+			applyEntry(queryClient, SLUG, answer);
+			expect(queryClient.getQueryData<Conversation>(conversationKey)?.lastAnswerAt).toStrictEqual(
+				answer.createdAt,
+			);
+		}
 	});
 	it("puts a message that arrives out of order where its seq belongs", () => {
 		queryClient.setQueryData(
