@@ -518,6 +518,37 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertNothingStored("100.1");
     }
 
+    /** Slack can leave the list of files out. The subtype still says that the message has one. */
+    @ParameterizedTest
+    @ValueSource(strings = {",\"files\":[{\"id\":\"F1\"}]", ""})
+    void shouldStoreTheQuestionOfADmWithAFileWhenSlackListsTheFileOrNot(String files) {
+        handleNext(storedMessageEvent("slack.T1.U1.message_im", "\"subtype\":\"file_share\"," + QUESTION + files));
+
+        ConversationEntry question = question("100.1");
+        assertThat(question.getText()).isEqualTo("How is my review practice?");
+        assertThat(turnOf(question).isWithFile()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {",\"files\":[{\"id\":\"F1\"}]", ""})
+    void shouldSayWhatHephaestusCanDoWhenTheSlackEventHasAFileAndNoWords(String files) {
+        handleNext(storedMessageEvent(
+                "slack.T1.U1.message_im",
+                "\"subtype\":\"file_share\",\"user\":\"U1\",\"text\":\"\",\"ts\":\"100.1\"" + files));
+
+        assertNotice("100.1", null, SlackConversationService.FILE_ONLY, false);
+        assertNothingStored("100.1");
+    }
+
+    @Test
+    void shouldNeitherStoreNorAnswerADmWithAFileThatABotSent() {
+        handleNext(storedMessageEvent(
+                "slack.T1.U1.message_im", "\"subtype\":\"file_share\",\"bot_id\":\"B1\"," + QUESTION));
+
+        assertNothingStored("100.1");
+        assertThat(countNotices()).isZero();
+    }
+
     private ProviderEventStore.Claimed claimedDm() {
         byte[] payload = """
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",

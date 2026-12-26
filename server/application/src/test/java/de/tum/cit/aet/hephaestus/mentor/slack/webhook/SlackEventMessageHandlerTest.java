@@ -18,8 +18,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -106,46 +104,6 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"bot_id\":\"B1\",\"text\":\"help\",\"ts\":\"100.1\"}}"));
 
         verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"What did I miss?", ""})
-    void shouldRouteADmThatHasAFileWithOrWithoutText(String text) {
-        handle(dmHandler, inbox(dmWithFile("\"user\":\"U1\"", text)));
-
-        verify(conversationService)
-                .handleDm(
-                        eq("T1"),
-                        eq("D1"),
-                        eq("U1"),
-                        eq(new SlackConversationService.DirectMessage(text, "100.2", "100.2", true)),
-                        any());
-    }
-
-    /** Slack can leave the list of files out. The subtype still says that the message has one. */
-    @Test
-    void shouldRouteADmThatHasAFileWhenSlackDoesNotListIt() {
-        handle(dmHandler, inbox(dmWithFile("\"user\":\"U1\"", "").replace("\"files\":[{\"id\":\"F1\"}],", "")));
-
-        verify(conversationService)
-                .handleDm(
-                        eq("T1"),
-                        eq("D1"),
-                        eq("U1"),
-                        eq(new SlackConversationService.DirectMessage("", "100.2", "100.2", true)),
-                        any());
-    }
-
-    @Test
-    void shouldIgnoreADmThatHasAFileWhenABotSentIt() {
-        handle(dmHandler, inbox(dmWithFile("\"user\":\"U1\",\"bot_id\":\"B1\"", "A report")));
-
-        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
-    }
-
-    private static String dmWithFile(String sender, String text) {
-        return "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"file_share\",\"channel_type\":\"im\",\"channel\":\"D1\","
-                + sender + ",\"text\":\"" + text + "\",\"files\":[{\"id\":\"F1\"}],\"ts\":\"100.2\"}}";
     }
 
     @Test
