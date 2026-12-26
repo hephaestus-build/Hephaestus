@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.PublicationContextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
@@ -102,9 +105,16 @@ public class CompositionClosing {
     private record Withholding(
             CompositionPlans.Plan plan, FeedbackDestination destination, Stop stop, List<FeedbackPackage> batches) {}
 
-    /** Whether this is the review's last attempt: a passing cause then withholds instead of handing the run on. */
+    /**
+     * Whether this is the review's last attempt: a passing cause then withholds instead of handing the run on.
+     *
+     * @throws StaleRunException when the run is gone, because the job moved to a new run after the caller read it
+     */
     public boolean lastAttempt(ReviewJob job) {
-        return runs.requireFacts(job.run()).spentAttempts() >= agentCapacity.reviewRetries();
+        var run = runs.facts(job.run())
+                .orElseThrow(() -> new StaleRunException(new AgentRunFence(
+                        job.getRunId(), job.getWorkspaceId(), ReviewRunKind.epoch(job.getAttempt()))));
+        return run.spentAttempts() >= agentCapacity.reviewRetries();
     }
 
     /**
