@@ -1,10 +1,17 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -16,11 +23,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingStage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingSums;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
@@ -30,8 +40,10 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     private static final Instant TO = CREATED.plusSeconds(2000);
     private final ReviewRuntimeRepository runtime = mock(ReviewRuntimeRepository.class);
     private final ReviewTimingFactsQuery facts = mock(ReviewTimingFactsQuery.class);
-    private final ReviewRuntimeQueryAdapter adapter =
-            new ReviewRuntimeQueryAdapter(mock(ReviewJobRepository.class), runtime, mock(RunModelUsage.class), facts);
+    private final AgentRuns runs = mock(AgentRuns.class);
+    private final Map<UUID, AgentRunFacts> runFacts = new HashMap<>();
+    private final ReviewRuntimeQueryAdapter adapter = new ReviewRuntimeQueryAdapter(
+            mock(ReviewJobRepository.class), runtime, runs, mock(RunModelUsage.class), facts);
 
     @Test
     void shouldExcludeUnknownIntervalsWhenPublicCompletionPredatesTheRunningContinuation() {
@@ -48,7 +60,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 null,
                 false,
                 false);
-        var current = new ReviewRuntimeRepository.TimingJob(
+        var current = job(
                 review,
                 ReviewJobStatus.RUNNING,
                 1,
@@ -87,7 +99,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 null,
                 true,
                 false);
-        var current = new ReviewRuntimeRepository.TimingJob(
+        var current = job(
                 review,
                 ReviewJobStatus.COMPLETED,
                 1,
@@ -127,7 +139,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     @Test
     void shouldKeepMeasuredFirstAttemptStagesAndBothCompleteBreakdowns() {
         var review = UUID.randomUUID();
-        var row = new ReviewRuntimeRepository.TimingJob(
+        var row = job(
                 review,
                 ReviewJobStatus.COMPLETED,
                 0,
@@ -154,7 +166,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     @Test
     void shouldKeepFirstAttemptRuntimeUnsplitWhenExecutionStartWasNotRecorded() {
         var review = UUID.randomUUID();
-        var row = new ReviewRuntimeRepository.TimingJob(
+        var row = job(
                 review,
                 ReviewJobStatus.COMPLETED,
                 0,
@@ -180,7 +192,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
         var reviews = IntStream.range(0, 6).mapToObj(i -> UUID.randomUUID()).toList();
         var cohort = Set.copyOf(reviews);
         var jobs = IntStream.range(0, reviews.size())
-                .mapToObj(i -> new ReviewRuntimeRepository.TimingJob(
+                .mapToObj(i -> job(
                         reviews.get(i),
                         ReviewJobStatus.COMPLETED,
                         0,
@@ -249,10 +261,8 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
         var review = UUID.randomUUID();
         var timeline = new ReviewTimingFact(
                 review, ReviewOrigin.REQUEST, CREATED, null, null, null, null, null, null, false, false);
-        var waiting = new ReviewRuntimeRepository.TimingJob(
-                review, ReviewJobStatus.QUEUED, 1, CREATED, null, null, null, null);
-        var budgetHeld = new ReviewRuntimeRepository.TimingJob(
-                review, ReviewJobStatus.QUEUED, 1, CREATED, null, null, null, AgentRunHold.BUDGET.name());
+        var waiting = job(review, ReviewJobStatus.QUEUED, 1, CREATED, null, null, null, null);
+        var budgetHeld = job(review, ReviewJobStatus.QUEUED, 1, CREATED, null, null, null, AgentRunHold.BUDGET);
 
         var result = timing(
                 List.of(timeline),
@@ -269,7 +279,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
         var continuing = UUID.randomUUID();
         var incomplete = new ReviewTimingFact(
                 continuing, ReviewOrigin.REQUEST, CREATED, null, null, null, null, null, null, false, false);
-        var first = new ReviewRuntimeRepository.TimingJob(
+        var first = job(
                 complete,
                 ReviewJobStatus.COMPLETED,
                 0,
@@ -278,7 +288,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 CREATED.plusSeconds(8),
                 CREATED.plusSeconds(20),
                 null);
-        var retry = new ReviewRuntimeRepository.TimingJob(
+        var retry = job(
                 continuing,
                 ReviewJobStatus.RUNNING,
                 1,
@@ -307,8 +317,44 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
         var ids = timelines.stream().map(ReviewTimingFact::reviewId).toList();
         when(facts.window(WORKSPACE, FROM, TO)).thenReturn(timelines);
         when(runtime.timingJobs(WORKSPACE, ids)).thenReturn(rows);
+        when(runs.facts(eq(WORKSPACE), anyCollection())).thenReturn(runFacts);
         when(facts.facts(WORKSPACE, ids, FROM, TO)).thenReturn(aggregate);
         return adapter.timing(WORKSPACE, FROM, TO, CREATED.plusSeconds(600));
+    }
+
+    /** A job whose run shows {@code attempt}, was offered to a claim at {@code availableAt} and waits for {@code hold}. */
+    private ReviewRuntimeRepository.TimingJob job(
+            UUID review,
+            ReviewJobStatus status,
+            int attempt,
+            Instant availableAt,
+            @Nullable Instant startedAt,
+            @Nullable Instant executionStartedAt,
+            @Nullable Instant completedAt,
+            @Nullable AgentRunHold hold) {
+        var run = UUID.randomUUID();
+        var state = switch (status) {
+            case QUEUED -> AgentRunState.QUEUED;
+            case RUNNING -> AgentRunState.LEASED;
+            default -> AgentRunState.ENDED;
+        };
+        runFacts.put(
+                run,
+                new AgentRunFacts(
+                        run,
+                        AgentRunKind.REVIEW,
+                        AgentRunBand.BATCH,
+                        "review:" + review,
+                        state,
+                        state == AgentRunState.QUEUED ? attempt : ReviewRunKind.epoch(attempt),
+                        0,
+                        availableAt,
+                        hold,
+                        null,
+                        availableAt,
+                        startedAt));
+        return new ReviewRuntimeRepository.TimingJob(
+                UUID.randomUUID(), review, run, status, startedAt, executionStartedAt, completedAt);
     }
 
     private static ReviewTimingFact finished(UUID review) {

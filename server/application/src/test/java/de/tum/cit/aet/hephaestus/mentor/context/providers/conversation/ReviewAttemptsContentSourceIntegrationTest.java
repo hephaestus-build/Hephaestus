@@ -258,9 +258,9 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     /** A retained run of the review that ended in {@code status} and was processed. */
     private UUID retainedRun(UUID jobId, UUID reviewId, String status, List<ReviewAssignmentId> recorded) {
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,
                 submitted_at,started_at,completed_at)
-            VALUES(:job,:review,:ws,:status,:run,'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now(),now(),now())
+            VALUES(:job,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now(),now(),now())
             """)
                 .param("job", jobId)
                 .param("run", RuntimeJobTestData.insertRun(jdbc, workspace(), reviewId, status, 1))
@@ -457,9 +457,9 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                 review.getId(), scan.owner().practice().getId(), scan.file().getId());
         var job = UUID.randomUUID();
         jdbc.sql("""
-            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,processing_status,trace_id,input,config_snapshot,
+            INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,
                 submitted_at,started_at,completed_at)
-            VALUES(:job,:review,:ws,'COMPLETED',:run,'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now(),now(),now())
+            VALUES(:job,:review,:ws,'COMPLETED',:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'DONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,now(),now(),now())
             """)
                 .param("job", job)
                 .param("run", RuntimeJobTestData.insertRun(jdbc, ws, review.getId(), "COMPLETED", 1))

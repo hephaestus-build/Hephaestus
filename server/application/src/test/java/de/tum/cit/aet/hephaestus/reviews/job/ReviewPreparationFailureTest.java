@@ -30,7 +30,9 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
@@ -56,6 +58,7 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
     void shouldEndTheCaptureAsAnAuthorityChangeWhenTheResumeRecheckRefusesOnceTheFolderIsHeld() {
         var job = RuntimeReviewTestData.job();
         job.setRunId(UUID.randomUUID());
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         var fence = new AgentRunFence(job.getRunId(), job.getWorkspaceId(), job.getAttempt() + 1);
         var jobs = mock(ReviewJobRepository.class);
         when(jobs.findById(job.getId())).thenReturn(Optional.of(job));
@@ -104,6 +107,7 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
     void shouldKeepLatePreparationFailureSeparateFromExecution(PreparationFailure.Stage failedStage) {
         var job = RuntimeReviewTestData.job();
         job.setRunId(UUID.randomUUID());
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         var fence = new AgentRunFence(job.getRunId(), job.getWorkspaceId(), job.getAttempt() + 1);
         var jobs = mock(ReviewJobRepository.class);
         when(jobs.findById(job.getId())).thenReturn(Optional.of(job));

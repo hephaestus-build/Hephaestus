@@ -52,12 +52,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
@@ -167,6 +169,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         capture.set("manifest", mapper.valueToTree(manifest));
         job.setCapture(capture);
         job.setRunId(LEASE);
+        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
     }
 
     private void acceptReadReceipts() {
@@ -1124,7 +1127,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"job", "attempt", "run", "capture"})
+    @ValueSource(strings = {"job", "attempt", "run", "waiting", "capture"})
     void shouldKeepTheWorkerAttemptFenceAroundTheProductWrite(String change) {
         acceptReadReceipts();
         when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
@@ -1135,9 +1138,11 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             case "job" -> {
                 owned.setCapture(job.getCapture());
                 owned.setRunId(job.getRunId());
+                ReviewJobFixtures.withStatus(owned, ReviewJobStatus.RUNNING);
             }
             case "attempt" -> RuntimeJobTestData.attempt(job, 1);
             case "run" -> job.setRunId(UUID.randomUUID());
+            case "waiting" -> ReviewJobFixtures.withStatus(job, ReviewJobStatus.QUEUED);
             case "capture" -> ((ObjectNode) Objects.requireNonNull(job.getCapture())).put("changed", true);
             default -> throw new AssertionError(change);
         }
