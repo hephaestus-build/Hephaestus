@@ -312,7 +312,7 @@ Choose other days, even if the earlier dataset is closed.
 
 ### retention-shortens
 
-The change would end submitted team work earlier than planned, which cannot be undone. `versionsShortened` counts the versions that it would shorten, `versionsEndedNow` counts those that it would end at once, and `keepUntil` is the new end. Send the request again with these three values in `confirm` to apply it. If they differ from the current values, the answer is this problem again, with the current values.
+The change would end submitted team work earlier than planned, which cannot be undone. `versionsShortened` counts the versions that it would shorten, `versionsEndedNow` counts those that it would end at once, and `keepUntil` is the new end. Send the request again with these three values in `confirm` to apply it. If the change still ends work earlier and the values differ from the current ones, the answer is this problem again, with the current values. If the change ends no work earlier, a complete `confirm` is ignored.
 
 ### review-batch-conflict
 

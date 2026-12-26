@@ -161,7 +161,9 @@ class TeamWorkEndConfirmationIntegrationTest extends AbstractWorkspaceIntegratio
         List<Instant> before = ends();
 
         accepted(put(route, endsOn, null));
+        assertThat(stored(route)).isEqualTo(endsOn);
         accepted(put(route, endsOn.plusDays(1), new TeamWorkShorteningDTO(7L, 7L, keepUntil(endsOn))));
+        assertThat(stored(route)).isEqualTo(endsOn.plusDays(1));
 
         assertThat(ends()).isEqualTo(before);
     }
@@ -184,7 +186,9 @@ class TeamWorkEndConfirmationIntegrationTest extends AbstractWorkspaceIntegratio
             incomplete.remove(field);
             put(route, endsOn, incomplete).expectStatus().isBadRequest().expectBody(Void.class);
         }
-        put(route, endsOn, true).expectStatus().isBadRequest().expectBody(Void.class);
+        for (boolean flag : List.of(true, false)) {
+            put(route, endsOn, flag).expectStatus().isBadRequest().expectBody(Void.class);
+        }
 
         assertThat(ends()).isEqualTo(before);
     }
@@ -199,6 +203,15 @@ class TeamWorkEndConfirmationIntegrationTest extends AbstractWorkspaceIntegratio
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + admin))
                 .bodyValue(body)
                 .exchange();
+    }
+
+    /** The end that is stored for the route's scope. */
+    private LocalDate stored(Route route) {
+        String sql = switch (route) {
+            case WORKSPACE -> "SELECT default_project_ends_on FROM team_work_retention WHERE workspace_id = ?";
+            case TEAM_PROJECT -> "SELECT ends_on FROM team_project_work_end WHERE workspace_id = ?";
+        };
+        return Objects.requireNonNull(jdbc.queryForObject(sql, LocalDate.class, workspaceId()));
     }
 
     private static void accepted(WebTestClient.ResponseSpec response) {
