@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopesFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -29,6 +30,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.eclipse.jgit.api.errors.TransportException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -155,19 +157,23 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     static Stream<RuntimeException> unreadWork() {
         return Stream.of(
                 new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"),
+                refusedFetch(),
                 new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
                         ReviewRefusal.NO_PRACTICE,
                         ReviewRequestReason.COMMITS_UNREADABLE));
     }
 
-    @ParameterizedTest
-    @CsvSource({"SOURCE_NOT_READY,false", "STORED_RECORD_INVALID,true"})
-    void shouldFailTheItemWhenAPauseDoesNotExplainTheUnreadWork(ItemCaptureCode code, boolean paused) {
-        when(items.toolPaused(PULL_REQUEST)).thenReturn(false, paused);
-        var unread = new ItemCaptureException(code, "The work cannot be read");
+    /** Another server can hold a cached token when the suspension begins, and GitHub then refuses the fetch. */
+    private static RepositoryFetchException refusedFetch() {
+        return new RepositoryFetchException(new TransportException("not authorized"), true);
+    }
 
-        assertThatThrownBy(() -> offerRefusedWith(unread)).isSameAs(unread);
+    @Test
+    void shouldFailTheItemWhenTheFetchFailsWithoutAPause() {
+        var refused = refusedFetch();
+
+        assertThatThrownBy(() -> offerRefusedWith(refused)).isSameAs(refused);
     }
 
     @Test

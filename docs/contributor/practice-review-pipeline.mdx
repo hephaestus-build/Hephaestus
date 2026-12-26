@@ -2929,6 +2929,7 @@ Its stop reason is that of a person's cancellation.
 
 Each tick reads the identities of the active scans once, and nothing else about them.
 The driver then loads each scan separately under its review lock.
+A tick advances at most 20 scans. A scan whose tool the provider paused does not count, so it takes no turn from another scan.
 A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
 A scan that fails later in the tick does not stop the other scans either.
 

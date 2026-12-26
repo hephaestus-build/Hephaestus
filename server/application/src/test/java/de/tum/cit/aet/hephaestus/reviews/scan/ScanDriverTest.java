@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -54,6 +55,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.eclipse.jgit.api.errors.TransportException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -102,7 +104,8 @@ class ScanDriverTest extends BaseUnitTest {
 
     private void givenActive(ScanExecutionSnapshot... states) {
         when(scans.active(anyInt()))
-                .thenReturn(Stream.of(states)
+                .thenAnswer(call -> Stream.of(states)
+                        .limit(call.<Integer>getArgument(0))
                         .map(state -> new ReviewScanStore.ActiveScan(
                                 state.review().workspaceId(), state.review().id()))
                         .toList());
@@ -520,10 +523,14 @@ class ScanDriverTest extends BaseUnitTest {
     }
 
     private ReviewSnapshot inAnotherWorkspace() {
+        return inWorkspace(2);
+    }
+
+    private ReviewSnapshot inWorkspace(long workspaceId) {
         return new ReviewSnapshot(
                 UUID.randomUUID(),
-                2,
-                new ItemRef(2, 3, review.item().kind(), 21L, null, null),
+                workspaceId,
+                new ItemRef(workspaceId, 3, review.item().kind(), 21L, null, null),
                 ReviewKind.SCAN,
                 review.version(),
                 ReviewOrigin.REQUEST,
@@ -655,6 +662,29 @@ class ScanDriverTest extends BaseUnitTest {
         assertThat(statuses).containsExactly(Map.entry(other.review().id(), ReviewStatus.RUNNING));
     }
 
+    /** A tick advances 20 scans. The older scans have their files or not, and only a paused one leaves its turn. */
+    @ParameterizedTest
+    @CsvSource({"false, true, true", "true, true, true", "true, false, false"})
+    void shouldListTheScanBehindTwentyOlderOnesOnlyWhenTheProviderPausesTheirTool(
+            boolean recorded, boolean paused, boolean listsLast) {
+        var last = scan(inAnotherWorkspace(), ReviewStatus.QUEUED, NOW.minusSeconds(20), false, false, false);
+        var older = Stream.generate(
+                        () -> scan(inWorkspace(1), ReviewStatus.RUNNING, NOW.minusSeconds(30), false, false, recorded))
+                .limit(20);
+        givenActive(Stream.concat(older, Stream.of(last)).toArray(ScanExecutionSnapshot[]::new));
+        when(starts.sourceWait(1, 3)).thenReturn(paused ? ReviewStart.SourceWait.PAUSED : null);
+        when(jobs.findActiveId(any(), anyLong(), any())).thenReturn(Optional.of(UUID.randomUUID()));
+        lenient().when(reviews.start(anyLong(), any())).thenReturn(true);
+        lenient()
+                .when(inventory.prepare(any()))
+                .thenReturn(new ScanService.PreparedInventory(List.of(), Map.of(), List.of()));
+        var listed = listedFiles();
+
+        running().tick();
+
+        assertThat(listed.keySet()).isEqualTo(listsLast ? Set.of(last.review().id()) : Set.of());
+    }
+
     @Test
     void shouldListTheFilesAfterThePauseWhenItStartedDuringTheListing() {
         var waiting = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false);
@@ -677,10 +707,27 @@ class ScanDriverTest extends BaseUnitTest {
         assertThat(listed).containsExactly(Map.entry(review.id(), prepared));
     }
 
+    /** Another server can hold a cached token when the suspension begins, and GitHub then refuses the fetch. */
+    @ParameterizedTest
+    @CsvSource({"true, QUEUED", "false, FAILED"})
+    void shouldKeepAScanOpenOnlyDuringAPauseWhenTheFetchForItsFilesFails(boolean paused, ReviewStatus expected) {
+        givenActive(scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false));
+        when(starts.sourceWait(1, review.item().itemId()))
+                .thenReturn(null, paused ? ReviewStart.SourceWait.PAUSED : null);
+        var statuses = statuses();
+        when(inventory.prepare(review))
+                .thenThrow(new RepositoryFetchException(new TransportException("not authorized"), true));
+
+        running().tick();
+
+        assertThat(statuses).containsExactly(Map.entry(review.id(), expected));
+    }
+
     /** The files that the driver records from now on, by the scan. */
     private Map<UUID, ScanService.PreparedInventory> listedFiles() {
         var listed = new HashMap<UUID, ScanService.PreparedInventory>();
-        doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
+        lenient()
+                .doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
                 .when(inventory)
                 .record(any(), any());
         return listed;
