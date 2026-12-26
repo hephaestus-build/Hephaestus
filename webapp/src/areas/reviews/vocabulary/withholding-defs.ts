@@ -202,10 +202,22 @@ const NOTHING_POSTED = "Nothing was posted on the work.";
 
 /** The text on the work and the reader's own text have separate destinations. */
 const FEEDBACK_WORDS = {
-	FEEDBACK: { work: "Hephaestus posted feedback on the work.", personal: "Hephaestus wrote feedback for you." },
-	PENDING: { work: "Hephaestus has not confirmed a comment on the work yet.", personal: "Your feedback is still pending." },
-	NO_FEEDBACK: { work: NOTHING_POSTED, personal: "There is no personal feedback for you from this review." },
-	NOT_WRITTEN: { work: "Hephaestus could not write its comment on the work.", personal: "Hephaestus could not write your personal feedback." },
+	FEEDBACK: {
+		work: "Hephaestus posted feedback on the work.",
+		personal: "Hephaestus wrote feedback for you.",
+	},
+	PENDING: {
+		work: "Hephaestus has not confirmed a comment on the work yet.",
+		personal: "Your feedback is still pending.",
+	},
+	NO_FEEDBACK: {
+		work: NOTHING_POSTED,
+		personal: "There is no personal feedback for you from this review.",
+	},
+	NOT_WRITTEN: {
+		work: "Hephaestus could not write its comment on the work.",
+		personal: "Hephaestus could not write your personal feedback.",
+	},
 	REVIEW_NOT_FINISHED: "The review stopped before it finished.",
 	NEWER_REVIEW: "A newer review took its place.",
 	WORK_CHANGED: "The work changed during the review.",
@@ -227,7 +239,8 @@ export function feedbackSentence(
 ): string | undefined {
 	const outcome = feedback?.[destination];
 	if (outcome === undefined) return destination === "work" ? withheldReason : undefined;
-	if (outcome === "NO_FEEDBACK" && destination === "work" && withheldReason !== undefined) return withheldReason;
+	if (outcome === "NO_FEEDBACK" && destination === "work" && withheldReason !== undefined)
+		return withheldReason;
 	const words = definitionFor(FEEDBACK_WORDS, outcome, undefined);
 	if (words === undefined) return undefined;
 	if (typeof words !== "string") return words[destination];

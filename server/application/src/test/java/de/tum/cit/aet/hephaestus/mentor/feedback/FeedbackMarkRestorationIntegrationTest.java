@@ -69,11 +69,17 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         long ws = workspace.getId();
         var ids = List.of(reviewId);
         assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
-        assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, false).get(reviewId)).work()).isEqualTo(Outcome.NO_FEEDBACK);
+        assertThat(Objects.requireNonNull(
+                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                        .work())
+                .isEqualTo(Outcome.NO_FEEDBACK);
         remove(mark);
         sender.send(ws, feedbackId);
         assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, false).get(reviewId)).work()).isEqualTo(Outcome.FEEDBACK);
+        assertThat(Objects.requireNonNull(
+                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                        .work())
+                .isEqualTo(Outcome.FEEDBACK);
     }
 
     @Autowired

@@ -1,5 +1,9 @@
 import { isKnownValue } from "@/components/common/status-def";
-import { OWN_REVIEW_STATUS_DEFS, COMPLETED_WITHOUT_TEXT, shownReviewStatusDef } from "@/components/practice-vocabulary/review-status-defs";
+import {
+	OWN_REVIEW_STATUS_DEFS,
+	COMPLETED_WITHOUT_TEXT,
+	shownReviewStatusDef,
+} from "@/components/practice-vocabulary/review-status-defs";
 
 import type { ReviewRef } from "~/api/types.gen";
 import { formatRelative } from "~/components/common/format";
@@ -81,7 +85,15 @@ function statusWord(
 export function unfinishedReview(context: Pick<ReadyContext, "trace">): string | undefined {
 	const review = context.trace?.review;
 	const status = review?.status;
-	if (review && shownReviewStatusDef(OWN_REVIEW_STATUS_DEFS, review.status, null, review.feedbackAfterReview) === COMPLETED_WITHOUT_TEXT) {
+	if (
+		review &&
+		shownReviewStatusDef(
+			OWN_REVIEW_STATUS_DEFS,
+			review.status,
+			null,
+			review.feedbackAfterReview,
+		) === COMPLETED_WITHOUT_TEXT
+	) {
 		return `review ${COMPLETED_WITHOUT_TEXT.label.toLowerCase()}`;
 	}
 	return status === "PARTIAL" || status === "FAILED" || status === "CANCELLED"

@@ -149,7 +149,9 @@ describe("report summary", () => {
 			statusLabel: { code: "review.status.complete", text: "Complete" },
 			feedbackAfterReview: { work: "NOT_WRITTEN" },
 		});
-		expect(summarize(feedback(0), { trace: complete }).text).toContain("review complete, feedback not written");
+		expect(summarize(feedback(0), { trace: complete }).text).toContain(
+			"review complete, feedback not written",
+		);
 	});
 
 	// A partial review may have run to the end with a practice failed or withheld, so the line names

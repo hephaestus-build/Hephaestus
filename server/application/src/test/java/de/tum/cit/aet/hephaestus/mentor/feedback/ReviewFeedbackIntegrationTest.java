@@ -84,12 +84,13 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                     Long.toString(developerId), new String[0], "review-reader"));
             long ws = workspace.getId();
             var ids = List.of(reviewId);
-            var missing = Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
+            var missing = Objects.requireNonNull(
+                    feedbackOfResults.afterReviews(ws, ids, true).get(reviewId));
             assertThat(missing).isEqualTo(new FeedbackAfterReviewDTO(Outcome.NO_FEEDBACK, Outcome.NO_FEEDBACK));
             record(reviewId, developerId, "SILENT", "NO_FEEDBACK");
             inTransaction(() -> silences.onWork(ws, reviewId, SilenceReason.NO_FEEDBACK));
-            assertThat(json.writeValueAsString(
-                            Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, true).get(reviewId))))
+            assertThat(json.writeValueAsString(Objects.requireNonNull(
+                            feedbackOfResults.afterReviews(ws, ids, true).get(reviewId))))
                     .isEqualTo(json.writeValueAsString(missing));
         } finally {
             SecurityContextHolder.setContext(before);
@@ -107,16 +108,23 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             record(reviewId, developerId, "SILENT", "NOT_WRITTEN");
             SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                     Long.toString(developerId), new String[0], "review-reader"));
-            assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, true).get(reviewId)))
+            assertThat(Objects.requireNonNull(
+                            feedbackOfResults.afterReviews(ws, ids, true).get(reviewId)))
                     .isEqualTo(new FeedbackAfterReviewDTO(Outcome.NEWER_REVIEW, Outcome.NOT_WRITTEN));
             assertThat(feedbackOfResults.afterReviews(ws, ids, false)).isEqualTo(staff);
             assertThat(json.writeValueAsString(staff.get(reviewId))).doesNotContain("personal");
             assertThat(Objects.requireNonNull(staff.get(reviewId)).work()).isEqualTo(Outcome.NEWER_REVIEW);
             SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                     Long.toString(developerId + 1), new String[0], "another-reader"));
-            assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, true).get(reviewId)).personal())
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws, ids, true)
+                                    .get(reviewId))
+                            .personal())
                     .isEqualTo(Outcome.NO_FEEDBACK);
-            assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws + 1, ids, false).get(reviewId)).work())
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws + 1, ids, false)
+                                    .get(reviewId))
+                            .work())
                     .isEqualTo(Outcome.NO_FEEDBACK);
         } finally {
             SecurityContextHolder.setContext(before);
@@ -128,15 +136,21 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         long ws = workspace.getId();
         var ids = List.of(reviewId);
         prepare(false);
-        var waiting = Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, false).get(reviewId));
+        var waiting = Objects.requireNonNull(
+                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId));
         assertThat(waiting.work()).isEqualTo(Outcome.NO_FEEDBACK);
         jdbc.update("UPDATE feedback SET state = 'UNCONFIRMED' WHERE workspace_id = ? AND id = ?", ws, feedbackId);
-        assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, false).get(reviewId)).work()).isEqualTo(Outcome.PENDING);
+        assertThat(Objects.requireNonNull(
+                                feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))
+                        .work())
+                .isEqualTo(Outcome.PENDING);
         jdbc.update(
                 "UPDATE feedback SET state = 'WITHHELD', stop_reason = 'WORK_COPY_OFF' WHERE workspace_id = ? AND id = ?",
                 ws,
                 feedbackId);
-        assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, false).get(reviewId))).isEqualTo(waiting);
+        assertThat(Objects.requireNonNull(
+                        feedbackOfResults.afterReviews(ws, ids, false).get(reviewId)))
+                .isEqualTo(waiting);
     }
 
     @Test
@@ -149,14 +163,23 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
             var ids = List.of(reviewId);
             var first = negativeResult();
             store.prepareAll(ws, reviewId, List.of(withheld(first.getId(), FeedbackStopReason.COMPOSER_WITHHELD)));
-            assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, true).get(reviewId)).personal())
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws, ids, true)
+                                    .get(reviewId))
+                            .personal())
                     .isEqualTo(Outcome.WITHHELD);
             store.prepareAll(
                     ws, reviewId, List.of(withheld(supportingResult.getId(), FeedbackStopReason.NOT_COMPOSED)));
-            assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, true).get(reviewId)).personal())
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws, ids, true)
+                                    .get(reviewId))
+                            .personal())
                     .isEqualTo(Outcome.NOT_WRITTEN);
             preparations.prepareRepair(ws, reviewId, conversation(supportingResult.getId()));
-            assertThat(Objects.requireNonNull(feedbackOfResults.afterReviews(ws, ids, true).get(reviewId)).personal())
+            assertThat(Objects.requireNonNull(feedbackOfResults
+                                    .afterReviews(ws, ids, true)
+                                    .get(reviewId))
+                            .personal())
                     .isEqualTo(Outcome.FEEDBACK);
         } finally {
             SecurityContextHolder.setContext(before);
@@ -171,8 +194,8 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                     Long.toString(developerId), new String[0], "review-reader"));
             record(reviewId, developerId, "FEEDBACK", null);
             assertThat(Objects.requireNonNull(feedbackOfResults
-                            .afterReviews(workspace.getId(), List.of(reviewId), true)
-                            .get(reviewId))
+                                    .afterReviews(workspace.getId(), List.of(reviewId), true)
+                                    .get(reviewId))
                             .personal())
                     .isEqualTo(Outcome.NO_LONGER_STORED);
         } finally {

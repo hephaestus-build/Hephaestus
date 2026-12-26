@@ -44,13 +44,21 @@ describe("feedback after a review", () => {
 	it("keeps one reason for staff, only while the comment has not been posted", () => {
 		const reason = nothingPostedSentence([withheld("WORK_COPY_OFF")]);
 		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "work", reason)).toBe(reason);
-		expect(feedbackSentence({ work: "FEEDBACK" }, "work", reason)).toBe("Hephaestus posted feedback on the work.");
-		expect(feedbackSentence({ work: "PENDING" }, "work", reason)).not.toContain("Nothing was posted");
+		expect(feedbackSentence({ work: "FEEDBACK" }, "work", reason)).toBe(
+			"Hephaestus posted feedback on the work.",
+		);
+		expect(feedbackSentence({ work: "PENDING" }, "work", reason)).not.toContain(
+			"Nothing was posted",
+		);
 	});
 
 	it("keeps the comment separate from the reader's own feedback", () => {
-		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOT_WRITTEN" }, "work")).toBe("Nothing was posted on the work.");
+		expect(feedbackSentence({ work: "NO_FEEDBACK", personal: "NOT_WRITTEN" }, "work")).toBe(
+			"Nothing was posted on the work.",
+		);
 		expect(feedbackSentence({ work: "NO_FEEDBACK" }, "personal")).toBeUndefined();
-		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_LONGER_STORED" }, "personal")).toBe("What Hephaestus recorded for you is no longer stored.");
+		expect(feedbackSentence({ work: "FEEDBACK", personal: "NO_LONGER_STORED" }, "personal")).toBe(
+			"What Hephaestus recorded for you is no longer stored.",
+		);
 	});
 });

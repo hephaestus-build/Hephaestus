@@ -388,7 +388,8 @@ export const COMPLETED_WITHOUT_TEXT: StatusDef = {
 	label: "Complete, feedback not written",
 	icon: CircleAlertIcon,
 	badgeVariant: "warning",
-	description: "The review finished. Hephaestus could not write the feedback. The observations still stand.",
+	description:
+		"The review finished. Hephaestus could not write the feedback. The observations still stand.",
 };
 
 /** Filters count the stored status. Only a reader who can see a writing failure sees it beside that status. */
@@ -398,7 +399,10 @@ export function shownReviewStatusDef(
 	progress?: ReviewProgress | null,
 	feedback?: FeedbackAfterReview | null,
 ): StatusDef {
-	if (status === "COMPLETE" && (feedback?.work === "NOT_WRITTEN" || feedback?.personal === "NOT_WRITTEN")) {
+	if (
+		status === "COMPLETE" &&
+		(feedback?.work === "NOT_WRITTEN" || feedback?.personal === "NOT_WRITTEN")
+	) {
 		return COMPLETED_WITHOUT_TEXT;
 	}
 	return progress?.continuing === true ? REVIEW_CONTINUING_DEF : definitionFor(defs, status);
